@@ -11,15 +11,13 @@
 
 #include "app/navigation.h"
 #include "app/physics.h"
-#include "app/rule.h"
-#include "app/scavenge.h"
+#include "app/task.h"
 #include "core/geometry.h"
 
 const WorkRecord WORK_TABLE[WORK_COUNT] =
 {
     // frequency, phase, system
-    { 4, 0, work_decide },
-    { 1, 0, work_scavenge },
+    { 1, 0, work_tasks },
     { 1, 0, work_navigate },
     { 1, 0, work_follow },
     { 1, 0, work_orient },
@@ -28,40 +26,9 @@ const WorkRecord WORK_TABLE[WORK_COUNT] =
 
 // Documented in src/app/action.h.
 void
-work_decide(World* world, Population* population)
+work_tasks(World* world, Population* population)
 {
-    DecisionTable* decision = &population->decision;
-    const PathTable* path = &population->path;
-    s32 decision_row;
-
-    for (decision_row = 0; decision_row < decision->row_count; ++decision_row)
-    {
-        const s32 actor_id = decision->actor_id[decision_row];
-        s32 path_row;
-
-        if (decision->decision_timer[decision_row] > 0)
-        {
-            --decision->decision_timer[decision_row];
-            continue;
-        }
-
-        decision->decision_timer[decision_row] = random_uniform_s32(&population->random, 10, 50);
-
-        path_row = path_table_find_row(path, actor_id);
-
-        if (path_row != TABLE_ROW_NONE &&
-            (path->status[path_row] == PATH_STATUS_IDLE || path->status[path_row] == PATH_STATUS_UNREACHABLE))
-        {
-            rule_apply_behavior(world, population, actor_id);
-        }
-    }
-}
-
-// Documented in src/app/action.h.
-void
-work_scavenge(World* world, Population* population)
-{
-    scavenge_update(world, population);
+    task_update(world, population);
 }
 
 // Documented in src/app/action.h.

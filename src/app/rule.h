@@ -1,13 +1,16 @@
 // ============================================================================
 // File:    src/app/rule.h
 // Layer:   app
-// Purpose: The ruling system. Every nation is under one rule at a time, which
-//          decides what its agents do when they have no route. A judge rules
-//          only its own nation.
+// Purpose: The ruling system. Every nation is under one rule at a time. A rule
+//          plans the tasks an agent takes up whenever it has none; giving a new
+//          rule interrupts the tasks agents have. A judge rules only its own
+//          nation.
 // ============================================================================
 
 #ifndef APP_RULE_H
 #define APP_RULE_H
+
+#include "app/data/actor_reference.h"
 
 #include "core/types.h"
 
@@ -21,17 +24,16 @@ struct Population;
 // ----------------------------------------------------------------------------
 typedef enum RuleType
 {
-    RULE_GATHER_HOME,               // Drop everything and stay close to home.
-    RULE_SCAVENGE,                  // Search the map for resources.
+    RULE_GATHER_HOME,               // Stay close to home.
+    RULE_SCAVENGE,                  // Search the map for resources and bring them home.
     RULE_COUNT                      // Number of rules.
 } RuleType;
 
 // ----------------------------------------------------------------------------
-// Type:    RuleBehaviorFunction
-// Purpose: What a rule makes one agent do next. Called for an agent with no
-//          route.
+// Type:    RulePlanFunction
+// Purpose: Gives an agent with no tasks the next ones its rule asks of it.
 // ----------------------------------------------------------------------------
-typedef void (*RuleBehaviorFunction)(const struct World* world, struct Population* population, s32 actor_id);
+typedef void (*RulePlanFunction)(struct World* world, struct Population* population, s32 row, s32 actor_row);
 
 // ----------------------------------------------------------------------------
 // Record:  RuleRecord
@@ -40,8 +42,7 @@ typedef void (*RuleBehaviorFunction)(const struct World* world, struct Populatio
 typedef struct RuleRecord
 {
     const char* name;               // Name shown to the player.
-    RuleBehaviorFunction on_given;  // What each agent does the moment the rule is given.
-    RuleBehaviorFunction behavior;  // What an agent with no route does when its decision comes up.
+    RulePlanFunction plan;          // The tasks an agent with none takes up under the rule.
 } RuleRecord;
 
 // ----------------------------------------------------------------------------
@@ -52,6 +53,20 @@ typedef struct RuleRecord
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
 extern const RuleRecord RULE_TABLE[RULE_COUNT];
+
+// ----------------------------------------------------------------------------
+// Function: rule_set_nation_rule
+// Purpose:  Puts a nation under a rule and interrupts the tasks of its agents.
+//           Giving the rule the nation is already under does nothing.
+// Params:   world      - the world the agents act in
+//           population - population database
+//           nation     - nation to rule
+//           rule       - rule to give
+// Returns:  nothing
+// Reads:    population.tasks, actor.nation_type
+// Writes:   population.nation_rule; see task_interrupt
+// ----------------------------------------------------------------------------
+void rule_set_nation_rule(struct World* world, struct Population* population, NationType nation, RuleType rule);
 
 // ----------------------------------------------------------------------------
 // Function: rule_get_judge_rule
@@ -66,27 +81,13 @@ RuleType rule_get_judge_rule(const struct Population* population);
 // ----------------------------------------------------------------------------
 // Function: rule_set_judge_rule
 // Purpose:  Puts the judge's nation under a rule. Other nations are untouched.
-//           The rule takes effect on the nation's agents at once; giving the
-//           rule the nation is already under does nothing.
 // Params:   world      - the world the agents act in
 //           population - population database
 //           rule       - rule to give
 // Returns:  nothing
-// Reads:    population.judge_id, actor.nation_type, RULE_TABLE, population.path
-// Writes:   population.nation_rule, and whatever the rule's on_given writes
+// Reads:    population.judge_id, actor.nation_type
+// Writes:   see rule_set_nation_rule
 // ----------------------------------------------------------------------------
-void rule_set_judge_rule(const struct World* world, struct Population* population, RuleType rule);
-
-// ----------------------------------------------------------------------------
-// Function: rule_apply_behavior
-// Purpose:  Asks an agent's rule what it should do next.
-// Params:   world      - the world the agent acts in
-//           population - population database
-//           actor_id   - agent with no route
-// Returns:  nothing
-// Reads:    actor.nation_type, population.nation_rule, RULE_TABLE
-// Writes:   whatever the rule's behavior writes
-// ----------------------------------------------------------------------------
-void rule_apply_behavior(const struct World* world, struct Population* population, s32 actor_id);
+void rule_set_judge_rule(struct World* world, struct Population* population, RuleType rule);
 
 #endif

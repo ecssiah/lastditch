@@ -13,6 +13,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include "app/data/actor_reference.h"
+#include "app/data/block_reference.h"
 
 #include "app/data/constants.h"
 #include "app/data/render/sector.h"
@@ -137,6 +138,21 @@ typedef struct DebugContext
 } DebugContext;
 
 // ----------------------------------------------------------------------------
+// Table:    BlockGpuTable
+// Purpose:  One uploaded cube per block type, for drawing a block that is not
+//           part of the world, such as one an actor holds.
+// Key:      block type, implicit: the row number
+// Order:    by block type; BLOCK_TYPE_NONE has no buffer
+// Lifetime: filled by render_init; read every frame; buffers released by
+//           render_quit
+// ----------------------------------------------------------------------------
+typedef struct BlockGpuTable
+{
+    SDL_GPUBuffer* buffer[BLOCK_TYPE_COUNT];    // The cube, or NULL.
+    u32 vertex_count[BLOCK_TYPE_COUNT];         // Number of vertices in the buffer.
+} BlockGpuTable;
+
+// ----------------------------------------------------------------------------
 // State:   VoxelContext
 // Purpose: GPU resources of the voxel world.
 // ----------------------------------------------------------------------------
@@ -144,6 +160,7 @@ typedef struct VoxelContext
 {
     SDL_GPUTexture* texture;        // Texture array with one layer per face type that has a texture.
     SectorGpuTable sector;          // The uploaded sector meshes.
+    BlockGpuTable block;            // One uploaded cube per block type.
     SectorQuadTable quad;           // Staging: visible faces of the sector being meshed.
     VoxelVertexTable vertex;        // Staging: vertices of the sector being meshed.
 } VoxelContext;

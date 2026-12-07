@@ -142,6 +142,35 @@ mesh_build_sector_quads(const World* world, const s32 sector_index, SectorQuadTa
 }
 
 // Documented in src/app/mesh.h.
+void
+mesh_build_block_quads(const BlockType block_type, SectorQuadTable* quad)
+{
+    s32 direction;
+
+    quad->row_count = 0;
+
+    for (direction = 0; direction < DIRECTION_COUNT; ++direction)
+    {
+        const FaceType face_type = BLOCK_FACE_TYPE[block_type][direction];
+
+        if (face_type != FACE_TYPE_NONE)
+        {
+            const s32 row = quad->row_count;
+
+            sector_quad_table_reserve(quad, row + 1);
+
+            quad->local_x[row] = 0;
+            quad->local_y[row] = 0;
+            quad->local_z[row] = 0;
+            quad->direction[row] = (u8)direction;
+            quad->face_type[row] = face_type;
+
+            quad->row_count = row + 1;
+        }
+    }
+}
+
+// Documented in src/app/mesh.h.
 u32
 mesh_encode_face_texture_index(const FaceType face_type)
 {

@@ -86,7 +86,7 @@ static const TestSpawnRecord TEST_SPAWN_TABLE[TEST_SPAWN_COUNT] =
 // ----------------------------------------------------------------------------
 // Function: test_simulation_population
 // Purpose:  Checks the initial population against the recorded spawn table
-//           and the relation between the actor and decision tables.
+//           and the relation between the actor and task tables.
 // Params:   population - a freshly initialised population
 // Returns:  nothing
 // Reads:    population, TEST_SPAWN_TABLE
@@ -100,7 +100,7 @@ test_simulation_population(const Population* population)
 
     TEST_CHECK_S32(actor->row_count, TEST_SPAWN_COUNT);
     TEST_CHECK_S32(actor->row_count, 1 + NATION_TYPE_COUNT * INITIAL_POPULATION_SIZE);
-    TEST_CHECK_S32(population->decision.row_count, actor->row_count - 1);
+    TEST_CHECK_S32(population->tasks.row_count, actor->row_count - 1);
     TEST_CHECK_S32(population->judge_id, 0);
 
     for (row = 0; row < actor->row_count && row < TEST_SPAWN_COUNT; ++row)
@@ -130,13 +130,13 @@ test_simulation_population(const Population* population)
     }
 
     // Exactly the agents steer themselves.
-    for (row = 0; row < population->decision.row_count; ++row)
+    for (row = 0; row < population->tasks.row_count; ++row)
     {
-        const s32 actor_row = actor_table_find_row(actor, population->decision.actor_id[row]);
+        const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
 
         TEST_CHECK(actor_row != TABLE_ROW_NONE);
-        TEST_CHECK(population->decision.actor_id[row] != population->judge_id);
-        TEST_CHECK_S32(population->decision.decision_timer[row], 0);
+        TEST_CHECK(population->tasks.actor_id[row] != population->judge_id);
+        TEST_CHECK_S32(population->tasks.task_count[row], 0);
 
         if (actor_row != TABLE_ROW_NONE)
         {
@@ -293,68 +293,53 @@ test_simulation_physics(void)
 }
 
 // ----------------------------------------------------------------------------
-// Function: test_simulation_decisions
-// Purpose:  Checks the decision system and its place in the work schedule
-//           on a two-actor population: only actors with a decision row are
-//           steered, timers count down once per decision step, and an
-//           expired timer restarts within its range.
+// Function: test_simulation_unsteered
+// Purpose:  Checks that an actor with no task row is left alone by the schedule:
+//           it keeps the velocity it was given and moves along it, while it
+//           still turns towards its target.
 // Params:   world - the generated world, needed to run the schedule
 // Returns:  nothing
 // Reads:    world, WORK_TABLE
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
 static void
-test_simulation_decisions(World* world)
+test_simulation_unsteered(World* world)
 {
     static Population population;
     static Action action;
     ActorTable* actor = &population.actor;
     s32 bystander;
-    s32 agent;
+    s32 turner;
     s32 step;
-    s32 timer_after_restart;
 
     memset(&population, 0, sizeof(population));
     random_seed(&population.random, POPULATION_SEED);
 
-    // Both stand on the roof; only the second has a decision row.
     bystander = test_simulation_add_actor(actor, vec3_make(100.5f, 100.5f, (f32)ROOF_Z + 1.9f));
-    agent = test_simulation_add_actor(actor, vec3_make(110.5f, 100.5f, (f32)ROOF_Z + 1.9f));
+    turner = test_simulation_add_actor(actor, vec3_make(110.5f, 100.5f, (f32)ROOF_Z + 1.9f));
 
     population.judge_id = actor->actor_id[bystander];
 
     actor->velocity[AXIS_X][bystander] = 0.25f;
-    actor->rotation_target[AXIS_Z][agent] = 90.0f;
-
-    decision_table_insert(&population.decision, actor->actor_id[agent], 3);
+    actor->rotation_target[AXIS_Z][turner] = 90.0f;
 
     action_init(&action);
 
-    // The decision system runs on every fourth step.
-    for (step = 1; step <= 12; ++step)
+    for (step = 0; step < 12; ++step)
     {
         action_update(&action, world, &population);
-
-        TEST_CHECK_S32(population.decision.decision_timer[0], 3 - step / 4);
     }
 
     // Orientation runs on every step: the heading has been turning towards
     // the target all along, without reaching it yet.
-    TEST_CHECK(actor->movement_yaw[agent] > 60.0f && actor->movement_yaw[agent] < 90.0f);
+    TEST_CHECK(actor->movement_yaw[turner] > 60.0f && actor->movement_yaw[turner] < 90.0f);
     TEST_CHECK_F32(actor->movement_yaw[bystander], 0.0f, 0.0f);
 
-    // The next decision step finds the timer expired and restarts it.
-    for (step = 13; step <= 16; ++step)
+    for (step = 12; step < 16; ++step)
     {
         action_update(&action, world, &population);
     }
 
-    timer_after_restart = population.decision.decision_timer[0];
-
-    TEST_CHECK(timer_after_restart >= 10 && timer_after_restart <= 50);
-
-    // The actor without a decision row was never steered: it kept the
-    // velocity it was given and moved along it.
     TEST_CHECK_F32(actor->velocity[AXIS_X][bystander], 0.25f, 0.0f);
     TEST_CHECK_F32(actor->position[AXIS_X][bystander], 100.5f + 16.0f * FIXED_FRAME_TIME_32 * 0.25f, 1e-4f);
     TEST_CHECK_S32(actor->is_grounded[bystander], 1);
@@ -421,7 +406,7 @@ test_simulation_schedule(World* world, Population* population)
     TEST_CHECK(test_hash_bytes(test_hash_begin(), world->cell.block_type, cell_byte_count) == block_hash_before);
     TEST_CHECK(world->area.revision == area_revision_before);
 
-    // The judge has no decision row: it only fell straight down and stands
+    // The judge has no task row: it only fell straight down and stands
     // where it was spawned. Its fall uses only sums and products, so the
     // resting height is exact on every platform.
     judge_row = actor_table_find_row(actor, population->judge_id);
@@ -713,7 +698,7 @@ test_simulation_run(void)
 
     test_simulation_population(&population);
     test_simulation_physics();
-    test_simulation_decisions(world);
+    test_simulation_unsteered(world);
     test_simulation_schedule(world, &population);
 
     population_quit(&population);

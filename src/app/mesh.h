@@ -31,6 +31,18 @@
 void mesh_build_sector_quads(const World* world, s32 sector_index, SectorQuadTable* quad);
 
 // ----------------------------------------------------------------------------
+// Function: mesh_build_block_quads
+// Purpose:  Fills a quad table with the six faces of one block standing alone at
+//           the origin, for drawing a block that is not part of the world.
+// Params:   block_type - block to build; must not be BLOCK_TYPE_NONE
+//           quad       - receives the block's faces; emptied first
+// Returns:  nothing
+// Reads:    BLOCK_FACE_TYPE
+// Writes:   quad
+// ----------------------------------------------------------------------------
+void mesh_build_block_quads(BlockType block_type, SectorQuadTable* quad);
+
+// ----------------------------------------------------------------------------
 // Function: mesh_build_sector_vertices
 // Purpose:  Expands the faces of a sector into packed triangle vertices.
 // Params:   quad   - faces of the sector

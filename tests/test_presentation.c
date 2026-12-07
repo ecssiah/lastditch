@@ -49,6 +49,49 @@ test_presentation_press(Platform* platform, const ButtonType button)
 }
 
 // ----------------------------------------------------------------------------
+// Function: test_presentation_block_mesh
+// Purpose:  Checks the cube drawn for a block outside the world: six faces with
+//           the block's textures, all inside the unit cell at the origin.
+// Params:   none
+// Returns:  nothing
+// Reads:    BLOCK_FACE_TYPE
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_block_mesh(void)
+{
+    SectorQuadTable quad;
+    VoxelVertexTable vertex;
+    s32 direction;
+    s32 row;
+
+    memset(&quad, 0, sizeof(quad));
+    memset(&vertex, 0, sizeof(vertex));
+
+    mesh_build_block_quads(BLOCK_TYPE_SYMBOL_WOLF, &quad);
+    TEST_CHECK_S32(quad.row_count, DIRECTION_COUNT);
+
+    for (direction = 0; direction < DIRECTION_COUNT; ++direction)
+    {
+        TEST_CHECK_S32(quad.direction[direction], direction);
+        TEST_CHECK_S32(quad.face_type[direction], BLOCK_FACE_TYPE[BLOCK_TYPE_SYMBOL_WOLF][direction]);
+    }
+
+    mesh_build_sector_vertices(&quad, &vertex);
+    TEST_CHECK_S32(vertex.row_count, DIRECTION_COUNT * SECTOR_VERTEX_COUNT_PER_QUAD);
+
+    for (row = 0; row < vertex.row_count; ++row)
+    {
+        TEST_CHECK((vertex.vertex[row].vertex & 63u) <= 1u);
+        TEST_CHECK(((vertex.vertex[row].vertex >> 6u) & 63u) <= 1u);
+        TEST_CHECK(((vertex.vertex[row].vertex >> 12u) & 255u) <= 1u);
+    }
+
+    sector_quad_table_free(&quad);
+    voxel_vertex_table_free(&vertex);
+}
+
+// ----------------------------------------------------------------------------
 // Function: test_presentation_menu
 // Purpose:  Checks the primary menu: Tab opens and closes it once per press,
 //           the page buttons work only while it is open, it reopens on the page
@@ -698,6 +741,7 @@ test_presentation_run(void)
 
     test_presentation_screen();
     test_presentation_menu();
+    test_presentation_block_mesh();
     test_presentation_debug(world);
     test_presentation_mesh_block();
     test_presentation_mesh_world(world);

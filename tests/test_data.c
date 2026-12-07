@@ -15,6 +15,7 @@
 #include "app/data/blueprint.h"
 #include "app/data/direction.h"
 #include "app/data/nation.h"
+#include "app/data/task.h"
 
 // ----------------------------------------------------------------------------
 // Function: test_data_make_area
@@ -308,9 +309,75 @@ test_data_link_table_and_indexes(void)
 }
 
 // ----------------------------------------------------------------------------
+// Function: test_data_task_table
+// Purpose:  Checks the order of an agent's list of tasks as they are added and
+//           removed at both ends, and that agents' lists stay separate.
+// Params:   none
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_data_task_table(void)
+{
+    TaskTable tasks;
+    s32 row;
+    s32 other;
+
+    memset(&tasks, 0, sizeof(tasks));
+
+    for (row = 0; row < 20; ++row)
+    {
+        TEST_CHECK_S32(task_table_insert(&tasks, row * 2 + 1), row);
+    }
+
+    row = task_table_find_row(&tasks, 11);
+    other = task_table_find_row(&tasks, 13);
+
+    TEST_CHECK_S32(row, 5);
+    TEST_CHECK_S32(other, 6);
+    TEST_CHECK_S32(task_table_find_row(&tasks, 12), TABLE_ROW_NONE);
+    TEST_CHECK_S32(tasks.task_count[row], 0);
+
+    task_table_append(&tasks, row, TASK_TYPE_WALK, 1, 2, 3, 4);
+    task_table_append(&tasks, row, TASK_TYPE_PAUSE, 5, 6, 7, 8);
+    task_table_append(&tasks, other, TASK_TYPE_STASH_BLOCK, 9, 9, 9, 9);
+
+    // A task pushed in front becomes current, ahead of the rest.
+    task_table_push_front(&tasks, row, TASK_TYPE_GATHER_BLOCK, 10, 11, 12, 13);
+
+    TEST_CHECK_S32(tasks.task_count[row], 3);
+    TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY], TASK_TYPE_GATHER_BLOCK);
+    TEST_CHECK_S32(tasks.x[row * TASK_CAPACITY], 10);
+    TEST_CHECK_S32(tasks.phase[row * TASK_CAPACITY], 0);
+    TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY + 1], TASK_TYPE_WALK);
+    TEST_CHECK_S32(tasks.counter[row * TASK_CAPACITY + 1], 4);
+    TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY + 2], TASK_TYPE_PAUSE);
+    TEST_CHECK_S32(tasks.floor_number[row * TASK_CAPACITY + 2], 7);
+
+    // Removing the current task brings up the next, keeping its progress.
+    tasks.phase[row * TASK_CAPACITY + 1] = 1;
+    task_table_pop_front(&tasks, row);
+
+    TEST_CHECK_S32(tasks.task_count[row], 2);
+    TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY], TASK_TYPE_WALK);
+    TEST_CHECK_S32(tasks.phase[row * TASK_CAPACITY], 1);
+    TEST_CHECK_S32(tasks.y[row * TASK_CAPACITY + 1], 6);
+
+    // The other agent's list was never touched.
+    TEST_CHECK_S32(tasks.task_count[other], 1);
+    TEST_CHECK_S32(tasks.type[other * TASK_CAPACITY], TASK_TYPE_STASH_BLOCK);
+
+    task_table_free(&tasks);
+
+    TEST_CHECK_S32(tasks.row_count, 0);
+    TEST_CHECK(tasks.actor_id == NULL);
+}
+
+// ----------------------------------------------------------------------------
 // Function: test_data_actor_tables
 // Purpose:  Checks that the actor table stores every attribute of a record
-//           in its own column and that the decision table appends rows.
+//           in its own column.
 // Params:   none
 // Returns:  nothing
 // Reads:    nothing
@@ -320,12 +387,10 @@ static void
 test_data_actor_tables(void)
 {
     ActorTable actor;
-    DecisionTable decision;
     ActorRecord record;
     s32 actor_id;
 
     memset(&actor, 0, sizeof(actor));
-    memset(&decision, 0, sizeof(decision));
     memset(&record, 0, sizeof(record));
 
     for (actor_id = 0; actor_id < 40; ++actor_id)
@@ -348,15 +413,9 @@ test_data_actor_tables(void)
         record.is_grounded = actor_id % 3 == 0;
 
         TEST_CHECK_S32(actor_table_insert(&actor, &record), actor_id);
-
-        if (record.actor_type == ACTOR_TYPE_AGENT)
-        {
-            decision_table_insert(&decision, record.actor_id, actor_id);
-        }
     }
 
     TEST_CHECK_S32(actor.row_count, 40);
-    TEST_CHECK_S32(decision.row_count, 39);
     TEST_CHECK_S32(actor_table_find_row(&actor, 17), 17);
     TEST_CHECK_S32(actor_table_find_row(&actor, 40), TABLE_ROW_NONE);
     TEST_CHECK_S32(actor.actor_type[0], ACTOR_TYPE_JUDGE);
@@ -379,10 +438,9 @@ test_data_actor_tables(void)
     TEST_CHECK_S32(actor.is_grounded[18], 1);
     TEST_CHECK_F32(actor_table_get_position(&actor, 5).y, 7.0f, 0.0f);
     TEST_CHECK_F32(actor_table_get_rotation_target(&actor, 5).z, 14.0f, 0.0f);
-    TEST_CHECK_S32(decision.actor_id[0], 1);
-    TEST_CHECK_S32(decision.decision_timer[38], 39);
+    TEST_CHECK_S32(actor.held_block[17], BLOCK_TYPE_NONE);
+    TEST_CHECK_S32(actor.technical_ability[17], AGENT_TECHNICAL_ABILITY);
 
-    decision_table_free(&decision);
     actor_table_free(&actor);
 
     TEST_CHECK(actor.position[AXIS_X] == NULL);
@@ -604,6 +662,7 @@ test_data_run(void)
     test_data_area_table();
     test_data_change_set();
     test_data_link_table_and_indexes();
+    test_data_task_table();
     test_data_actor_tables();
     test_data_reference_tables();
 }

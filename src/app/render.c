@@ -19,6 +19,7 @@
 
 #include "app/data/actor.h"
 #include "app/data/constants.h"
+#include "app/held_block.h"
 #include "app/mesh.h"
 #include "core/geometry.h"
 #include "core/log.h"
@@ -874,6 +875,7 @@ render_init_voxel_render(Render* render, const Platform* platform, const World* 
 {
     VoxelContext* context = &render->voxel_context;
     s32 sector_index;
+    s32 block_type;
 
     render_load_face_textures(render, platform);
 
@@ -893,6 +895,27 @@ render_init_voxel_render(Render* render, const Platform* platform, const World* 
                 (size_t)context->vertex.row_count * sizeof(VoxelVertex)
             );
         }
+    }
+
+    for (block_type = 0; block_type < BLOCK_TYPE_COUNT; ++block_type)
+    {
+        context->block.buffer[block_type] = NULL;
+        context->block.vertex_count[block_type] = 0;
+
+        if (block_type == BLOCK_TYPE_NONE)
+        {
+            continue;
+        }
+
+        mesh_build_block_quads((BlockType)block_type, &context->quad);
+        mesh_build_sector_vertices(&context->quad, &context->vertex);
+
+        context->block.vertex_count[block_type] = (u32)context->vertex.row_count;
+        context->block.buffer[block_type] = render_create_static_buffer(
+            render,
+            context->vertex.vertex,
+            (size_t)context->vertex.row_count * sizeof(VoxelVertex)
+        );
     }
 }
 
@@ -1379,6 +1402,66 @@ render_draw_models(const Render* render, SDL_GPURenderPass* pass, SDL_GPUCommand
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_draw_held_blocks
+// Purpose:  Draws the block each actor holds, at full size in front of it, turned
+//           to match the heading of its model.
+// Params:   render     - render state
+//           pass       - render pass of the frame
+//           commands   - command buffer of the frame
+//           control    - source of the camera matrices
+//           population - actors to read
+// Returns:  nothing
+// Reads:    actor.held_block, actor.position, actor.movement_yaw,
+//           actor.collider_radius; render.voxel_context, render.pipeline,
+//           render.sampler
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_held_blocks(const Render* render, SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, const Control* control, const Population* population)
+{
+    const BlockGpuTable* block = &render->voxel_context.block;
+    const ActorTable* actor = &population->actor;
+    SDL_GPUTextureSamplerBinding texture;
+    s32 row;
+
+    render_push_camera(commands, control);
+
+    SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_SECTOR]);
+
+    SDL_zero(texture);
+    texture.texture = render->voxel_context.texture;
+    texture.sampler = render->sampler[RENDER_PIPELINE_SECTOR];
+
+    SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+
+    for (row = 0; row < actor->row_count; ++row)
+    {
+        const BlockType block_type = actor->held_block[row];
+        ObjectUniform object;
+        SDL_GPUBufferBinding binding;
+
+        if (block_type == BLOCK_TYPE_NONE)
+        {
+            continue;
+        }
+
+        // The cube's vertices run from 0 to 1, so it is centered before it is
+        // turned and moved into place. It keeps the size of a block in the world.
+        object.model = mat4_translate(mat4_diagonal(1.0f), held_block_get_center(actor, row));
+        object.model = mat4_rotate(object.model, f32_to_radians(actor->movement_yaw[row]), vec3_make(0.0f, 0.0f, 1.0f));
+        object.model = mat4_translate(object.model, vec3_make(-0.5f, -0.5f, -0.5f));
+
+        SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+
+        SDL_zero(binding);
+        binding.buffer = block->buffer[block_type];
+
+        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+        SDL_DrawGPUPrimitives(pass, block->vertex_count[block_type], 1, 0, 0);
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_draw_panels
 // Purpose:  Draws this frame's screen panels, on top of the world.
 // Params:   render   - render state
@@ -1659,6 +1742,7 @@ render_update(Render* render, const Control* control, const Menu* menu, World* w
     render_draw_debug(render, pass, commands, control);
     render_draw_voxels(render, pass, commands, control);
     render_draw_models(render, pass, commands, control, population);
+    render_draw_held_blocks(render, pass, commands, control, population);
     render_draw_panels(render, pass, commands, width, height);
     render_draw_text(render, pass, commands, width, height);
 
@@ -1728,6 +1812,15 @@ render_quit(Render* render)
         {
             SDL_ReleaseGPUBuffer(render->device, render->voxel_context.sector.buffer[row]);
             render->voxel_context.sector.buffer[row] = NULL;
+        }
+    }
+
+    for (row = 0; row < BLOCK_TYPE_COUNT; ++row)
+    {
+        if (render->voxel_context.block.buffer[row] != NULL)
+        {
+            SDL_ReleaseGPUBuffer(render->device, render->voxel_context.block.buffer[row]);
+            render->voxel_context.block.buffer[row] = NULL;
         }
     }
 

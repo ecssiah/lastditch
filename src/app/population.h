@@ -1,7 +1,7 @@
 // ============================================================================
 // File:    src/app/population.h
 // Layer:   app
-// Purpose: The population database (actors and their decision state) and
+// Purpose: The population database (actors, their tasks and routes) and
 //          the pass that spawns the initial population.
 // ============================================================================
 
@@ -9,8 +9,7 @@
 #define APP_POPULATION_H
 
 #include "app/data/actor.h"
-#include "app/data/inventory.h"
-#include "app/data/scavenge.h"
+#include "app/data/task.h"
 #include "app/data/constants.h"
 #include "app/data/nation.h"
 #include "app/data/path.h"
@@ -20,17 +19,15 @@
 // ----------------------------------------------------------------------------
 // State:   Population
 // Purpose: The population database: every table that describes the actors,
-//          plus the random stream that spawning and decisions draw from.
+//          plus the random stream that spawning and behavior draw from.
 // ----------------------------------------------------------------------------
 typedef struct Population
 {
     Random random;                  // Random stream of the population, seeded with POPULATION_SEED.
     s32 judge_id;                   // [FK -> ActorTable.actor_id] The judge; TABLE_KEY_NONE before population_init.
     ActorTable actor;               // Every actor.
-    DecisionTable decision;         // The actors that steer themselves.
+    TaskTable tasks;                // What each actor that steers itself is doing and means to do.
     PathTable path;                 // The route of each actor that steers itself.
-    InventoryTable inventory;       // What each agent carries.
-    ScavengeTable scavenge;         // The fetching trip of each agent.
     NavigationSearch search;        // Scratch storage of the path searches.
     u8 nation_rule[NATION_TYPE_COUNT];  // RuleType each nation is under, keyed by NationType.
 } Population;
@@ -43,7 +40,7 @@ typedef struct Population
 // Params:   population - population to fill; must be zero-initialised
 // Returns:  nothing
 // Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, NATION_TYPE_NAME
-// Writes:   population: actor, decision, path, inventory, scavenge, judge_id,
+// Writes:   population: actor, tasks, path, judge_id,
 //           random
 // Notes:    Deterministic: the result depends only on POPULATION_SEED.
 // ----------------------------------------------------------------------------

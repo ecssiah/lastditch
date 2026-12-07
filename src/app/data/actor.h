@@ -1,14 +1,14 @@
 // ============================================================================
 // File:    src/app/data/actor.h
 // Layer:   app
-// Purpose: The actor table (everything that moves through the world) and
-//          the decision table (the actors that steer themselves).
+// Purpose: The actor table: everything that moves through the world.
 // ============================================================================
 
 #ifndef APP_DATA_ACTOR_H
 #define APP_DATA_ACTOR_H
 
 #include "app/data/actor_reference.h"
+#include "app/data/block_reference.h"
 
 #include "core/geometry.h"
 #include "core/table.h"
@@ -80,26 +80,9 @@ typedef struct ActorTable
     f32* collider_radius[AXIS_COUNT];   // Half extents of the box collider, one column per axis.
     u8* is_grounded;                    // [derived] Non-zero when the last physics step ended standing on a block.
     u8* is_kinematic;                   // Non-zero while another system moves the actor; physics leaves it alone. Starts at zero.
+    BlockType* held_block;              // [FK -> BLOCK_TYPE_NAME] The one block the actor holds, or BLOCK_TYPE_NONE. Starts empty.
+    s32* technical_ability;             // Gathering work the actor does per simulation step. Starts at AGENT_TECHNICAL_ABILITY.
 } ActorTable;
-
-// ----------------------------------------------------------------------------
-// Table:    DecisionTable
-// Purpose:  The actors that decide for themselves where to go, and the
-//           countdown to their next decision. An actor steers itself exactly
-//           when it has a row here, so the decision system needs no test of
-//           actor type: the judge simply has no row.
-// Key:      actor_id
-// Order:    clustered on actor_id, ascending; rows are only ever appended
-// Lifetime: filled by population_init; timers updated by the decision work
-//           function; released by decision_table_free
-// ----------------------------------------------------------------------------
-typedef struct DecisionTable
-{
-    s32 row_count;                  // Number of rows stored.
-    s32 row_capacity;               // Number of rows the columns can hold.
-    s32* actor_id;                  // [PK] [FK -> ActorTable.actor_id] Actor that steers itself.
-    s32* decision_timer;            // Decision steps left before the actor reconsiders; 0 means decide now.
-} DecisionTable;
 
 // ----------------------------------------------------------------------------
 // Function: actor_table_insert
@@ -155,28 +138,5 @@ Vec3 actor_table_get_rotation_target(const ActorTable* table, s32 row);
 // Writes:   table
 // ----------------------------------------------------------------------------
 void actor_table_free(ActorTable* table);
-
-// ----------------------------------------------------------------------------
-// Function: decision_table_insert
-// Purpose:  Appends a self-steering actor to the decision table.
-// Params:   table          - table to insert into
-//           actor_id       - key of the actor; must be greater than every
-//                            key in the table
-//           decision_timer - initial countdown to the first decision
-// Returns:  The row at which the entry was stored.
-// Reads:    arguments only
-// Writes:   table: every column, row_count
-// ----------------------------------------------------------------------------
-s32 decision_table_insert(DecisionTable* table, s32 actor_id, s32 decision_timer);
-
-// ----------------------------------------------------------------------------
-// Function: decision_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
-// Returns:  nothing
-// Reads:    table
-// Writes:   table
-// ----------------------------------------------------------------------------
-void decision_table_free(DecisionTable* table);
 
 #endif

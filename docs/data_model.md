@@ -154,10 +154,8 @@ table: each row names a system, how often it runs and with which phase.
 
 | Table | Kind | Key | Columns | Notes |
 | --- | --- | --- | --- | --- |
-| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic` | Everything that moves. |
-| `DecisionTable` | Table | `actor_id` [FK → actor] | `decision_timer` | One row per actor that steers itself. Membership replaces a type test: the judge has no row, so the decision system never sees it. |
-| `InventoryTable` | Table | `actor_id` [FK → actor] | `item_count`, up to `INVENTORY_CAPACITY` items per agent | What each agent carries. |
-| `ScavengeTable` | Table | `actor_id` [FK → actor] | `stage`, `technical_ability`, `gather_progress`, `scan_timer`, `stash_retry_timer`, `target_x`, `target_y` | The fetching trip of each agent. |
+| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic`, `held_block` [FK → block types], `technical_ability` | Everything that moves. An actor holds at most one block, drawn in front of it. |
+| `TaskTable` | Table | `actor_id` [FK → actor] | `task_count`; per task: `type`, `phase`, `x`, `y`, `floor_number`, `counter` | The ordered tasks of each actor that steers itself. Membership replaces a type test: the judge has no row, so the task system never sees it. |
 | `PathTable` | Table | `actor_id` [FK → actor] | status, stage, goal, corridor of links, waypoints, floor change and progress state | One route per actor that steers itself. The waypoints are consolidated from the corridor; they are what the actor walks and what the overlay draws. |
 
 `Population.nation_rule` holds the rule each nation is under, keyed by nation
@@ -192,7 +190,8 @@ freely.
 | `DEBUG_FLOOR_TABLE` | floor | floors shown by the debug overlay | `src/app/debug.c` |
 | `MENU_PAGE_TABLE` | `MenuPageType` | name, tab text and button of each page of the primary menu | `src/app/menu.c` |
 | `MENU_BUTTON_TABLE` | row | page, text and action of each menu button | `src/app/menu.c` |
-| `RULE_TABLE` | `RuleType` | name of each rule, what agents do when it is given, what an agent with no route does when its decision comes up | `src/app/rule.c` |
+| `RULE_TABLE` | `RuleType` | name of each rule, and the tasks an agent with none takes up under it | `src/app/rule.c` |
+| `TASK_TABLE` | `TaskType` | name of each kind of task, one step of its work, whether it finishes when a new rule is given | `src/app/task.c` |
 | `COLOR_*` | name | named colors | `src/core/color.c` |
 
 ### Presentation tables
@@ -205,6 +204,7 @@ freely.
 | `DebugVertexTable` | Table | row (two rows per line) | debug line end points in GPU layout | `Debug` |
 | `SectorQuadTable` | Staging | (local x, y, z, direction) | visible faces of the sector being meshed | `VoxelContext` |
 | `VoxelVertexTable` | Staging | row | packed vertices of the sector being meshed | `VoxelContext` |
+| `BlockGpuTable` | Table | block type (implicit) | one uploaded cube and its vertex count per block type | `VoxelContext` |
 | `ModelVertexTable` | Staging | row | vertices of the model being loaded | `ModelContext` |
 | `SectorGpuTable` | Table | sector index (implicit) | vertex buffer and vertex count per sector | `VoxelContext` |
 | `ModelGpuTable` | Table | nation type (implicit) | texture layer, vertex buffer, vertex count per nation | `ModelContext` |
@@ -218,8 +218,7 @@ Simulation systems, in the order `WORK_TABLE` runs them within a step:
 
 | System | Runs | Reads | Writes |
 | --- | --- | --- | --- |
-| `work_decide` | every 4th step | `DecisionTable`, `PathTable.status`, actor `nation_type`, `Population.nation_rule`, `RULE_TABLE`, the world's cells | `decision_timer`; `PathTable`; `Population.random` |
-| `work_scavenge` (`scavenge_update`) | every step | `Population.nation_rule`, `PathTable`, actor `position`, the world's areas and cells | `ScavengeTable`, `InventoryTable`, `PathTable`, `Population.random`, blocks through `world_edit_block` |
+| `work_tasks` (`task_update`) | every step | `TaskTable`, `Population.nation_rule`, `PathTable`, actor `position`, `held_block`, `technical_ability`, the world's areas and cells | `TaskTable`, actor `held_block`, `PathTable`, `Population.random`, blocks through `held_block_pick_up` and `held_block_place` |
 | `work_navigate` (`navigation_update`) | every step | world areas, links, cells; actor `position`; `PathTable` | `PathTable`, `NavigationSearch` |
 | `work_follow` (`navigation_follow`) | every step | world areas, links, cells; actor `position`, `move_speed`, `is_grounded`; `PathTable` | `PathTable`; actor `velocity`, `rotation_target[z]`, `is_kinematic`, and `position` during a floor change |
 | `work_orient` | every step | actor `turn_speed`, `rotation_target`, `movement_yaw`, `orientation` | actor `movement_yaw`, `orientation` |
@@ -233,7 +232,7 @@ Per-frame systems, in the order `app_update` runs them:
 | `action_update` | `WORK_TABLE` | `Action.tick_count`, plus the due systems above |
 | `menu_update` | `Platform` buttons; `MENU_PAGE_TABLE` | `Menu` |
 | `control_update` | `Platform` buttons and pointer; the possessed actor's row | `Control`; the possessed actor's `velocity`, `rotation_target`, `move_speed` |
-| `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`; `PathTable`; `World.sector_dirty`; GPU tables | `ScreenLabelTable`, `ScreenPanelTable`, `DebugVertexTable` route rows, text and panel staging tables, dynamic GPU buffers |
+| `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`, `held_block`; `PathTable`; `World.sector_dirty`; GPU tables | `ScreenLabelTable`, `ScreenPanelTable`, `DebugVertexTable` route rows, text and panel staging tables, dynamic GPU buffers |
 
 World generation (`world_init`) is a pipeline of passes over the world
 database; each pass is a function in `src/app/world.c`:
@@ -290,22 +289,43 @@ in `src/app/data/nation.h` derive them from one layout, rotated around the world
 center to face the nation's direction, so they cannot disagree and every nation
 is an exact quarter turn of its neighbor.
 
-### Scavenging
+### Tasks and rules
 
-Under `RULE_SCAVENGE`, each agent runs one trip after another in `ScavengeTable`:
-it goes down the elevator to the floor `SCAVENGE_FLOOR_RANGE` below the roof,
-wanders it until a line of sight in its walking layer reaches a server block
-within `SCAVENGE_SIGHT_RADIUS`, and walks beside it. It then works until
-`gather_progress`, growing by `technical_ability` per step, reaches
-`block_get_gather_cost`. The top block of the stack moves to its `InventoryTable`
-row, and it carries the item to the entrance of its nation's temple.
+Every agent has an ordered list of tasks in `TaskTable`. The first is the one it is
+doing; `task_update` gives it one step of work each simulation step. A finished task
+gives way to the next. A failed one abandons the list. An agent with no tasks asks
+its nation's rule for more, through `RULE_TABLE[rule].plan`.
 
-From the entrance it looks along `scavenge_get_stash_spot`, backmost row first.
-It joins the first pile of the same block that it can see and that is below
-`STASH_HEIGHT_MAX`. If there is none it starts a pile on the backmost empty spot
-no other agent has chosen, so the stash fills from back to front. It puts the item
-down beside that spot and goes back for more. Spots are one layout rotated to face
-the nation's direction, with walkable lanes between them.
+Giving a new rule calls `task_interrupt` for each of the nation's agents. A kind of
+task with `finishes_when_interrupted` set in `TASK_TABLE` stays on the list, along
+with the tasks before it; everything else is dropped. Only stashing a block finishes
+today. Whatever stays is finished first, and the new rule's tasks follow when the
+list runs out. Rules never need to know what an agent was doing.
+
+Both rules start the same way: an agent holding a block plans to put it away.
+Otherwise Gather Home plans a walk close to home and a pause, and Scavenge Resources
+plans going down to the floor `SCAVENGE_FLOOR_RANGE` below the roof and searching it.
+The search looks for a server block within `SCAVENGE_SIGHT_RADIUS`, with a line of
+sight in the walking layer, and is then replaced by walking beside the block and
+gathering it. Gathering adds `technical_ability` per step until it reaches
+`block_get_gather_cost`, then picks up the stack's top block. The list is then empty,
+so the rule's next plan is to put that block away.
+
+Putting a block away means walking to the temple's entrance and then choosing a spot,
+looking along `scavenge_get_stash_spot`, backmost row first. The agent joins the
+first pile of the same block that it can see and that is below `STASH_HEIGHT_MAX`. If
+there is none it starts a pile on the backmost empty spot no other agent has chosen,
+so the stash fills from back to front. Spots are one layout rotated to face the
+nation's direction, with walkable lanes between them.
+
+### Held blocks
+
+`ActorTable.held_block` is the one block an actor holds, or `BLOCK_TYPE_NONE`. It is
+a single value, so an actor can never hold two. A block moves between the world and
+an actor's hands only through `held_block_pick_up` and `held_block_place`, which
+leave everything unchanged when the move is not possible. `render_draw_held_blocks`
+draws it in front of the actor. It has nothing to do with personal possessions,
+which do not exist yet.
 
 ### How a route is made
 

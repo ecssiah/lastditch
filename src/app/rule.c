@@ -8,30 +8,40 @@
 
 #include <assert.h>
 
-#include "app/navigation.h"
 #include "app/population.h"
 #include "app/scavenge.h"
+#include "app/task.h"
 #include "app/world.h"
 
 // ----------------------------------------------------------------------------
-// Function: rule_behave_gather_home
-// Purpose:  Gather Home: sends an agent to a random walkable cell close to its
-//           nation's home, or to the home cell itself if none is found. The
-//           agent therefore comes home from anywhere, then wanders around it.
+// Function: rule_plan_gather_home
+// Purpose:  What Gather Home asks of an agent with no tasks: put away the block
+//           it holds, or else walk to a random walkable cell close to its
+//           nation's home and pause there. An agent therefore comes home from
+//           anywhere, then wanders around it.
 // Params:   world      - the world to choose from
 //           population - population database
-//           actor_id   - agent to route; must have a row in the path table
+//           row        - row of the agent in the task table
+//           actor_row  - row of the agent in the actor table
 // Returns:  nothing
-// Reads:    actor.nation_type, NATION_DIRECTION, world.cell.block_type
-// Writes:   population.random, population.path
+// Reads:    actor.held_block, actor.nation_type, NATION_DIRECTION,
+//           world.cell.block_type
+// Writes:   population.tasks, population.random
 // ----------------------------------------------------------------------------
 static void
-rule_behave_gather_home(const World* world, Population* population, const s32 actor_id)
+rule_plan_gather_home(World* world, Population* population, const s32 row, const s32 actor_row)
 {
-    const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
     const IVec3 home = nation_get_home(population->actor.nation_type[actor_row]);
     const s32 floor_number = world_get_floor(home.z);
+    s32 goal_x = home.x;
+    s32 goal_y = home.y;
     s32 attempt;
+
+    if (population->actor.held_block[actor_row] != BLOCK_TYPE_NONE)
+    {
+        scavenge_append_stash_tasks(population, row, actor_row);
+        return;
+    }
 
     for (attempt = 0; attempt < WANDER_GOAL_ATTEMPTS; ++attempt)
     {
@@ -40,38 +50,24 @@ rule_behave_gather_home(const World* world, Population* population, const s32 ac
 
         if (world_is_standable(world, x, y, floor_number))
         {
-            navigation_request(population, actor_id, x, y, floor_number);
-            return;
+            goal_x = x;
+            goal_y = y;
+            break;
         }
     }
 
-    navigation_request(population, actor_id, home.x, home.y, floor_number);
-}
-
-// ----------------------------------------------------------------------------
-// Function: rule_behave_scavenge
-// Purpose:  Scavenge Resources leaves nothing for a decision to do: the
-//           scavenge system drives an agent's whole trip on every step.
-// Params:   world      - not used
-//           population - not used
-//           actor_id   - not used
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static void
-rule_behave_scavenge(const World* world, Population* population, const s32 actor_id)
-{
-    (void)world;
-    (void)population;
-    (void)actor_id;
+    task_table_append(&population->tasks, row, TASK_TYPE_WALK, goal_x, goal_y, floor_number, 0);
+    task_table_append(
+        &population->tasks, row, TASK_TYPE_PAUSE, 0, 0, floor_number,
+        random_uniform_s32(&population->random, WANDER_PAUSE_STEPS_MIN, WANDER_PAUSE_STEPS_MAX)
+    );
 }
 
 const RuleRecord RULE_TABLE[RULE_COUNT] =
 {
-    // name                 given                    decision
-    { "Gather Home",        rule_behave_gather_home, rule_behave_gather_home },
-    { "Scavenge Resources", scavenge_begin,          rule_behave_scavenge }
+    // name                 plan
+    { "Gather Home",        rule_plan_gather_home },
+    { "Scavenge Resources", scavenge_plan }
 };
 
 // ----------------------------------------------------------------------------
@@ -93,18 +89,9 @@ rule_get_judge_nation(const Population* population)
 }
 
 // Documented in src/app/rule.h.
-RuleType
-rule_get_judge_rule(const Population* population)
-{
-    return (RuleType)population->nation_rule[rule_get_judge_nation(population)];
-}
-
-// Documented in src/app/rule.h.
 void
-rule_set_judge_rule(const World* world, Population* population, const RuleType rule)
+rule_set_nation_rule(World* world, Population* population, const NationType nation, const RuleType rule)
 {
-    const NationType nation = rule_get_judge_nation(population);
-    const PathTable* path = &population->path;
     s32 row;
 
     if (population->nation_rule[nation] == (u8)rule)
@@ -114,24 +101,27 @@ rule_set_judge_rule(const World* world, Population* population, const RuleType r
 
     population->nation_rule[nation] = (u8)rule;
 
-    for (row = 0; row < path->row_count; ++row)
+    for (row = 0; row < population->tasks.row_count; ++row)
     {
-        const s32 actor_id = path->actor_id[row];
-        const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
+        const s32 actor_row = actor_table_find_row(&population->actor, population->tasks.actor_id[row]);
 
         if (population->actor.nation_type[actor_row] == nation)
         {
-            RULE_TABLE[rule].on_given(world, population, actor_id);
+            task_interrupt(world, population, row);
         }
     }
 }
 
 // Documented in src/app/rule.h.
-void
-rule_apply_behavior(const World* world, Population* population, const s32 actor_id)
+RuleType
+rule_get_judge_rule(const Population* population)
 {
-    const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
-    const RuleType rule = (RuleType)population->nation_rule[population->actor.nation_type[actor_row]];
+    return (RuleType)population->nation_rule[rule_get_judge_nation(population)];
+}
 
-    RULE_TABLE[rule].behavior(world, population, actor_id);
+// Documented in src/app/rule.h.
+void
+rule_set_judge_rule(World* world, Population* population, const RuleType rule)
+{
+    rule_set_nation_rule(world, population, rule_get_judge_nation(population), rule);
 }

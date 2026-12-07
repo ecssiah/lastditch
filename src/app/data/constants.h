@@ -62,6 +62,8 @@
 // ----------------------------------------------------------------------------
 #define INITIAL_POPULATION_SIZE (1 << 3)        // Agents spawned per nation.
 #define NATION_HOME_OFFSET 80                   // Distance of each nation's home from the world center.
+#define WANDER_PAUSE_STEPS_MIN 40               // Fewest simulation steps an agent under Gather Home pauses between walks.
+#define WANDER_PAUSE_STEPS_MAX 200              // Most simulation steps an agent under Gather Home pauses between walks.
 #define NATION_WANDER_RADIUS 6                  // Farthest an agent under Gather Home wanders from its nation's home along each axis.
 #define WANDER_GOAL_ATTEMPTS 8                  // Random cells an agent tries when choosing where to wander.
 #define SCAVENGE_FLOOR_RANGE 1                  // Floors below the roof that agents scavenge.
@@ -69,6 +71,8 @@
 #define SCAVENGE_SCAN_STEPS 15                  // Simulation steps between two looks around.
 #define AGENT_TECHNICAL_ABILITY 1               // Gathering work an agent does per simulation step.
 #define GATHER_COST_SERVER 60                   // Gathering work needed to pick up one server block.
+#define HELD_BLOCK_GAP 0.10f                    // Gap between an actor's collider and the block it holds.
+#define HELD_BLOCK_HEIGHT 0.10f                 // Height of a held block's center above the actor's center.
 #define STASH_HEIGHT_MAX (FLOOR_SIZE_Z - 2)     // Highest pile of items on one spot at home.
 #define STASH_ROW_COUNT 7                       // Rows of stash spots in a temple, from back to front.
 #define STASH_COLUMN_COUNT 12                   // Stash spots in each row.

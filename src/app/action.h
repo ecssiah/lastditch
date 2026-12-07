@@ -20,7 +20,7 @@
 // Constants: work schedule size
 // Purpose:   Row count of WORK_TABLE.
 // ----------------------------------------------------------------------------
-#define WORK_COUNT 6                // Rows of WORK_TABLE.
+#define WORK_COUNT 5                // Rows of WORK_TABLE.
 
 // ----------------------------------------------------------------------------
 // State:   Action
@@ -79,29 +79,15 @@ void action_update(Action* action, World* world, Population* population);
 int action_is_due(const Action* action, const WorkRecord* work);
 
 // ----------------------------------------------------------------------------
-// Function: work_decide
-// Purpose:  Decision system. For every row of the decision table: counts the
-//           actor's timer down, and when it expires restarts it and, if the
-//           actor has no route, asks its nation's rule what it does next.
-// Params:   world      - world database the rule acts on
+// Function: work_tasks
+// Purpose:  Task system. Advances every agent's list of tasks.
+// Params:   world      - world database; tasks can change its blocks
 //           population - population database
 // Returns:  nothing
-// Reads:    population.decision, population.path.status; see rule_apply_behavior
-// Writes:   decision.decision_timer; population.random; see rule_apply_behavior
+// Reads:    see task_update
+// Writes:   see task_update
 // ----------------------------------------------------------------------------
-void work_decide(World* world, Population* population);
-
-// ----------------------------------------------------------------------------
-// Function: work_scavenge
-// Purpose:  Scavenge system. Advances the fetching trip of every agent whose
-//           nation is under Scavenge Resources.
-// Params:   world      - world database; agents change its blocks
-//           population - population database
-// Returns:  nothing
-// Reads:    see scavenge_update
-// Writes:   see scavenge_update
-// ----------------------------------------------------------------------------
-void work_scavenge(World* world, Population* population);
+void work_tasks(World* world, Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: work_navigate

@@ -1,0 +1,167 @@
+// ============================================================================
+// File:    src/app/task.c
+// Layer:   app
+// Purpose: Implementation of the task system declared in app/task.h, and of the
+//          simple tasks that belong to no particular behavior.
+// ============================================================================
+
+#include "app/task.h"
+
+#include "app/navigation.h"
+#include "app/population.h"
+#include "app/rule.h"
+#include "app/scavenge.h"
+#include "app/world.h"
+
+// ----------------------------------------------------------------------------
+// Function: task_update_walk
+// Purpose:  Walks an agent to the task's cell: requests the route when the task
+//           starts, then waits for it to finish.
+// Params:   world      - not used
+//           population - population database
+//           row        - row of the agent in the task table
+//           actor_row  - not used
+// Returns:  DONE on arrival, FAILED when there is no way there, else RUNNING.
+// Reads:    the agent's current task, population.path.status
+// Writes:   the task's phase, population.path
+// ----------------------------------------------------------------------------
+static TaskStatus
+task_update_walk(World* world, Population* population, const s32 row, const s32 actor_row)
+{
+    TaskTable* tasks = &population->tasks;
+    const s32 offset = row * TASK_CAPACITY;
+    const s32 actor_id = tasks->actor_id[row];
+    s32 path_row;
+
+    (void)world;
+    (void)actor_row;
+
+    if (tasks->phase[offset] == 0)
+    {
+        tasks->phase[offset] = 1;
+
+        navigation_request(population, actor_id, tasks->x[offset], tasks->y[offset], tasks->floor_number[offset]);
+
+        return TASK_STATUS_RUNNING;
+    }
+
+    path_row = path_table_find_row(&population->path, actor_id);
+
+    if (population->path.status[path_row] == PATH_STATUS_IDLE)
+    {
+        return TASK_STATUS_DONE;
+    }
+
+    return population->path.status[path_row] == PATH_STATUS_UNREACHABLE ? TASK_STATUS_FAILED : TASK_STATUS_RUNNING;
+}
+
+// ----------------------------------------------------------------------------
+// Function: task_update_pause
+// Purpose:  Counts down the steps of a pause.
+// Params:   world      - not used
+//           population - population database
+//           row        - row of the agent in the task table
+//           actor_row  - not used
+// Returns:  DONE when the pause is over, else RUNNING.
+// Reads:    the agent's current task
+// Writes:   the task's counter
+// ----------------------------------------------------------------------------
+static TaskStatus
+task_update_pause(World* world, Population* population, const s32 row, const s32 actor_row)
+{
+    TaskTable* tasks = &population->tasks;
+    const s32 offset = row * TASK_CAPACITY;
+
+    (void)world;
+    (void)actor_row;
+
+    return --tasks->counter[offset] <= 0 ? TASK_STATUS_DONE : TASK_STATUS_RUNNING;
+}
+
+const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
+{
+    // name               update                  finishes when interrupted
+    { "Walk",             task_update_walk,       false },
+    { "Pause",            task_update_pause,      false },
+    { "Search resource",  scavenge_update_search, false },
+    { "Gather block",     scavenge_update_gather, false },
+    { "Stash block",      scavenge_update_stash,  true }
+};
+
+// ----------------------------------------------------------------------------
+// Function: task_step_agent
+// Purpose:  One simulation step of one agent: asks its rule for tasks if it has
+//           none, then works on the current one.
+// Params:   world      - the world to act in
+//           population - population database
+//           row        - row of the agent in the task table
+// Returns:  nothing
+// Reads:    population.tasks, actor.nation_type, population.nation_rule
+// Writes:   population.tasks, and whatever the plan and the task write
+// ----------------------------------------------------------------------------
+static void
+task_step_agent(World* world, Population* population, const s32 row)
+{
+    TaskTable* tasks = &population->tasks;
+    const s32 actor_row = actor_table_find_row(&population->actor, tasks->actor_id[row]);
+    TaskStatus status;
+
+    if (tasks->task_count[row] == 0)
+    {
+        const RuleType rule = (RuleType)population->nation_rule[population->actor.nation_type[actor_row]];
+
+        RULE_TABLE[rule].plan(world, population, row, actor_row);
+
+        if (tasks->task_count[row] == 0)
+        {
+            return;
+        }
+    }
+
+    status = TASK_TABLE[tasks->type[row * TASK_CAPACITY]].update(world, population, row, actor_row);
+
+    if (status == TASK_STATUS_DONE)
+    {
+        task_table_pop_front(tasks, row);
+    }
+    else if (status == TASK_STATUS_FAILED)
+    {
+        tasks->task_count[row] = 0;
+    }
+}
+
+// Documented in src/app/task.h.
+void
+task_update(World* world, Population* population)
+{
+    s32 row;
+
+    for (row = 0; row < population->tasks.row_count; ++row)
+    {
+        task_step_agent(world, population, row);
+    }
+}
+
+// Documented in src/app/task.h.
+void
+task_interrupt(World* world, Population* population, const s32 row)
+{
+    TaskTable* tasks = &population->tasks;
+    s32 keep_count = 0;
+    s32 index;
+
+    for (index = 0; index < tasks->task_count[row]; ++index)
+    {
+        if (TASK_TABLE[tasks->type[row * TASK_CAPACITY + index]].finishes_when_interrupted)
+        {
+            keep_count = index + 1;
+        }
+    }
+
+    tasks->task_count[row] = keep_count;
+
+    if (keep_count == 0)
+    {
+        task_step_agent(world, population, row);
+    }
+}

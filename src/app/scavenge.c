@@ -6,9 +6,10 @@
 
 #include "app/scavenge.h"
 
+#include "app/held_block.h"
 #include "app/navigation.h"
 #include "app/population.h"
-#include "app/rule.h"
+#include "app/task.h"
 #include "app/world.h"
 #include "core/geometry.h"
 
@@ -153,28 +154,24 @@ scavenge_find_top_resource(const World* world, const s32 x, const s32 y, const s
 }
 
 // ----------------------------------------------------------------------------
-// Function: scavenge_request_beside
-// Purpose:  Sends an agent to the walkable cell beside a column that is nearest
-//           to it.
+// Function: scavenge_find_beside
+// Purpose:  Finds the walkable cell beside a column that is nearest to an agent.
 // Params:   world        - the world to read
-//           population   - population database
-//           actor_id     - agent to route
+//           actor        - actor table to read
+//           actor_row    - row of the agent
 //           x            - column along X
 //           y            - column along Y
 //           floor_number - floor of the column
+//           found_x      - receives the cell along X
+//           found_y      - receives the cell along Y
 // Returns:  false when no cell beside the column is walkable.
 // Reads:    world.cell.block_type, actor.position
-// Writes:   population.path
+// Writes:   found_x, found_y
 // ----------------------------------------------------------------------------
 static int
-scavenge_request_beside(const World* world, Population* population, const s32 actor_id, const s32 x, const s32 y, const s32 floor_number)
+scavenge_find_beside(const World* world, const ActorTable* actor, const s32 actor_row, const s32 x, const s32 y, const s32 floor_number, s32* found_x, s32* found_y)
 {
-    const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
-    const f32 actor_x = population->actor.position[AXIS_X][actor_row];
-    const f32 actor_y = population->actor.position[AXIS_Y][actor_row];
     f32 best = f32_infinity();
-    s32 best_x = 0;
-    s32 best_y = 0;
     s32 direction;
 
     for (direction = 0; direction < DIRECTION_UP; ++direction)
@@ -184,27 +181,20 @@ scavenge_request_beside(const World* world, Population* population, const s32 ac
 
         if (world_is_standable(world, cell_x, cell_y, floor_number))
         {
-            const f32 dx = (f32)cell_x + 0.5f - actor_x;
-            const f32 dy = (f32)cell_y + 0.5f - actor_y;
+            const f32 dx = (f32)cell_x + 0.5f - actor->position[AXIS_X][actor_row];
+            const f32 dy = (f32)cell_y + 0.5f - actor->position[AXIS_Y][actor_row];
             const f32 distance = dx * dx + dy * dy;
 
             if (distance < best)
             {
                 best = distance;
-                best_x = cell_x;
-                best_y = cell_y;
+                *found_x = cell_x;
+                *found_y = cell_y;
             }
         }
     }
 
-    if (best == f32_infinity())
-    {
-        return false;
-    }
-
-    navigation_request(population, actor_id, best_x, best_y, floor_number);
-
-    return true;
+    return best < f32_infinity();
 }
 
 // ----------------------------------------------------------------------------
@@ -234,39 +224,6 @@ scavenge_find_stash_height(const World* world, const s32 x, const s32 y)
     return -1;
 }
 
-// ----------------------------------------------------------------------------
-// Function: scavenge_spot_is_occupied
-// Purpose:  Tests whether an actor stands where a block would go.
-// Params:   population - population database
-//           x          - cell along X
-//           y          - cell along Y
-//           z          - cell along Z
-// Returns:  true when the block would overlap an actor's collider.
-// Reads:    actor.position, actor.collider_radius
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static int
-scavenge_spot_is_occupied(const Population* population, const s32 x, const s32 y, const s32 z)
-{
-    const ActorTable* actor = &population->actor;
-    s32 row;
-
-    for (row = 0; row < actor->row_count; ++row)
-    {
-        if (actor->position[AXIS_X][row] + actor->collider_radius[AXIS_X][row] > (f32)x &&
-            actor->position[AXIS_X][row] - actor->collider_radius[AXIS_X][row] < (f32)(x + 1) &&
-            actor->position[AXIS_Y][row] + actor->collider_radius[AXIS_Y][row] > (f32)y &&
-            actor->position[AXIS_Y][row] - actor->collider_radius[AXIS_Y][row] < (f32)(y + 1) &&
-            actor->position[AXIS_Z][row] + actor->collider_radius[AXIS_Z][row] > (f32)z &&
-            actor->position[AXIS_Z][row] - actor->collider_radius[AXIS_Z][row] < (f32)(z + 1))
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
-
 // Documented in src/app/scavenge.h.
 int
 scavenge_get_stash_spot(const NationType nation_type, const s32 spot, s32* x, s32* y)
@@ -287,29 +244,33 @@ scavenge_get_stash_spot(const NationType nation_type, const s32 spot, s32* x, s3
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_spot_is_reserved
-// Purpose:  Tests whether another agent is on its way to start a pile on a spot.
+// Purpose:  Tests whether another agent has chosen a spot to put its block on.
 // Params:   population - population database
-//           row        - row of the asking agent in the scavenge table
+//           row        - row of the asking agent in the task table
 //           x          - spot along X
 //           y          - spot along Y
-// Returns:  true when another agent has chosen the spot.
-// Reads:    population.scavenge
+// Returns:  true when another agent's stash task has chosen the spot.
+// Reads:    population.tasks
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static int
 scavenge_spot_is_reserved(const Population* population, const s32 row, const s32 x, const s32 y)
 {
-    const ScavengeTable* scavenge = &population->scavenge;
+    const TaskTable* tasks = &population->tasks;
     s32 other;
 
-    for (other = 0; other < scavenge->row_count; ++other)
+    for (other = 0; other < tasks->row_count; ++other)
     {
-        if (other != row &&
-            scavenge->stage[other] == SCAVENGE_STAGE_DEPOSIT &&
-            scavenge->target_x[other] == x &&
-            scavenge->target_y[other] == y)
+        s32 index;
+
+        for (index = 0; other != row && index < tasks->task_count[other]; ++index)
         {
-            return true;
+            const s32 offset = other * TASK_CAPACITY + index;
+
+            if (tasks->type[offset] == TASK_TYPE_STASH_BLOCK && tasks->phase[offset] != 0 && tasks->x[offset] == x && tasks->y[offset] == y)
+            {
+                return true;
+            }
         }
     }
 
@@ -318,30 +279,29 @@ scavenge_spot_is_reserved(const Population* population, const s32 row, const s32
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_choose_stash
-// Purpose:  Decides where an agent inside its temple puts its item down, and
-//           sends it beside that spot. It looks first for a pile of the same
-//           block that it can see and that has room, backmost first, and joins
-//           it. If there is none it starts a pile on the backmost spot that is
-//           empty and that nobody else has chosen.
+// Purpose:  Decides where an agent inside its temple places its held block. It
+//           looks first for a pile of the same block that it can see and that
+//           has room, backmost first, and joins it. If there is none it starts a
+//           pile on the backmost spot that is empty and that nobody else has
+//           chosen.
 // Params:   world      - the world to read
 //           population - population database
-//           row        - row of the agent in the scavenge table
-// Returns:  false when there is nowhere to put the item down.
-// Reads:    population.inventory, actor.position, world.cell.block_type
-// Writes:   population.scavenge: target, stage; population.path
+//           row        - row of the agent in the task table
+//           actor_row  - row of the agent in the actor table
+//           found_x    - receives the spot along X
+//           found_y    - receives the spot along Y
+// Returns:  false when there is nowhere to place the block.
+// Reads:    actor.held_block, actor.position, world.cell.block_type, population.tasks
+// Writes:   found_x, found_y
 // ----------------------------------------------------------------------------
 static int
-scavenge_choose_stash(const World* world, Population* population, const s32 row)
+scavenge_choose_stash(const World* world, const Population* population, const s32 row, const s32 actor_row, s32* found_x, s32* found_y)
 {
-    ScavengeTable* scavenge = &population->scavenge;
-    const InventoryTable* inventory = &population->inventory;
-    const s32 actor_id = scavenge->actor_id[row];
-    const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
-    const s32 inventory_row = inventory_table_find_row(inventory, actor_id);
-    const NationType nation = population->actor.nation_type[actor_row];
-    const BlockType item = inventory->item[inventory_row * INVENTORY_CAPACITY + inventory->item_count[inventory_row] - 1];
-    const f32 actor_x = population->actor.position[AXIS_X][actor_row];
-    const f32 actor_y = population->actor.position[AXIS_Y][actor_row];
+    const ActorTable* actor = &population->actor;
+    const NationType nation = actor->nation_type[actor_row];
+    const BlockType held_block = actor->held_block[actor_row];
+    const f32 actor_x = actor->position[AXIS_X][actor_row];
+    const f32 actor_y = actor->position[AXIS_Y][actor_row];
     s32 pass;
 
     // The first pass joins a pile; the second starts one.
@@ -365,7 +325,7 @@ scavenge_choose_stash(const World* world, Population* population, const s32 row)
             if (pass == 0)
             {
                 if (is_empty ||
-                    world_get_block_type(world, x, y, ROOF_Z + 1) != item ||
+                    world_get_block_type(world, x, y, ROOF_Z + 1) != held_block ||
                     scavenge_find_stash_height(world, x, y) < 0 ||
                     !scavenge_line_of_sight(world, ROOF_FLOOR_NUMBER, actor_x, actor_y, x, y))
                 {
@@ -377,36 +337,20 @@ scavenge_choose_stash(const World* world, Population* population, const s32 row)
                 continue;
             }
 
-            if (scavenge_request_beside(world, population, actor_id, x, y, ROOF_FLOOR_NUMBER))
-            {
-                scavenge->target_x[row] = x;
-                scavenge->target_y[row] = y;
-                scavenge->stage[row] = (u8)SCAVENGE_STAGE_DEPOSIT;
+            *found_x = x;
+            *found_y = y;
 
-                return true;
-            }
+            return true;
         }
     }
 
     return false;
 }
 
-// ----------------------------------------------------------------------------
-// Function: scavenge_return_home
-// Purpose:  Sends an agent carrying an item to the entrance of its temple, from
-//           where it can see what is stacked inside.
-// Params:   population - population database
-//           row        - row of the agent in the scavenge table
-// Returns:  nothing
-// Reads:    actor.nation_type, NATION_DIRECTION
-// Writes:   population.scavenge: stage; population.path
-// ----------------------------------------------------------------------------
-static void
-scavenge_return_home(Population* population, const s32 row)
+// Documented in src/app/scavenge.h.
+void
+scavenge_append_stash_tasks(Population* population, const s32 row, const s32 actor_row)
 {
-    ScavengeTable* scavenge = &population->scavenge;
-    const s32 actor_id = scavenge->actor_id[row];
-    const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
     const IBounds2 entrance = nation_get_layout_bounds(
         population->actor.nation_type[actor_row],
         TEMPLE_ENTRANCE_DEPTH,
@@ -415,29 +359,31 @@ scavenge_return_home(Population* population, const s32 row)
         1
     );
 
-    scavenge->stage[row] = (u8)SCAVENGE_STAGE_RETURN;
-    scavenge->stash_retry_timer[row] = 0;
-
-    navigation_request(population, actor_id, entrance.min.x, entrance.min.y, ROOF_FLOOR_NUMBER);
+    task_table_append(&population->tasks, row, TASK_TYPE_WALK, entrance.min.x, entrance.min.y, ROOF_FLOOR_NUMBER, 0);
+    task_table_append(&population->tasks, row, TASK_TYPE_STASH_BLOCK, 0, 0, ROOF_FLOOR_NUMBER, 0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: scavenge_descend
-// Purpose:  Sends an agent to the elevator on the floor being scavenged.
-// Params:   population - population database
-//           row        - row of the agent in the scavenge table
-// Returns:  nothing
-// Reads:    population.scavenge.actor_id
-// Writes:   population.scavenge: stage; population.path
-// ----------------------------------------------------------------------------
-static void
-scavenge_descend(Population* population, const s32 row)
+// Documented in src/app/scavenge.h.
+void
+scavenge_plan(World* world, Population* population, const s32 row, const s32 actor_row)
 {
-    ScavengeTable* scavenge = &population->scavenge;
+    const s32 floor_number = scavenge_get_floor();
+    const s32 actor_floor = world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row]));
 
-    scavenge->stage[row] = (u8)SCAVENGE_STAGE_DESCEND;
+    (void)world;
 
-    navigation_request(population, scavenge->actor_id[row], ELEVATOR_LINK_X, ELEVATOR_LINK_Y - 1, scavenge_get_floor());
+    if (population->actor.held_block[actor_row] != BLOCK_TYPE_NONE)
+    {
+        scavenge_append_stash_tasks(population, row, actor_row);
+        return;
+    }
+
+    if (actor_floor != floor_number)
+    {
+        task_table_append(&population->tasks, row, TASK_TYPE_WALK, ELEVATOR_LINK_X, ELEVATOR_LINK_Y - 1, floor_number, 0);
+    }
+
+    task_table_append(&population->tasks, row, TASK_TYPE_SEARCH_RESOURCE, 0, 0, floor_number, 0);
 }
 
 // ----------------------------------------------------------------------------
@@ -445,7 +391,7 @@ scavenge_descend(Population* population, const s32 row)
 // Purpose:  Sends a searching agent to a random walkable cell of its floor.
 // Params:   world      - the world to read
 //           population - population database
-//           row        - row of the agent in the scavenge table
+//           actor_id   - agent to route
 // Returns:  nothing
 // Reads:    world.area, world.area_floor_index, world.cell.block_type
 // Writes:   population.path, population.random
@@ -453,7 +399,7 @@ scavenge_descend(Population* population, const s32 row)
 //           next step.
 // ----------------------------------------------------------------------------
 static void
-scavenge_wander(const World* world, Population* population, const s32 row)
+scavenge_wander(const World* world, Population* population, const s32 actor_id)
 {
     const s32 floor_number = scavenge_get_floor();
     s32 area_count;
@@ -468,307 +414,145 @@ scavenge_wander(const World* world, Population* population, const s32 row)
 
         if (world_is_standable(world, x, y, floor_number))
         {
-            navigation_request(population, population->scavenge.actor_id[row], x, y, floor_number);
+            navigation_request(population, actor_id, x, y, floor_number);
             return;
         }
     }
 }
 
 // Documented in src/app/scavenge.h.
-void
-scavenge_begin(const World* world, Population* population, const s32 actor_id)
+TaskStatus
+scavenge_update_search(World* world, Population* population, const s32 row, const s32 actor_row)
 {
-    const s32 row = scavenge_table_find_row(&population->scavenge, actor_id);
-    const s32 inventory_row = inventory_table_find_row(&population->inventory, actor_id);
-
-    (void)world;
-
-    if (row == TABLE_ROW_NONE)
-    {
-        return;
-    }
-
-    population->scavenge.gather_progress[row] = 0;
-    population->scavenge.scan_timer[row] = 0;
-    population->scavenge.stash_retry_timer[row] = 0;
-
-    if (inventory_row != TABLE_ROW_NONE && population->inventory.item_count[inventory_row] > 0)
-    {
-        scavenge_return_home(population, row);
-    }
-    else
-    {
-        scavenge_descend(population, row);
-    }
-}
-
-// ----------------------------------------------------------------------------
-// Function: scavenge_update_search
-// Purpose:  One step of a searching agent: looks around every so often, heads
-//           for a resource it can see, and otherwise keeps wandering.
-// Params:   world      - the world to read
-//           population - population database
-//           row        - row of the agent in the scavenge table
-//           actor_row  - row of the agent in the actor table
-//           is_idle    - whether the agent has no route to walk
-// Returns:  nothing
-// Reads:    actor.position, actor.is_kinematic, world.cell.block_type
-// Writes:   population.scavenge, population.path, population.random
-// ----------------------------------------------------------------------------
-static void
-scavenge_update_search(const World* world, Population* population, const s32 row, const s32 actor_row, const int is_idle)
-{
-    ScavengeTable* scavenge = &population->scavenge;
+    TaskTable* tasks = &population->tasks;
     const ActorTable* actor = &population->actor;
-    const s32 floor_number = scavenge_get_floor();
+    const s32 offset = row * TASK_CAPACITY;
+    const s32 actor_id = tasks->actor_id[row];
+    const s32 floor_number = tasks->floor_number[offset];
+    const u8 status = population->path.status[path_table_find_row(&population->path, actor_id)];
 
-    if (scavenge->scan_timer[row] > 0)
+    if (tasks->counter[offset] > 0)
     {
-        --scavenge->scan_timer[row];
+        --tasks->counter[offset];
     }
     else if (!actor->is_kinematic[actor_row])
     {
         s32 x;
         s32 y;
+        s32 beside_x;
+        s32 beside_y;
 
-        scavenge->scan_timer[row] = SCAVENGE_SCAN_STEPS;
+        tasks->counter[offset] = SCAVENGE_SCAN_STEPS;
 
         if (scavenge_find_visible_resource(world, floor_number, actor->position[AXIS_X][actor_row], actor->position[AXIS_Y][actor_row], &x, &y) &&
-            scavenge_request_beside(world, population, scavenge->actor_id[row], x, y, floor_number))
+            scavenge_find_beside(world, actor, actor_row, x, y, floor_number, &beside_x, &beside_y))
         {
-            scavenge->target_x[row] = x;
-            scavenge->target_y[row] = y;
-            scavenge->stage[row] = (u8)SCAVENGE_STAGE_APPROACH;
+            // The search is over: this task becomes the two that act on it.
+            task_table_pop_front(tasks, row);
+            task_table_push_front(tasks, row, TASK_TYPE_GATHER_BLOCK, x, y, floor_number, 0);
+            task_table_push_front(tasks, row, TASK_TYPE_WALK, beside_x, beside_y, floor_number, 0);
 
-            return;
+            return TASK_STATUS_RUNNING;
         }
     }
 
-    if (is_idle)
+    if (status == PATH_STATUS_IDLE || status == PATH_STATUS_UNREACHABLE)
     {
-        scavenge_wander(world, population, row);
-    }
-}
-
-// ----------------------------------------------------------------------------
-// Function: scavenge_update_gather
-// Purpose:  One step of work on a resource. When the work reaches the block's
-//           gathering cost, the block leaves the world for the agent's
-//           inventory and the agent sets off home. A resource that has gone
-//           meanwhile sends the agent back to searching.
-// Params:   world      - the world to edit
-//           population - population database
-//           row        - row of the agent in the scavenge table
-// Returns:  nothing
-// Reads:    world.cell.block_type, population.scavenge
-// Writes:   population.scavenge, population.inventory, population.path,
-//           population.random, world blocks
-// ----------------------------------------------------------------------------
-static void
-scavenge_update_gather(World* world, Population* population, const s32 row)
-{
-    ScavengeTable* scavenge = &population->scavenge;
-    const s32 floor_number = scavenge_get_floor();
-    const s32 x = scavenge->target_x[row];
-    const s32 y = scavenge->target_y[row];
-    const s32 z = scavenge_find_top_resource(world, x, y, floor_number);
-    s32 inventory_row;
-    BlockType block_type;
-
-    if (z < 0)
-    {
-        scavenge->stage[row] = (u8)SCAVENGE_STAGE_SEARCH;
-        return;
+        scavenge_wander(world, population, actor_id);
     }
 
-    block_type = world_get_block_type(world, x, y, z);
-    scavenge->gather_progress[row] += scavenge->technical_ability[row];
-
-    if (scavenge->gather_progress[row] < block_get_gather_cost(block_type))
-    {
-        return;
-    }
-
-    inventory_row = inventory_table_find_row(&population->inventory, scavenge->actor_id[row]);
-    scavenge->gather_progress[row] = 0;
-
-    if (inventory_table_add_item(&population->inventory, inventory_row, block_type))
-    {
-        world_edit_block(world, x, y, z, BLOCK_TYPE_NONE);
-    }
-
-    scavenge_return_home(population, row);
-}
-
-// ----------------------------------------------------------------------------
-// Function: scavenge_update_return
-// Purpose:  One step of an agent on its way to the temple entrance. Once there
-//           it chooses where to put its item down, waiting at the entrance and
-//           trying again while there is nowhere.
-// Params:   world      - the world to read
-//           population - population database
-//           row        - row of the agent in the scavenge table
-//           path_row   - row of the agent in the path table
-// Returns:  nothing
-// Reads:    population.path.status, population.scavenge
-// Writes:   population.scavenge, population.path
-// ----------------------------------------------------------------------------
-static void
-scavenge_update_return(const World* world, Population* population, const s32 row, const s32 path_row)
-{
-    ScavengeTable* scavenge = &population->scavenge;
-    const u8 status = population->path.status[path_row];
-
-    if (status == PATH_STATUS_UNREACHABLE)
-    {
-        scavenge_return_home(population, row);
-    }
-    else if (status == PATH_STATUS_IDLE)
-    {
-        if (scavenge->stash_retry_timer[row] > 0)
-        {
-            --scavenge->stash_retry_timer[row];
-        }
-        else if (!scavenge_choose_stash(world, population, row))
-        {
-            scavenge->stash_retry_timer[row] = SCAVENGE_SCAN_STEPS;
-        }
-    }
-}
-
-// ----------------------------------------------------------------------------
-// Function: scavenge_update_deposit
-// Purpose:  One step of an agent walking to its chosen spot. Beside the spot it
-//           puts its item down and goes back for more. It chooses again only if
-//           the spot really cannot take the item any more: its pile filled up
-//           or a different block got there first. Someone standing on the spot
-//           only makes it wait.
-// Params:   world      - the world to edit
-//           population - population database
-//           row        - row of the agent in the scavenge table
-//           path_row   - row of the agent in the path table
-// Returns:  nothing
-// Reads:    world.cell.block_type, actor.position, population.path.status,
-//           population.scavenge
-// Writes:   population.scavenge, population.inventory, population.path,
-//           world blocks
-// ----------------------------------------------------------------------------
-static void
-scavenge_update_deposit(World* world, Population* population, const s32 row, const s32 path_row)
-{
-    ScavengeTable* scavenge = &population->scavenge;
-    InventoryTable* inventory = &population->inventory;
-    const s32 actor_id = scavenge->actor_id[row];
-    const s32 inventory_row = inventory_table_find_row(inventory, actor_id);
-    const u8 status = population->path.status[path_row];
-    const s32 x = scavenge->target_x[row];
-    const s32 y = scavenge->target_y[row];
-    BlockType item;
-    s32 z;
-
-    if (status == PATH_STATUS_UNREACHABLE)
-    {
-        scavenge_return_home(population, row);
-        return;
-    }
-
-    if (status != PATH_STATUS_IDLE)
-    {
-        return;
-    }
-
-    if (scavenge->stash_retry_timer[row] > 0)
-    {
-        --scavenge->stash_retry_timer[row];
-        return;
-    }
-
-    item = inventory->item[inventory_row * INVENTORY_CAPACITY + inventory->item_count[inventory_row] - 1];
-    z = scavenge_find_stash_height(world, x, y);
-
-    if (z < 0 || (z > ROOF_Z + 1 && world_get_block_type(world, x, y, ROOF_Z + 1) != item))
-    {
-        scavenge_return_home(population, row);
-        return;
-    }
-
-    if (scavenge_spot_is_occupied(population, x, y, z))
-    {
-        scavenge->stash_retry_timer[row] = SCAVENGE_SCAN_STEPS;
-        return;
-    }
-
-    world_edit_block(world, x, y, z, inventory_table_take_item(inventory, inventory_row));
-
-    scavenge_descend(population, row);
+    return TASK_STATUS_RUNNING;
 }
 
 // Documented in src/app/scavenge.h.
-void
-scavenge_update(World* world, Population* population)
+TaskStatus
+scavenge_update_gather(World* world, Population* population, const s32 row, const s32 actor_row)
 {
-    ScavengeTable* scavenge = &population->scavenge;
-    const PathTable* path = &population->path;
-    s32 row;
+    TaskTable* tasks = &population->tasks;
+    const s32 offset = row * TASK_CAPACITY;
+    const s32 x = tasks->x[offset];
+    const s32 y = tasks->y[offset];
+    const s32 z = scavenge_find_top_resource(world, x, y, tasks->floor_number[offset]);
 
-    for (row = 0; row < scavenge->row_count; ++row)
+    // A resource that someone else finished off leaves nothing to do here.
+    if (z < 0)
     {
-        const s32 actor_id = scavenge->actor_id[row];
-        const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
-        const s32 path_row = path_table_find_row(path, actor_id);
-        int is_idle;
-
-        if (population->nation_rule[population->actor.nation_type[actor_row]] != (u8)RULE_SCAVENGE)
-        {
-            continue;
-        }
-
-        is_idle = path->status[path_row] == PATH_STATUS_IDLE || path->status[path_row] == PATH_STATUS_UNREACHABLE;
-
-        switch (scavenge->stage[row])
-        {
-            case SCAVENGE_STAGE_DESCEND:
-                if (path->status[path_row] == PATH_STATUS_IDLE)
-                {
-                    scavenge->stage[row] = (u8)SCAVENGE_STAGE_SEARCH;
-                    scavenge->scan_timer[row] = 0;
-                }
-                else if (path->status[path_row] == PATH_STATUS_UNREACHABLE)
-                {
-                    scavenge_descend(population, row);
-                }
-                break;
-
-            case SCAVENGE_STAGE_SEARCH:
-                scavenge_update_search(world, population, row, actor_row, is_idle);
-                break;
-
-            case SCAVENGE_STAGE_APPROACH:
-                if (path->status[path_row] == PATH_STATUS_IDLE)
-                {
-                    scavenge->stage[row] = (u8)SCAVENGE_STAGE_GATHER;
-                    scavenge->gather_progress[row] = 0;
-                }
-                else if (path->status[path_row] == PATH_STATUS_UNREACHABLE)
-                {
-                    scavenge->stage[row] = (u8)SCAVENGE_STAGE_SEARCH;
-                }
-                break;
-
-            case SCAVENGE_STAGE_GATHER:
-                scavenge_update_gather(world, population, row);
-                break;
-
-            case SCAVENGE_STAGE_RETURN:
-                scavenge_update_return(world, population, row, path_row);
-                break;
-
-            case SCAVENGE_STAGE_DEPOSIT:
-                scavenge_update_deposit(world, population, row, path_row);
-                break;
-
-            default:
-                break;
-        }
+        return TASK_STATUS_DONE;
     }
+
+    tasks->counter[offset] += population->actor.technical_ability[actor_row];
+
+    if (tasks->counter[offset] < block_get_gather_cost(world_get_block_type(world, x, y, z)))
+    {
+        return TASK_STATUS_RUNNING;
+    }
+
+    return held_block_pick_up(world, &population->actor, actor_row, x, y, z) ? TASK_STATUS_DONE : TASK_STATUS_FAILED;
+}
+
+// Documented in src/app/scavenge.h.
+TaskStatus
+scavenge_update_stash(World* world, Population* population, const s32 row, const s32 actor_row)
+{
+    TaskTable* tasks = &population->tasks;
+    ActorTable* actor = &population->actor;
+    const s32 offset = row * TASK_CAPACITY;
+    s32 x;
+    s32 y;
+    s32 z;
+
+    if (actor->held_block[actor_row] == BLOCK_TYPE_NONE)
+    {
+        return TASK_STATUS_DONE;
+    }
+
+    if (tasks->counter[offset] > 0)
+    {
+        --tasks->counter[offset];
+        return TASK_STATUS_RUNNING;
+    }
+
+    if (tasks->phase[offset] == 0)
+    {
+        s32 beside_x;
+        s32 beside_y;
+
+        if (scavenge_choose_stash(world, population, row, actor_row, &x, &y) &&
+            scavenge_find_beside(world, actor, actor_row, x, y, ROOF_FLOOR_NUMBER, &beside_x, &beside_y))
+        {
+            tasks->phase[offset] = 1;
+            tasks->x[offset] = x;
+            tasks->y[offset] = y;
+
+            task_table_push_front(tasks, row, TASK_TYPE_WALK, beside_x, beside_y, ROOF_FLOOR_NUMBER, 0);
+        }
+        else
+        {
+            tasks->counter[offset] = SCAVENGE_SCAN_STEPS;
+        }
+
+        return TASK_STATUS_RUNNING;
+    }
+
+    x = tasks->x[offset];
+    y = tasks->y[offset];
+    z = scavenge_find_stash_height(world, x, y);
+
+    // The agent chooses again only if the spot really cannot take the block:
+    // its pile filled up or a different block got there first.
+    if (z < 0 || (z > ROOF_Z + 1 && world_get_block_type(world, x, y, ROOF_Z + 1) != actor->held_block[actor_row]))
+    {
+        tasks->phase[offset] = 0;
+        return TASK_STATUS_RUNNING;
+    }
+
+    if (held_block_place(world, actor, actor_row, x, y, z))
+    {
+        return TASK_STATUS_DONE;
+    }
+
+    // Someone is standing on the spot: wait for them to move.
+    tasks->counter[offset] = SCAVENGE_SCAN_STEPS;
+
+    return TASK_STATUS_RUNNING;
 }

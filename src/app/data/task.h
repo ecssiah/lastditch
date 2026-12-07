@@ -1,0 +1,139 @@
+// ============================================================================
+// File:    src/app/data/task.h
+// Layer:   app
+// Purpose: The task table: the ordered list of things each agent is doing and
+//          means to do next.
+// ============================================================================
+
+#ifndef APP_DATA_TASK_H
+#define APP_DATA_TASK_H
+
+#include "core/table.h"
+#include "core/types.h"
+
+// ----------------------------------------------------------------------------
+// Constants: task limits
+// Purpose:   How long an agent's list of tasks can be. Plans are short, so a
+//            list that outgrows this is a programming error.
+// ----------------------------------------------------------------------------
+#define TASK_CAPACITY 8                 // Tasks one agent can have at once.
+
+// ----------------------------------------------------------------------------
+// Enum:    TaskType
+// Purpose: Domain of TaskTable.type and key of TASK_TABLE: what a task is.
+// ----------------------------------------------------------------------------
+typedef enum TaskType
+{
+    TASK_TYPE_WALK,                 // Walk to a cell on a floor.
+    TASK_TYPE_PAUSE,                // Stand still for a number of simulation steps.
+    TASK_TYPE_SEARCH_RESOURCE,      // Wander the floor being scavenged until a resource comes into sight.
+    TASK_TYPE_GATHER_BLOCK,         // Work on a resource until its top block can be picked up.
+    TASK_TYPE_STASH_BLOCK,          // Choose a spot at home and place the held block there.
+    TASK_TYPE_COUNT                 // Number of task types.
+} TaskType;
+
+// ----------------------------------------------------------------------------
+// Table:    TaskTable
+// Purpose:  The tasks of each agent, in order. The first is the one it is doing;
+//           the rest are what it means to do afterwards. An agent with no tasks
+//           asks its nation's rule for more.
+// Key:      actor_id
+// Order:    clustered on actor_id, ascending; rows are only ever appended
+// Lifetime: filled by population_init; updated by the task system; released by
+//           task_table_free
+// Notes:    Every per-task column holds TASK_CAPACITY entries per row, starting
+//           at row * TASK_CAPACITY; entry 0 is the current task. An agent has a
+//           row here exactly when it steers itself, so the judge has none.
+// ----------------------------------------------------------------------------
+typedef struct TaskTable
+{
+    s32 row_count;                  // Number of rows stored.
+    s32 row_capacity;               // Number of rows the columns can hold.
+    s32* actor_id;                  // [PK] [FK -> ActorTable.actor_id] Agent the tasks belong to.
+    s32* task_count;                // Number of tasks the agent has.
+    u8* type;                       // TaskType of each task.
+    u8* phase;                      // How far along each task is; 0 means it has not started.
+    s32* x;                         // Column each task is about along X, when it has one.
+    s32* y;                         // Column each task is about along Y, when it has one.
+    s32* floor_number;              // Floor each task is about, when it has one.
+    s32* counter;                   // Work done or simulation steps left on each task.
+} TaskTable;
+
+// ----------------------------------------------------------------------------
+// Function: task_table_insert
+// Purpose:  Appends an agent with no tasks.
+// Params:   table    - table to insert into
+//           actor_id - key of the agent; must be greater than every key in the
+//                      table
+// Returns:  The row at which the entry was stored.
+// Reads:    arguments only
+// Writes:   table: every column, row_count
+// ----------------------------------------------------------------------------
+s32 task_table_insert(TaskTable* table, s32 actor_id);
+
+// ----------------------------------------------------------------------------
+// Function: task_table_find_row
+// Purpose:  Looks up an agent's tasks.
+// Params:   table    - table to search
+//           actor_id - key to look up
+// Returns:  The row, or TABLE_ROW_NONE.
+// Reads:    table.actor_id
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 task_table_find_row(const TaskTable* table, s32 actor_id);
+
+// ----------------------------------------------------------------------------
+// Function: task_table_append
+// Purpose:  Adds a task to the end of an agent's list.
+// Params:   table        - table to edit
+//           row          - row of the agent
+//           type         - type of the task
+//           x            - column of the task along X
+//           y            - column of the task along Y
+//           floor_number - floor of the task
+//           counter      - starting value of the task's counter
+// Returns:  nothing
+// Reads:    table.task_count
+// Writes:   the agent's task columns, table.task_count
+// ----------------------------------------------------------------------------
+void task_table_append(TaskTable* table, s32 row, TaskType type, s32 x, s32 y, s32 floor_number, s32 counter);
+
+// ----------------------------------------------------------------------------
+// Function: task_table_push_front
+// Purpose:  Puts a task in front of an agent's list: it becomes the current
+//           task, and the one that was current resumes when it is done.
+// Params:   table        - table to edit
+//           row          - row of the agent
+//           type         - type of the task
+//           x            - column of the task along X
+//           y            - column of the task along Y
+//           floor_number - floor of the task
+//           counter      - starting value of the task's counter
+// Returns:  nothing
+// Reads:    the agent's task columns
+// Writes:   the agent's task columns, table.task_count
+// ----------------------------------------------------------------------------
+void task_table_push_front(TaskTable* table, s32 row, TaskType type, s32 x, s32 y, s32 floor_number, s32 counter);
+
+// ----------------------------------------------------------------------------
+// Function: task_table_pop_front
+// Purpose:  Removes an agent's current task; the next one becomes current.
+// Params:   table - table to edit
+//           row   - row of the agent; must have a task
+// Returns:  nothing
+// Reads:    the agent's task columns
+// Writes:   the agent's task columns, table.task_count
+// ----------------------------------------------------------------------------
+void task_table_pop_front(TaskTable* table, s32 row);
+
+// ----------------------------------------------------------------------------
+// Function: task_table_free
+// Purpose:  Releases the storage of the table and resets it to empty.
+// Params:   table - table to release
+// Returns:  nothing
+// Reads:    table
+// Writes:   table
+// ----------------------------------------------------------------------------
+void task_table_free(TaskTable* table);
+
+#endif
