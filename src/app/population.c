@@ -57,12 +57,12 @@ population_init_judge(Population* population)
 // Function: population_init_agents
 // Purpose:  Inserts the agents of every nation at random cells around the
 //           nation's home, facing random headings, and registers each in
-//           the decision and path tables.
+//           the decision, path, inventory and scavenge tables.
 // Params:   population - population to extend
 // Returns:  nothing
-// Reads:    NATION_TABLE, NATION_TYPE_NAME
+// Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, NATION_TYPE_NAME
 // Writes:   population.actor, population.decision, population.path,
-//           population.random
+//           population.inventory, population.scavenge, population.random
 // ----------------------------------------------------------------------------
 static void
 population_init_agents(Population* population)
@@ -72,7 +72,8 @@ population_init_agents(Population* population)
 
     for (nation_row = 0; nation_row < NATION_TYPE_COUNT; ++nation_row)
     {
-        const NationRecord* nation = &NATION_TABLE[nation_row];
+        const NationType nation_type = NATION_SPAWN_ORDER[nation_row];
+        const IVec3 home = nation_get_home(nation_type);
 
         for (agent_index = 0; agent_index < INITIAL_POPULATION_SIZE; ++agent_index)
         {
@@ -81,9 +82,9 @@ population_init_agents(Population* population)
             IVec3 rotation;
             Vec3 rotation_degrees;
 
-            position.x = nation->home_coordinate.x - 6 + random_uniform_s32(&population->random, 0, 11);
-            position.y = nation->home_coordinate.y - 6 + random_uniform_s32(&population->random, 0, 11);
-            position.z = nation->home_coordinate.z + 4;
+            position.x = home.x - 6 + random_uniform_s32(&population->random, 0, 11);
+            position.y = home.y - 6 + random_uniform_s32(&population->random, 0, 11);
+            position.z = home.z + 4;
 
             rotation.x = 0;
             rotation.y = 0;
@@ -93,7 +94,7 @@ population_init_agents(Population* population)
 
             agent.actor_id = sequence_next(&population->actor.id_sequence);
             agent.actor_type = ACTOR_TYPE_AGENT;
-            agent.nation_type = nation->nation_type;
+            agent.nation_type = nation_type;
             agent.move_speed = ACTOR_DEFAULT_MOVE_SPEED;
             agent.turn_speed = ACTOR_DEFAULT_TURN_SPEED;
             agent.position = vec3_from_ivec3(position);
@@ -113,10 +114,12 @@ population_init_agents(Population* population)
             actor_table_insert(&population->actor, &agent);
             decision_table_insert(&population->decision, agent.actor_id, 0);
             path_table_insert(&population->path, agent.actor_id);
+            inventory_table_insert(&population->inventory, agent.actor_id);
+            scavenge_table_insert(&population->scavenge, agent.actor_id, AGENT_TECHNICAL_ABILITY);
 
             LOG_INFO(
                 "Generated %s agent, ID: %i, at (%.1f %.1f %.1f)",
-                NATION_TYPE_NAME[nation->nation_type],
+                NATION_TYPE_NAME[nation_type],
                 (int)agent.actor_id,
                 (double)agent.position.x,
                 (double)agent.position.y,
@@ -148,6 +151,8 @@ population_quit(Population* population)
     decision_table_free(&population->decision);
     path_table_free(&population->path);
     navigation_search_free(&population->search);
+    inventory_table_free(&population->inventory);
+    scavenge_table_free(&population->scavenge);
 
     population->judge_id = TABLE_KEY_NONE;
 }

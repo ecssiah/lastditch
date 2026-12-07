@@ -25,7 +25,7 @@
 // Constants: platform limits
 // Purpose:   Fixed sizes of the platform's reference tables.
 // ----------------------------------------------------------------------------
-#define PLATFORM_KEY_BINDING_COUNT 10        // Rows of PLATFORM_KEY_BINDING_TABLE.
+#define PLATFORM_KEY_BINDING_COUNT 13        // Rows of PLATFORM_KEY_BINDING_TABLE.
 #define PLATFORM_MOUSE_BINDING_COUNT 3      // Rows of PLATFORM_MOUSE_BINDING_TABLE.
 
 // ----------------------------------------------------------------------------
@@ -46,9 +46,12 @@ typedef enum ButtonType
     BUTTON_TYPE_MOUSE_3,            // Middle mouse button.
     BUTTON_TYPE_S,                  // Move backward.
     BUTTON_TYPE_SPACE,              // Jump.
-    BUTTON_TYPE_TAB,                // Toggle between the judge and the free camera.
+    BUTTON_TYPE_TAB,                // Open or close the primary menu.
+    BUTTON_TYPE_F,                  // Toggle between the judge and the free camera.
+    BUTTON_TYPE_1,                  // First page of the primary menu.
+    BUTTON_TYPE_2,                  // Second page of the primary menu.
+    BUTTON_TYPE_3,                  // Third page of the primary menu.
     BUTTON_TYPE_Q,                  // Fly down (free camera).
-    BUTTON_TYPE_P,                  // Toggle the path test.
     BUTTON_TYPE_W,                  // Move forward.
     BUTTON_TYPE_COUNT               // Number of buttons.
 } ButtonType;
@@ -104,6 +107,9 @@ typedef struct Platform
     f64 frame_time;                             // delta_time limited to FRAME_TIME_MAX; what the simulation consumes.
     f64 pointer_delta_x;                        // Horizontal pointer motion accumulated this frame.
     f64 pointer_delta_y;                        // Vertical pointer motion accumulated this frame.
+    f32 pointer_x;                              // Pointer position from the drawable's left edge, in pixels.
+    f32 pointer_y;                              // Pointer position from the drawable's top edge, in pixels.
+    int pointer_captured;                       // True while the mouse turns the camera and the cursor is hidden.
     s32 window_width;                           // Drawable width, in pixels.
     s32 window_height;                          // Drawable height, in pixels.
     f32 aspect_ratio;                           // Drawable width divided by height.
@@ -147,6 +153,31 @@ void platform_quit(Platform* platform);
 // Writes:   platform
 // ----------------------------------------------------------------------------
 void platform_begin_frame(Platform* platform);
+
+// ----------------------------------------------------------------------------
+// Function: platform_set_pointer_captured
+// Purpose:  Hands the mouse to the camera, hiding the cursor, or frees it so
+//           that it points at things on the screen.
+// Params:   platform - platform state
+//           captured - true to capture the mouse, false to free it
+// Returns:  nothing
+// Reads:    platform.pointer_captured, platform.window
+// Writes:   platform.pointer_captured, platform.ignore_pointer_delta; the
+//           window's mouse mode
+// Notes:    Does nothing when the state does not change. The next frame's
+//           pointer motion is discarded, so the camera does not jump.
+// ----------------------------------------------------------------------------
+void platform_set_pointer_captured(Platform* platform, int captured);
+
+// ----------------------------------------------------------------------------
+// Function: platform_request_quit
+// Purpose:  Asks the application to stop after the current frame.
+// Params:   platform - platform state
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   platform.active
+// ----------------------------------------------------------------------------
+void platform_request_quit(Platform* platform);
 
 // ----------------------------------------------------------------------------
 // Function: platform_get_framebuffer_size

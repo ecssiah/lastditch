@@ -11,6 +11,7 @@
 
 #include "app/action.h"
 #include "app/control.h"
+#include "app/menu.h"
 #include "app/population.h"
 #include "app/render.h"
 #include "app/world.h"
@@ -32,6 +33,7 @@ typedef struct App
     World world;                    // World database.
     Population population;          // Population database.
     Control control;                // Player control and camera.
+    Menu menu;                      // The primary menu.
     Render render;                  // Renderer.
 } App;
 

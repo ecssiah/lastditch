@@ -160,6 +160,31 @@ typedef struct ModelContext
 } ModelContext;
 
 // ----------------------------------------------------------------------------
+// Table:    UiVertexTable
+// Purpose:  The vertices of this frame's screen panels, six per panel.
+// Key:      row number
+// Order:    the order of the panels, which is their drawing order
+// Lifetime: emptied and refilled every frame; keeps its storage between
+//           frames; released by render_quit
+// ----------------------------------------------------------------------------
+typedef struct UiVertexTable
+{
+    s32 row_count;                  // Number of vertices this frame.
+    s32 row_capacity;               // Number of vertices the column can hold.
+    UiVertex* vertex;               // Panel corners, in GPU layout.
+} UiVertexTable;
+
+// ----------------------------------------------------------------------------
+// State:   UiContext
+// Purpose: GPU resources of the screen panels.
+// ----------------------------------------------------------------------------
+typedef struct UiContext
+{
+    DynamicGpuBuffer vertex_buffer; // This frame's panel vertices.
+    UiVertexTable vertex;           // Staging: this frame's panel vertices.
+} UiContext;
+
+// ----------------------------------------------------------------------------
 // State:   TextContext
 // Purpose: GPU and SDL_ttf resources of the screen text.
 // ----------------------------------------------------------------------------

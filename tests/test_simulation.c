@@ -410,8 +410,6 @@ test_simulation_schedule(World* world, Population* population)
 
     action.tick_count = 0;
 
-    population->path_test_active = true;
-
     for (step = 0; step < TEST_SIMULATION_STEP_COUNT; ++step)
     {
         action_update(&action, world, population);
@@ -473,8 +471,8 @@ test_simulation_schedule(World* world, Population* population)
             f32_abs(position.y - (f32)spawn->y) > 0.5f;
     }
 
-    // The path test keeps agents walking: in thirty seconds most of them have
-    // left their spawn cell. (The exact paths depend on the platform's math library, so
+    // Agents wander: in thirty seconds most of them have left their spawn
+    // cell. (The exact paths depend on the platform's math library, so
     // only the tendency is checked.)
     TEST_CHECK(moved_count > (TEST_SPAWN_COUNT - 1) / 2);
 }
@@ -551,7 +549,7 @@ test_simulation_control(Population* population)
 
     // With nothing pressed the camera sits at the judge's eyes and the
     // projection follows the platform's aspect ratio.
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(control.position.x, actor->position[AXIS_X][judge_row], 0.0f);
     TEST_CHECK_F32(control.position.z, actor->position[AXIS_Z][judge_row] + 0.7f, 0.0f);
@@ -559,36 +557,35 @@ test_simulation_control(Population* population)
     TEST_CHECK_F32(actor->velocity[AXIS_X][judge_row], 0.0f, 0.0f);
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], 0.0f, 0.0f);
 
+    // While the menu holds the input, the judge takes no orders and the camera
+    // toggle does nothing, whatever is pressed.
+    test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_SPACE);
+    control_update(&control, &platform, population, false);
+    TEST_CHECK_F32(actor->velocity[AXIS_X][judge_row], 0.0f, 0.0f);
+    TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], 0.0f, 0.0f);
+
+    test_simulation_press(&platform, BUTTON_TYPE_F, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, false);
+    test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, false);
+    TEST_CHECK_S32(control.actor_id, population->judge_id);
+
     // The judge faces +Y (yaw 90): forward is +Y, strafing right is +X,
     // and a diagonal is no faster than a straight line.
-    // The path test toggles once per press, however long the key is held.
-    TEST_CHECK_S32(population->path_test_active, 0);
-    test_simulation_press(&platform, BUTTON_TYPE_P, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
-    TEST_CHECK(population->path_test_active);
-    test_simulation_press(&platform, BUTTON_TYPE_P, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
-    TEST_CHECK(population->path_test_active);
-    test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
-    test_simulation_press(&platform, BUTTON_TYPE_P, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
-    TEST_CHECK_S32(population->path_test_active, 0);
-
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->velocity[AXIS_X][judge_row], 0.0f, 1e-5f);
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], JUDGE_DEFAULT_MOVE_SPEED, 1e-5f);
 
     test_simulation_press(&platform, BUTTON_TYPE_D, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->velocity[AXIS_X][judge_row], JUDGE_DEFAULT_MOVE_SPEED, 1e-5f);
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], 0.0f, 1e-5f);
 
     test_simulation_press(&platform, BUTTON_TYPE_S, BUTTON_TYPE_A);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK(actor->velocity[AXIS_X][judge_row] < 0.0f && actor->velocity[AXIS_Y][judge_row] < 0.0f);
     TEST_CHECK_F32(
@@ -601,7 +598,7 @@ test_simulation_control(Population* population)
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 100.0;
     platform.pointer_delta_y = -50.0;
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], JUDGE_DEFAULT_MOVE_SPEED, 1e-5f);
     TEST_CHECK_F32(actor->rotation_target[AXIS_Z][judge_row], 90.0f - 100.0f * CAMERA_SENSITIVITY_X, 1e-4f);
@@ -611,13 +608,13 @@ test_simulation_control(Population* population)
     // Pitch is limited.
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_y = -10000.0;
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->rotation_target[AXIS_X][judge_row], CAMERA_PITCH_LIMIT, 0.0f);
 
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_y = 30000.0;
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->rotation_target[AXIS_X][judge_row], -CAMERA_PITCH_LIMIT, 0.0f);
 
@@ -625,39 +622,39 @@ test_simulation_control(Population* population)
     before = actor_table_get_rotation_target(actor, judge_row);
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 0.000001;
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->rotation_target[AXIS_Z][judge_row], before.z, 0.0f);
 
     // A jump needs the actor to be grounded and fires on the press only.
     actor->is_grounded[judge_row] = 0;
     test_simulation_press(&platform, BUTTON_TYPE_SPACE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->velocity[AXIS_Z][judge_row], 0.0f, 0.0f);
 
     actor->is_grounded[judge_row] = 1;
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
     test_simulation_press(&platform, BUTTON_TYPE_SPACE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->velocity[AXIS_Z][judge_row], ACTOR_DEFAULT_JUMP_SPEED, 0.0f);
 
     actor->velocity[AXIS_Z][judge_row] = 1.0f;
     test_simulation_press(&platform, BUTTON_TYPE_SPACE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(actor->velocity[AXIS_Z][judge_row], 1.0f, 0.0f);
 
     // Releasing Tab lets go of the judge, which stops where it stands.
-    test_simulation_press(&platform, BUTTON_TYPE_TAB, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    test_simulation_press(&platform, BUTTON_TYPE_F, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_S32(control.actor_id, population->judge_id);
 
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
     TEST_CHECK_F32(actor->move_speed[judge_row], 0.0f, 0.0f);
@@ -667,14 +664,14 @@ test_simulation_control(Population* population)
     // direction, and the judge is no longer driven.
     before = control.position;
     test_simulation_press(&platform, BUTTON_TYPE_E, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(control.position.z - before.z, DEBUG_CONTROL_SPEED * FIXED_FRAME_TIME_32, 1e-5f);
     TEST_CHECK_F32(control.position.x, before.x, 1e-5f);
 
     before = control.position;
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(
         vec3_length(vec3_subtract(control.position, before)),
@@ -689,15 +686,15 @@ test_simulation_control(Population* population)
     test_simulation_press(&platform, BUTTON_TYPE_Q, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 10.0;
     before = control.rotation;
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_F32(control.rotation.z, before.z - 10.0f * CAMERA_SENSITIVITY_X, 1e-4f);
 
     // Tab again takes the judge back and restores its speed.
-    test_simulation_press(&platform, BUTTON_TYPE_TAB, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    test_simulation_press(&platform, BUTTON_TYPE_F, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, true);
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population);
+    control_update(&control, &platform, population, true);
 
     TEST_CHECK_S32(control.actor_id, population->judge_id);
     TEST_CHECK_F32(actor->move_speed[judge_row], JUDGE_DEFAULT_MOVE_SPEED, 0.0f);

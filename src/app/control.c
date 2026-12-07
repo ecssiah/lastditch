@@ -25,20 +25,26 @@
 // ----------------------------------------------------------------------------
 // Function: control_gather_inputs
 // Purpose:  Decodes this frame's button and pointer state into intent.
-// Params:   control  - control state
-//           platform - source of button and pointer input
+// Params:   control       - control state
+//           platform      - source of button and pointer input
+//           input_enabled - false to decode no intent at all
 // Returns:  nothing
 // Reads:    platform: buttons, pointer deltas
 // Writes:   control.input
 // ----------------------------------------------------------------------------
 static void
-control_gather_inputs(Control* control, const Platform* platform)
+control_gather_inputs(Control* control, const Platform* platform, const int input_enabled)
 {
     Inputs* input = &control->input;
 
     input->move = vec3_make(0.0f, 0.0f, 0.0f);
     input->rotate = vec2_make(0.0f, 0.0f);
     input->jump = 0.0f;
+
+    if (!input_enabled)
+    {
+        return;
+    }
 
     if (platform_button_is_down(platform, BUTTON_TYPE_A))
     {
@@ -272,7 +278,7 @@ control_init(Control* control, const Population* population)
 
 // Documented in src/app/control.h.
 void
-control_update(Control* control, const Platform* platform, Population* population)
+control_update(Control* control, const Platform* platform, Population* population, const int input_enabled)
 {
     control->projection_matrix = mat4_projection(
         f32_to_radians(CONTROL_FIELD_OF_VIEW),
@@ -281,17 +287,12 @@ control_update(Control* control, const Platform* platform, Population* populatio
         CONTROL_FAR_PLANE
     );
 
-    if (platform_button_is_released(platform, BUTTON_TYPE_TAB))
+    if (input_enabled && platform_button_is_released(platform, BUTTON_TYPE_F))
     {
         control_toggle_possession(control, population);
     }
 
-    if (platform_button_is_pressed(platform, BUTTON_TYPE_P))
-    {
-        population->path_test_active = !population->path_test_active;
-    }
-
-    control_gather_inputs(control, platform);
+    control_gather_inputs(control, platform, input_enabled);
 
     if (control->actor_id == TABLE_KEY_NONE)
     {

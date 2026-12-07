@@ -6,6 +6,8 @@
 
 #include "app/data/block_reference.h"
 
+#include "app/data/constants.h"
+
 const char* const FACE_TYPE_NAME[FACE_TYPE_COUNT] =
 {
 #define FACE(id, name) #name,
@@ -32,3 +34,10 @@ const FaceType BLOCK_FACE_TYPE[BLOCK_TYPE_COUNT][BLOCK_FACE_COUNT] =
 #undef BLOCK_FACES
 #undef BLOCK
 };
+
+// Documented in src/app/data/block_reference.h.
+s32
+block_get_gather_cost(const BlockType block_type)
+{
+    return block_type >= BLOCK_TYPE_SERVER1 && block_type <= BLOCK_TYPE_SERVER7 ? GATHER_COST_SERVER : 0;
+}

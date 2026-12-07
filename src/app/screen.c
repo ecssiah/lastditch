@@ -9,7 +9,31 @@
 #include <assert.h>
 
 #include "app/data/constants.h"
+#include "app/rule.h"
 #include "app/world.h"
+
+// ----------------------------------------------------------------------------
+// Constants: menu text
+// Purpose:   Where text sits inside the menu's panels, in screen pixels.
+// ----------------------------------------------------------------------------
+#define SCREEN_MENU_TAB_GAP 3.0f            // Gap around each tab.
+#define SCREEN_MENU_TEXT_INSET 18.0f        // Distance of text from the top edge of a tab or button.
+#define SCREEN_MENU_PADDING 28.0f           // Distance of text from the left edge of its panel.
+#define SCREEN_MENU_RULE_TEXT_X 180.0f      // Distance of the current rule's text from the left edge of the page.
+
+// ----------------------------------------------------------------------------
+// Reference: menu colors
+// Purpose:   Colors of the primary menu's panels.
+// Key:       name
+// Order:     none
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+static const Color SCREEN_COLOR_MENU_FRAME = { 0.03f, 0.04f, 0.05f, 0.96f };
+static const Color SCREEN_COLOR_MENU_TAB = { 0.11f, 0.13f, 0.16f, 1.0f };
+static const Color SCREEN_COLOR_MENU_PAGE = { 0.20f, 0.24f, 0.29f, 1.0f };
+static const Color SCREEN_COLOR_MENU_BUTTON = { 0.30f, 0.36f, 0.43f, 1.0f };
+static const Color SCREEN_COLOR_MENU_BUTTON_HOVER = { 0.40f, 0.48f, 0.57f, 1.0f };
+static const Color SCREEN_COLOR_MENU_BUTTON_PRESSED = { 0.14f, 0.17f, 0.21f, 1.0f };
 
 // ----------------------------------------------------------------------------
 // Function: screen_draw_text
@@ -117,44 +141,127 @@ screen_draw_debug_info(Screen* screen, const Control* control)
 }
 
 // ----------------------------------------------------------------------------
-// Function: screen_draw_path_test
-// Purpose:  Adds the labels that report the path test: whether it is on, and
-//           how many routes are being walked, finished and given up.
-// Params:   screen     - screen state
-//           population - source of the path test state
+// Function: screen_draw_panel
+// Purpose:  Appends a panel to the panel table.
+// Params:   screen - screen state
+//           x      - left edge of the panel, in screen pixels
+//           y      - top edge of the panel, in screen pixels
+//           width  - width of the panel, in screen pixels
+//           height - height of the panel, in screen pixels
+//           color  - color of the panel, with opacity
 // Returns:  nothing
-// Reads:    population.path, population.path_test_active
-// Writes:   screen.label
+// Reads:    arguments only
+// Writes:   screen.panel
+// Notes:    A panel beyond SCREEN_PANEL_CAPACITY is dropped.
 // ----------------------------------------------------------------------------
 static void
-screen_draw_path_test(Screen* screen, const Population* population)
+screen_draw_panel(Screen* screen, const f32 x, const f32 y, const f32 width, const f32 height, const Color color)
 {
-    const PathTable* path = &population->path;
-    char routes_text[SCREEN_LABEL_TEXT_CAPACITY];
-    s32 walking_count = 0;
-    s32 row;
+    ScreenPanelTable* panel = &screen->panel;
+    const s32 row = panel->row_count;
 
-    for (row = 0; row < path->row_count; ++row)
+    assert(row < SCREEN_PANEL_CAPACITY);
+
+    if (row >= SCREEN_PANEL_CAPACITY)
     {
-        walking_count += path->status[row] == PATH_STATUS_READY;
+        return;
     }
 
-    SDL_snprintf(
-        routes_text, sizeof(routes_text),
-        "Routes: %d walking, %d finished, %d failed",
-        (int)walking_count, (int)path->finished_count, (int)path->failed_count
-    );
+    panel->x[row] = x;
+    panel->y[row] = y;
+    panel->width[row] = width;
+    panel->height[row] = height;
+    panel->color[row] = color;
 
-    screen_draw_text(screen, population->path_test_active ? "Path test ON (P)" : "Path test off (P)", 20.0f, 120.0f);
-    screen_draw_text(screen, routes_text, 20.0f, 142.0f);
+    panel->row_count = row + 1;
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_menu
+// Purpose:  Adds the primary menu: a frame centered on the screen, a row of
+//           tabs with the current page's tab highlighted and joined to the page
+//           below it, the page itself and its buttons.
+// Params:   screen - screen state
+//           menu   - state of the primary menu
+//           population - source of the rule of the judge's nation
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    menu, MENU_PAGE_TABLE, MENU_BUTTON_TABLE, population.nation_rule
+// Writes:   screen.label, screen.panel
+// ----------------------------------------------------------------------------
+static void
+screen_draw_menu(Screen* screen, const Menu* menu, const Population* population, const f32 width, const f32 height)
+{
+    const MenuLayout layout = menu_get_layout(width, height);
+    const f32 tab_width = layout.tabs.width / (f32)MENU_PAGE_COUNT;
+    s32 page;
+    s32 button;
+
+    screen_draw_panel(screen, layout.frame.x, layout.frame.y, layout.frame.width, layout.frame.height, SCREEN_COLOR_MENU_FRAME);
+    screen_draw_panel(screen, layout.page.x, layout.page.y, layout.page.width, layout.page.height, SCREEN_COLOR_MENU_PAGE);
+
+    for (page = 0; page < MENU_PAGE_COUNT; ++page)
+    {
+        const f32 tab_x = layout.tabs.x + (f32)page * tab_width;
+        const int is_current = page == (s32)menu->page;
+
+        screen_draw_panel(
+            screen,
+            tab_x + SCREEN_MENU_TAB_GAP,
+            layout.tabs.y,
+            tab_width - 2.0f * SCREEN_MENU_TAB_GAP,
+            layout.tabs.height - (is_current ? 0.0f : SCREEN_MENU_TAB_GAP),
+            is_current ? SCREEN_COLOR_MENU_PAGE : SCREEN_COLOR_MENU_TAB
+        );
+
+        screen_draw_text(screen, MENU_PAGE_TABLE[page].tab_text, tab_x + SCREEN_MENU_PADDING, layout.tabs.y + SCREEN_MENU_TEXT_INSET);
+    }
+
+    screen_draw_text(screen, MENU_PAGE_TABLE[menu->page].name, layout.page.x + SCREEN_MENU_PADDING, layout.page.y + SCREEN_MENU_PADDING);
+    screen_draw_text(screen, "1 2 3  change page     Tab  close", layout.page.x + SCREEN_MENU_PADDING, layout.page.y + layout.page.height - layout.tabs.height);
+
+    if (menu->page == MENU_PAGE_RULE)
+    {
+        char rule_text[SCREEN_LABEL_TEXT_CAPACITY];
+
+        SDL_snprintf(rule_text, sizeof(rule_text), "Current rule: %s", RULE_TABLE[rule_get_judge_rule(population)].name);
+
+        screen_draw_text(screen, rule_text, layout.page.x + SCREEN_MENU_RULE_TEXT_X, layout.page.y + SCREEN_MENU_PADDING);
+    }
+
+    for (button = 0; button < MENU_BUTTON_COUNT; ++button)
+    {
+        if (MENU_BUTTON_TABLE[button].page == menu->page)
+        {
+            const MenuRect rect = menu_get_button_rect(button, width, height);
+            const int is_hover = menu->hover_button == button;
+            const int is_pressed = is_hover && menu->pressed_button == button;
+
+            screen_draw_panel(
+                screen,
+                rect.x, rect.y, rect.width, rect.height,
+                is_pressed ? SCREEN_COLOR_MENU_BUTTON_PRESSED : (is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON)
+            );
+
+            screen_draw_text(screen, MENU_BUTTON_TABLE[button].text, rect.x + SCREEN_MENU_PADDING, rect.y + SCREEN_MENU_TEXT_INSET);
+        }
+    }
 }
 
 // Documented in src/app/screen.h.
 void
-screen_update(Screen* screen, const Control* control, const Population* population)
+screen_update(Screen* screen, const Control* control, const Menu* menu, const Population* population, const f32 width, const f32 height)
 {
     screen->label.row_count = 0;
+    screen->panel.row_count = 0;
 
-    screen_draw_debug_info(screen, control);
-    screen_draw_path_test(screen, population);
+    if (menu->is_open)
+    {
+        screen_draw_menu(screen, menu, population, width, height);
+    }
+    else
+    {
+        screen_draw_debug_info(screen, control);
+    }
 }

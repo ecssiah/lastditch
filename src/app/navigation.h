@@ -66,35 +66,6 @@ void navigation_update(const struct World* world, struct Population* population,
 void navigation_follow(struct Population* population);
 
 // ----------------------------------------------------------------------------
-// Function: navigation_choose_random_goal
-// Purpose:  Gives an actor a route to a random walkable cell on a random floor
-//           that has areas.
-// Params:   world      - the world to choose from
-//           population - population database
-//           actor_id   - actor to route; must have a row in the path table
-// Returns:  nothing
-// Reads:    world.area, world.area_floor_index, world.cell.block_type
-// Writes:   population.random, population.path
-// Notes:    Makes a bounded number of attempts; the actor's route is unchanged
-//           if none finds a walkable cell.
-// ----------------------------------------------------------------------------
-void navigation_choose_random_goal(const struct World* world, struct Population* population, s32 actor_id);
-
-// ----------------------------------------------------------------------------
-// Function: navigation_update_path_test
-// Purpose:  The path test: while population.path_test_active is set, gives
-//           every actor without a route a new random one, so that all of them
-//           keep choosing and walking routes for as long as the test runs.
-//           Turning the test off leaves routes in progress to finish.
-// Params:   world      - the world to choose from
-//           population - population database
-// Returns:  nothing
-// Reads:    population.path_test_active, population.path.status
-// Writes:   population.random, population.path
-// ----------------------------------------------------------------------------
-void navigation_update_path_test(const struct World* world, struct Population* population);
-
-// ----------------------------------------------------------------------------
 // Function: navigation_link_middle
 // Purpose:  Computes the middle of a link in the horizontal plane: the center
 //           of a vertical link's column, or the middle of the two cells across

@@ -456,20 +456,68 @@ test_data_reference_tables(void)
     TEST_CHECK_S32(BLOCK_FACE_TYPE[BLOCK_TYPE_SYMBOL_WOLF][DIRECTION_NORTH], FACE_TYPE_SYMBOL_WOLF);
     TEST_CHECK_S32(BLOCK_FACE_TYPE[BLOCK_TYPE_SYMBOL_WOLF][DIRECTION_UP], FACE_TYPE_STONE_WOLF);
 
-    // Nations: every nation has exactly one row and a name.
+    // Nations: every nation has a name and is spawned exactly once.
     for (row = 0; row < NATION_TYPE_COUNT; ++row)
     {
-        const s32 nation_row = nation_table_find_row((NationType)row);
+        s32 spawn_count = 0;
 
-        TEST_CHECK(nation_row != TABLE_ROW_NONE);
-        TEST_CHECK(NATION_TABLE[nation_row].nation_type == row);
+        for (other = 0; other < NATION_TYPE_COUNT; ++other)
+        {
+            spawn_count += NATION_SPAWN_ORDER[other] == row;
+        }
+
+        TEST_CHECK_S32(spawn_count, 1);
         TEST_CHECK(NATION_TYPE_NAME[row][0] != '\0');
         TEST_CHECK(NATION_TEXTURE_NAME[row][0] != '\0');
     }
 
-    TEST_CHECK_S32(NATION_TABLE[0].nation_type, NATION_TYPE_WOLF);
-    TEST_CHECK_S32(NATION_TABLE[nation_table_find_row(NATION_TYPE_WOLF)].home_coordinate.x, WORLD_CENTER_S32 + NATION_HOME_OFFSET);
-    TEST_CHECK_S32(NATION_TABLE[nation_table_find_row(NATION_TYPE_BEAR)].home_coordinate.y, WORLD_CENTER_S32 + NATION_HOME_OFFSET);
+    TEST_CHECK_S32(NATION_SPAWN_ORDER[0], NATION_TYPE_WOLF);
+
+    // The canonical directions, the source of every position below.
+    TEST_CHECK_S32(NATION_DIRECTION[NATION_TYPE_BEAR], DIRECTION_NORTH);
+    TEST_CHECK_S32(NATION_DIRECTION[NATION_TYPE_LION], DIRECTION_SOUTH);
+    TEST_CHECK_S32(NATION_DIRECTION[NATION_TYPE_WOLF], DIRECTION_EAST);
+    TEST_CHECK_S32(NATION_DIRECTION[NATION_TYPE_EAGLE], DIRECTION_WEST);
+
+    // A nation's home, temple and platform all lie on its side of the tower,
+    // and its home is inside its own temple.
+    for (row = 0; row < NATION_TYPE_COUNT; ++row)
+    {
+        const s32* normal = DIRECTION_NORMAL[NATION_DIRECTION[row]];
+        const IVec3 home = nation_get_home((NationType)row);
+        const IBounds2 temple = nation_get_temple_bounds((NationType)row);
+        const IBounds2 platform = nation_get_platform_bounds((NationType)row);
+        const IVec2 temple_size = ibounds2_size(temple);
+        const IVec2 platform_size = ibounds2_size(platform);
+        const s32 outward = normal[AXIS_X] != 0 ? AXIS_X : AXIS_Y;
+        const s32 home_axis = outward == AXIS_X ? home.x : home.y;
+        const s32 home_across = outward == AXIS_X ? home.y : home.x;
+        const s32 sign = normal[outward];
+
+        TEST_CHECK(home.x >= temple.min.x && home.x < temple.max.x);
+        TEST_CHECK(home.y >= temple.min.y && home.y < temple.max.y);
+        TEST_CHECK_S32(home_across, WORLD_CENTER_S32);
+        TEST_CHECK_S32(sign * (home_axis - WORLD_CENTER_S32), NATION_HOME_OFFSET);
+        TEST_CHECK_S32(home.z, ROOF_Z + 3);
+
+        TEST_CHECK_S32(outward == AXIS_X ? temple_size.x : temple_size.y, TEMPLE_SIZE_Y);
+        TEST_CHECK_S32(outward == AXIS_X ? temple_size.y : temple_size.x, TEMPLE_SIZE_X);
+        TEST_CHECK_S32(outward == AXIS_X ? platform_size.x : platform_size.y, PLATFORM_SIZE_Y);
+        TEST_CHECK_S32(outward == AXIS_X ? platform_size.y : platform_size.x, PLATFORM_SIZE_X);
+
+        if (outward == AXIS_X)
+        {
+            TEST_CHECK(sign * (temple.min.x + temple.max.x - 2 * WORLD_CENTER_S32) > 0);
+            TEST_CHECK_S32(sign > 0 ? platform.min.x : platform.max.x, sign > 0 ? TOWER_BORDER + TOWER_SIZE : TOWER_BORDER);
+            TEST_CHECK_S32(sign > 0 ? TOWER_BORDER + TOWER_SIZE - temple.max.x : temple.min.x - TOWER_BORDER, TEMPLE_BORDER_OFFSET);
+        }
+        else
+        {
+            TEST_CHECK(sign * (temple.min.y + temple.max.y - 2 * WORLD_CENTER_S32) > 0);
+            TEST_CHECK_S32(sign > 0 ? platform.min.y : platform.max.y, sign > 0 ? TOWER_BORDER + TOWER_SIZE : TOWER_BORDER);
+            TEST_CHECK_S32(sign > 0 ? TOWER_BORDER + TOWER_SIZE - temple.max.y : temple.min.y - TOWER_BORDER, TEMPLE_BORDER_OFFSET);
+        }
+    }
 
     // Sections: the 25 sections tile a tower floor exactly, and the four
     // room sections are the quadrants.
@@ -522,25 +570,13 @@ test_data_reference_tables(void)
         }
     }
 
-    // Territories: one per nation; every stamp belongs to a territory.
+    // Territories: one per nation.
     for (row = 0; row < TERRITORY_COUNT; ++row)
     {
         for (other = row + 1; other < TERRITORY_COUNT; ++other)
         {
             TEST_CHECK(TERRITORY_TABLE[row].nation_type != TERRITORY_TABLE[other].nation_type);
         }
-    }
-
-    for (row = 0; row < TERRITORY_STAMP_COUNT; ++row)
-    {
-        s32 match_count = 0;
-
-        for (other = 0; other < TERRITORY_COUNT; ++other)
-        {
-            match_count += TERRITORY_TABLE[other].nation_type == TERRITORY_STAMP_TABLE[row].nation_type;
-        }
-
-        TEST_CHECK_S32(match_count, 1);
     }
 
     // Content blocks are grouped by ascending level.

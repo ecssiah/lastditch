@@ -67,7 +67,7 @@ typedef struct ActorTable
     Sequence id_sequence;               // Issues actor_id values.
     s32* actor_id;                      // [PK] Key of the actor.
     u8* actor_type;                     // ActorType of the actor.x
-    NationType* nation_type;            // [FK -> NATION_TABLE.nation_type] Nation the actor belongs to.
+    NationType* nation_type;            // [FK -> NATION_DIRECTION] Nation the actor belongs to.
     f32* move_speed;                    // Horizontal speed when moving, in cells per second.
     f32* turn_speed;                    // Rate at which the actor turns towards its rotation target.
     f32* position[AXIS_COUNT];          // Center of the collider in world space, one column per axis.

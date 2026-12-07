@@ -44,16 +44,21 @@ SIMULATION_SOURCES := src/core/table.c \
 	src/app/data/cell.c \
 	src/app/data/area.c \
 	src/app/data/path.c \
+	src/app/data/inventory.c \
+	src/app/data/scavenge.c \
 	src/app/data/blueprint.c \
 	src/app/data/nation.c \
 	src/app/data/actor.c \
 	src/app/world.c \
 	src/app/population.c \
+	src/app/rule.c \
+	src/app/scavenge.c \
 	src/app/physics.c \
 	src/app/navigation.c \
 	src/app/action.c \
 	src/platform/platform.c \
 	src/app/control.c \
+	src/app/menu.c \
 	src/app/screen.c \
 	src/app/debug.c \
 	src/app/mesh.c

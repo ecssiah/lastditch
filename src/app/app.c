@@ -8,6 +8,7 @@
 #include "app/app.h"
 
 #include "app/data/constants.h"
+#include "app/rule.h"
 #include "core/log.h"
 
 // Documented in src/app/app.h.
@@ -27,6 +28,7 @@ app_init(App* app)
     action_init(&app->action);
 
     control_init(&app->control, &app->population);
+    menu_init(&app->menu);
     render_init(&app->render, &app->platform, &app->control, &app->world);
 }
 
@@ -45,8 +47,31 @@ app_update(App* app)
         app->simulation_time -= FIXED_FRAME_TIME_64;
     }
 
-    control_update(&app->control, &app->platform, &app->population);
-    render_update(&app->render, &app->control, &app->world, &app->population);
+    menu_update(&app->menu, &app->platform);
+
+    // The cursor is free exactly while the menu is open.
+    platform_set_pointer_captured(&app->platform, !app->menu.is_open);
+
+    switch (app->menu.action)
+    {
+        case MENU_ACTION_QUIT:
+            platform_request_quit(&app->platform);
+            break;
+
+        case MENU_ACTION_RULE_GATHER_HOME:
+            rule_set_judge_rule(&app->world, &app->population, RULE_GATHER_HOME);
+            break;
+
+        case MENU_ACTION_RULE_SCAVENGE:
+            rule_set_judge_rule(&app->world, &app->population, RULE_SCAVENGE);
+            break;
+
+        default:
+            break;
+    }
+
+    control_update(&app->control, &app->platform, &app->population, !app->menu.is_open);
+    render_update(&app->render, &app->control, &app->menu, &app->world, &app->population);
 }
 
 // Documented in src/app/app.h.

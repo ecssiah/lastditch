@@ -11,6 +11,7 @@
 #include <assert.h>
 #include <string.h>
 
+#include "app/data/nation.h"
 #include "core/log.h"
 
 // ----------------------------------------------------------------------------
@@ -280,12 +281,11 @@ world_is_on_tower(const s32 x,
         return false;
     }
 
-    for (row = 0; row < TERRITORY_COUNT; ++row)
+    for (row = 0; row < NATION_TYPE_COUNT; ++row)
     {
-        const TerritoryRecord* territory = &TERRITORY_TABLE[row];
+        const IBounds2 platform = nation_get_platform_bounds((NationType)row);
 
-        if (x >= territory->platform_origin.x && x < territory->platform_origin.x + territory->platform_size.x &&
-            y >= territory->platform_origin.y && y < territory->platform_origin.y + territory->platform_size.y)
+        if (x >= platform.min.x && x < platform.max.x && y >= platform.min.y && y < platform.max.y)
         {
             return true;
         }
@@ -405,6 +405,67 @@ world_set_block(World* world,
     assert(world_cell_coordinate_is_valid(x, y, z));
 
     world->cell.block_type[world_cell_coordinate_to_index(x, y, z)] = block_type;
+}
+
+// ----------------------------------------------------------------------------
+// Function: world_update_cell_mask
+// Purpose:  Recomputes the direction mask of one cell and flags the sector that
+//           contains it. Coordinates outside the world are ignored.
+// Params:   world - world to update
+//           x     - cell coordinate along X
+//           y     - cell coordinate along Y
+//           z     - cell coordinate along Z
+// Returns:  nothing
+// Reads:    world.cell.block_type, DIRECTION_NORMAL
+// Writes:   world.cell.direction_mask, world.sector_dirty
+// ----------------------------------------------------------------------------
+static void
+world_update_cell_mask(World* world, const s32 x, const s32 y, const s32 z)
+{
+    u8 mask = DIRECTION_MASK_NONE;
+    s32 direction;
+
+    if (!world_cell_coordinate_is_valid(x, y, z))
+    {
+        return;
+    }
+
+    for (direction = 0; direction < DIRECTION_COUNT; ++direction)
+    {
+        const s32* normal = DIRECTION_NORMAL[direction];
+
+        if (!world_is_solid(world, x + normal[AXIS_X], y + normal[AXIS_Y], z + normal[AXIS_Z]))
+        {
+            mask |= (u8)(1u << direction);
+        }
+    }
+
+    world->cell.direction_mask[world_cell_coordinate_to_index(x, y, z)] = mask;
+    world->sector_dirty[world_cell_coordinate_to_sector_index(x, y)] = 1;
+}
+
+// Documented in src/app/world.h.
+void
+world_edit_block(World* world,
+		 const s32 x,
+		 const s32 y,
+		 const s32 z,
+		 const BlockType block_type)
+{
+    s32 direction;
+
+    world_set_block(world, x, y, z, block_type);
+
+    world_update_cell_mask(world, x, y, z);
+
+    // A neighbour's mask, and so its visible faces, depends on this cell, and
+    // that neighbour may belong to another sector.
+    for (direction = 0; direction < DIRECTION_COUNT; ++direction)
+    {
+        const s32* normal = DIRECTION_NORMAL[direction];
+
+        world_update_cell_mask(world, x + normal[AXIS_X], y + normal[AXIS_Y], z + normal[AXIS_Z]);
+    }
 }
 
 // Documented in src/app/world.h.
@@ -700,9 +761,9 @@ world_place_content(World* world,
             continue;
         }
 
-        // Stacks stand at least one cell away from the walls, which needs
-        // an interior of at least one cell along both axes.
-        if (size.x < 3 || size.y < 3)
+        // The walls take one cell and the lane beside them another, on each
+        // side; what remains must hold at least one stack.
+        if (size.x < 5 || size.y < 5)
         {
             continue;
         }
@@ -711,9 +772,9 @@ world_place_content(World* world,
 
         for (stack_index = 0; stack_index < stack_count; ++stack_index)
         {
-            const s32 stack_x = bounds.min.x + 1 + random_uniform_s32(&world->random, 0, size.x - 3);
-            const s32 stack_y = bounds.min.y + 1 + random_uniform_s32(&world->random, 0, size.y - 3);
-            const s32 stack_size_z = random_uniform_s32(&world->random, 0, FLOOR_SIZE_Z - 6);
+            const s32 stack_x = bounds.min.x + 2 + 2 * random_uniform_s32(&world->random, 0, (size.x - 5) / 2);
+            const s32 stack_y = bounds.min.y + 2 + 2 * random_uniform_s32(&world->random, 0, (size.y - 5) / 2);
+            const s32 stack_size_z = random_uniform_s32(&world->random, 1, FLOOR_SIZE_Z - 6);
             const s32 block_index = random_uniform_s32(&world->random, 0, content_count - 1);
 
             world_set_cube(
@@ -1138,13 +1199,14 @@ world_setup_test_area(World* world)
 
 // ----------------------------------------------------------------------------
 // Function: world_layout_territory
-// Purpose:  Lays out one nation's territory on the roof: places the temple
-//           area and builds the temple (floor, ceiling and four pillars),
-//           places the platform area and applies the territory's stamps.
+// Purpose:  Lays out one nation's territory on the roof, facing the nation's
+//           direction: places the temple area and builds the temple (floor,
+//           ceiling and four pillars), then places the platform area and
+//           builds the platform.
 // Params:   world     - world to edit
 //           territory - row of TERRITORY_TABLE to lay out
 // Returns:  nothing
-// Reads:    territory, TERRITORY_STAMP_TABLE, world.area
+// Reads:    territory, NATION_DIRECTION, PLATFORM_STAMP_TABLE, world.area
 // Writes:   world.area, world.area_change_set, world.cell.block_type
 // ----------------------------------------------------------------------------
 static void
@@ -1152,10 +1214,10 @@ world_layout_territory(World* world,
 		       const TerritoryRecord* territory)
 {
     const s32 pillar_offset = 2;
-    const IVec2 temple_origin = territory->temple_origin;
-    const IVec2 temple_size = territory->temple_size;
-    const IVec2 platform_origin = territory->platform_origin;
-    const IVec2 platform_size = territory->platform_size;
+    const IBounds2 temple = nation_get_temple_bounds(territory->nation_type);
+    const IBounds2 platform = nation_get_platform_bounds(territory->nation_type);
+    const IVec2 temple_origin = temple.min;
+    const IVec2 temple_size = ibounds2_size(temple);
     AreaRecord record;
     s32 layer;
     s32 corner;
@@ -1164,12 +1226,7 @@ world_layout_territory(World* world,
     record.area_id = sequence_next(&world->area.id_sequence);
     record.area_type = AREA_TYPE_FREE;
     record.floor_number = ROOF_FLOOR_NUMBER;
-    record.bounds = ibounds2_make(
-        temple_origin.x,
-        temple_origin.y,
-        temple_origin.x + temple_size.x,
-        temple_origin.y + temple_size.y
-    );
+    record.bounds = temple;
 
     world_place_area(world, &record);
 
@@ -1213,35 +1270,30 @@ world_layout_territory(World* world,
     }
 
     record.area_id = sequence_next(&world->area.id_sequence);
-    record.area_type = territory->platform_area_type;
+    record.area_type = AREA_TYPE_PLATFORM;
     record.floor_number = ROOF_FLOOR_NUMBER;
-    record.bounds = ibounds2_make(
-        platform_origin.x,
-        platform_origin.y,
-        platform_origin.x + platform_size.x,
-        platform_origin.y + platform_size.y
-    );
+    record.bounds = platform;
 
     world_place_area(world, &record);
 
-    for (row = 0; row < TERRITORY_STAMP_COUNT; ++row)
+    for (row = 0; row < PLATFORM_STAMP_COUNT; ++row)
     {
-        const TerritoryStampRecord* stamp = &TERRITORY_STAMP_TABLE[row];
+        const PlatformStampRecord* stamp = &PLATFORM_STAMP_TABLE[row];
+        const s32 depth = TOWER_SIZE / 2 + stamp->depth;
+        const s32 along = stamp->along - PLATFORM_SIZE_X / 2;
+        const IBounds2 box = nation_get_layout_bounds(
+            territory->nation_type,
+            depth,
+            depth + stamp->depth_size,
+            along,
+            along + stamp->along_size
+        );
+        const IVec2 box_size = ibounds2_size(box);
 
-        if (stamp->nation_type != territory->nation_type)
-        {
-            continue;
-        }
-
-        world_set_shape(
+        world_set_cube(
             world,
-            STRUCTURE_SHAPE_CUBE,
-            ivec3_make(
-                platform_origin.x + stamp->offset.x,
-                platform_origin.y + stamp->offset.y,
-                ROOF_Z + stamp->offset.z
-            ),
-            stamp->size,
+            box.min.x, box.min.y, ROOF_Z + stamp->z,
+            box_size.x, box_size.y, stamp->z_size,
             stamp->block_type
         );
     }
@@ -1558,6 +1610,16 @@ world_init(World *world)
 
     world_resolve_links(world);
     world_calculate_elevator_links(world);
+
+    if (PLACE_ROOM_CONTENT)
+    {
+        s32 floor_number;
+
+        for (floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
+        {
+            world_place_content(world, floor_number);
+        }
+    }
 
     area_link_index_build(&world->area_link_index, &world->area, &world->link);
 

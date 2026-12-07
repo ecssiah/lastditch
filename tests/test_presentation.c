@@ -13,6 +13,7 @@
 #include "app/control.h"
 #include "app/debug.h"
 #include "app/mesh.h"
+#include "app/menu.h"
 #include "app/screen.h"
 
 // ----------------------------------------------------------------------------
@@ -21,10 +22,279 @@
 //            WORLD_SEED and from the shipped assets. Like the recorded
 //            world values they are platform independent.
 // ----------------------------------------------------------------------------
-#define TEST_MESH_VERTEX_COUNT 9237864      // Vertices of all sector meshes together.
+#define TEST_MESH_VERTEX_COUNT 10936512      // Vertices of all sector meshes together.
 #define TEST_DEBUG_LINE_COUNT 74280         // Lines of the debug overlay.
 #define TEST_MODEL_VERTEX_COUNT 720         // Vertices of assets/model/actor.obj.
 #define TEST_PATH_SIZE 1100                 // Size of the buffers that hold asset paths.
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_press
+// Purpose:  Advances a fake platform by one frame with one button held.
+// Params:   platform - platform state to advance
+//           button   - button held this frame, or BUTTON_TYPE_NONE
+// Returns:  nothing
+// Reads:    arguments only
+// Writes:   platform.button_current, platform.button_previous
+// ----------------------------------------------------------------------------
+static void
+test_presentation_press(Platform* platform, const ButtonType button)
+{
+    memcpy(platform->button_previous, platform->button_current, sizeof(platform->button_current));
+    memset(platform->button_current, 0, sizeof(platform->button_current));
+
+    if (button != BUTTON_TYPE_NONE)
+    {
+        platform->button_current[button] = 1;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_menu
+// Purpose:  Checks the primary menu: Tab opens and closes it once per press,
+//           the page buttons work only while it is open, it reopens on the page
+//           it was left on, it draws its tabs and page instead of the heads-up
+//           display, all inside the screen, and a button fires only on a whole
+//           click on the page that shows it.
+// Params:   none
+// Returns:  nothing
+// Reads:    MENU_PAGE_TABLE
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_menu(void)
+{
+    static Screen screen;
+    static Control control;
+    static Platform platform;
+    static Population population;
+    const f32 width = 1000.0f;
+    const f32 height = 800.0f;
+    Menu menu;
+    s32 row;
+    s32 page;
+    s32 other;
+
+    memset(&screen, 0, sizeof(screen));
+    memset(&control, 0, sizeof(control));
+    memset(&platform, 0, sizeof(platform));
+    memset(&population, 0, sizeof(population));
+    population_init(&population);
+    menu_init(&menu);
+
+    for (page = 0; page < MENU_PAGE_COUNT; ++page)
+    {
+        for (other = page + 1; other < MENU_PAGE_COUNT; ++other)
+        {
+            TEST_CHECK(MENU_PAGE_TABLE[page].button != MENU_PAGE_TABLE[other].button);
+        }
+    }
+
+    TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_JUDGE].name, "Judge") == 0);
+    TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_RULE].name, "Rule") == 0);
+    TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_SYSTEM].name, "System") == 0);
+
+    // Closed: it starts that way, shows nothing, and the page keys do nothing.
+    TEST_CHECK(!menu.is_open);
+    TEST_CHECK_S32(menu.page, MENU_PAGE_JUDGE);
+
+    screen_update(&screen, &control, &menu, &population, width, height);
+    TEST_CHECK_S32(screen.panel.row_count, 0);
+    TEST_CHECK_S32(screen.label.row_count, 4);
+
+    test_presentation_press(&platform, BUTTON_TYPE_2);
+    menu_update(&menu, &platform);
+    TEST_CHECK_S32(menu.page, MENU_PAGE_JUDGE);
+
+    // Tab toggles once per press, however long the key is held.
+    test_presentation_press(&platform, BUTTON_TYPE_TAB);
+    menu_update(&menu, &platform);
+    TEST_CHECK(menu.is_open);
+
+    test_presentation_press(&platform, BUTTON_TYPE_TAB);
+    menu_update(&menu, &platform);
+    TEST_CHECK(menu.is_open);
+
+    // Each number selects its page.
+    for (page = 0; page < MENU_PAGE_COUNT; ++page)
+    {
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        test_presentation_press(&platform, MENU_PAGE_TABLE[page].button);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.page, page);
+
+        // Frame, page, one panel per tab, one per button; every tab, the page's
+        // name, a hint, the text of each button.
+        {
+            s32 button_count = 0;
+
+            for (other = 0; other < MENU_BUTTON_COUNT; ++other)
+            {
+                button_count += (s32)MENU_BUTTON_TABLE[other].page == page;
+            }
+
+            screen_update(&screen, &control, &menu, &population, width, height);
+            TEST_CHECK_S32(screen.panel.row_count, 2 + MENU_PAGE_COUNT + button_count);
+            TEST_CHECK_S32(screen.label.row_count, MENU_PAGE_COUNT + 2 + button_count + (page == MENU_PAGE_RULE ? 1 : 0));
+        }
+
+        for (other = 0; other < MENU_PAGE_COUNT; ++other)
+        {
+            TEST_CHECK(strcmp(screen.label.text[other], MENU_PAGE_TABLE[other].tab_text) == 0);
+        }
+
+        TEST_CHECK(strcmp(screen.label.text[MENU_PAGE_COUNT], MENU_PAGE_TABLE[page].name) == 0);
+
+        // Only the current tab has the color of the page below it.
+        for (other = 0; other < MENU_PAGE_COUNT; ++other)
+        {
+            const Color tab = screen.panel.color[2 + other];
+            const Color body = screen.panel.color[1];
+
+            TEST_CHECK_S32(tab.r == body.r && tab.g == body.g && tab.b == body.b, other == page);
+        }
+
+        for (row = 0; row < screen.panel.row_count; ++row)
+        {
+            TEST_CHECK(screen.panel.x[row] >= 0.0f && screen.panel.x[row] + screen.panel.width[row] <= width);
+            TEST_CHECK(screen.panel.y[row] >= 0.0f && screen.panel.y[row] + screen.panel.height[row] <= height);
+            TEST_CHECK(screen.panel.width[row] > 0.0f && screen.panel.height[row] > 0.0f);
+        }
+
+        for (row = 0; row < screen.label.row_count; ++row)
+        {
+            TEST_CHECK(screen.label.x[row] >= 0.0f && screen.label.x[row] < width);
+            TEST_CHECK(screen.label.y[row] >= 0.0f && screen.label.y[row] < height);
+        }
+    }
+
+    // Closing hides it, and it reopens on the page it was left on.
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    menu_update(&menu, &platform);
+    test_presentation_press(&platform, BUTTON_TYPE_TAB);
+    menu_update(&menu, &platform);
+    TEST_CHECK(!menu.is_open);
+
+    screen_update(&screen, &control, &menu, &population, width, height);
+    TEST_CHECK_S32(screen.panel.row_count, 0);
+    TEST_CHECK_S32(screen.label.row_count, 4);
+
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    menu_update(&menu, &platform);
+    test_presentation_press(&platform, BUTTON_TYPE_TAB);
+    menu_update(&menu, &platform);
+    TEST_CHECK(menu.is_open);
+    TEST_CHECK_S32(menu.page, MENU_PAGE_SYSTEM);
+
+    // The Rule page offers both rules and names the current one, which is
+    // Gather Home until the judge says otherwise.
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[1].page, MENU_PAGE_RULE);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[1].action, MENU_ACTION_RULE_GATHER_HOME);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[2].page, MENU_PAGE_RULE);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[2].action, MENU_ACTION_RULE_SCAVENGE);
+    TEST_CHECK(menu_get_button_rect(2, width, height).y > menu_get_button_rect(1, width, height).y);
+
+    menu.page = MENU_PAGE_RULE;
+    screen_update(&screen, &control, &menu, &population, width, height);
+    TEST_CHECK(strcmp(screen.label.text[MENU_PAGE_COUNT + 2], "Current rule: Gather Home") == 0);
+    menu.page = MENU_PAGE_SYSTEM;
+
+    // Everything below works the quit button on the System page.
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[0].page, MENU_PAGE_SYSTEM);
+    TEST_CHECK(strcmp(MENU_BUTTON_TABLE[0].text, "Quit") == 0);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[0].action, MENU_ACTION_QUIT);
+
+    platform.window_width = (s32)width;
+    platform.window_height = (s32)height;
+
+    {
+        const MenuRect rect = menu_get_button_rect(0, width, height);
+        const MenuLayout layout = menu_get_layout(width, height);
+        const f32 inside_x = rect.x + rect.width / 2.0f;
+        const f32 inside_y = rect.y + rect.height / 2.0f;
+        const f32 outside_x = rect.x + rect.width + 10.0f;
+        Color idle_color;
+
+        TEST_CHECK(rect.x >= layout.page.x && rect.x + rect.width <= layout.page.x + layout.page.width);
+        TEST_CHECK(rect.y >= layout.page.y && rect.y + rect.height <= layout.page.y + layout.page.height);
+
+        // Away from the button nothing is lit.
+        platform.pointer_x = outside_x;
+        platform.pointer_y = inside_y;
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.hover_button, TABLE_ROW_NONE);
+
+        screen_update(&screen, &control, &menu, &population, width, height);
+        idle_color = screen.panel.color[screen.panel.row_count - 1];
+
+        // Over it, it lights up; held, it changes again; neither fires it.
+        platform.pointer_x = inside_x;
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.hover_button, 0);
+        TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
+
+        screen_update(&screen, &control, &menu, &population, width, height);
+        TEST_CHECK(screen.panel.color[screen.panel.row_count - 1].r != idle_color.r);
+
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.pressed_button, 0);
+        TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
+
+        // Moving off before releasing abandons the press.
+        platform.pointer_x = outside_x;
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        menu_update(&menu, &platform);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
+        TEST_CHECK_S32(menu.pressed_button, TABLE_ROW_NONE);
+
+        // A press that began elsewhere does not fire it either.
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        menu_update(&menu, &platform);
+        platform.pointer_x = inside_x;
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
+
+        // A whole click fires it, for that one frame.
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        menu_update(&menu, &platform);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.action, MENU_ACTION_QUIT);
+
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
+
+        // On another page the same spot holds no button.
+        test_presentation_press(&platform, BUTTON_TYPE_1);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.hover_button, TABLE_ROW_NONE);
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        menu_update(&menu, &platform);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
+
+        // Nor does it do anything with the menu closed.
+        test_presentation_press(&platform, BUTTON_TYPE_3);
+        menu_update(&menu, &platform);
+        test_presentation_press(&platform, BUTTON_TYPE_TAB);
+        menu_update(&menu, &platform);
+        TEST_CHECK(!menu.is_open);
+        TEST_CHECK_S32(menu.hover_button, TABLE_ROW_NONE);
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        menu_update(&menu, &platform);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
+    }
+}
 
 // ----------------------------------------------------------------------------
 // Function: test_presentation_screen
@@ -41,21 +311,21 @@ test_presentation_screen(void)
     static Screen screen;
     static Control control;
     static Population population;
+    Menu menu;
 
     memset(&screen, 0, sizeof(screen));
     memset(&control, 0, sizeof(control));
     memset(&population, 0, sizeof(population));
+    menu_init(&menu);
 
     control.position = vec3_make(128.0f, 116.0f, 98.6f);
-    screen_update(&screen, &control, &population);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f);
 
-    TEST_CHECK_S32(screen.label.row_count, 6);
+    TEST_CHECK_S32(screen.label.row_count, 4);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 128.0 116.0 98.6") == 0);
     TEST_CHECK(strcmp(screen.label.text[1], "Cell 128 116 98") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 4 3") == 0);
     TEST_CHECK(strcmp(screen.label.text[3], "Floor R-6") == 0);
-    TEST_CHECK(strcmp(screen.label.text[4], "Path test off (P)") == 0);
-    TEST_CHECK(strcmp(screen.label.text[5], "Routes: 0 walking, 0 finished, 0 failed") == 0);
     TEST_CHECK_F32(screen.label.x[0], 20.0f, 0.0f);
     TEST_CHECK_F32(screen.label.y[0], 20.0f, 0.0f);
     TEST_CHECK_F32(screen.label.y[1], 42.0f, 0.0f);
@@ -63,9 +333,9 @@ test_presentation_screen(void)
     TEST_CHECK_F32(screen.label.y[3], 86.0f, 0.0f);
 
     control.position = vec3_make(40.25f, 200.75f, 50.0f);
-    screen_update(&screen, &control, &population);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f);
 
-    TEST_CHECK_S32(screen.label.row_count, 6);
+    TEST_CHECK_S32(screen.label.row_count, 4);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 40.2 200.8 50.0") == 0 || strcmp(screen.label.text[0], "Position 40.3 200.8 50.0") == 0);
     TEST_CHECK(strcmp(screen.label.text[1], "Cell 40 200 50") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 1 6") == 0);
@@ -73,14 +343,14 @@ test_presentation_screen(void)
 
     // Outside the world the labels fall back to placeholders.
     control.position = vec3_make(-5.0f, 300.0f, -1.0f);
-    screen_update(&screen, &control, &population);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f);
 
     TEST_CHECK(strcmp(screen.label.text[1], "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[3], "Floor -") == 0);
 
     control.position = vec3_make(10.0f, 10.0f, 300.0f);
-    screen_update(&screen, &control, &population);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f);
 
     TEST_CHECK(strcmp(screen.label.text[1], "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 0 0") == 0);
@@ -145,14 +415,14 @@ test_presentation_debug(const World* world)
     TEST_CHECK_S32(red_count, 24 * box_count);
     TEST_CHECK_S32(cyan_count, 24 * 2 * world->link.row_count);
 
-    // With the path test off, the frame's update leaves only the fixed lines.
+    // With no routes in progress, the frame's update leaves only the fixed lines.
     {
         static Population population;
         const s32 static_row_count = debug.line.row_count;
 
         memset(&population, 0, sizeof(population));
 
-        debug_update(&debug, world, &population);
+        debug_update(&debug, &population);
 
         TEST_CHECK_S32(debug.line.row_count, static_row_count);
     }
@@ -427,6 +697,7 @@ test_presentation_run(void)
     const World* world = test_get_world();
 
     test_presentation_screen();
+    test_presentation_menu();
     test_presentation_debug(world);
     test_presentation_mesh_block();
     test_presentation_mesh_world(world);

@@ -1,0 +1,177 @@
+// ============================================================================
+// File:    src/app/menu.h
+// Layer:   app
+// Purpose: The primary menu: whether it is open, which page it shows, its
+//          buttons, its layout and the input that changes them. Drawing it is
+//          the job of app/screen.h. The menu never pauses the game: the
+//          simulation keeps running whether it is open or closed.
+// ============================================================================
+
+#ifndef APP_MENU_H
+#define APP_MENU_H
+
+#include "core/table.h"
+#include "core/types.h"
+#include "platform/platform.h"
+
+// ----------------------------------------------------------------------------
+// Enum:    MenuPageType
+// Purpose: Key of MENU_PAGE_TABLE: the pages of the primary menu.
+// ----------------------------------------------------------------------------
+typedef enum MenuPageType
+{
+    MENU_PAGE_JUDGE,                // The judge page.
+    MENU_PAGE_RULE,                 // The rule page.
+    MENU_PAGE_SYSTEM,               // The system page.
+    MENU_PAGE_COUNT                 // Number of pages.
+} MenuPageType;
+
+// ----------------------------------------------------------------------------
+// Record:  MenuPageRecord
+// Purpose: Row type of MENU_PAGE_TABLE.
+// ----------------------------------------------------------------------------
+typedef struct MenuPageRecord
+{
+    const char* name;               // Name shown on the page's tab.
+    const char* tab_text;           // Text of the page's tab, with its key.
+    ButtonType button;              // Button that selects the page while the menu is open.
+} MenuPageRecord;
+
+// ----------------------------------------------------------------------------
+// Reference: MENU_PAGE_TABLE
+// Purpose:   The pages of the primary menu. Adding a page is adding a row.
+// Key:       MenuPageType
+// Order:     rows in MenuPageType order, which is the order of the tabs
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+extern const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT];
+
+// ----------------------------------------------------------------------------
+// Enum:    MenuAction
+// Purpose: What a menu button asks the application to do.
+// ----------------------------------------------------------------------------
+typedef enum MenuAction
+{
+    MENU_ACTION_NONE,               // Nothing.
+    MENU_ACTION_QUIT,               // Quit the application.
+    MENU_ACTION_RULE_GATHER_HOME,   // Put the judge's nation under Gather Home.
+    MENU_ACTION_RULE_SCAVENGE       // Put the judge's nation under Scavenge Resources.
+} MenuAction;
+
+// ----------------------------------------------------------------------------
+// Constants: menu table sizes
+// Purpose:   Row counts of the menu reference tables whose size is not given
+//            by an enum.
+// ----------------------------------------------------------------------------
+#define MENU_BUTTON_COUNT 3         // Rows of MENU_BUTTON_TABLE.
+
+// ----------------------------------------------------------------------------
+// Record:  MenuButtonRecord
+// Purpose: Row type of MENU_BUTTON_TABLE.
+// ----------------------------------------------------------------------------
+typedef struct MenuButtonRecord
+{
+    MenuPageType page;              // Page the button is on.
+    const char* text;               // Text shown on the button.
+    MenuAction action;              // What pressing the button does.
+} MenuButtonRecord;
+
+// ----------------------------------------------------------------------------
+// Reference: MENU_BUTTON_TABLE
+// Purpose:   The buttons of the primary menu. Adding a button is adding a row.
+// Key:       row number
+// Order:     within a page, buttons are stacked downwards in table order
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+extern const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT];
+
+// ----------------------------------------------------------------------------
+// Value:   MenuRect
+// Purpose: A rectangle on the screen, in pixels.
+// ----------------------------------------------------------------------------
+typedef struct MenuRect
+{
+    f32 x;                          // Left edge.
+    f32 y;                          // Top edge.
+    f32 width;                      // Width.
+    f32 height;                     // Height.
+} MenuRect;
+
+// ----------------------------------------------------------------------------
+// Record:  MenuLayout
+// Purpose: Where the parts of the menu lie on a screen of a given size, shared
+//          by drawing and by testing where the pointer is.
+// ----------------------------------------------------------------------------
+typedef struct MenuLayout
+{
+    MenuRect frame;                 // Outer edge of the menu.
+    MenuRect tabs;                  // The row of tabs.
+    MenuRect page;                  // The current page, below the tabs.
+} MenuLayout;
+
+// ----------------------------------------------------------------------------
+// State:   Menu
+// Purpose: State of the primary menu. The page is kept while the menu is
+//          closed, so it reopens where it was left. Opening the menu never
+//          pauses the game.
+// ----------------------------------------------------------------------------
+typedef struct Menu
+{
+    int is_open;                    // True while the menu is shown and holds the player's input.
+    MenuPageType page;              // Page shown while the menu is open.
+    s32 hover_button;               // [FK -> MENU_BUTTON_TABLE row] Button under the pointer, or TABLE_ROW_NONE.
+    s32 pressed_button;             // [FK -> MENU_BUTTON_TABLE row] Button the held mouse press began on, or TABLE_ROW_NONE.
+    MenuAction action;              // What a button asked for this frame, for the application to carry out.
+} Menu;
+
+// ----------------------------------------------------------------------------
+// Function: menu_init
+// Purpose:  Closes the menu and selects its first page.
+// Params:   menu - menu state to initialise
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   menu
+// ----------------------------------------------------------------------------
+void menu_init(Menu* menu);
+
+// ----------------------------------------------------------------------------
+// Function: menu_update
+// Purpose:  Runs one frame of the menu: BUTTON_TYPE_TAB opens or closes it and,
+//           while it is open, a page's button selects that page and the mouse
+//           works the buttons of the page. A button fires when the mouse is
+//           released over the button the press began on, so a press can be
+//           abandoned by moving off it.
+// Params:   menu     - menu state
+//           platform - source of button and pointer input
+// Returns:  nothing
+// Reads:    platform: buttons, pointer position, drawable size;
+//           MENU_PAGE_TABLE, MENU_BUTTON_TABLE
+// Writes:   menu
+// ----------------------------------------------------------------------------
+void menu_update(Menu* menu, const Platform* platform);
+
+// ----------------------------------------------------------------------------
+// Function: menu_get_layout
+// Purpose:  Computes where the parts of the menu lie on a screen.
+// Params:   width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  The layout.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+MenuLayout menu_get_layout(f32 width, f32 height);
+
+// ----------------------------------------------------------------------------
+// Function: menu_get_button_rect
+// Purpose:  Computes where a button lies on a screen: below the page's title,
+//           after the buttons before it on the same page.
+// Params:   button - row of MENU_BUTTON_TABLE
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  The button's rectangle.
+// Reads:    MENU_BUTTON_TABLE
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+MenuRect menu_get_button_rect(s32 button, f32 width, f32 height);
+
+#endif

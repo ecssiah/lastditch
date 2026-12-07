@@ -80,29 +80,28 @@ int action_is_due(const Action* action, const WorkRecord* work);
 
 // ----------------------------------------------------------------------------
 // Function: work_decide
-// Purpose:  Decision system. For every row of the decision table: counts
-//           the actor's timer down and restarts it when it expires. Agents
-//           have no decisions to take yet, so they stand still outside the
-//           path test.
-// Params:   world      - world database; not used by this system
+// Purpose:  Decision system. For every row of the decision table: counts the
+//           actor's timer down, and when it expires restarts it and, if the
+//           actor has no route, asks its nation's rule what it does next.
+// Params:   world      - world database the rule acts on
 //           population - population database
 // Returns:  nothing
-// Reads:    population.decision
-// Writes:   decision.decision_timer; population.random
+// Reads:    population.decision, population.path.status; see rule_apply_behavior
+// Writes:   decision.decision_timer; population.random; see rule_apply_behavior
 // ----------------------------------------------------------------------------
 void work_decide(World* world, Population* population);
 
 // ----------------------------------------------------------------------------
-// Function: work_path_test
-// Purpose:  Path test system. Gives every actor without a route a new random
-//           one while the test is on.
-// Params:   world      - world database to choose destinations from
+// Function: work_scavenge
+// Purpose:  Scavenge system. Advances the fetching trip of every agent whose
+//           nation is under Scavenge Resources.
+// Params:   world      - world database; agents change its blocks
 //           population - population database
 // Returns:  nothing
-// Reads:    see navigation_update_path_test
-// Writes:   see navigation_update_path_test
+// Reads:    see scavenge_update
+// Writes:   see scavenge_update
 // ----------------------------------------------------------------------------
-void work_path_test(World* world, Population* population);
+void work_scavenge(World* world, Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: work_navigate

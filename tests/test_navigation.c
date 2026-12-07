@@ -13,6 +13,8 @@
 #include "app/action.h"
 #include "app/debug.h"
 #include "app/navigation.h"
+#include "app/rule.h"
+#include "app/scavenge.h"
 
 // ----------------------------------------------------------------------------
 // Constants: scale of the navigation checks
@@ -25,6 +27,7 @@
 #define TEST_NAVIGATION_STEP_LIMIT 12000    // Simulation steps in which every route must finish.
 #define TEST_NAVIGATION_REPEAT_COUNT 40     // Agents of the determinism check.
 #define TEST_NAVIGATION_REPEAT_STEPS 400    // Simulation steps of the determinism check.
+#define TEST_NAVIGATION_RULE_ROWS 64        // Most path rows the rule check keeps goals for.
 
 // ----------------------------------------------------------------------------
 // Function: test_navigation_add_agent
@@ -328,10 +331,8 @@ test_navigation_waypoints(const World* world)
     TEST_CHECK_F32(path->waypoint[1][0], (f32)(TOWER_BORDER + 184) + 0.5f, 0.0f);
 
     // One line per waypoint and the twelve of the goal's box: nothing else.
-    population.path_test_active = true;
-    debug_update(&debug, world, &population);
+    debug_update(&debug, &population);
     TEST_CHECK_S32(debug.line.row_count, 2 * (1 + 12));
-    population.path_test_active = false;
 
     // From the far side of floor 0 to the far side of the roof.
     population_quit(&population);
@@ -587,96 +588,571 @@ test_navigation_run_scenario(World* world)
 }
 
 // ----------------------------------------------------------------------------
-// Function: test_navigation_path_test
-// Purpose:  Checks the path test under the game's real population. While it is
-//           off nobody moves on their own; while it is on every agent keeps
-//           finishing routes and taking new ones, none fail, and the overlay
-//           draws them; once off again the routes in progress finish and no
-//           new ones start.
+// Function: test_navigation_wander
+// Purpose:  Checks the default behavior under the game's real population: agents
+//           ask for routes on their own, every goal lies near their nation's
+//           home on its floor, none ever leaves that floor, and they keep
+//           finishing routes and taking new ones without a failure.
 // Params:   world - the generated world
 // Returns:  nothing
-// Reads:    world, WORK_TABLE
+// Reads:    world, WORK_TABLE, NATION_DIRECTION
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
 static void
-test_navigation_path_test(World* world)
+test_navigation_wander(World* world)
 {
     static Population population;
     static Action action;
-    Debug debug;
+    static Debug debug;
     PathTable* path = &population.path;
     ActorTable* actor = &population.actor;
+    s32 finished_seen;
+    s32 far_goal_count = 0;
+    s32 wrong_floor_count = 0;
+    s32 walking_seen = 0;
     s32 step;
     s32 row;
-    s32 walking_count = 0;
-    s32 finished_at_stop;
 
     memset(&population, 0, sizeof(population));
     memset(&debug, 0, sizeof(debug));
     population_init(&population);
     action_init(&action);
 
-    TEST_CHECK_S32(population.path_test_active, 0);
     TEST_CHECK_S32(path->row_count, population.decision.row_count);
-
-    for (step = 0; step < 100; ++step)
-    {
-        action_update(&action, world, &population);
-    }
-
-    for (row = 0; row < path->row_count; ++row)
-    {
-        TEST_CHECK_S32(path->status[row], PATH_STATUS_IDLE);
-    }
 
     for (row = 0; row < actor->row_count; ++row)
     {
         actor->move_speed[row] = TEST_NAVIGATION_SPEED;
     }
 
-    population.path_test_active = true;
-
     for (step = 0; step < 6000; ++step)
     {
         action_update(&action, world, &population);
+
+        for (row = 0; row < path->row_count; ++row)
+        {
+            const s32 actor_row = actor_table_find_row(actor, path->actor_id[row]);
+            const IVec3 home = nation_get_home(actor->nation_type[actor_row]);
+
+            wrong_floor_count += world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row])) != world_get_floor(home.z);
+
+            if (path->status[row] == PATH_STATUS_READY)
+            {
+                ++walking_seen;
+
+                far_goal_count +=
+                    path->goal_floor[row] != world_get_floor(home.z) ||
+                    path->goal_x[row] < home.x - NATION_WANDER_RADIUS || path->goal_x[row] > home.x + NATION_WANDER_RADIUS ||
+                    path->goal_y[row] < home.y - NATION_WANDER_RADIUS || path->goal_y[row] > home.y + NATION_WANDER_RADIUS;
+            }
+        }
+
+        if (step == 200)
+        {
+            debug_update(&debug, &population);
+            TEST_CHECK(debug.line.row_count > 0);
+            TEST_CHECK_S32(debug.line.row_count % 2, 0);
+        }
     }
 
+    TEST_CHECK(walking_seen > 0);
+    TEST_CHECK_S32(far_goal_count, 0);
+    TEST_CHECK_S32(wrong_floor_count, 0);
     TEST_CHECK(path->finished_count > path->row_count);
     TEST_CHECK_S32(path->failed_count, 0);
 
-    for (row = 0; row < path->row_count; ++row)
-    {
-        walking_count += path->status[row] == PATH_STATUS_READY;
-    }
+    finished_seen = path->finished_count;
 
-    TEST_CHECK(walking_count > 0);
-
-    debug_update(&debug, world, &population);
-    TEST_CHECK(debug.line.row_count > 0);
-    TEST_CHECK_S32(debug.line.row_count % 2, 0);
-
-    population.path_test_active = false;
-    debug_update(&debug, world, &population);
-    TEST_CHECK_S32(debug.line.row_count, 0);
-
-    finished_at_stop = path->finished_count;
-
-    for (step = 0; step < 12000; ++step)
+    for (step = 0; step < 2000; ++step)
     {
         action_update(&action, world, &population);
     }
 
-    for (row = 0; row < path->row_count; ++row)
-    {
-        TEST_CHECK_S32(path->status[row], PATH_STATUS_IDLE);
-    }
-
-    TEST_CHECK(path->finished_count >= finished_at_stop);
-    TEST_CHECK(path->finished_count <= finished_at_stop + path->row_count);
+    TEST_CHECK(path->finished_count > finished_seen);
     TEST_CHECK_S32(path->failed_count, 0);
 
     debug_quit(&debug);
     population_quit(&population);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_navigation_count_servers
+// Purpose:  Counts gatherable blocks in a box of cells.
+// Params:   world - world to read
+//           min_x - lower corner along X
+//           min_y - lower corner along Y
+//           min_z - lower corner along Z
+//           max_x - exclusive upper corner along X
+//           max_y - exclusive upper corner along Y
+//           max_z - exclusive upper corner along Z
+// Returns:  The number of blocks with a gathering cost.
+// Reads:    world.cell.block_type
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static s32
+test_navigation_count_servers(const World* world, const s32 min_x, const s32 min_y, const s32 min_z, const s32 max_x, const s32 max_y, const s32 max_z)
+{
+    s32 count = 0;
+    s32 x;
+    s32 y;
+    s32 z;
+
+    for (z = min_z; z < max_z; ++z)
+    {
+        for (y = min_y; y < max_y; ++y)
+        {
+            for (x = min_x; x < max_x; ++x)
+            {
+                count += block_get_gather_cost(world_get_block_type(world, x, y, z)) > 0;
+            }
+        }
+    }
+
+    return count;
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_navigation_stash_choice
+// Purpose:  Checks where agents put items down, on a world of its own. An agent
+//           stands at the temple entrance with one item. It joins a pile of the
+//           same block it can see, walks there in one go and puts the item down
+//           without choosing again; it skips a pile of another block and a full
+//           one, starting a new pile in the backmost free spot instead. All four
+//           nations do the same, turned to face their directions.
+// Params:   none
+// Returns:  nothing
+// Reads:    WORK_TABLE
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_navigation_stash_choice(void)
+{
+    static World world;
+    static Population population;
+    static Action action;
+    ActorTable* actor = &population.actor;
+    ScavengeTable* scavenge = &population.scavenge;
+    InventoryTable* inventory = &population.inventory;
+    s32 row;
+
+    memset(&world, 0, sizeof(world));
+    memset(&population, 0, sizeof(population));
+
+    world_init(&world);
+    population_init(&population);
+    action_init(&action);
+
+    for (row = 0; row < actor->row_count; ++row)
+    {
+        actor->move_speed[row] = TEST_NAVIGATION_SPEED;
+    }
+
+    // Settle everyone on the ground first.
+    {
+        s32 step;
+
+        for (step = 0; step < 60; ++step)
+        {
+            action_update(&action, &world, &population);
+        }
+    }
+
+    for (row = 0; row < NATION_TYPE_COUNT; ++row)
+    {
+        const NationType nation = (NationType)row;
+        s32 agent_row = TABLE_ROW_NONE;
+        s32 other;
+        s32 spot_0_x;
+        s32 spot_0_y;
+        s32 spot_1_x;
+        s32 spot_1_y;
+        s32 spot_2_x;
+        s32 spot_2_y;
+        s32 level;
+        s32 step;
+        s32 target_x;
+        s32 target_y;
+
+        for (other = 0; other < scavenge->row_count && agent_row == TABLE_ROW_NONE; ++other)
+        {
+            if (actor->nation_type[actor_table_find_row(actor, scavenge->actor_id[other])] == nation)
+            {
+                agent_row = other;
+            }
+        }
+
+        TEST_CHECK(scavenge_get_stash_spot(nation, 0, &spot_0_x, &spot_0_y));
+        TEST_CHECK(scavenge_get_stash_spot(nation, 1, &spot_1_x, &spot_1_y));
+        TEST_CHECK(scavenge_get_stash_spot(nation, 2, &spot_2_x, &spot_2_y));
+
+        // A full pile on the first spot and a pile of another block on the
+        // second; an item of a third kind starts a pile on the third spot.
+        for (level = 0; level < STASH_HEIGHT_MAX; ++level)
+        {
+            world_edit_block(&world, spot_0_x, spot_0_y, ROOF_Z + 1 + level, BLOCK_TYPE_SERVER1);
+        }
+
+        world_edit_block(&world, spot_1_x, spot_1_y, ROOF_Z + 1, BLOCK_TYPE_SERVER2);
+
+        inventory->item_count[agent_row] = 0;
+        TEST_CHECK(inventory_table_add_item(inventory, agent_row, BLOCK_TYPE_SERVER3));
+
+        population.nation_rule[nation] = RULE_SCAVENGE;
+        scavenge_begin(&world, &population, scavenge->actor_id[agent_row]);
+        TEST_CHECK_S32(scavenge->stage[agent_row], SCAVENGE_STAGE_RETURN);
+
+        for (step = 0; step < 2000 && scavenge->stage[agent_row] == SCAVENGE_STAGE_RETURN; ++step)
+        {
+            action_update(&action, &world, &population);
+        }
+
+        TEST_CHECK_S32(scavenge->stage[agent_row], SCAVENGE_STAGE_DEPOSIT);
+        TEST_CHECK_S32(scavenge->target_x[agent_row], spot_2_x);
+        TEST_CHECK_S32(scavenge->target_y[agent_row], spot_2_y);
+
+        target_x = scavenge->target_x[agent_row];
+        target_y = scavenge->target_y[agent_row];
+
+        // It holds that choice all the way to the spot.
+        for (step = 0; step < 2000 && inventory->item_count[agent_row] > 0; ++step)
+        {
+            action_update(&action, &world, &population);
+
+            if (inventory->item_count[agent_row] > 0)
+            {
+                TEST_CHECK_S32(scavenge->target_x[agent_row], target_x);
+                TEST_CHECK_S32(scavenge->target_y[agent_row], target_y);
+            }
+        }
+
+        TEST_CHECK_S32(inventory->item_count[agent_row], 0);
+        TEST_CHECK_S32(world_get_block_type(&world, spot_2_x, spot_2_y, ROOF_Z + 1), BLOCK_TYPE_SERVER3);
+
+        // The full pile did not grow past the limit.
+        TEST_CHECK_S32(test_navigation_count_servers(&world, spot_0_x, spot_0_y, ROOF_Z + 1, spot_0_x + 1, spot_0_y + 1, ROOF_Z + FLOOR_SIZE_Z), STASH_HEIGHT_MAX);
+
+        // A second item of the same kind joins that pile rather than starting
+        // another, because it can see it.
+        TEST_CHECK(inventory_table_add_item(inventory, agent_row, BLOCK_TYPE_SERVER3));
+        scavenge_begin(&world, &population, scavenge->actor_id[agent_row]);
+
+        for (step = 0; step < 2000 && inventory->item_count[agent_row] > 0; ++step)
+        {
+            action_update(&action, &world, &population);
+        }
+
+        TEST_CHECK_S32(inventory->item_count[agent_row], 0);
+        TEST_CHECK_S32(world_get_block_type(&world, spot_2_x, spot_2_y, ROOF_Z + 2), BLOCK_TYPE_SERVER3);
+
+        population.nation_rule[nation] = RULE_GATHER_HOME;
+    }
+
+    population_quit(&population);
+    world_quit(&world);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_navigation_rules
+// Purpose:  Checks the rules and the scavenging loop on a world of its own, since
+//           scavenging changes blocks. Under Scavenge Resources the judge's
+//           agents, and no others, carry server blocks from the floor below the
+//           roof to their temple: every block is accounted for, none is left
+//           floating, agents stay on walkable ground, and the direction masks
+//           stay correct. Gather Home then drops everything at once and brings
+//           them home. Starting again sends a carrying agent home first.
+// Params:   none
+// Returns:  nothing
+// Reads:    RULE_TABLE, WORK_TABLE
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_navigation_rules(void)
+{
+    static World world;
+    static Population population;
+    static Action action;
+    static u8 mask_copy[WORLD_VOLUME_IN_CELLS];
+    PathTable* path = &population.path;
+    ActorTable* actor = &population.actor;
+    ScavengeTable* scavenge = &population.scavenge;
+    InventoryTable* inventory = &population.inventory;
+    const s32 floor_number = ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
+    const s32 floor_z = world_get_height(floor_number);
+    NationType judge_nation;
+    IBounds2 temple;
+    IVec3 home;
+    s32 floor_servers_before;
+    s32 temple_servers_before;
+    s32 other_servers_before;
+    s32 lower_servers_before;
+    s32 temple_servers_after = 0;
+    s32 stage_seen[SCAVENGE_STAGE_COUNT];
+    s32 other_goal[TEST_NAVIGATION_RULE_ROWS];
+    s32 off_ground_count = 0;
+    s32 too_deep_count = 0;
+    s32 carried = 0;
+    s32 moved_away = 0;
+    s32 step;
+    s32 row;
+
+    memset(&world, 0, sizeof(world));
+    memset(&population, 0, sizeof(population));
+    memset(stage_seen, 0, sizeof(stage_seen));
+
+    world_init(&world);
+    population_init(&population);
+    action_init(&action);
+
+    judge_nation = actor->nation_type[actor_table_find_row(actor, population.judge_id)];
+    temple = nation_get_temple_bounds(judge_nation);
+    home = nation_get_home(judge_nation);
+
+    for (row = 0; row < actor->row_count; ++row)
+    {
+        actor->move_speed[row] = TEST_NAVIGATION_SPEED;
+    }
+
+    for (row = 0; row < NATION_TYPE_COUNT; ++row)
+    {
+        TEST_CHECK_S32(population.nation_rule[row], RULE_GATHER_HOME);
+    }
+
+    TEST_CHECK_S32(rule_get_judge_rule(&population), RULE_GATHER_HOME);
+    TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_SERVER1), GATHER_COST_SERVER);
+    TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_SERVER7), GATHER_COST_SERVER);
+    TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_METAL2), 0);
+    TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_NONE), 0);
+
+    floor_servers_before = test_navigation_count_servers(&world, 0, 0, floor_z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, floor_z + FLOOR_SIZE_Z);
+    temple_servers_before = test_navigation_count_servers(&world, temple.min.x, temple.min.y, ROOF_Z, temple.max.x, temple.max.y, ROOF_Z + FLOOR_SIZE_Z);
+    lower_servers_before = test_navigation_count_servers(&world, 0, 0, 0, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, floor_z);
+    other_servers_before = test_navigation_count_servers(&world, 0, 0, ROOF_Z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, ROOF_Z + FLOOR_SIZE_Z) - temple_servers_before;
+
+    TEST_CHECK(floor_servers_before > 0);
+    TEST_CHECK_S32(temple_servers_before, 0);
+
+    for (step = 0; step < 100; ++step)
+    {
+        action_update(&action, &world, &population);
+    }
+
+    // Repeating the current rule does not disturb anyone.
+    {
+        const s32 goal_x = path->goal_x[0];
+
+        rule_set_judge_rule(&world, &population, RULE_GATHER_HOME);
+        TEST_CHECK_S32(path->goal_x[0], goal_x);
+    }
+
+    // Scavenge: only the judge's nation changes.
+    rule_set_judge_rule(&world, &population, RULE_SCAVENGE);
+    TEST_CHECK_S32(rule_get_judge_rule(&population), RULE_SCAVENGE);
+
+    for (row = 0; row < NATION_TYPE_COUNT; ++row)
+    {
+        TEST_CHECK_S32(population.nation_rule[row], row == judge_nation ? RULE_SCAVENGE : RULE_GATHER_HOME);
+    }
+
+    for (step = 0; step < 9000; ++step)
+    {
+        action_update(&action, &world, &population);
+
+        for (row = 0; row < scavenge->row_count; ++row)
+        {
+            const s32 actor_row = actor_table_find_row(actor, scavenge->actor_id[row]);
+            const s32 cell_x = (s32)f32_floor(actor->position[AXIS_X][actor_row]);
+            const s32 cell_y = (s32)f32_floor(actor->position[AXIS_Y][actor_row]);
+            const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
+
+            if (actor->nation_type[actor_row] != judge_nation)
+            {
+                too_deep_count += actor_floor != ROOF_FLOOR_NUMBER;
+                continue;
+            }
+
+            ++stage_seen[scavenge->stage[row]];
+            too_deep_count += actor_floor < floor_number;
+
+            if (!actor->is_kinematic[actor_row] && actor->is_grounded[actor_row])
+            {
+                off_ground_count += !world_is_standable(&world, cell_x, cell_y, actor_floor);
+            }
+        }
+    }
+
+    TEST_CHECK_S32(off_ground_count, 0);
+    TEST_CHECK_S32(too_deep_count, 0);
+
+    for (row = 0; row < SCAVENGE_STAGE_COUNT; ++row)
+    {
+        TEST_CHECK(stage_seen[row] > 0);
+    }
+
+    // Every block that left the floor is in the temple or being carried, and no
+    // other place gained or lost any.
+    for (row = 0; row < inventory->row_count; ++row)
+    {
+        TEST_CHECK(inventory->item_count[row] <= 1);
+        carried += inventory->item_count[row];
+    }
+
+    {
+        const s32 floor_servers = test_navigation_count_servers(&world, 0, 0, floor_z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, floor_z + FLOOR_SIZE_Z);
+        const s32 temple_servers = test_navigation_count_servers(&world, temple.min.x, temple.min.y, ROOF_Z, temple.max.x, temple.max.y, ROOF_Z + FLOOR_SIZE_Z);
+        const s32 other_servers = test_navigation_count_servers(&world, 0, 0, ROOF_Z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, ROOF_Z + FLOOR_SIZE_Z) - temple_servers;
+
+        temple_servers_after = temple_servers;
+
+        TEST_CHECK(temple_servers > 0);
+        TEST_CHECK_S32(floor_servers_before - floor_servers, temple_servers + carried);
+        TEST_CHECK_S32(other_servers, other_servers_before);
+        TEST_CHECK_S32(test_navigation_count_servers(&world, 0, 0, 0, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, floor_z), lower_servers_before);
+    }
+
+    // The edits kept the masks exactly as a full recomputation finds them, and
+    // told the renderer which sectors changed.
+    memcpy(mask_copy, world.cell.direction_mask, sizeof(mask_copy));
+    world_calculate_direction_masks(&world);
+    TEST_CHECK(memcmp(mask_copy, world.cell.direction_mask, sizeof(mask_copy)) == 0);
+    TEST_CHECK(world.sector_dirty[world_cell_coordinate_to_sector_index(home.x, home.y)]);
+
+    // Items went down only on stash spots, in piles of one block type no higher
+    // than the limit. Every spot of every temple is a clear, separate column.
+    {
+        s32 stray_count = temple_servers_after;
+        s32 pile_count = 0;
+        s32 spot;
+
+        for (spot = 0; spot < STASH_ROW_COUNT * STASH_COLUMN_COUNT; ++spot)
+        {
+            s32 x;
+            s32 y;
+            s32 nation;
+            const int is_usable = scavenge_get_stash_spot(judge_nation, spot, &x, &y);
+            const s32 pile = test_navigation_count_servers(&world, x, y, ROOF_Z + 1, x + 1, y + 1, ROOF_Z + FLOOR_SIZE_Z - 1);
+
+            stray_count -= pile;
+
+            TEST_CHECK(x >= temple.min.x && x < temple.max.x);
+            TEST_CHECK(y >= temple.min.y && y < temple.max.y);
+            TEST_CHECK(pile <= STASH_HEIGHT_MAX);
+            TEST_CHECK(is_usable || pile == 0);
+
+            if (pile > 0)
+            {
+                const BlockType bottom = world_get_block_type(&world, x, y, ROOF_Z + 1);
+                s32 level;
+
+                ++pile_count;
+
+                for (level = 0; level < pile; ++level)
+                {
+                    TEST_CHECK_S32(world_get_block_type(&world, x, y, ROOF_Z + 1 + level), bottom);
+                }
+
+                // The stash fills from the back: with few piles so far, they
+                // are all in the back row.
+                TEST_CHECK(spot < STASH_COLUMN_COUNT);
+            }
+
+            for (nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+            {
+                const IBounds2 own = nation_get_temple_bounds((NationType)nation);
+                const IVec3 own_home = nation_get_home((NationType)nation);
+                s32 spot_x;
+                s32 spot_y;
+
+                if (scavenge_get_stash_spot((NationType)nation, spot, &spot_x, &spot_y))
+                {
+                    TEST_CHECK(spot_x != own_home.x || spot_y != own_home.y);
+                }
+
+                TEST_CHECK(spot_x >= own.min.x && spot_x < own.max.x);
+                TEST_CHECK(spot_y >= own.min.y && spot_y < own.max.y);
+            }
+        }
+
+        // Stacking kept the number of piles far below the number of blocks.
+        TEST_CHECK(pile_count > 0);
+        TEST_CHECK(pile_count <= temple_servers_after);
+        TEST_CHECK_S32(stray_count, 0);
+    }
+
+    TEST_CHECK(path->row_count <= TEST_NAVIGATION_RULE_ROWS);
+
+    for (row = 0; row < path->row_count; ++row)
+    {
+        other_goal[row] = path->goal_x[row] + WORLD_SIZE_IN_CELLS * path->goal_y[row];
+    }
+
+    // Gather Home: everyone in the judge's nation has a new goal at once, and
+    // nobody else does.
+    rule_set_judge_rule(&world, &population, RULE_GATHER_HOME);
+
+    for (row = 0; row < path->row_count; ++row)
+    {
+        const s32 actor_row = actor_table_find_row(actor, path->actor_id[row]);
+
+        if (actor->nation_type[actor_row] == judge_nation)
+        {
+            TEST_CHECK(s32_max(path->goal_x[row], home.x) - s32_min(path->goal_x[row], home.x) <= NATION_WANDER_RADIUS);
+            TEST_CHECK(s32_max(path->goal_y[row], home.y) - s32_min(path->goal_y[row], home.y) <= NATION_WANDER_RADIUS);
+            TEST_CHECK_S32(path->goal_floor[row], world_get_floor(home.z));
+        }
+        else
+        {
+            TEST_CHECK_S32(path->goal_x[row] + WORLD_SIZE_IN_CELLS * path->goal_y[row], other_goal[row]);
+        }
+    }
+
+    for (step = 0; step < 6000; ++step)
+    {
+        action_update(&action, &world, &population);
+    }
+
+    for (row = 0; row < path->row_count; ++row)
+    {
+        const s32 actor_row = actor_table_find_row(actor, path->actor_id[row]);
+
+        if (actor->nation_type[actor_row] == judge_nation)
+        {
+            const f32 slack = (f32)NATION_WANDER_RADIUS + 1.5f;
+
+            TEST_CHECK_S32(world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row])), world_get_floor(home.z));
+            moved_away += f32_abs(actor->position[AXIS_X][actor_row] - (f32)home.x) > slack;
+            moved_away += f32_abs(actor->position[AXIS_Y][actor_row] - (f32)home.y) > slack;
+        }
+    }
+
+    TEST_CHECK_S32(moved_away, 0);
+
+    // An agent still holding an item puts it away before it goes back down.
+    {
+
+        for (row = 0; row < inventory->row_count; ++row)
+        {
+            if (actor->nation_type[actor_table_find_row(actor, inventory->actor_id[row])] == judge_nation)
+            {
+                break;
+            }
+        }
+
+        inventory->item_count[row] = 0;
+        TEST_CHECK(inventory_table_add_item(inventory, row, BLOCK_TYPE_SERVER1));
+
+        rule_set_judge_rule(&world, &population, RULE_SCAVENGE);
+        TEST_CHECK_S32(scavenge->stage[scavenge_table_find_row(scavenge, inventory->actor_id[row])], SCAVENGE_STAGE_RETURN);
+
+        for (step = 0; step < 1000 && inventory->item_count[row] > 0; ++step)
+        {
+            action_update(&action, &world, &population);
+        }
+
+        TEST_CHECK_S32(inventory->item_count[row], 0);
+    }
+
+    population_quit(&population);
+    world_quit(&world);
 }
 
 // Documented in tests/test.h.
@@ -691,5 +1167,7 @@ test_navigation_run(void)
     test_navigation_climb(world);
     test_navigation_soak(world);
     TEST_CHECK(test_navigation_run_scenario(world) == test_navigation_run_scenario(world));
-    test_navigation_path_test(world);
+    test_navigation_wander(world);
+    test_navigation_rules();
+    test_navigation_stash_choice();
 }

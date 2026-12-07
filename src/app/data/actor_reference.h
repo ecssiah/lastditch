@@ -1,7 +1,7 @@
 // ============================================================================
 // File:    src/app/data/actor_reference.h
 // Layer:   app
-// Purpose: Nation type reference tables.
+// Purpose: Nation type reference tables: the core data of each nation.
 // ============================================================================
 
 #ifndef ACTOR_REFERENCE_H
@@ -15,7 +15,7 @@
 // ----------------------------------------------------------------------------
 typedef enum NationTypeId
 {
-#define NATION(id, name, texture) NATION_TYPE_ ## id,
+#define NATION(id, name, texture, direction) NATION_TYPE_ ## id,
 #include "nation_types.def"
 #undef NATION
     NATION_TYPE_COUNT               // Number of nations.
@@ -46,5 +46,16 @@ extern const char* const NATION_TYPE_NAME[NATION_TYPE_COUNT];
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
 extern const char* const NATION_TEXTURE_NAME[NATION_TYPE_COUNT];
+
+// ----------------------------------------------------------------------------
+// Reference: NATION_DIRECTION
+// Purpose:   The side of the tower each nation belongs to, as a Direction. Every
+//            position in a nation's territory is derived from it; see
+//            app/data/nation.h.
+// Key:       NationTypeId
+// Order:     rows in NationTypeId order
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+extern const u8 NATION_DIRECTION[NATION_TYPE_COUNT];
 
 #endif

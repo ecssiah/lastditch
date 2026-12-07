@@ -10,6 +10,7 @@
 
 #include <string.h>
 
+#include "app/data/nation.h"
 #include "app/physics.h"
 #include "app/world.h"
 
@@ -22,10 +23,10 @@
 // ----------------------------------------------------------------------------
 #define TEST_WORLD_AREA_COUNT 1020                  // Rows of the area table.
 #define TEST_WORLD_LINK_COUNT 2585                  // Rows of the link table.
-#define TEST_WORLD_BLOCK_HASH_HIGH 0xEA7A9580u      // FNV-1a hash of cell.block_type, upper half.
-#define TEST_WORLD_BLOCK_HASH_LOW 0xC329221Du       // FNV-1a hash of cell.block_type, lower half.
-#define TEST_WORLD_MASK_HASH_HIGH 0xE8418E4Bu       // FNV-1a hash of cell.direction_mask, upper half.
-#define TEST_WORLD_MASK_HASH_LOW 0xB9ECAC73u        // FNV-1a hash of cell.direction_mask, lower half.
+#define TEST_WORLD_BLOCK_HASH_HIGH 0x7CBA5597u      // FNV-1a hash of cell.block_type, upper half.
+#define TEST_WORLD_BLOCK_HASH_LOW 0x43B68471u       // FNV-1a hash of cell.block_type, lower half.
+#define TEST_WORLD_MASK_HASH_HIGH 0x2E385A2Cu       // FNV-1a hash of cell.direction_mask, upper half.
+#define TEST_WORLD_MASK_HASH_LOW 0xFF2BA0D6u        // FNV-1a hash of cell.direction_mask, lower half.
 
 // ----------------------------------------------------------------------------
 // Function: test_world_coordinates
@@ -493,15 +494,46 @@ test_world_generated_cells(const World* world)
     for (row = 0; row < TERRITORY_COUNT; ++row)
     {
         const TerritoryRecord* territory = &TERRITORY_TABLE[row];
+        const IBounds2 temple = nation_get_temple_bounds(territory->nation_type);
+        const IBounds2 platform = nation_get_platform_bounds(territory->nation_type);
 
         // Temple floor rim, inlay and a pillar that pierces the ceiling.
-        TEST_CHECK_S32(world_get_block_type(world, territory->temple_origin.x, territory->temple_origin.y, ROOF_Z), territory->stone_block_type);
-        TEST_CHECK_S32(world_get_block_type(world, territory->temple_origin.x + 1, territory->temple_origin.y + 1, ROOF_Z), BLOCK_TYPE_SMOOTH4);
-        TEST_CHECK_S32(world_get_block_type(world, territory->temple_origin.x + 2, territory->temple_origin.y + 2, ROOF_Z + 1), territory->symbol_block_type);
-        TEST_CHECK_S32(world_get_block_type(world, territory->temple_origin.x + 2, territory->temple_origin.y + 2, ROOF_Z + FLOOR_SIZE_Z - 1), territory->symbol_block_type);
+        TEST_CHECK_S32(world_get_block_type(world, temple.min.x, temple.min.y, ROOF_Z), territory->stone_block_type);
+        TEST_CHECK_S32(world_get_block_type(world, temple.min.x + 1, temple.min.y + 1, ROOF_Z), BLOCK_TYPE_SMOOTH4);
+        TEST_CHECK_S32(world_get_block_type(world, temple.min.x + 2, temple.min.y + 2, ROOF_Z + 1), territory->symbol_block_type);
+        TEST_CHECK_S32(world_get_block_type(world, temple.min.x + 2, temple.min.y + 2, ROOF_Z + FLOOR_SIZE_Z - 1), territory->symbol_block_type);
 
-        // Every platform has a floor slab, whichever way it was built.
-        TEST_CHECK_S32(world_get_block_type(world, territory->platform_origin.x + 1, territory->platform_origin.y + 1, ROOF_Z), BLOCK_TYPE_SMOOTH2);
+        // Every platform has a floor slab.
+        TEST_CHECK_S32(world_get_block_type(world, platform.min.x + 1, platform.min.y + 1, ROOF_Z), BLOCK_TYPE_SMOOTH2);
+    }
+
+    // Every platform is the same one turned to face its nation's direction:
+    // a quarter turn counterclockwise takes east to north, north to west and
+    // west to south.
+    {
+        const IBounds2 east = nation_get_platform_bounds(NATION_TYPE_WOLF);
+        s32 platform_mismatch_count = 0;
+        s32 layer;
+        s32 x;
+        s32 y;
+
+        for (layer = 0; layer < 4; ++layer)
+        {
+            for (y = east.min.y; y < east.max.y; ++y)
+            {
+                for (x = east.min.x - 1; x < east.max.x; ++x)
+                {
+                    const BlockType block = world_get_block_type(world, x, y, ROOF_Z + layer);
+                    const s32 last = WORLD_SIZE_IN_CELLS - 1;
+
+                    platform_mismatch_count += world_get_block_type(world, last - y, x, ROOF_Z + layer) != block;
+                    platform_mismatch_count += world_get_block_type(world, last - x, last - y, ROOF_Z + layer) != block;
+                    platform_mismatch_count += world_get_block_type(world, y, last - x, ROOF_Z + layer) != block;
+                }
+            }
+        }
+
+        TEST_CHECK_S32(platform_mismatch_count, 0);
     }
 
     // The elevator shaft: metal corners, a door opening in every side and
@@ -701,8 +733,8 @@ test_world_walkability(const World* world)
     TEST_CHECK(!world_is_standable(world, WORLD_CENTER_S32, WORLD_CENTER_S32, 3));
     TEST_CHECK(world_is_standable(world, rim, WORLD_CENTER_S32, 3));
     TEST_CHECK(!world_is_on_tower(TOWER_BORDER - 1, WORLD_CENTER_S32, ROOF_FLOOR_NUMBER + 1));
-    TEST_CHECK(world_is_on_tower(TERRITORY_TABLE[0].platform_origin.x, TERRITORY_TABLE[0].platform_origin.y, ROOF_FLOOR_NUMBER));
-    TEST_CHECK(!world_is_on_tower(TERRITORY_TABLE[0].platform_origin.x, TERRITORY_TABLE[0].platform_origin.y, ROOF_FLOOR_NUMBER - 1));
+    TEST_CHECK(world_is_on_tower(nation_get_platform_bounds(NATION_TYPE_EAGLE).min.x, nation_get_platform_bounds(NATION_TYPE_EAGLE).min.y, ROOF_FLOOR_NUMBER));
+    TEST_CHECK(!world_is_on_tower(nation_get_platform_bounds(NATION_TYPE_EAGLE).min.x, nation_get_platform_bounds(NATION_TYPE_EAGLE).min.y, ROOF_FLOOR_NUMBER - 1));
     TEST_CHECK(!world_is_on_tower(TOWER_BORDER, WORLD_CENTER_S32, 3));
     TEST_CHECK(!world_is_on_tower(tower_max - 1, WORLD_CENTER_S32, 3));
 

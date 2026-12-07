@@ -60,18 +60,17 @@ void debug_init(Debug* debug, const World* world);
 
 // ----------------------------------------------------------------------------
 // Function: debug_update
-// Purpose:  Rebuilds the route lines for this frame. While the path test is
-//           on, every route in progress is drawn through the waypoints its
+// Purpose:  Rebuilds the route lines for this frame. When DEBUG_SHOW_ROUTES is
+//           set, every route in progress is drawn through the waypoints its
 //           actor really follows: yellow straight lines for walking, green for
 //           floor changes, and a magenta box at its goal.
 // Params:   debug      - debug state
-//           world      - world database; not used yet
 //           population - population whose routes are drawn
 // Returns:  nothing
-// Reads:    population.path, population.path_test_active, actor.position
+// Reads:    population.path, actor.position
 // Writes:   debug.line
 // ----------------------------------------------------------------------------
-void debug_update(Debug* debug, const World* world, const Population* population);
+void debug_update(Debug* debug, const Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: debug_quit

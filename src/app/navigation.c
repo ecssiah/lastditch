@@ -26,7 +26,6 @@
 #define NAVIGATION_STUCK_CHECK_STEPS 30         // Simulation steps between progress measurements.
 #define NAVIGATION_STUCK_DISTANCE 0.10f         // Least movement between two measurements.
 #define NAVIGATION_REPLAN_MAX 3                 // Searches repeated before a goal is given up.
-#define NAVIGATION_GOAL_ATTEMPTS 8            // Random cells tried when choosing a wander goal.
 
 // ----------------------------------------------------------------------------
 // Function: navigation_cell_distance
@@ -1303,62 +1302,6 @@ navigation_follow(Population* population)
             {
                 navigation_fail(path, row);
             }
-        }
-    }
-}
-
-// Documented in src/app/navigation.h.
-void
-navigation_choose_random_goal(const World* world, Population* population, const s32 actor_id)
-{
-    s32 attempt;
-
-    for (attempt = 0; attempt < NAVIGATION_GOAL_ATTEMPTS; ++attempt)
-    {
-        const s32 floor_number = random_uniform_s32(&population->random, 0, ROOF_FLOOR_NUMBER);
-        s32 area_count;
-        const s32* area_rows = area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &area_count);
-        s32 area_row;
-        IBounds2 bounds;
-        s32 x;
-        s32 y;
-
-        if (area_count == 0)
-        {
-            continue;
-        }
-
-        area_row = area_rows[random_uniform_s32(&population->random, 0, area_count - 1)];
-        bounds = area_table_get_bounds(&world->area, area_row);
-
-        x = random_uniform_s32(&population->random, bounds.min.x, bounds.max.x - 1);
-        y = random_uniform_s32(&population->random, bounds.min.y, bounds.max.y - 1);
-
-        if (world_is_standable(world, x, y, floor_number))
-        {
-            navigation_request(population, actor_id, x, y, floor_number);
-            return;
-        }
-    }
-}
-
-// Documented in src/app/navigation.h.
-void
-navigation_update_path_test(const World* world, Population* population)
-{
-    const PathTable* path = &population->path;
-    s32 row;
-
-    if (!population->path_test_active)
-    {
-        return;
-    }
-
-    for (row = 0; row < path->row_count; ++row)
-    {
-        if (path->status[row] == PATH_STATUS_IDLE || path->status[row] == PATH_STATUS_UNREACHABLE)
-        {
-            navigation_choose_random_goal(world, population, path->actor_id[row]);
         }
     }
 }

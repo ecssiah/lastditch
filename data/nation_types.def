@@ -1,5 +1,7 @@
-/* Nation name and actor texture basename. Row order defines the IDs. */
-NATION(BEAR, bear, agent_bear)
-NATION(EAGLE, eagle, agent_eagle)
-NATION(LION, lion, agent_lion)
-NATION(WOLF, wolf, agent_wolf)
+/* Nation name, actor texture basename and the side of the tower the nation
+ * belongs to, the source of every position in its territory. Row order
+ * defines the IDs. */
+NATION(BEAR, bear, agent_bear, NORTH)
+NATION(EAGLE, eagle, agent_eagle, WEST)
+NATION(LION, lion, agent_lion, SOUTH)
+NATION(WOLF, wolf, agent_wolf, EAST)

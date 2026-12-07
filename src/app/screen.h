@@ -1,14 +1,17 @@
 // ============================================================================
 // File:    src/app/screen.h
 // Layer:   app
-// Purpose: The heads-up display: text labels produced each frame for the
-//          renderer to draw in screen space.
+// Purpose: Everything drawn in screen space: the text labels and solid panels
+//          of the heads-up display and the primary menu, produced each frame
+//          for the renderer.
 // ============================================================================
 
 #ifndef APP_SCREEN_H
 #define APP_SCREEN_H
 
 #include "app/control.h"
+#include "app/menu.h"
+#include "core/color.h"
 #include "core/types.h"
 
 // ----------------------------------------------------------------------------
@@ -18,6 +21,7 @@
 // ----------------------------------------------------------------------------
 #define SCREEN_LABEL_CAPACITY 16            // Most labels on screen at once.
 #define SCREEN_LABEL_TEXT_CAPACITY 96       // Longest label text, with terminator.
+#define SCREEN_PANEL_CAPACITY 16            // Most panels on screen at once.
 
 // ----------------------------------------------------------------------------
 // Table:    ScreenLabelTable
@@ -36,26 +40,48 @@ typedef struct ScreenLabelTable
 } ScreenLabelTable;
 
 // ----------------------------------------------------------------------------
+// Table:    ScreenPanelTable
+// Purpose:  The solid rectangles to draw this frame, behind all text.
+// Key:      row number
+// Order:    drawing order: later panels cover earlier ones
+// Lifetime: emptied and refilled by screen_update every frame; read by the
+//           renderer in the same frame
+// ----------------------------------------------------------------------------
+typedef struct ScreenPanelTable
+{
+    s32 row_count;                          // Number of panels this frame.
+    f32 x[SCREEN_PANEL_CAPACITY];           // Left edge of the panel, in screen pixels.
+    f32 y[SCREEN_PANEL_CAPACITY];           // Top edge of the panel, in screen pixels.
+    f32 width[SCREEN_PANEL_CAPACITY];       // Width of the panel, in screen pixels.
+    f32 height[SCREEN_PANEL_CAPACITY];      // Height of the panel, in screen pixels.
+    Color color[SCREEN_PANEL_CAPACITY];     // Color of the panel, with opacity.
+} ScreenPanelTable;
+
+// ----------------------------------------------------------------------------
 // State:   Screen
 // Purpose: State of the heads-up display.
 // ----------------------------------------------------------------------------
 typedef struct Screen
 {
     ScreenLabelTable label;         // The labels to draw this frame.
+    ScreenPanelTable panel;         // The panels to draw this frame.
 } Screen;
 
 // ----------------------------------------------------------------------------
 // Function: screen_update
-// Purpose:  Rebuilds the label table for this frame: the camera position,
-//           the cell, sector and floor that contain it, and the state of the
-//           path test.
-// Params:   screen     - screen state
-//           control    - source of the camera position
-//           population - source of the path test state
+// Purpose:  Rebuilds the labels and panels for this frame: while the menu is
+//           open, its panels, tabs and current page; otherwise the camera
+//           position and the cell, sector and floor that contain it.
+// Params:   screen - screen state
+//           control - source of the camera position
+//           menu    - state of the primary menu
+//           population - source of the rule of the judge's nation
+//           width   - width of the screen, in pixels
+//           height  - height of the screen, in pixels
 // Returns:  nothing
-// Reads:    control.position; population.path, population.path_test_active
-// Writes:   screen.label
+// Reads:    control.position; menu; MENU_PAGE_TABLE; population.nation_rule
+// Writes:   screen.label, screen.panel
 // ----------------------------------------------------------------------------
-void screen_update(Screen* screen, const Control* control, const Population* population);
+void screen_update(Screen* screen, const Control* control, const Menu* menu, const Population* population, f32 width, f32 height);
 
 #endif

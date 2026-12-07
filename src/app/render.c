@@ -32,6 +32,7 @@
 #define RENDER_NAME_CAPACITY 64                 // Longest shader name, with terminator.
 #define RENDER_DYNAMIC_CAPACITY_MIN 256         // Smallest size of a dynamic GPU buffer, in bytes.
 #define RENDER_FONT_SIZE 22.0f                  // Point size of the heads-up display font.
+#define RENDER_SECTOR_REBUILDS_PER_FRAME 4      // Most sector meshes rebuilt in one frame.
 #define RENDER_BYTES_PER_PIXEL 4                // Bytes per texel of an RGBA8 texture.
 
 // ----------------------------------------------------------------------------
@@ -83,6 +84,7 @@ const RenderPipelineRecord RENDER_PIPELINE_TABLE[RENDER_PIPELINE_COUNT] =
     { "debug",  SDL_GPU_PRIMITIVETYPE_LINELIST,     (u32)sizeof(DebugVertex),    true,  false, false, 0, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
     { "sector", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(VoxelVertex),    true,  true,  false, 1, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
     { "model",  SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(ModelVertex),    true,  true,  false, 1, 2, 1, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
+    { "ui",     SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(UiVertex),       false, false, true,  0, 1, 0, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE },
     { "text",   SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(TextVertex),     false, false, true,  1, 1, 0, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE }
 };
 
@@ -98,6 +100,9 @@ const RenderVertexAttributeRecord RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VERTEX_AT
     { RENDER_PIPELINE_MODEL,  0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(ModelVertex, position) },
     { RENDER_PIPELINE_MODEL,  1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(ModelVertex, normal) },
     { RENDER_PIPELINE_MODEL,  2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(ModelVertex, uv) },
+
+    { RENDER_PIPELINE_UI,     0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(UiVertex, position) },
+    { RENDER_PIPELINE_UI,     1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, (u32)offsetof(UiVertex, color) },
 
     { RENDER_PIPELINE_TEXT,   0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(TextVertex, position) },
     { RENDER_PIPELINE_TEXT,   1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(TextVertex, uv) }
@@ -892,6 +897,56 @@ render_init_voxel_render(Render* render, const Platform* platform, const World* 
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_update_sector_meshes
+// Purpose:  Rebuilds and re-uploads the meshes of sectors whose blocks changed,
+//           a few per frame so that a burst of edits cannot stall one frame.
+// Params:   render - render state
+//           world  - world to mesh; its flags are cleared as sectors are rebuilt
+// Returns:  nothing
+// Reads:    world.cell, world.sector_dirty
+// Writes:   world.sector_dirty; render.voxel_context
+// ----------------------------------------------------------------------------
+static void
+render_update_sector_meshes(Render* render, World* world)
+{
+    VoxelContext* context = &render->voxel_context;
+    s32 rebuilt_count = 0;
+    s32 sector_index;
+
+    for (sector_index = 0; sector_index < WORLD_AREA_IN_SECTORS && rebuilt_count < RENDER_SECTOR_REBUILDS_PER_FRAME; ++sector_index)
+    {
+        if (!world->sector_dirty[sector_index])
+        {
+            continue;
+        }
+
+        world->sector_dirty[sector_index] = 0;
+        ++rebuilt_count;
+
+        mesh_build_sector_quads(world, sector_index, &context->quad);
+        mesh_build_sector_vertices(&context->quad, &context->vertex);
+
+        // The device keeps a released buffer alive until frames using it end.
+        if (context->sector.buffer[sector_index] != NULL)
+        {
+            SDL_ReleaseGPUBuffer(render->device, context->sector.buffer[sector_index]);
+            context->sector.buffer[sector_index] = NULL;
+        }
+
+        context->sector.vertex_count[sector_index] = (u32)context->vertex.row_count;
+
+        if (context->vertex.row_count > 0)
+        {
+            context->sector.buffer[sector_index] = render_create_static_buffer(
+                render,
+                context->vertex.vertex,
+                (size_t)context->vertex.row_count * sizeof(VoxelVertex)
+            );
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_init_model_render
 // Purpose:  Loads the actor textures and the model of every nation.
 // Params:   render   - render state
@@ -1100,6 +1155,55 @@ render_prepare_text_geometry(Render* render)
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_prepare_panel_geometry
+// Purpose:  Turns this frame's screen panels into GPU geometry: two triangles
+//           per panel.
+// Params:   render - render state
+// Returns:  nothing
+// Reads:    render.screen.panel
+// Writes:   render.ui_context.vertex
+// ----------------------------------------------------------------------------
+static void
+render_prepare_panel_geometry(Render* render)
+{
+    const ScreenPanelTable* panel = &render->screen.panel;
+    UiVertexTable* vertex = &render->ui_context.vertex;
+    const s32 capacity = table_grow_capacity(vertex->row_capacity, panel->row_count * 6);
+    s32 row;
+
+    if (capacity != vertex->row_capacity)
+    {
+        vertex->vertex = (UiVertex*)column_resize(vertex->vertex, sizeof(UiVertex), capacity);
+        vertex->row_capacity = capacity;
+    }
+
+    vertex->row_count = 0;
+
+    for (row = 0; row < panel->row_count; ++row)
+    {
+        const f32 left = panel->x[row];
+        const f32 top = panel->y[row];
+        const f32 right = left + panel->width[row];
+        const f32 bottom = top + panel->height[row];
+        const f32 corner_x[6] = { left, right, right, left, right, left };
+        const f32 corner_y[6] = { top, top, bottom, top, bottom, bottom };
+        s32 corner;
+
+        for (corner = 0; corner < 6; ++corner)
+        {
+            UiVertex* ui_vertex = &vertex->vertex[vertex->row_count++];
+
+            ui_vertex->position[0] = corner_x[corner];
+            ui_vertex->position[1] = corner_y[corner];
+            ui_vertex->color[0] = panel->color[row].r;
+            ui_vertex->color[1] = panel->color[row].g;
+            ui_vertex->color[2] = panel->color[row].b;
+            ui_vertex->color[3] = panel->color[row].a;
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_push_camera
 // Purpose:  Sends the camera matrices to vertex uniform slot 0.
 // Params:   commands - command buffer of the frame
@@ -1275,6 +1379,47 @@ render_draw_models(const Render* render, SDL_GPURenderPass* pass, SDL_GPUCommand
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_draw_panels
+// Purpose:  Draws this frame's screen panels, on top of the world.
+// Params:   render   - render state
+//           pass     - render pass of the frame
+//           commands - command buffer of the frame
+//           width    - drawable width in pixels
+//           height   - drawable height in pixels
+// Returns:  nothing
+// Reads:    render.ui_context, render.pipeline
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_panels(const Render* render, SDL_GPURenderPass* pass, SDL_GPUCommandBuffer* commands, const u32 width, const u32 height)
+{
+    const UiContext* context = &render->ui_context;
+    SDL_GPUBufferBinding binding;
+    Mat4 projection;
+
+    if (context->vertex.row_count == 0)
+    {
+        return;
+    }
+
+    projection = mat4_orthographic(
+        vec2_make(0.0f, 0.0f),
+        vec2_make((f32)width, (f32)height),
+        0.0f,
+        1.0f
+    );
+
+    SDL_PushGPUVertexUniformData(commands, 0, &projection, sizeof(projection));
+    SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_UI]);
+
+    SDL_zero(binding);
+    binding.buffer = context->vertex_buffer.buffer;
+
+    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+    SDL_DrawGPUPrimitives(pass, (u32)context->vertex.row_count, 1, 0, 0);
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_draw_text
 // Purpose:  Draws this frame's text batches in screen space.
 // Params:   render   - render state
@@ -1409,7 +1554,7 @@ render_init(Render* render, const Platform* platform, const Control* control, co
 
 // Documented in src/app/render.h.
 void
-render_update(Render* render, const Control* control, const World* world, const Population* population)
+render_update(Render* render, const Control* control, const Menu* menu, World* world, const Population* population)
 {
     SDL_GPUCommandBuffer* commands;
     SDL_GPUTexture* swapchain = NULL;
@@ -1419,9 +1564,12 @@ render_update(Render* render, const Control* control, const World* world, const 
     Uint32 width = 0;
     Uint32 height = 0;
 
-    screen_update(&render->screen, control, population);
-    debug_update(&render->debug, world, population);
+    screen_update(&render->screen, control, menu, population, (f32)render->drawable_width, (f32)render->drawable_height);
+    debug_update(&render->debug, population);
 
+    render_update_sector_meshes(render, world);
+
+    render_prepare_panel_geometry(render);
     render_prepare_text_geometry(render);
 
     commands = SDL_AcquireGPUCommandBuffer(render->device);
@@ -1455,6 +1603,15 @@ render_update(Render* render, const Control* control, const World* world, const 
         &render->debug_context.vertex_buffer,
         render->debug.line.vertex,
         (size_t)render->debug.line.row_count * sizeof(DebugVertex),
+        SDL_GPU_BUFFERUSAGE_VERTEX,
+        commands
+    );
+
+    render_upload_dynamic_buffer(
+        render,
+        &render->ui_context.vertex_buffer,
+        render->ui_context.vertex.vertex,
+        (size_t)render->ui_context.vertex.row_count * sizeof(UiVertex),
         SDL_GPU_BUFFERUSAGE_VERTEX,
         commands
     );
@@ -1502,6 +1659,7 @@ render_update(Render* render, const Control* control, const World* world, const 
     render_draw_debug(render, pass, commands, control);
     render_draw_voxels(render, pass, commands, control);
     render_draw_models(render, pass, commands, control, population);
+    render_draw_panels(render, pass, commands, width, height);
     render_draw_text(render, pass, commands, width, height);
 
     SDL_EndGPURenderPass(pass);
@@ -1587,6 +1745,8 @@ render_quit(Render* render)
     model_vertex_table_free(&render->model_context.vertex);
 
     render_release_dynamic_buffer(render, &render->debug_context.vertex_buffer);
+    render_release_dynamic_buffer(render, &render->ui_context.vertex_buffer);
+    column_free(render->ui_context.vertex.vertex);
     render_release_dynamic_buffer(render, &text->vertex_buffer);
     render_release_dynamic_buffer(render, &text->index_buffer);
 

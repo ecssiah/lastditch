@@ -1,7 +1,9 @@
 // ============================================================================
 // File:    src/app/data/nation.h
 // Layer:   app
-// Purpose: The nation reference table: where each nation's home lies.
+// Purpose: Where each nation is. A nation's direction, in NATION_DIRECTION, is
+//          the single source of its home, temple and platform: they are all
+//          one layout, rotated around the world center to face that direction.
 // ============================================================================
 
 #ifndef APP_DATA_NATION_H
@@ -13,36 +15,61 @@
 #include "core/types.h"
 
 // ----------------------------------------------------------------------------
-// Record:  NationRecord
-// Purpose: Row type of NATION_TABLE.
-// ----------------------------------------------------------------------------
-typedef struct NationRecord
-{
-    NationType nation_type;         // Key of the nation.
-    IVec3 home_coordinate;          // Cell around which the nation's agents are spawned.
-} NationRecord;
-
-// ----------------------------------------------------------------------------
-// Reference: NATION_TABLE
-// Purpose:   Per-nation simulation data that is not an art asset (assets
-//            are described by the generated NATION_TYPE_NAME and
-//            NATION_TEXTURE_NAME tables).
-// Key:       nation_type; rows are NOT stored in key order, so look rows up
-//            with nation_table_find_row
-// Order:     the order in which the nations' agents are spawned, which
-//            determines the actor keys and random draws they receive
+// Reference: NATION_SPAWN_ORDER
+// Purpose:   The nations in the order in which their agents are spawned.
+// Key:       row number
+// Order:     spawn order, which determines the actor keys and random draws the
+//            agents receive
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const NationRecord NATION_TABLE[NATION_TYPE_COUNT];
+extern const NationType NATION_SPAWN_ORDER[NATION_TYPE_COUNT];
 
 // ----------------------------------------------------------------------------
-// Function: nation_table_find_row
-// Purpose:  Looks up a nation by key.
-// Params:   nation_type - key to look up
-// Returns:  The row of NATION_TABLE for the nation, or TABLE_ROW_NONE.
-// Reads:    NATION_TABLE
+// Function: nation_get_home
+// Purpose:  Finds the cell around which a nation's agents are spawned and wander.
+// Params:   nation_type - nation to query
+// Returns:  The home cell, inside the nation's temple.
+// Reads:    NATION_DIRECTION, DIRECTION_NORMAL
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 nation_table_find_row(NationType nation_type);
+IVec3 nation_get_home(NationType nation_type);
+
+// ----------------------------------------------------------------------------
+// Function: nation_get_layout_bounds
+// Purpose:  Converts a rectangle of a nation's layout to world cell coordinates.
+//           The layout measures depth outward from the world center along the
+//           nation's direction, and along at a quarter turn counterclockwise
+//           from it, so every nation's rectangle is the same one rotated.
+// Params:   nation_type - nation whose direction is used
+//           depth_min   - inclusive start of the rectangle in depth
+//           depth_max   - exclusive end of the rectangle in depth
+//           along_min   - inclusive start of the rectangle along the tower edge
+//           along_max   - exclusive end of the rectangle along the tower edge
+// Returns:  The rectangle in world cell coordinates.
+// Reads:    NATION_DIRECTION, DIRECTION_NORMAL
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+IBounds2 nation_get_layout_bounds(NationType nation_type, s32 depth_min, s32 depth_max, s32 along_min, s32 along_max);
+
+// ----------------------------------------------------------------------------
+// Function: nation_get_temple_bounds
+// Purpose:  Finds the rectangle of a nation's temple on the roof.
+// Params:   nation_type - nation to query
+// Returns:  The temple's bounds.
+// Reads:    NATION_DIRECTION, DIRECTION_NORMAL
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+IBounds2 nation_get_temple_bounds(NationType nation_type);
+
+// ----------------------------------------------------------------------------
+// Function: nation_get_platform_bounds
+// Purpose:  Finds the rectangle of a nation's trading platform, attached to the
+//           outside of the roof.
+// Params:   nation_type - nation to query
+// Returns:  The platform's bounds.
+// Reads:    NATION_DIRECTION, DIRECTION_NORMAL
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+IBounds2 nation_get_platform_bounds(NationType nation_type);
 
 #endif

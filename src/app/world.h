@@ -35,6 +35,7 @@ typedef struct World
     AreaFloorIndex area_floor_index;    // Areas grouped by floor; valid once world_init returns.
     AreaLinkIndex area_link_index;      // Links grouped by area; valid once world_init returns.
     AreaChangeSet area_change_set;      // Scratch batch used while editing the area table; empty between passes.
+    u8 sector_dirty[WORLD_AREA_IN_SECTORS]; // Non-zero for each sector whose blocks changed since the renderer last meshed it.
 } World;
 
 // ----------------------------------------------------------------------------
@@ -293,7 +294,7 @@ int world_is_clear(const World* world, s32 x, s32 y, s32 z, u8 direction_mask);
 //           y            - cell coordinate along Y
 //           floor_number - floor to test
 // Returns:  true when the column belongs to the floor's walkable region.
-// Reads:    TERRITORY_TABLE
+// Reads:    NATION_DIRECTION
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 int world_is_on_tower(s32 x, s32 y, s32 floor_number);
@@ -308,7 +309,7 @@ int world_is_on_tower(s32 x, s32 y, s32 floor_number);
 //           y            - cell coordinate along Y
 //           floor_number - floor to test, 0 <= floor_number < FLOOR_COUNT
 // Returns:  true when the cell is walkable.
-// Reads:    world.cell.block_type, TERRITORY_TABLE
+// Reads:    world.cell.block_type, NATION_DIRECTION
 // Writes:   nothing
 // Notes:    Agents only ever stand at the level of a floor, so this is the
 //           single definition of walkable ground used by every path query.
@@ -326,7 +327,7 @@ int world_is_standable(const World* world, s32 x, s32 y, s32 floor_number);
 //           axis         - axis along which the border runs
 //           floor_number - floor of the border
 // Returns:  true when the crossing can be walked.
-// Reads:    world.cell.block_type, TERRITORY_TABLE
+// Reads:    world.cell.block_type, NATION_DIRECTION
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 int world_crossing_is_walkable(const World* world, s32 x, s32 y, s32 axis, s32 floor_number);
@@ -390,6 +391,23 @@ int world_link_is_walkable(const World* world, s32 link_row);
 void world_set_block(World* world, s32 x, s32 y, s32 z, BlockType block_type);
 
 // ----------------------------------------------------------------------------
+// Function: world_edit_block
+// Purpose:  Changes one block of the running world: writes the block, updates
+//           the direction masks it affects and flags the sectors to re-mesh.
+//           Everything that changes a block after world_init goes through here.
+// Params:   world      - world to edit
+//           x          - cell coordinate along X; must be valid
+//           y          - cell coordinate along Y; must be valid
+//           z          - cell coordinate along Z; must be valid
+//           block_type - block to store; BLOCK_TYPE_NONE empties the cell
+// Returns:  nothing
+// Reads:    world.cell.block_type, DIRECTION_NORMAL
+// Writes:   world.cell.block_type, world.cell.direction_mask,
+//           world.sector_dirty
+// ----------------------------------------------------------------------------
+void world_edit_block(World* world, s32 x, s32 y, s32 z, BlockType block_type);
+
+// ----------------------------------------------------------------------------
 // Function: world_set_shape
 // Purpose:  Writes one block type into the cells of a box-shaped region
 //           that a shape selects: all of them, the faces or the edges.
@@ -449,16 +467,17 @@ void world_place_area(World* world, const AreaRecord* record);
 
 // ----------------------------------------------------------------------------
 // Function: world_place_content
-// Purpose:  Scatters stacks of content blocks through the rooms of one
-//           floor, choosing block types from CONTENT_BLOCK_TABLE by the
-//           floor's content level.
+// Purpose:  Scatters stacks of content blocks through the rooms of one floor,
+//           choosing block types from CONTENT_BLOCK_TABLE by the floor's content
+//           level. Stacks stand only on every other cell, at least two cells
+//           from the walls, so the row along each wall and the lanes between
+//           stacks stay walkable: no stack can block a door or seal off part of
+//           a room.
 // Params:   world        - world to edit
 //           floor_number - floor whose rooms receive content
 // Returns:  nothing
 // Reads:    world.area, CONTENT_BLOCK_TABLE
 // Writes:   world.cell.block_type, world.random
-// Notes:    Not part of world_init: room content is not enabled yet, and
-//           running this pass changes the sequence of world.random.
 // ----------------------------------------------------------------------------
 void world_place_content(World* world, s32 floor_number);
 

@@ -25,9 +25,9 @@
 // Purpose:   Row counts of the blueprint reference tables whose size is not
 //            given by an enum.
 // ----------------------------------------------------------------------------
-#define AREA_STRUCTURE_COUNT 23     // Rows of AREA_STRUCTURE_TABLE.
+#define AREA_STRUCTURE_COUNT 19     // Rows of AREA_STRUCTURE_TABLE.
 #define TERRITORY_COUNT 4           // Rows of TERRITORY_TABLE.
-#define TERRITORY_STAMP_COUNT 12    // Rows of TERRITORY_STAMP_TABLE.
+#define PLATFORM_STAMP_COUNT 4      // Rows of PLATFORM_STAMP_TABLE.
 #define TEST_AREA_COUNT 2           // Rows of TEST_AREA_TABLE.
 #define TEST_BLOCK_COUNT 9          // Rows of TEST_BLOCK_TABLE.
 #define CONTENT_BLOCK_COUNT 13      // Rows of CONTENT_BLOCK_TABLE.
@@ -116,33 +116,33 @@ typedef struct AreaStructureRecord
 
 // ----------------------------------------------------------------------------
 // Record:  TerritoryRecord
-// Purpose: Row type of TERRITORY_TABLE: where a nation's temple and platform
-//          stand on the roof and which blocks they are made of.
+// Purpose: Row type of TERRITORY_TABLE: which blocks a nation's temple is made
+//          of. Where it stands follows from the nation's direction.
 // ----------------------------------------------------------------------------
 typedef struct TerritoryRecord
 {
     NationType nation_type;         // Nation that owns the territory.
-    IVec2 temple_origin;            // Lower corner of the temple.
-    IVec2 temple_size;              // Extent of the temple.
     BlockType stone_block_type;     // Block of the temple's floor and ceiling rim.
     BlockType symbol_block_type;    // Block of the temple's four pillars.
-    IVec2 platform_origin;          // Lower corner of the platform.
-    IVec2 platform_size;            // Extent of the platform.
-    AreaType platform_area_type;    // Area type laid out for the platform.
 } TerritoryRecord;
 
 // ----------------------------------------------------------------------------
-// Record:  TerritoryStampRecord
-// Purpose: Row type of TERRITORY_STAMP_TABLE: a solid box of blocks placed
-//          relative to the platform of a nation's territory.
+// Record:  PlatformStampRecord
+// Purpose: Row type of PLATFORM_STAMP_TABLE: a solid box of blocks in the frame
+//          of a nation's platform: depth runs outward from the tower edge and
+//          along runs from the platform's first end, as in
+//          nation_get_layout_bounds.
 // ----------------------------------------------------------------------------
-typedef struct TerritoryStampRecord
+typedef struct PlatformStampRecord
 {
-    NationType nation_type;         // Territory the stamp belongs to.
-    IVec3 offset;                   // Box origin relative to the platform origin at roof height.
-    IVec3 size;                     // Extent of the box.
+    s32 depth;                      // Start of the box outward from the tower edge.
+    s32 along;                      // Start of the box from the platform's first end.
+    s32 z;                          // Start of the box above the roof.
+    s32 depth_size;                 // Extent of the box in depth.
+    s32 along_size;                 // Extent of the box along the platform.
+    s32 z_size;                     // Extent of the box in height.
     BlockType block_type;           // Block written; BLOCK_TYPE_NONE carves.
-} TerritoryStampRecord;
+} PlatformStampRecord;
 
 // ----------------------------------------------------------------------------
 // Record:  TestBlockRecord
@@ -190,7 +190,7 @@ extern const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT];
 
 // ----------------------------------------------------------------------------
 // Reference: TERRITORY_TABLE
-// Purpose:   The temple and platform of each nation on the roof.
+// Purpose:   The blocks of each nation's temple on the roof.
 // Key:       nation_type
 // Order:     the order in which world generation lays the territories out;
 //            it determines the area keys they receive
@@ -199,14 +199,14 @@ extern const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT];
 extern const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT];
 
 // ----------------------------------------------------------------------------
-// Reference: TERRITORY_STAMP_TABLE
-// Purpose:   Blocks placed on and around the platforms that are not built
-//            through an area type.
-// Key:       (nation_type, position of the row within its nation)
-// Order:     grouped by nation_type; within a group, in application order
+// Reference: PLATFORM_STAMP_TABLE
+// Purpose:   The blocks of a trading platform, the same for every nation and
+//            rotated to face its direction.
+// Key:       row number
+// Order:     application order
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const TerritoryStampRecord TERRITORY_STAMP_TABLE[TERRITORY_STAMP_COUNT];
+extern const PlatformStampRecord PLATFORM_STAMP_TABLE[PLATFORM_STAMP_COUNT];
 
 // ----------------------------------------------------------------------------
 // Reference: TEST_AREA_TABLE

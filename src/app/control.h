@@ -45,19 +45,22 @@ void control_init(Control* control, const Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: control_update
-// Purpose:  Runs one frame of player control: handles the possession and
-//           path test toggles, decodes input, steers the possessed actor or
-//           the free camera and recomputes the camera matrices.
-// Params:   control    - control state
-//           platform   - source of button and pointer input
-//           population - population that holds the possessed actor
+// Purpose:  Runs one frame of player control: handles the possession
+//           toggle, decodes input, steers the possessed actor or the free
+//           camera and recomputes the camera matrices.
+// Params:   control       - control state
+//           platform      - source of button and pointer input
+//           population    - population that holds the possessed actor
+//           input_enabled - false while the menu holds the player's input: the
+//                           player steers nothing and the toggle is ignored,
+//                           but the camera still follows the possessed actor
 // Returns:  nothing
 // Reads:    platform: buttons, pointer deltas, aspect_ratio; the possessed
 //           actor's movement_yaw, move_speed, is_grounded, position,
 //           rotation_target, orientation
-// Writes:   control; population.path_test_active; the possessed actor's
-//           velocity, rotation_target and move_speed
+// Writes:   control; the possessed actor's velocity, rotation_target and
+//           move_speed
 // ----------------------------------------------------------------------------
-void control_update(Control* control, const Platform* platform, Population* population);
+void control_update(Control* control, const Platform* platform, Population* population, int input_enabled);
 
 #endif

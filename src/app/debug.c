@@ -251,16 +251,14 @@ debug_add_route(Debug* debug, const ActorTable* actor, const PathTable* path, co
 
 // Documented in src/app/debug.h.
 void
-debug_update(Debug* debug, const World* world, const Population* population)
+debug_update(Debug* debug, const Population* population)
 {
     const PathTable* path = &population->path;
     s32 row;
 
-    (void)world;
-
     debug->line.row_count = debug->static_row_count;
 
-    if (!population->path_test_active)
+    if (!DEBUG_SHOW_ROUTES)
     {
         return;
     }

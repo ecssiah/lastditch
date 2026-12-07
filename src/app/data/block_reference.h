@@ -87,4 +87,15 @@ extern const char* const BLOCK_TYPE_NAME[BLOCK_TYPE_COUNT];
 // ----------------------------------------------------------------------------
 extern const FaceType BLOCK_FACE_TYPE[BLOCK_TYPE_COUNT][BLOCK_FACE_COUNT];
 
+// ----------------------------------------------------------------------------
+// Function: block_get_gather_cost
+// Purpose:  Finds how much gathering work it takes to pick up a block. All
+//           server blocks cost the same for now.
+// Params:   block_type - block to query
+// Returns:  The cost, or 0 for a block that cannot be gathered.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 block_get_gather_cost(BlockType block_type);
+
 #endif

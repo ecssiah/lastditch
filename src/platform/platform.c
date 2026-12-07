@@ -19,7 +19,10 @@ const KeyBindingRecord PLATFORM_KEY_BINDING_TABLE[PLATFORM_KEY_BINDING_COUNT] =
     { SDL_SCANCODE_D,      BUTTON_TYPE_D },
     { SDL_SCANCODE_E,      BUTTON_TYPE_E },
     { SDL_SCANCODE_ESCAPE, BUTTON_TYPE_ESCAPE },
-    { SDL_SCANCODE_P,      BUTTON_TYPE_P },
+    { SDL_SCANCODE_F,      BUTTON_TYPE_F },
+    { SDL_SCANCODE_1,      BUTTON_TYPE_1 },
+    { SDL_SCANCODE_2,      BUTTON_TYPE_2 },
+    { SDL_SCANCODE_3,      BUTTON_TYPE_3 },
     { SDL_SCANCODE_Q,      BUTTON_TYPE_Q },
     { SDL_SCANCODE_S,      BUTTON_TYPE_S },
     { SDL_SCANCODE_SPACE,  BUTTON_TYPE_SPACE },
@@ -235,10 +238,7 @@ platform_init(Platform* platform)
 
     assert(platform->window != NULL && "SDL_CreateWindow failed");
 
-    if (!SDL_SetWindowRelativeMouseMode(platform->window, true))
-    {
-        LOG_ERROR("SDL relative mouse mode failed: %s", SDL_GetError());
-    }
+    platform_set_pointer_captured(platform, true);
 
     platform->base_path = SDL_GetBasePath();
 
@@ -287,6 +287,17 @@ platform_begin_frame(Platform* platform)
         platform_handle_event(platform, &event);
     }
 
+    {
+        const f32 density = SDL_GetWindowPixelDensity(platform->window);
+        f32 window_x = 0.0f;
+        f32 window_y = 0.0f;
+
+        SDL_GetMouseState(&window_x, &window_y);
+
+        platform->pointer_x = window_x * density;
+        platform->pointer_y = window_y * density;
+    }
+
     if (platform->ignore_pointer_delta)
     {
         platform->pointer_delta_x = 0.0;
@@ -298,6 +309,31 @@ platform_begin_frame(Platform* platform)
     {
         platform->active = false;
     }
+}
+
+// Documented in src/platform/platform.h.
+void
+platform_set_pointer_captured(Platform* platform, const int captured)
+{
+    if ((captured != 0) == (platform->pointer_captured != 0))
+    {
+        return;
+    }
+
+    if (!SDL_SetWindowRelativeMouseMode(platform->window, captured != 0))
+    {
+        LOG_ERROR("SDL relative mouse mode failed: %s", SDL_GetError());
+    }
+
+    platform->pointer_captured = captured;
+    platform->ignore_pointer_delta = true;
+}
+
+// Documented in src/platform/platform.h.
+void
+platform_request_quit(Platform* platform)
+{
+    platform->active = false;
 }
 
 // Documented in src/platform/platform.h.

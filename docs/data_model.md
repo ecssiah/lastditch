@@ -156,7 +156,12 @@ table: each row names a system, how often it runs and with which phase.
 | --- | --- | --- | --- | --- |
 | `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic` | Everything that moves. |
 | `DecisionTable` | Table | `actor_id` [FK → actor] | `decision_timer` | One row per actor that steers itself. Membership replaces a type test: the judge has no row, so the decision system never sees it. |
+| `InventoryTable` | Table | `actor_id` [FK → actor] | `item_count`, up to `INVENTORY_CAPACITY` items per agent | What each agent carries. |
+| `ScavengeTable` | Table | `actor_id` [FK → actor] | `stage`, `technical_ability`, `gather_progress`, `scan_timer`, `stash_retry_timer`, `target_x`, `target_y` | The fetching trip of each agent. |
 | `PathTable` | Table | `actor_id` [FK → actor] | status, stage, goal, corridor of links, waypoints, floor change and progress state | One route per actor that steers itself. The waypoints are consolidated from the corridor; they are what the actor walks and what the overlay draws. |
+
+`Population.nation_rule` holds the rule each nation is under, keyed by nation
+type. A judge rules only its own nation.
 
 `Population.judge_id` and `Control.actor_id` are foreign keys into
 `ActorTable`; `Control.actor_id == TABLE_KEY_NONE` means the camera flies
@@ -169,13 +174,13 @@ freely.
 | `FACE_TYPE_NAME` | `FaceTypeId` | name = texture file base name | defined in `data/face_types.def` |
 | `BLOCK_TYPE_NAME` | `BlockTypeId` | name | defined in `data/block_types.def` |
 | `BLOCK_FACE_TYPE` | (`BlockTypeId`, `Direction`) | face type shown on each side | defined in `data/block_types.def` |
-| `NATION_TYPE_NAME`, `NATION_TEXTURE_NAME` | `NationTypeId` | name, actor texture | defined in `data/nation_types.def` |
-| `NATION_TABLE` | `nation_type` | home coordinate; row order = spawn order | `src/app/data/nation.c` |
+| `NATION_TYPE_NAME`, `NATION_TEXTURE_NAME`, `NATION_DIRECTION` | `NationTypeId` | name, actor texture, side of the tower: the source of every position in the nation's territory | defined in `data/nation_types.def` |
+| `NATION_SPAWN_ORDER` | row | the order in which nations' agents spawn | `src/app/data/nation.c` |
 | `DIRECTION_NORMAL`, `DIRECTION_OPPOSITE`, `DIRECTION_STRIDE`, `DIRECTION_NAME` | `Direction` | cell offset, opposite direction, cell index stride, name | `src/app/data/direction.c` |
 | `SECTION_TABLE` | `SectionType` | origin, size and area type of the 25 sections of a tower floor | `src/app/data/blueprint.c` |
 | `AREA_STRUCTURE_TABLE` | (`area_type`, position) | block-writing operations that build an area of each type | `src/app/data/blueprint.c` |
-| `TERRITORY_TABLE` | `nation_type` | temple and platform of each nation | `src/app/data/blueprint.c` |
-| `TERRITORY_STAMP_TABLE` | (`nation_type`, position) | extra blocks around the platforms | `src/app/data/blueprint.c` |
+| `TERRITORY_TABLE` | `nation_type` | blocks of each nation's temple | `src/app/data/blueprint.c` |
+| `PLATFORM_STAMP_TABLE` | row | blocks of a platform, in the nation's frame | `src/app/data/blueprint.c` |
 | `TEST_AREA_TABLE`, `TEST_BLOCK_TABLE` | row / coordinate | the test areas and sample blocks on the roof | `src/app/data/blueprint.c` |
 | `CONTENT_BLOCK_TABLE` | (`content_level`, `block_type`) | block types of room content per level | `src/app/data/blueprint.c` |
 | `WORK_TABLE` | row | the simulation schedule: frequency, phase, system | `src/app/action.c` |
@@ -185,6 +190,9 @@ freely.
 | `VOXEL_VERTEX_TABLE`, `VOXEL_VERTEX_INDEX_TABLE` | `Direction` / vertex | cube face corners and triangulation | `src/app/mesh.c` |
 | `STRUCTURE_SHAPE_BOUNDARY_COUNT` | `StructureShape` | how a shape selects cells of a region | `src/app/world.c` |
 | `DEBUG_FLOOR_TABLE` | floor | floors shown by the debug overlay | `src/app/debug.c` |
+| `MENU_PAGE_TABLE` | `MenuPageType` | name, tab text and button of each page of the primary menu | `src/app/menu.c` |
+| `MENU_BUTTON_TABLE` | row | page, text and action of each menu button | `src/app/menu.c` |
+| `RULE_TABLE` | `RuleType` | name of each rule, what agents do when it is given, what an agent with no route does when its decision comes up | `src/app/rule.c` |
 | `COLOR_*` | name | named colors | `src/core/color.c` |
 
 ### Presentation tables
@@ -192,6 +200,8 @@ freely.
 | Table | Kind | Key | Contents | Owner |
 | --- | --- | --- | --- | --- |
 | `ScreenLabelTable` | Table (rebuilt per frame) | row | text, x, y of each HUD label | `Screen` |
+| `ScreenPanelTable` | Table (rebuilt per frame) | row | x, y, width, height, color of each solid panel | `Screen` |
+| `UiVertexTable` | Staging | row | this frame's panel vertices | `UiContext` |
 | `DebugVertexTable` | Table | row (two rows per line) | debug line end points in GPU layout | `Debug` |
 | `SectorQuadTable` | Staging | (local x, y, z, direction) | visible faces of the sector being meshed | `VoxelContext` |
 | `VoxelVertexTable` | Staging | row | packed vertices of the sector being meshed | `VoxelContext` |
@@ -208,8 +218,8 @@ Simulation systems, in the order `WORK_TABLE` runs them within a step:
 
 | System | Runs | Reads | Writes |
 | --- | --- | --- | --- |
-| `work_decide` | every 4th step | `DecisionTable` | `decision_timer`; `Population.random` |
-| `work_path_test` (`navigation_update_path_test`) | every step | `Population.path_test_active`, `PathTable.status`, the world's areas and cells | `PathTable`; `Population.random` |
+| `work_decide` | every 4th step | `DecisionTable`, `PathTable.status`, actor `nation_type`, `Population.nation_rule`, `RULE_TABLE`, the world's cells | `decision_timer`; `PathTable`; `Population.random` |
+| `work_scavenge` (`scavenge_update`) | every step | `Population.nation_rule`, `PathTable`, actor `position`, the world's areas and cells | `ScavengeTable`, `InventoryTable`, `PathTable`, `Population.random`, blocks through `world_edit_block` |
 | `work_navigate` (`navigation_update`) | every step | world areas, links, cells; actor `position`; `PathTable` | `PathTable`, `NavigationSearch` |
 | `work_follow` (`navigation_follow`) | every step | world areas, links, cells; actor `position`, `move_speed`, `is_grounded`; `PathTable` | `PathTable`; actor `velocity`, `rotation_target[z]`, `is_kinematic`, and `position` during a floor change |
 | `work_orient` | every step | actor `turn_speed`, `rotation_target`, `movement_yaw`, `orientation` | actor `movement_yaw`, `orientation` |
@@ -221,8 +231,9 @@ Per-frame systems, in the order `app_update` runs them:
 | --- | --- | --- |
 | `platform_begin_frame` | SDL events and clock; the binding tables | `Platform` |
 | `action_update` | `WORK_TABLE` | `Action.tick_count`, plus the due systems above |
+| `menu_update` | `Platform` buttons; `MENU_PAGE_TABLE` | `Menu` |
 | `control_update` | `Platform` buttons and pointer; the possessed actor's row | `Control`; the possessed actor's `velocity`, `rotation_target`, `move_speed` |
-| `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`; `PathTable`; world links and areas; GPU tables | `ScreenLabelTable`, `DebugVertexTable` route rows, text staging tables, dynamic GPU buffers |
+| `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`; `PathTable`; `World.sector_dirty`; GPU tables | `ScreenLabelTable`, `ScreenPanelTable`, `DebugVertexTable` route rows, text and panel staging tables, dynamic GPU buffers |
 
 World generation (`world_init`) is a pipeline of passes over the world
 database; each pass is a function in `src/app/world.c`:
@@ -235,17 +246,20 @@ database; each pass is a function in `src/app/world.c`:
 | 4 | `world_layout_roof_areas` | – | `AreaTable` |
 | 5 | `world_layout_elevator_areas` | `AreaTable` | `AreaTable` (via `world_place_area`) |
 | 6 | `world_setup_test_area` | `TEST_AREA_TABLE`, `TEST_BLOCK_TABLE` | `AreaTable`, `CellTable.block_type` |
-| 7 | `world_layout_territory` × 4 | `TERRITORY_TABLE`, `TERRITORY_STAMP_TABLE` | `AreaTable`, `CellTable.block_type` |
+| 7 | `world_layout_territory` × 4 | `TERRITORY_TABLE`, `NATION_DIRECTION`, `PLATFORM_STAMP_TABLE` | `AreaTable`, `CellTable.block_type` |
 | 8 | `area_floor_index_build` | `AreaTable` | `AreaFloorIndex` |
 | 9 | `world_calculate_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
 | 10 | `world_construct_areas` | `AreaTable` ⋈ `AREA_STRUCTURE_TABLE` on area type | `CellTable.block_type` |
 | 11 | `world_construct_doors` | `LinkTable` ⋈ `AreaTable` | `CellTable.block_type` |
 | 12 | `world_resolve_links` | `AreaTable`, `CellTable.block_type` | `LinkTable` |
 | 13 | `world_calculate_elevator_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
-| 14 | `area_link_index_build` | `AreaTable`, `LinkTable` | `AreaLinkIndex` |
-| 15 | `world_calculate_direction_masks` | `CellTable.block_type`, direction tables | `CellTable.direction_mask` |
+| 14 | `world_place_content` × 6 | `AreaTable`, `CONTENT_BLOCK_TABLE` | `CellTable.block_type`, `World.random` |
+| 15 | `area_link_index_build` | `AreaTable`, `LinkTable` | `AreaLinkIndex` |
+| 16 | `world_calculate_direction_masks` | `CellTable.block_type`, direction tables | `CellTable.direction_mask` |
 
-After `world_init` returns, the world database is read-only.
+After `world_init` returns, areas and links are read-only. Blocks change only
+through `world_edit_block`, which keeps the direction masks correct and flags the
+sectors the renderer must re-mesh.
 
 ### Walkability
 
@@ -267,6 +281,31 @@ The actor is interpolated between the two levels. The elevator is six such links
 at the column of its `BLOCK_TYPE_LADDER` blocks, one cell into the open shaft at
 the middle of its south edge. They are the only links between the lower floors and
 between those floors and the roof.
+
+### Nation positions
+
+`NATION_DIRECTION` is core nation data: Bear north, Lion south, Wolf east, Eagle
+west. A nation's home, temple and platform are never written down. The functions
+in `src/app/data/nation.h` derive them from one layout, rotated around the world
+center to face the nation's direction, so they cannot disagree and every nation
+is an exact quarter turn of its neighbor.
+
+### Scavenging
+
+Under `RULE_SCAVENGE`, each agent runs one trip after another in `ScavengeTable`:
+it goes down the elevator to the floor `SCAVENGE_FLOOR_RANGE` below the roof,
+wanders it until a line of sight in its walking layer reaches a server block
+within `SCAVENGE_SIGHT_RADIUS`, and walks beside it. It then works until
+`gather_progress`, growing by `technical_ability` per step, reaches
+`block_get_gather_cost`. The top block of the stack moves to its `InventoryTable`
+row, and it carries the item to the entrance of its nation's temple.
+
+From the entrance it looks along `scavenge_get_stash_spot`, backmost row first.
+It joins the first pile of the same block that it can see and that is below
+`STASH_HEIGHT_MAX`. If there is none it starts a pile on the backmost empty spot
+no other agent has chosen, so the stash fills from back to front. It puts the item
+down beside that spot and goes back for more. Spots are one layout rotated to face
+the nation's direction, with walkable lanes between them.
 
 ### How a route is made
 

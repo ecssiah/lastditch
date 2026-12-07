@@ -14,6 +14,7 @@
 #include "app/control.h"
 #include "app/data/render/context.h"
 #include "app/debug.h"
+#include "app/menu.h"
 #include "app/population.h"
 #include "app/screen.h"
 #include "app/world.h"
@@ -25,7 +26,7 @@
 // Constants: render limits
 // Purpose:   Fixed sizes of the renderer's reference tables.
 // ----------------------------------------------------------------------------
-#define RENDER_VERTEX_ATTRIBUTE_COUNT 9     // Rows of RENDER_VERTEX_ATTRIBUTE_TABLE.
+#define RENDER_VERTEX_ATTRIBUTE_COUNT 11     // Rows of RENDER_VERTEX_ATTRIBUTE_TABLE.
 
 // ----------------------------------------------------------------------------
 // Enum:    RenderPipelineType
@@ -37,6 +38,7 @@ typedef enum RenderPipelineType
     RENDER_PIPELINE_DEBUG,          // Debug overlay lines.
     RENDER_PIPELINE_SECTOR,         // Voxel world.
     RENDER_PIPELINE_MODEL,          // Actor models.
+    RENDER_PIPELINE_UI,             // Screen panels.
     RENDER_PIPELINE_TEXT,           // Screen text.
     RENDER_PIPELINE_COUNT           // Number of pipelines.
 } RenderPipelineType;
@@ -116,6 +118,7 @@ typedef struct Render
     DebugContext debug_context;                                 // GPU resources of the debug overlay.
     VoxelContext voxel_context;                                 // GPU resources of the voxel world.
     ModelContext model_context;                                 // GPU resources of the actor models.
+    UiContext ui_context;                                       // GPU resources of the screen panels.
     TextContext text_context;                                   // GPU resources of the screen text.
 } Render;
 
@@ -143,7 +146,8 @@ void render_init(Render* render, const Platform* platform, const Control* contro
 //           actors and the text into the window.
 // Params:   render     - render state
 //           control    - source of the camera matrices and position
-//           world      - world the routes of the debug overlay run through
+//           menu       - state of the primary menu
+//           world      - world whose changed sectors are re-meshed
 //           population - actors and routes to draw
 // Returns:  nothing
 // Reads:    control.view_matrix, control.projection_matrix,
@@ -151,7 +155,7 @@ void render_init(Render* render, const Platform* platform, const Control* contro
 //           actor.movement_yaw
 // Writes:   render: screen, staging tables, dynamic buffers
 // ----------------------------------------------------------------------------
-void render_update(Render* render, const Control* control, const World* world, const Population* population);
+void render_update(Render* render, const Control* control, const Menu* menu, World* world, const Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: render_quit

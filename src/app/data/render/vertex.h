@@ -54,4 +54,14 @@ typedef struct TextVertex
     f32 uv[2];                      // Coordinate in the glyph atlas texture.
 } TextVertex;
 
+// ----------------------------------------------------------------------------
+// Record:  UiVertex
+// Purpose: One corner of a screen panel. Input of the ui shader.
+// ----------------------------------------------------------------------------
+typedef struct UiVertex
+{
+    f32 position[2];                // Position in screen pixels; y grows downwards.
+    f32 color[4];                   // Color: red, green, blue, opacity.
+} UiVertex;
+
 #endif

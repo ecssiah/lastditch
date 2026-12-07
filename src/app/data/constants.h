@@ -45,6 +45,7 @@
 // Purpose:   Settings of the debug overlay and of the free-flying camera.
 // ----------------------------------------------------------------------------
 #define DEBUG_SHOW_AREAS 1                      // Non-zero draws area and link outlines.
+#define DEBUG_SHOW_ROUTES 1                     // Non-zero draws the routes agents are walking.
 #define DEBUG_CONTROL_SPEED 10.0f               // Free camera speed, in cells per second.
 
 // ----------------------------------------------------------------------------
@@ -61,6 +62,16 @@
 // ----------------------------------------------------------------------------
 #define INITIAL_POPULATION_SIZE (1 << 3)        // Agents spawned per nation.
 #define NATION_HOME_OFFSET 80                   // Distance of each nation's home from the world center.
+#define NATION_WANDER_RADIUS 6                  // Farthest an agent under Gather Home wanders from its nation's home along each axis.
+#define WANDER_GOAL_ATTEMPTS 8                  // Random cells an agent tries when choosing where to wander.
+#define SCAVENGE_FLOOR_RANGE 1                  // Floors below the roof that agents scavenge.
+#define SCAVENGE_SIGHT_RADIUS 14                // Farthest an agent sees a resource along each axis.
+#define SCAVENGE_SCAN_STEPS 15                  // Simulation steps between two looks around.
+#define AGENT_TECHNICAL_ABILITY 1               // Gathering work an agent does per simulation step.
+#define GATHER_COST_SERVER 60                   // Gathering work needed to pick up one server block.
+#define STASH_HEIGHT_MAX (FLOOR_SIZE_Z - 2)     // Highest pile of items on one spot at home.
+#define STASH_ROW_COUNT 7                       // Rows of stash spots in a temple, from back to front.
+#define STASH_COLUMN_COUNT 12                   // Stash spots in each row.
 
 // ----------------------------------------------------------------------------
 // Constants: world dimensions
@@ -131,7 +142,7 @@
 #define ELEVATOR_SHAFT_INSET 3                              // Width of the rim between the elevator's walls and its open shaft.
 #define ELEVATOR_LINK_X WORLD_CENTER_S32                    // Column of the elevator's vertical links along X: the middle of the south edge.
 #define ELEVATOR_LINK_Y (WORLD_CENTER_S32 - ELEVATOR_SIZE / 2 + ELEVATOR_SHAFT_INSET) // Column of the elevator's vertical links along Y: the first row of the shaft.
-#define PLACE_ROOM_CONTENT 1                                // Non-zero marks rooms as eligible for content stacks.
+#define PLACE_ROOM_CONTENT 1                                // Non-zero scatters stacks of server blocks through the tower's rooms.
 
 // ----------------------------------------------------------------------------
 // Constants: walkability

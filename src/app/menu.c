@@ -1,0 +1,174 @@
+// ============================================================================
+// File:    src/app/menu.c
+// Layer:   app
+// Purpose: Implementation of the primary menu declared in app/menu.h.
+// ============================================================================
+
+#include "app/menu.h"
+
+// ----------------------------------------------------------------------------
+// Constants: menu layout
+// Purpose:   Proportions of the primary menu, in screen pixels unless a name
+//            says otherwise.
+// ----------------------------------------------------------------------------
+#define MENU_MARGIN 0.12f               // Gap around the menu, as a fraction of the screen size.
+#define MENU_BORDER 6.0f                // Width of the menu's frame.
+#define MENU_TAB_HEIGHT 64.0f           // Height of the row of tabs.
+#define MENU_CONTENT_INSET 28.0f        // Distance of a page's content from its left edge.
+#define MENU_CONTENT_TOP 84.0f          // Distance of a page's first button from its top edge, below its title.
+#define MENU_BUTTON_WIDTH 280.0f        // Width of a button.
+#define MENU_BUTTON_HEIGHT 60.0f        // Height of a button.
+#define MENU_BUTTON_GAP 12.0f           // Gap between the buttons of a page.
+
+const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
+{
+    // name      tab text       button
+    { "Judge",  "1  Judge",    BUTTON_TYPE_1 },
+    { "Rule",   "2  Rule",     BUTTON_TYPE_2 },
+    { "System", "3  System",   BUTTON_TYPE_3 }
+};
+
+const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
+{
+    // page             text    action
+    { MENU_PAGE_SYSTEM, "Quit", MENU_ACTION_QUIT },
+    { MENU_PAGE_RULE,   "Gather Home", MENU_ACTION_RULE_GATHER_HOME },
+    { MENU_PAGE_RULE,   "Scavenge Resources", MENU_ACTION_RULE_SCAVENGE }
+};
+
+// Documented in src/app/menu.h.
+void
+menu_init(Menu* menu)
+{
+    menu->is_open = false;
+    menu->page = MENU_PAGE_JUDGE;
+    menu->hover_button = TABLE_ROW_NONE;
+    menu->pressed_button = TABLE_ROW_NONE;
+    menu->action = MENU_ACTION_NONE;
+}
+
+// Documented in src/app/menu.h.
+MenuLayout
+menu_get_layout(const f32 width, const f32 height)
+{
+    MenuLayout layout;
+
+    layout.frame.x = width * MENU_MARGIN;
+    layout.frame.y = height * MENU_MARGIN;
+    layout.frame.width = width - 2.0f * layout.frame.x;
+    layout.frame.height = height - 2.0f * layout.frame.y;
+
+    layout.tabs.x = layout.frame.x + MENU_BORDER;
+    layout.tabs.y = layout.frame.y + MENU_BORDER;
+    layout.tabs.width = layout.frame.width - 2.0f * MENU_BORDER;
+    layout.tabs.height = MENU_TAB_HEIGHT;
+
+    layout.page.x = layout.tabs.x;
+    layout.page.y = layout.tabs.y + layout.tabs.height;
+    layout.page.width = layout.tabs.width;
+    layout.page.height = layout.frame.height - 2.0f * MENU_BORDER - layout.tabs.height;
+
+    return layout;
+}
+
+// Documented in src/app/menu.h.
+MenuRect
+menu_get_button_rect(const s32 button, const f32 width, const f32 height)
+{
+    const MenuLayout layout = menu_get_layout(width, height);
+    s32 position = 0;
+    s32 row;
+    MenuRect rect;
+
+    for (row = 0; row < button; ++row)
+    {
+        position += MENU_BUTTON_TABLE[row].page == MENU_BUTTON_TABLE[button].page;
+    }
+
+    rect.x = layout.page.x + MENU_CONTENT_INSET;
+    rect.y = layout.page.y + MENU_CONTENT_TOP + (f32)position * (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
+    rect.width = MENU_BUTTON_WIDTH;
+    rect.height = MENU_BUTTON_HEIGHT;
+
+    return rect;
+}
+
+// ----------------------------------------------------------------------------
+// Function: menu_find_hover_button
+// Purpose:  Finds the button of the current page under the pointer.
+// Params:   menu     - menu state
+//           platform - source of the pointer position and drawable size
+// Returns:  The row of the button, or TABLE_ROW_NONE.
+// Reads:    menu.page; platform: pointer position, drawable size;
+//           MENU_BUTTON_TABLE
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static s32
+menu_find_hover_button(const Menu* menu, const Platform* platform)
+{
+    s32 row;
+
+    for (row = 0; row < MENU_BUTTON_COUNT; ++row)
+    {
+        if (MENU_BUTTON_TABLE[row].page == menu->page)
+        {
+            const MenuRect rect = menu_get_button_rect(row, (f32)platform->window_width, (f32)platform->window_height);
+
+            if (platform->pointer_x >= rect.x && platform->pointer_x < rect.x + rect.width &&
+                platform->pointer_y >= rect.y && platform->pointer_y < rect.y + rect.height)
+            {
+                return row;
+            }
+        }
+    }
+
+    return TABLE_ROW_NONE;
+}
+
+// Documented in src/app/menu.h.
+void
+menu_update(Menu* menu, const Platform* platform)
+{
+    s32 page;
+
+    menu->action = MENU_ACTION_NONE;
+
+    if (platform_button_is_pressed(platform, BUTTON_TYPE_TAB))
+    {
+        menu->is_open = !menu->is_open;
+    }
+
+    if (!menu->is_open)
+    {
+        menu->hover_button = TABLE_ROW_NONE;
+        menu->pressed_button = TABLE_ROW_NONE;
+
+        return;
+    }
+
+    for (page = 0; page < MENU_PAGE_COUNT; ++page)
+    {
+        if (platform_button_is_pressed(platform, MENU_PAGE_TABLE[page].button) && menu->page != (MenuPageType)page)
+        {
+            menu->page = (MenuPageType)page;
+            menu->pressed_button = TABLE_ROW_NONE;
+        }
+    }
+
+    menu->hover_button = menu_find_hover_button(menu, platform);
+
+    if (platform_button_is_pressed(platform, BUTTON_TYPE_MOUSE_1))
+    {
+        menu->pressed_button = menu->hover_button;
+    }
+
+    if (platform_button_is_released(platform, BUTTON_TYPE_MOUSE_1))
+    {
+        if (menu->pressed_button != TABLE_ROW_NONE && menu->pressed_button == menu->hover_button)
+        {
+            menu->action = MENU_BUTTON_TABLE[menu->pressed_button].action;
+        }
+
+        menu->pressed_button = TABLE_ROW_NONE;
+    }
+}
