@@ -72,6 +72,13 @@ f32_acos(const f32 value)
 
 // Documented in src/core/geometry/scalar.h.
 f32
+f32_atan2(const f32 y, const f32 x)
+{
+    return (f32)atan2((f64)y, (f64)x);
+}
+
+// Documented in src/core/geometry/scalar.h.
+f32
 f32_exp(const f32 value)
 {
     return (f32)exp((f64)value);

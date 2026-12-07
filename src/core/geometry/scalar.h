@@ -113,6 +113,17 @@ f32 f32_tan(f32 angle);
 f32 f32_acos(f32 value);
 
 // ----------------------------------------------------------------------------
+// Function: f32_atan2
+// Purpose:  Computes the angle of a vector in the plane.
+// Params:   y - component along Y
+//           x - component along X
+// Returns:  The angle from the +X axis, in radians, between -pi and pi.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+f32 f32_atan2(f32 y, f32 x);
+
+// ----------------------------------------------------------------------------
 // Function: f32_exp
 // Purpose:  Computes the natural exponential of a value.
 // Params:   value - exponent

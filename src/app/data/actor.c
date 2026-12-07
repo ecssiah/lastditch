@@ -41,6 +41,7 @@ actor_table_reserve(ActorTable* table,
     table->movement_yaw = (f32*)column_resize(table->movement_yaw, sizeof(f32), capacity);
     table->collision_enabled = (u8*)column_resize(table->collision_enabled, sizeof(u8), capacity);
     table->is_grounded = (u8*)column_resize(table->is_grounded, sizeof(u8), capacity);
+    table->is_kinematic = (u8*)column_resize(table->is_kinematic, sizeof(u8), capacity);
 
     for (axis = 0; axis < AXIS_COUNT; ++axis)
     {
@@ -75,6 +76,7 @@ actor_table_insert(ActorTable* table,
     table->movement_yaw[row] = record->movement_yaw;
     table->collision_enabled[row] = record->collision_enabled ? 1 : 0;
     table->is_grounded[row] = record->is_grounded ? 1 : 0;
+    table->is_kinematic[row] = 0;
 
     table->position[AXIS_X][row] = record->position.x;
     table->position[AXIS_Y][row] = record->position.y;
@@ -152,6 +154,7 @@ actor_table_free(ActorTable* table)
     column_free(table->movement_yaw);
     column_free(table->collision_enabled);
     column_free(table->is_grounded);
+    column_free(table->is_kinematic);
 
     for (axis = 0; axis < AXIS_COUNT; ++axis)
     {

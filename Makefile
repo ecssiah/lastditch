@@ -43,6 +43,7 @@ SIMULATION_SOURCES := src/core/table.c \
 	src/app/data/direction.c \
 	src/app/data/cell.c \
 	src/app/data/area.c \
+	src/app/data/path.c \
 	src/app/data/blueprint.c \
 	src/app/data/nation.c \
 	src/app/data/actor.c \
@@ -66,6 +67,7 @@ TEST_SOURCES := tests/test_main.c \
 	tests/test_data.c \
 	tests/test_world.c \
 	tests/test_simulation.c \
+	tests/test_navigation.c \
 	tests/test_presentation.c
 
 COMMON_OBJECTS := $(addprefix $(BUILD_DIR)/obj/,$(SIMULATION_SOURCES:.c=.o))

@@ -199,6 +199,7 @@ link_table_reserve(LinkTable* table, const s32 row_required)
     table->link_id = (s32*)column_resize(table->link_id, sizeof(s32), capacity);
     table->area_1_id = (s32*)column_resize(table->area_1_id, sizeof(s32), capacity);
     table->area_2_id = (s32*)column_resize(table->area_2_id, sizeof(s32), capacity);
+    table->link_type = (u8*)column_resize(table->link_type, sizeof(u8), capacity);
     table->axis = (u8*)column_resize(table->axis, sizeof(u8), capacity);
 
     for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)
@@ -225,6 +226,7 @@ link_table_insert(LinkTable* table, const LinkRecord* record)
     column_open_row(table->link_id, sizeof(s32), row_count, row);
     column_open_row(table->area_1_id, sizeof(s32), row_count, row);
     column_open_row(table->area_2_id, sizeof(s32), row_count, row);
+    column_open_row(table->link_type, sizeof(u8), row_count, row);
     column_open_row(table->axis, sizeof(u8), row_count, row);
 
     for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)
@@ -235,6 +237,7 @@ link_table_insert(LinkTable* table, const LinkRecord* record)
     table->link_id[row] = record->link_id;
     table->area_1_id[row] = record->area_1_id;
     table->area_2_id[row] = record->area_2_id;
+    table->link_type[row] = (u8)record->link_type;
     table->axis[row] = (u8)record->axis;
     table->position[AXIS_X][row] = record->position.x;
     table->position[AXIS_Y][row] = record->position.y;
@@ -263,6 +266,7 @@ link_table_delete(LinkTable* table, const s32 link_id)
     column_close_row(table->link_id, sizeof(s32), row_count, row);
     column_close_row(table->area_1_id, sizeof(s32), row_count, row);
     column_close_row(table->area_2_id, sizeof(s32), row_count, row);
+    column_close_row(table->link_type, sizeof(u8), row_count, row);
     column_close_row(table->axis, sizeof(u8), row_count, row);
 
     for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)
@@ -292,6 +296,7 @@ link_table_get_record(const LinkTable* table, const s32 row)
     record.link_id = table->link_id[row];
     record.area_1_id = table->area_1_id[row];
     record.area_2_id = table->area_2_id[row];
+    record.link_type = (LinkType)table->link_type[row];
     record.axis = (Axis)table->axis[row];
     record.position = ivec2_make(table->position[AXIS_X][row], table->position[AXIS_Y][row]);
 
@@ -307,6 +312,7 @@ link_table_free(LinkTable* table)
     column_free(table->link_id);
     column_free(table->area_1_id);
     column_free(table->area_2_id);
+    column_free(table->link_type);
     column_free(table->axis);
 
     for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)

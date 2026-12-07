@@ -257,6 +257,144 @@ world_is_clear(const World* world,
 }
 
 // Documented in src/app/world.h.
+int
+world_is_on_tower(const s32 x,
+		  const s32 y,
+		  const s32 floor_number)
+{
+    const s32 tower_max = TOWER_BORDER + TOWER_SIZE;
+    s32 row;
+
+    if (floor_number < TOWER_FLOOR_COUNT)
+    {
+        return x > TOWER_BORDER && x < tower_max - 1 && y > TOWER_BORDER && y < tower_max - 1;
+    }
+
+    if (x >= TOWER_BORDER && x < tower_max && y >= TOWER_BORDER && y < tower_max)
+    {
+        return true;
+    }
+
+    if (floor_number != ROOF_FLOOR_NUMBER)
+    {
+        return false;
+    }
+
+    for (row = 0; row < TERRITORY_COUNT; ++row)
+    {
+        const TerritoryRecord* territory = &TERRITORY_TABLE[row];
+
+        if (x >= territory->platform_origin.x && x < territory->platform_origin.x + territory->platform_size.x &&
+            y >= territory->platform_origin.y && y < territory->platform_origin.y + territory->platform_size.y)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Documented in src/app/world.h.
+int
+world_is_standable(const World* world,
+		   const s32 x,
+		   const s32 y,
+		   const s32 floor_number)
+{
+    const s32 z = world_get_height(floor_number) + 1;
+    s32 clearance;
+
+    if (!world_is_on_tower(x, y, floor_number) || !world_is_solid(world, x, y, z - 1))
+    {
+        return false;
+    }
+
+    for (clearance = 0; clearance < WALK_CLEARANCE_Z; ++clearance)
+    {
+        if (world_is_solid(world, x, y, z + clearance))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Documented in src/app/world.h.
+int
+world_link_is_walkable(const World* world,
+		       const s32 link_row)
+{
+    const LinkTable* link = &world->link;
+    const s32 area_row = area_table_find_row(&world->area, link->area_1_id[link_row]);
+    const s32 floor_number = world->area.floor_number[area_row];
+    const s32 x = link->position[AXIS_X][link_row];
+    const s32 y = link->position[AXIS_Y][link_row];
+
+    if (link->link_type[link_row] == LINK_TYPE_VERTICAL)
+    {
+        const s32 other_row = area_table_find_row(&world->area, link->area_2_id[link_row]);
+
+        return
+            world_is_standable(world, x, y, floor_number) &&
+            world_is_standable(world, x, y, world->area.floor_number[other_row]);
+    }
+
+    return world_crossing_is_walkable(world, x, y, link->axis[link_row], floor_number);
+}
+
+// Documented in src/app/world.h.
+int
+world_crossing_is_walkable(const World* world,
+			   const s32 x,
+			   const s32 y,
+			   const s32 axis,
+			   const s32 floor_number)
+{
+    const s32 step_x = axis == AXIS_Y ? 1 : 0;
+    const s32 step_y = axis == AXIS_X ? 1 : 0;
+    s32 step;
+
+    // The position is the lower of the two cells across the border, so the
+    // crossing runs from one step before it to two steps after it.
+    for (step = -1; step <= 2; ++step)
+    {
+        if (!world_is_standable(world, x + step * step_x, y + step * step_y, floor_number))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Documented in src/app/world.h.
+s32
+world_find_area(const World* world,
+		const s32 x,
+		const s32 y,
+		const s32 floor_number)
+{
+    const AreaTable* area = &world->area;
+    s32 row_count;
+    const s32* rows = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &row_count);
+    s32 index;
+
+    for (index = 0; index < row_count; ++index)
+    {
+        const s32 row = rows[index];
+
+        if (x >= area->bounds_min[AXIS_X][row] && x < area->bounds_max[AXIS_X][row] &&
+            y >= area->bounds_min[AXIS_Y][row] && y < area->bounds_max[AXIS_Y][row])
+        {
+            return row;
+        }
+    }
+
+    return TABLE_ROW_NONE;
+}
+
+// Documented in src/app/world.h.
 void
 world_set_block(World* world,
 		const s32 x,
@@ -416,6 +554,7 @@ world_calculate_link(World* world,
     record.link_id = sequence_next(&world->link.id_sequence);
     record.area_1_id = border->area_1_id;
     record.area_2_id = border->area_2_id;
+    record.link_type = LINK_TYPE_WALK;
     record.axis = border->axis;
 
     if (border->axis == AXIS_X)
@@ -443,12 +582,36 @@ world_add_link(World* world,
     assert(area_1_row != TABLE_ROW_NONE);
     assert(area_2_row != TABLE_ROW_NONE);
     assert(area_1_row != area_2_row);
-    assert(world->area.floor_number[area_1_row] == world->area.floor_number[area_2_row]);
+    assert(world->area.floor_number[area_2_row] - world->area.floor_number[area_1_row] == (record->link_type == LINK_TYPE_VERTICAL ? 1 : 0));
 
     (void)area_1_row;
     (void)area_2_row;
 
     link_table_insert(&world->link, record);
+}
+
+// Documented in src/app/world.h.
+void
+world_add_vertical_link(World* world,
+		 const s32 x,
+		 const s32 y,
+		 const s32 lower_floor)
+{
+    const s32 lower_row = world_find_area(world, x, y, lower_floor);
+    const s32 upper_row = world_find_area(world, x, y, lower_floor + 1);
+    LinkRecord record;
+
+    assert(lower_row != TABLE_ROW_NONE);
+    assert(upper_row != TABLE_ROW_NONE);
+
+    record.link_id = sequence_next(&world->link.id_sequence);
+    record.area_1_id = world->area.area_id[lower_row];
+    record.area_2_id = world->area.area_id[upper_row];
+    record.link_type = LINK_TYPE_VERTICAL;
+    record.axis = AXIS_Z;
+    record.position = ivec2_make(x, y);
+
+    world_add_link(world, &record);
 }
 
 // Documented in src/app/world.h.
@@ -1087,7 +1250,9 @@ world_layout_territory(World* world,
 // ----------------------------------------------------------------------------
 // Function: world_calculate_links
 // Purpose:  Fills the link table: for every pair of areas on the same floor
-//           that share a border, one link at the middle of that border.
+//           that share a border, one link at the middle of that border. A
+//           room's walls leave no way through a border shorter than
+//           ROOM_LINK_BORDER_MIN, so such a pair is not linked.
 // Params:   world - world to edit
 // Returns:  nothing
 // Reads:    world.area, world.area_floor_index
@@ -1120,9 +1285,15 @@ world_calculate_links(World* world)
 
                 if (border_size.x > 0 && border_size.y > 0)
                 {
-                    const LinkRecord link = world_calculate_link(world, &border);
+                    const s32 border_length = border.axis == AXIS_X ? border_size.x : border_size.y;
+                    const int touches_room = area_1.area_type == AREA_TYPE_ROOM || area_2.area_type == AREA_TYPE_ROOM;
 
-                    world_add_link(world, &link);
+                    if (!touches_room || border_length >= ROOM_LINK_BORDER_MIN)
+                    {
+                        const LinkRecord link = world_calculate_link(world, &border);
+
+                        world_add_link(world, &link);
+                    }
                 }
             }
         }
@@ -1183,8 +1354,9 @@ world_construct_areas(World* world)
 
 // ----------------------------------------------------------------------------
 // Function: world_construct_doors
-// Purpose:  Cuts a doorway, two cells wide and two cells high, at every
-//           link that touches a room.
+// Purpose:  Cuts a doorway at every link that touches a room: one cell wide
+//           along the border, two cells deep through the walls and two cells
+//           high.
 // Params:   world - world to edit
 // Returns:  nothing
 // Reads:    world.link, world.area
@@ -1228,6 +1400,85 @@ world_construct_doors(World* world)
                 BLOCK_TYPE_NONE
             );
         }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: world_resolve_links
+// Purpose:  Makes the link table agree with the built cells. An open link
+//           whose middle is obstructed moves to the walkable crossing nearest
+//           the middle of its border; a link with no walkable crossing is
+//           deleted.
+// Params:   world - world to edit
+// Returns:  nothing
+// Reads:    world.area, world.cell.block_type
+// Writes:   world.link
+// Notes:    Runs after every construction pass. Rows are visited from last to
+//           first so that a delete does not move a row still to be visited.
+//           A doorway cannot move, because it has already been cut.
+// ----------------------------------------------------------------------------
+static void
+world_resolve_links(World* world)
+{
+    LinkTable* link = &world->link;
+    s32 row;
+
+    for (row = link->row_count - 1; row >= 0; --row)
+    {
+        const AreaRecord area_1 = area_table_get_record(&world->area, area_table_find_row(&world->area, link->area_1_id[row]));
+        const AreaRecord area_2 = area_table_get_record(&world->area, area_table_find_row(&world->area, link->area_2_id[row]));
+        const Border border = world_calculate_border(&area_1, &area_2);
+        const s32 axis = link->axis[row];
+        const s32 middle = link->position[axis][row];
+        const s32 border_min = axis == AXIS_X ? border.bounds.min.x : border.bounds.min.y;
+        const s32 border_max = axis == AXIS_X ? border.bounds.max.x : border.bounds.max.y;
+        const int is_open = area_1.area_type != AREA_TYPE_ROOM && area_2.area_type != AREA_TYPE_ROOM;
+        int is_walkable = world_link_is_walkable(world, row);
+        s32 distance;
+
+        for (distance = 1; is_open && !is_walkable && distance < border_max - border_min; ++distance)
+        {
+            s32 side;
+
+            for (side = -1; side <= 1 && !is_walkable; side += 2)
+            {
+                const s32 candidate = middle + side * distance;
+
+                if (candidate < border_min || candidate >= border_max)
+                {
+                    continue;
+                }
+
+                link->position[axis][row] = candidate;
+                is_walkable = world_link_is_walkable(world, row);
+            }
+        }
+
+        if (!is_walkable)
+        {
+            link_table_delete(link, link->link_id[row]);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: world_calculate_elevator_links
+// Purpose:  Joins every level of the elevator to the next at the column of
+//           its ladder blocks. These are the only links between the lower
+//           floors, and the only one between them and the roof.
+// Params:   world - world to edit
+// Returns:  nothing
+// Reads:    world.area, world.area_floor_index
+// Writes:   world.link
+// ----------------------------------------------------------------------------
+static void
+world_calculate_elevator_links(World* world)
+{
+    s32 floor_number;
+
+    for (floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
+    {
+        world_add_vertical_link(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, floor_number);
     }
 }
 
@@ -1302,10 +1553,13 @@ world_init(World *world)
 
     world_calculate_links(world);
 
-    area_link_index_build(&world->area_link_index, &world->area, &world->link);
-
     world_construct_areas(world);
     world_construct_doors(world);
+
+    world_resolve_links(world);
+    world_calculate_elevator_links(world);
+
+    area_link_index_build(&world->area_link_index, &world->area, &world->link);
 
     world_calculate_direction_masks(world);
 

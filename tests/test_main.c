@@ -17,7 +17,7 @@
 // Constants: test program limits
 // Purpose:   Fixed sizes used by the test framework.
 // ----------------------------------------------------------------------------
-#define TEST_SUITE_COUNT 5                  // Rows of TEST_SUITE_TABLE.
+#define TEST_SUITE_COUNT 6                  // Rows of TEST_SUITE_TABLE.
 #define TEST_PATH_CAPACITY 1024             // Longest asset directory, with terminator.
 
 // ----------------------------------------------------------------------------
@@ -56,6 +56,7 @@ static const TestSuiteRecord TEST_SUITE_TABLE[TEST_SUITE_COUNT] =
     { "data",         test_data_run },
     { "world",        test_world_run },
     { "simulation",   test_simulation_run },
+    { "navigation",   test_navigation_run },
     { "presentation", test_presentation_run }
 };
 

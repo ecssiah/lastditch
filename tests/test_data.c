@@ -242,6 +242,7 @@ test_data_link_table_and_indexes(void)
     TEST_CHECK_S32(row_count, 0);
 
     // Links 1 (areas 20-30) and 0 (areas 10-20), inserted out of key order.
+    link_record.link_type = LINK_TYPE_WALK;
     link_record.link_id = 1;
     link_record.area_1_id = 20;
     link_record.area_2_id = 30;

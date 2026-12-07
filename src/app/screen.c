@@ -116,11 +116,45 @@ screen_draw_debug_info(Screen* screen, const Control* control)
     screen_draw_text(screen, floor_text, 20.0f, 86.0f);
 }
 
+// ----------------------------------------------------------------------------
+// Function: screen_draw_path_test
+// Purpose:  Adds the labels that report the path test: whether it is on, and
+//           how many routes are being walked, finished and given up.
+// Params:   screen     - screen state
+//           population - source of the path test state
+// Returns:  nothing
+// Reads:    population.path, population.path_test_active
+// Writes:   screen.label
+// ----------------------------------------------------------------------------
+static void
+screen_draw_path_test(Screen* screen, const Population* population)
+{
+    const PathTable* path = &population->path;
+    char routes_text[SCREEN_LABEL_TEXT_CAPACITY];
+    s32 walking_count = 0;
+    s32 row;
+
+    for (row = 0; row < path->row_count; ++row)
+    {
+        walking_count += path->status[row] == PATH_STATUS_READY;
+    }
+
+    SDL_snprintf(
+        routes_text, sizeof(routes_text),
+        "Routes: %d walking, %d finished, %d failed",
+        (int)walking_count, (int)path->finished_count, (int)path->failed_count
+    );
+
+    screen_draw_text(screen, population->path_test_active ? "Path test ON (P)" : "Path test off (P)", 20.0f, 120.0f);
+    screen_draw_text(screen, routes_text, 20.0f, 142.0f);
+}
+
 // Documented in src/app/screen.h.
 void
-screen_update(Screen* screen, const Control* control)
+screen_update(Screen* screen, const Control* control, const Population* population)
 {
     screen->label.row_count = 0;
 
     screen_draw_debug_info(screen, control);
+    screen_draw_path_test(screen, population);
 }

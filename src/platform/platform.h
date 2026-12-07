@@ -25,7 +25,7 @@
 // Constants: platform limits
 // Purpose:   Fixed sizes of the platform's reference tables.
 // ----------------------------------------------------------------------------
-#define PLATFORM_KEY_BINDING_COUNT 9        // Rows of PLATFORM_KEY_BINDING_TABLE.
+#define PLATFORM_KEY_BINDING_COUNT 10        // Rows of PLATFORM_KEY_BINDING_TABLE.
 #define PLATFORM_MOUSE_BINDING_COUNT 3      // Rows of PLATFORM_MOUSE_BINDING_TABLE.
 
 // ----------------------------------------------------------------------------
@@ -48,6 +48,7 @@ typedef enum ButtonType
     BUTTON_TYPE_SPACE,              // Jump.
     BUTTON_TYPE_TAB,                // Toggle between the judge and the free camera.
     BUTTON_TYPE_Q,                  // Fly down (free camera).
+    BUTTON_TYPE_P,                  // Toggle the path test.
     BUTTON_TYPE_W,                  // Move forward.
     BUTTON_TYPE_COUNT               // Number of buttons.
 } ButtonType;

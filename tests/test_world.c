@@ -10,6 +10,7 @@
 
 #include <string.h>
 
+#include "app/physics.h"
 #include "app/world.h"
 
 // ----------------------------------------------------------------------------
@@ -20,11 +21,11 @@
 //            them means world generation no longer produces the same world.
 // ----------------------------------------------------------------------------
 #define TEST_WORLD_AREA_COUNT 1020                  // Rows of the area table.
-#define TEST_WORLD_LINK_COUNT 2737                  // Rows of the link table.
-#define TEST_WORLD_BLOCK_HASH_HIGH 0x0FAC2304u      // FNV-1a hash of cell.block_type, upper half.
-#define TEST_WORLD_BLOCK_HASH_LOW 0x1F62A1FDu       // FNV-1a hash of cell.block_type, lower half.
-#define TEST_WORLD_MASK_HASH_HIGH 0x66976A61u       // FNV-1a hash of cell.direction_mask, upper half.
-#define TEST_WORLD_MASK_HASH_LOW 0xD8281203u        // FNV-1a hash of cell.direction_mask, lower half.
+#define TEST_WORLD_LINK_COUNT 2585                  // Rows of the link table.
+#define TEST_WORLD_BLOCK_HASH_HIGH 0xEA7A9580u      // FNV-1a hash of cell.block_type, upper half.
+#define TEST_WORLD_BLOCK_HASH_LOW 0xC329221Du       // FNV-1a hash of cell.block_type, lower half.
+#define TEST_WORLD_MASK_HASH_HIGH 0xE8418E4Bu       // FNV-1a hash of cell.direction_mask, upper half.
+#define TEST_WORLD_MASK_HASH_LOW 0xB9ECAC73u        // FNV-1a hash of cell.direction_mask, lower half.
 
 // ----------------------------------------------------------------------------
 // Function: test_world_coordinates
@@ -404,6 +405,16 @@ test_world_generated_areas(const World* world)
         TEST_CHECK(area_1_row != TABLE_ROW_NONE);
         TEST_CHECK(area_2_row != TABLE_ROW_NONE);
         TEST_CHECK(area_1_row != area_2_row);
+
+        if (link->link_type[row] == LINK_TYPE_VERTICAL)
+        {
+            TEST_CHECK_S32(link->axis[row], AXIS_Z);
+            TEST_CHECK_S32(link->position[AXIS_X][row], ELEVATOR_LINK_X);
+            TEST_CHECK_S32(link->position[AXIS_Y][row], ELEVATOR_LINK_Y);
+            TEST_CHECK_S32(area->floor_number[area_2_row], area->floor_number[area_1_row] + 1);
+            continue;
+        }
+
         TEST_CHECK(link->axis[row] == AXIS_X || link->axis[row] == AXIS_Y);
 
         if (area_1_row != TABLE_ROW_NONE && area_2_row != TABLE_ROW_NONE)
@@ -561,6 +572,253 @@ test_world_generated_cells(const World* world)
 }
 
 // ----------------------------------------------------------------------------
+// Function: test_world_walk_through_link
+// Purpose:  Walks an agent-sized actor straight through a link under the real
+//           physics and reports whether it comes out on the far side.
+// Params:   world    - the generated world
+//           link_row - row of the link to walk through
+// Returns:  true when the actor reached the far side of the crossing.
+// Reads:    world.link, world.area, world.cell.block_type
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+test_world_walk_through_link(const World* world, const s32 link_row)
+{
+    const LinkTable* link = &world->link;
+    const s32 axis = link->axis[link_row] == AXIS_X ? AXIS_Y : AXIS_X;
+    const s32 area_row = area_table_find_row(&world->area, link->area_1_id[link_row]);
+    const f32 floor_top = (f32)(world_get_height(world->area.floor_number[area_row]) + 1);
+    const f32 target = (f32)link->position[axis][link_row] + 2.5f;
+    ActorTable actor;
+    ActorRecord record;
+    s32 step;
+    int passed;
+
+    memset(&actor, 0, sizeof(actor));
+    memset(&record, 0, sizeof(record));
+
+    record.collision_enabled = true;
+    record.collider_radius = vec3_make(0.40f, 0.40f, 0.90f);
+    record.position = vec3_make(
+        (f32)link->position[AXIS_X][link_row] + 0.5f,
+        (f32)link->position[AXIS_Y][link_row] + 0.5f,
+        floor_top + 0.90f
+    );
+
+    if (axis == AXIS_X)
+    {
+        record.position.x -= 1.0f;
+    }
+    else
+    {
+        record.position.y -= 1.0f;
+    }
+
+    actor_table_insert(&actor, &record);
+
+    for (step = 0; step < 150; ++step)
+    {
+        actor.velocity[axis][0] = 1.0f;
+        physics_update_actor(world, &actor, 0);
+    }
+
+    passed = actor.position[axis][0] >= target && actor.position[AXIS_Z][0] >= floor_top;
+
+    actor_table_free(&actor);
+
+    return passed;
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_world_areas_are_linked
+// Purpose:  Tests whether a link joins two areas.
+// Params:   world      - the generated world
+//           area_row   - row of the first area
+//           other_area - key of the second area
+// Returns:  true when a link joins the areas.
+// Reads:    world.link, world.area_link_index
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+test_world_areas_are_linked(const World* world, const s32 area_row, const s32 other_area)
+{
+    s32 link_count;
+    const s32* link_rows = area_link_index_get_rows(&world->area_link_index, &world->area, &world->link, area_row, &link_count);
+    s32 index;
+
+    for (index = 0; index < link_count; ++index)
+    {
+        if (world->link.area_1_id[link_rows[index]] == other_area || world->link.area_2_id[link_rows[index]] == other_area)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_world_walkability
+// Purpose:  Checks that the graph tells the truth about the built world:
+//           each link can be walked under real physics, each floor's walkable
+//           cells form one region that covers every room, no step leaves the
+//           tower, and every walkable step between two areas has a link.
+// Params:   world - the generated world
+// Returns:  nothing
+// Reads:    world.cell.block_type, world.area, world.link and their indexes
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_world_walkability(const World* world)
+{
+    static s32 area_of_cell[WORLD_AREA_IN_CELLS];
+    static u8 visited[WORLD_AREA_IN_CELLS];
+    static s32 queue[WORLD_AREA_IN_CELLS];
+    const s32 tower_max = TOWER_BORDER + TOWER_SIZE;
+    const s32 rim = WORLD_CENTER_S32 - ELEVATOR_SIZE / 2 + 1;
+    s32 floor_number;
+    s32 row;
+    s32 x;
+    s32 y;
+    s32 blocked_link_count = 0;
+    s32 unwalked_link_count = 0;
+
+    for (row = 0; row < world->link.row_count; ++row)
+    {
+        blocked_link_count += !world_link_is_walkable(world, row);
+
+        if (world->link.link_type[row] == LINK_TYPE_WALK)
+        {
+            unwalked_link_count += !test_world_walk_through_link(world, row);
+        }
+    }
+
+    TEST_CHECK_S32(blocked_link_count, 0);
+    TEST_CHECK_S32(unwalked_link_count, 0);
+
+    // The shaft is not ground, and outside the tower nothing is, whatever
+    // the geometry there; a trading platform is the one exception.
+    TEST_CHECK(!world_is_standable(world, WORLD_CENTER_S32, WORLD_CENTER_S32, 3));
+    TEST_CHECK(world_is_standable(world, rim, WORLD_CENTER_S32, 3));
+    TEST_CHECK(!world_is_on_tower(TOWER_BORDER - 1, WORLD_CENTER_S32, ROOF_FLOOR_NUMBER + 1));
+    TEST_CHECK(world_is_on_tower(TERRITORY_TABLE[0].platform_origin.x, TERRITORY_TABLE[0].platform_origin.y, ROOF_FLOOR_NUMBER));
+    TEST_CHECK(!world_is_on_tower(TERRITORY_TABLE[0].platform_origin.x, TERRITORY_TABLE[0].platform_origin.y, ROOF_FLOOR_NUMBER - 1));
+    TEST_CHECK(!world_is_on_tower(TOWER_BORDER, WORLD_CENTER_S32, 3));
+    TEST_CHECK(!world_is_on_tower(tower_max - 1, WORLD_CENTER_S32, 3));
+
+    for (floor_number = 0; floor_number <= ROOF_FLOOR_NUMBER; ++floor_number)
+    {
+        s32 area_count;
+        const s32* area_rows = area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &area_count);
+        s32 standable_count = 0;
+        s32 reached_count = 0;
+        s32 off_tower_count = 0;
+        s32 unlinked_step_count = 0;
+        s32 stranded_room_count = 0;
+        s32 head = 0;
+        s32 tail = 0;
+        s32 index;
+
+        memset(visited, 0, sizeof(visited));
+
+        for (index = 0; index < WORLD_AREA_IN_CELLS; ++index)
+        {
+            area_of_cell[index] = TABLE_ROW_NONE;
+        }
+
+        for (index = 0; index < area_count; ++index)
+        {
+            const IBounds2 bounds = area_table_get_bounds(&world->area, area_rows[index]);
+
+            for (y = bounds.min.y; y < bounds.max.y; ++y)
+            {
+                for (x = bounds.min.x; x < bounds.max.x; ++x)
+                {
+                    area_of_cell[x + y * WORLD_SIZE_IN_CELLS] = area_rows[index];
+                }
+            }
+        }
+
+        for (y = 0; y < WORLD_SIZE_IN_CELLS; ++y)
+        {
+            for (x = 0; x < WORLD_SIZE_IN_CELLS; ++x)
+            {
+                if (world_is_standable(world, x, y, floor_number))
+                {
+                    standable_count++;
+                    off_tower_count += area_of_cell[x + y * WORLD_SIZE_IN_CELLS] == TABLE_ROW_NONE;
+                }
+            }
+        }
+
+        queue[tail++] = rim + WORLD_CENTER_S32 * WORLD_SIZE_IN_CELLS;
+        visited[queue[0]] = 1;
+
+        while (head < tail)
+        {
+            const s32 cell = queue[head++];
+            const s32 cell_x = cell % WORLD_SIZE_IN_CELLS;
+            const s32 cell_y = cell / WORLD_SIZE_IN_CELLS;
+            s32 direction;
+
+            reached_count++;
+
+            for (direction = 0; direction < DIRECTION_UP; ++direction)
+            {
+                const s32 next_x = cell_x + DIRECTION_NORMAL[direction][AXIS_X];
+                const s32 next_y = cell_y + DIRECTION_NORMAL[direction][AXIS_Y];
+                s32 next;
+
+                if (!world_is_standable(world, next_x, next_y, floor_number))
+                {
+                    continue;
+                }
+
+                next = next_x + next_y * WORLD_SIZE_IN_CELLS;
+
+                if (area_of_cell[cell] != area_of_cell[next] &&
+                    !test_world_areas_are_linked(world, area_of_cell[cell], world->area.area_id[area_of_cell[next]]))
+                {
+                    unlinked_step_count++;
+                }
+
+                if (!visited[next])
+                {
+                    visited[next] = 1;
+                    queue[tail++] = next;
+                }
+            }
+        }
+
+        for (index = 0; index < area_count; ++index)
+        {
+            const IBounds2 bounds = area_table_get_bounds(&world->area, area_rows[index]);
+            int is_reached = false;
+
+            if (world->area.area_type[area_rows[index]] != AREA_TYPE_ROOM)
+            {
+                continue;
+            }
+
+            for (y = bounds.min.y; y < bounds.max.y; ++y)
+            {
+                for (x = bounds.min.x; x < bounds.max.x; ++x)
+                {
+                    is_reached = is_reached || visited[x + y * WORLD_SIZE_IN_CELLS];
+                }
+            }
+
+            stranded_room_count += !is_reached;
+        }
+
+        TEST_CHECK_S32(off_tower_count, 0);
+        TEST_CHECK_S32(reached_count, standable_count);
+        TEST_CHECK_S32(unlinked_step_count, 0);
+        TEST_CHECK_S32(stranded_room_count, 0);
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: test_world_content
 // Purpose:  Checks the room content pass on a small hand-built world: the
 //           stacks stay inside their room, away from its walls, and use
@@ -663,5 +921,6 @@ test_world_run(void)
     test_world_borders();
     test_world_generated_areas(world);
     test_world_generated_cells(world);
+    test_world_walkability(world);
     test_world_content();
 }

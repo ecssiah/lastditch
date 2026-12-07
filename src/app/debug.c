@@ -172,16 +172,108 @@ debug_init(Debug* debug, const World* world)
                         COLOR_CYAN
                     );
                 }
+                else
+                {
+                    // A vertical link joins the floor to its neighbour at one column.
+                    debug_add_box(
+                        debug,
+                        vec3_make(link_x, link_y, floor_z + 1.0f),
+                        vec3_make(link_x + 1.0f, link_y + 1.0f, floor_z + 3.0f),
+                        COLOR_CYAN
+                    );
+                }
             }
         }
     }
+
+    debug->static_row_count = debug->line.row_count;
+}
+
+// ----------------------------------------------------------------------------
+// Function: debug_route_height
+// Purpose:  Finds the height at which route lines are drawn on a floor: just
+//           above the floor, so that they do not sink into it.
+// Params:   floor_number - floor of the line
+// Returns:  The height in world space.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static f32
+debug_route_height(const s32 floor_number)
+{
+    return (f32)world_get_height(floor_number) + 1.2f;
+}
+
+// ----------------------------------------------------------------------------
+// Function: debug_add_route
+// Purpose:  Appends the lines of one route in progress: straight lines through
+//           the waypoints the actor has yet to reach, which are the waypoints
+//           it really follows.
+// Params:   debug     - debug state
+//           actor     - actor table to read
+//           path      - path table to read
+//           path_row  - row of the route
+//           actor_row - row of the route's actor
+// Returns:  nothing
+// Reads:    path, actor.position
+// Writes:   debug.line
+// ----------------------------------------------------------------------------
+static void
+debug_add_route(Debug* debug, const ActorTable* actor, const PathTable* path, const s32 path_row, const s32 actor_row)
+{
+    const f32 goal_x = (f32)path->goal_x[path_row];
+    const f32 goal_y = (f32)path->goal_y[path_row];
+    const f32 goal_z = debug_route_height(path->goal_floor[path_row]);
+    Vec3 point = vec3_make(
+        actor->position[AXIS_X][actor_row],
+        actor->position[AXIS_Y][actor_row],
+        actor->position[AXIS_Z][actor_row]
+    );
+    s32 index;
+
+    for (index = path->waypoint_index[path_row]; index < path->waypoint_count[path_row]; ++index)
+    {
+        const s32 offset = path_row * PATH_WAYPOINT_CAPACITY + index;
+        const Vec3 next = vec3_make(path->waypoint[0][offset], path->waypoint[1][offset], debug_route_height(path->waypoint_floor[offset]));
+
+        debug_add_line(debug, point, next, path->waypoint_kind[offset] == WAYPOINT_KIND_CLIMB ? COLOR_GREEN : COLOR_YELLOW);
+
+        point = next;
+    }
+
+    debug_add_box(
+        debug,
+        vec3_make(goal_x, goal_y, goal_z - 0.2f),
+        vec3_make(goal_x + 1.0f, goal_y + 1.0f, goal_z + 0.8f),
+        COLOR_MAGENTA
+    );
 }
 
 // Documented in src/app/debug.h.
 void
-debug_update(Debug* debug)
+debug_update(Debug* debug, const World* world, const Population* population)
 {
-    (void)debug;
+    const PathTable* path = &population->path;
+    s32 row;
+
+    (void)world;
+
+    debug->line.row_count = debug->static_row_count;
+
+    if (!population->path_test_active)
+    {
+        return;
+    }
+
+    for (row = 0; row < path->row_count; ++row)
+    {
+        if (path->status[row] == PATH_STATUS_READY)
+        {
+            const s32 actor_row = actor_table_find_row(&population->actor, path->actor_id[row]);
+
+            debug_add_route(debug, &population->actor, path, row, actor_row);
+        }
+    }
 }
 
 // Documented in src/app/debug.h.

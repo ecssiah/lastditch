@@ -17,6 +17,9 @@ const WorkRecord WORK_TABLE[WORK_COUNT] =
 {
     // frequency, phase, system
     { 4, 0, work_decide },
+    { 1, 0, work_path_test },
+    { 1, 0, work_navigate },
+    { 1, 0, work_follow },
     { 1, 0, work_orient },
     { 1, 0, work_move }
 };
@@ -26,18 +29,12 @@ void
 work_decide(World* world, Population* population)
 {
     DecisionTable* decision = &population->decision;
-    ActorTable* actor = &population->actor;
     s32 decision_row;
 
     (void)world;
 
     for (decision_row = 0; decision_row < decision->row_count; ++decision_row)
     {
-        const s32 row = actor_table_find_row(actor, decision->actor_id[decision_row]);
-        f32 distance_to_target;
-
-        assert(row != TABLE_ROW_NONE);
-
         if (decision->decision_timer[decision_row] > 0)
         {
             --decision->decision_timer[decision_row];
@@ -45,38 +42,30 @@ work_decide(World* world, Population* population)
         }
 
         decision->decision_timer[decision_row] = random_uniform_s32(&population->random, 10, 50);
-
-        distance_to_target = angle_get_shortest_delta(
-            actor->movement_yaw[row],
-            actor->rotation_target[AXIS_Z][row]
-        );
-
-        if (f32_abs(distance_to_target) < 1.0f)
-        {
-            const int should_act = random_uniform_s32(&population->random, 0, 1) == 1;
-
-            if (should_act)
-            {
-                Vec2 direction;
-
-                actor->rotation_target[AXIS_Z][row] = f32_clamp(
-                    actor->rotation_target[AXIS_Z][row] + random_uniform_f32(&population->random, -120.0f, 120.0f),
-                    0.0f,
-                    360.0f
-                );
-
-                direction = direction_from_angle(actor->rotation_target[AXIS_Z][row]);
-
-                actor->velocity[AXIS_X][row] = direction.x * actor->move_speed[row];
-                actor->velocity[AXIS_Y][row] = direction.y * actor->move_speed[row];
-            }
-            else
-            {
-                actor->velocity[AXIS_X][row] = 0.0f;
-                actor->velocity[AXIS_Y][row] = 0.0f;
-            }
-        }
     }
+}
+
+// Documented in src/app/action.h.
+void
+work_path_test(World* world, Population* population)
+{
+    navigation_update_path_test(world, population);
+}
+
+// Documented in src/app/action.h.
+void
+work_navigate(World* world, Population* population)
+{
+    navigation_update(world, population, NAVIGATION_EXPANSION_BUDGET);
+}
+
+// Documented in src/app/action.h.
+void
+work_follow(World* world, Population* population)
+{
+    (void)world;
+
+    navigation_follow(population);
 }
 
 // Documented in src/app/action.h.
@@ -99,6 +88,17 @@ work_orient(World* world, Population* population)
             FIXED_FRAME_TIME_32
         );
 
+        // Turning the short way can pass through north; the heading stays in
+        // its domain, 0 to 360 degrees.
+        if (actor->movement_yaw[row] < 0.0f)
+        {
+            actor->movement_yaw[row] += 360.0f;
+        }
+        else if (actor->movement_yaw[row] > 360.0f)
+        {
+            actor->movement_yaw[row] -= 360.0f;
+        }
+
         actor->orientation[row] = quaternion_spherical_interpolation_to(
             actor->orientation[row],
             quaternion_from_euler_degrees(
@@ -120,19 +120,20 @@ work_move(World* world, Population* population)
 
     for (row = 0; row < actor->row_count; ++row)
     {
-        physics_update_actor(world, actor, row);
+        if (!actor->is_kinematic[row])
+        {
+            physics_update_actor(world, actor, row);
+        }
     }
 }
 
 // Documented in src/app/action.h.
 void
-action_init(Action* action, World* world)
+action_init(Action* action)
 {
     random_seed(&action->random, WORK_SEED);
 
     action->tick_count = 0;
-
-    navigation_init(world);
 }
 
 // Documented in src/app/action.h.

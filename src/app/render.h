@@ -143,14 +143,15 @@ void render_init(Render* render, const Platform* platform, const Control* contro
 //           actors and the text into the window.
 // Params:   render     - render state
 //           control    - source of the camera matrices and position
-//           population - actors to draw
+//           world      - world the routes of the debug overlay run through
+//           population - actors and routes to draw
 // Returns:  nothing
 // Reads:    control.view_matrix, control.projection_matrix,
 //           control.position; actor.nation_type, actor.position,
 //           actor.movement_yaw
 // Writes:   render: screen, staging tables, dynamic buffers
 // ----------------------------------------------------------------------------
-void render_update(Render* render, const Control* control, const Population* population);
+void render_update(Render* render, const Control* control, const World* world, const Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: render_quit

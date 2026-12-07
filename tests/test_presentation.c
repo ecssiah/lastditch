@@ -21,8 +21,8 @@
 //            WORLD_SEED and from the shipped assets. Like the recorded
 //            world values they are platform independent.
 // ----------------------------------------------------------------------------
-#define TEST_MESH_VERTEX_COUNT 9250824      // Vertices of all sector meshes together.
-#define TEST_DEBUG_LINE_COUNT 77928         // Lines of the debug overlay.
+#define TEST_MESH_VERTEX_COUNT 9237864      // Vertices of all sector meshes together.
+#define TEST_DEBUG_LINE_COUNT 74280         // Lines of the debug overlay.
 #define TEST_MODEL_VERTEX_COUNT 720         // Vertices of assets/model/actor.obj.
 #define TEST_PATH_SIZE 1100                 // Size of the buffers that hold asset paths.
 
@@ -40,18 +40,22 @@ test_presentation_screen(void)
 {
     static Screen screen;
     static Control control;
+    static Population population;
 
     memset(&screen, 0, sizeof(screen));
     memset(&control, 0, sizeof(control));
+    memset(&population, 0, sizeof(population));
 
     control.position = vec3_make(128.0f, 116.0f, 98.6f);
-    screen_update(&screen, &control);
+    screen_update(&screen, &control, &population);
 
-    TEST_CHECK_S32(screen.label.row_count, 4);
+    TEST_CHECK_S32(screen.label.row_count, 6);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 128.0 116.0 98.6") == 0);
     TEST_CHECK(strcmp(screen.label.text[1], "Cell 128 116 98") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 4 3") == 0);
     TEST_CHECK(strcmp(screen.label.text[3], "Floor R-6") == 0);
+    TEST_CHECK(strcmp(screen.label.text[4], "Path test off (P)") == 0);
+    TEST_CHECK(strcmp(screen.label.text[5], "Routes: 0 walking, 0 finished, 0 failed") == 0);
     TEST_CHECK_F32(screen.label.x[0], 20.0f, 0.0f);
     TEST_CHECK_F32(screen.label.y[0], 20.0f, 0.0f);
     TEST_CHECK_F32(screen.label.y[1], 42.0f, 0.0f);
@@ -59,9 +63,9 @@ test_presentation_screen(void)
     TEST_CHECK_F32(screen.label.y[3], 86.0f, 0.0f);
 
     control.position = vec3_make(40.25f, 200.75f, 50.0f);
-    screen_update(&screen, &control);
+    screen_update(&screen, &control, &population);
 
-    TEST_CHECK_S32(screen.label.row_count, 4);
+    TEST_CHECK_S32(screen.label.row_count, 6);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 40.2 200.8 50.0") == 0 || strcmp(screen.label.text[0], "Position 40.3 200.8 50.0") == 0);
     TEST_CHECK(strcmp(screen.label.text[1], "Cell 40 200 50") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 1 6") == 0);
@@ -69,14 +73,14 @@ test_presentation_screen(void)
 
     // Outside the world the labels fall back to placeholders.
     control.position = vec3_make(-5.0f, 300.0f, -1.0f);
-    screen_update(&screen, &control);
+    screen_update(&screen, &control, &population);
 
     TEST_CHECK(strcmp(screen.label.text[1], "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[3], "Floor -") == 0);
 
     control.position = vec3_make(10.0f, 10.0f, 300.0f);
-    screen_update(&screen, &control);
+    screen_update(&screen, &control, &population);
 
     TEST_CHECK(strcmp(screen.label.text[1], "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 0 0") == 0);
@@ -141,7 +145,18 @@ test_presentation_debug(const World* world)
     TEST_CHECK_S32(red_count, 24 * box_count);
     TEST_CHECK_S32(cyan_count, 24 * 2 * world->link.row_count);
 
-    debug_update(&debug);
+    // With the path test off, the frame's update leaves only the fixed lines.
+    {
+        static Population population;
+        const s32 static_row_count = debug.line.row_count;
+
+        memset(&population, 0, sizeof(population));
+
+        debug_update(&debug, world, &population);
+
+        TEST_CHECK_S32(debug.line.row_count, static_row_count);
+    }
+
     debug_quit(&debug);
 
     TEST_CHECK(debug.line.vertex == NULL);

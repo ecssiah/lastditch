@@ -24,7 +24,7 @@ app_init(App* app)
     world_init(&app->world);
     population_init(&app->population);
 
-    action_init(&app->action, &app->world);
+    action_init(&app->action);
 
     control_init(&app->control, &app->population);
     render_init(&app->render, &app->platform, &app->control, &app->world);
@@ -46,7 +46,7 @@ app_update(App* app)
     }
 
     control_update(&app->control, &app->platform, &app->population);
-    render_update(&app->render, &app->control, &app->population);
+    render_update(&app->render, &app->control, &app->world, &app->population);
 }
 
 // Documented in src/app/app.h.

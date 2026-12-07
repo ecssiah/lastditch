@@ -46,14 +46,16 @@ typedef struct Screen
 
 // ----------------------------------------------------------------------------
 // Function: screen_update
-// Purpose:  Rebuilds the label table for this frame: the camera position
-//           and the cell, sector and floor that contain it.
-// Params:   screen  - screen state
-//           control - source of the camera position
+// Purpose:  Rebuilds the label table for this frame: the camera position,
+//           the cell, sector and floor that contain it, and the state of the
+//           path test.
+// Params:   screen     - screen state
+//           control    - source of the camera position
+//           population - source of the path test state
 // Returns:  nothing
-// Reads:    control.position
+// Reads:    control.position; population.path, population.path_test_active
 // Writes:   screen.label
 // ----------------------------------------------------------------------------
-void screen_update(Screen* screen, const Control* control);
+void screen_update(Screen* screen, const Control* control, const Population* population);
 
 #endif

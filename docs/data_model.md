@@ -138,7 +138,7 @@ table: each row names a system, how often it runs and with which phase.
 | --- | --- | --- | --- | --- |
 | `CellTable` | Table | cell index (implicit; `x + y * 256 + z * 65536`) | `block_type` [FK → block types], `direction_mask` [derived] | Always `WORLD_VOLUME_IN_CELLS` rows. Faces are not stored per cell: they are the join `BLOCK_FACE_TYPE[block_type][direction]`. |
 | `AreaTable` | Table | `area_id` (surrogate, clustered) | `area_type`, `floor_number`, `bounds_min[x,y]`, `bounds_max[x,y]` | Areas of one floor never overlap. |
-| `LinkTable` | Table | `link_id` (surrogate, clustered) | `area_1_id` [FK → area], `area_2_id` [FK → area], `axis`, `position[x,y]` | The floor of a link is the floor of its areas; it is not stored twice. |
+| `LinkTable` | Table | `link_id` (surrogate, clustered) | `area_1_id` [FK → area], `area_2_id` [FK → area], `link_type`, `axis`, `position[x,y]` | Walk links join two areas of one floor; vertical links join a floor to the one above it. The floor of a link is the floor of its areas; it is not stored twice. |
 | `AreaFloorIndex` | Index | `floor_number` | area rows grouped by floor | "Which areas lie on floor F?" |
 | `AreaLinkIndex` | Index | area row | link rows grouped by area | "Which links touch area A?" — the many-to-many relation between areas and links. |
 | `AreaChangeSet` | Table (staging) | `area_id` | staged inserts, staged deletes | Used by the layout passes. |
@@ -154,8 +154,9 @@ table: each row names a system, how often it runs and with which phase.
 
 | Table | Kind | Key | Columns | Notes |
 | --- | --- | --- | --- | --- |
-| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived] | Everything that moves. |
+| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic` | Everything that moves. |
 | `DecisionTable` | Table | `actor_id` [FK → actor] | `decision_timer` | One row per actor that steers itself. Membership replaces a type test: the judge has no row, so the decision system never sees it. |
+| `PathTable` | Table | `actor_id` [FK → actor] | status, stage, goal, corridor of links, waypoints, floor change and progress state | One route per actor that steers itself. The waypoints are consolidated from the corridor; they are what the actor walks and what the overlay draws. |
 
 `Population.judge_id` and `Control.actor_id` are foreign keys into
 `ActorTable`; `Control.actor_id == TABLE_KEY_NONE` means the camera flies
@@ -201,19 +202,16 @@ freely.
 | `TextVertexTable`, `TextIndexTable`, `DrawBatchTable` | Staging | row | this frame's text geometry and draw calls | `TextContext` |
 | `Platform.button_current`, `Platform.button_previous` | State columns | `ButtonType` | held state this frame and last frame | `Platform` |
 
-### Reserved
-
-`PathTable` and `WaypointTable` (`src/app/data/path.h`) record the intended
-layout of navigation data. Path finding is not implemented; nothing creates
-these tables yet, and `navigation_init`/`navigation_update` are placeholders.
-
 ## 3. Systems and the data they touch
 
 Simulation systems, in the order `WORK_TABLE` runs them within a step:
 
 | System | Runs | Reads | Writes |
 | --- | --- | --- | --- |
-| `work_decide` | every 4th step | `DecisionTable`; actor `movement_yaw`, `rotation_target`, `move_speed` | `decision_timer`; actor `rotation_target[z]`, `velocity[x,y]`; `Population.random` |
+| `work_decide` | every 4th step | `DecisionTable` | `decision_timer`; `Population.random` |
+| `work_path_test` (`navigation_update_path_test`) | every step | `Population.path_test_active`, `PathTable.status`, the world's areas and cells | `PathTable`; `Population.random` |
+| `work_navigate` (`navigation_update`) | every step | world areas, links, cells; actor `position`; `PathTable` | `PathTable`, `NavigationSearch` |
+| `work_follow` (`navigation_follow`) | every step | world areas, links, cells; actor `position`, `move_speed`, `is_grounded`; `PathTable` | `PathTable`; actor `velocity`, `rotation_target[z]`, `is_kinematic`, and `position` during a floor change |
 | `work_orient` | every step | actor `turn_speed`, `rotation_target`, `movement_yaw`, `orientation` | actor `movement_yaw`, `orientation` |
 | `work_move` (`physics_update_actor`) | every step | `CellTable.block_type`; actor `velocity`, `position`, `collider_radius`, `collision_enabled` | actor `velocity`, `position`, `is_grounded` |
 
@@ -224,7 +222,7 @@ Per-frame systems, in the order `app_update` runs them:
 | `platform_begin_frame` | SDL events and clock; the binding tables | `Platform` |
 | `action_update` | `WORK_TABLE` | `Action.tick_count`, plus the due systems above |
 | `control_update` | `Platform` buttons and pointer; the possessed actor's row | `Control`; the possessed actor's `velocity`, `rotation_target`, `move_speed` |
-| `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`; `DebugVertexTable`; GPU tables | `ScreenLabelTable`, text staging tables, dynamic GPU buffers |
+| `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`; `PathTable`; world links and areas; GPU tables | `ScreenLabelTable`, `DebugVertexTable` route rows, text staging tables, dynamic GPU buffers |
 
 World generation (`world_init`) is a pipeline of passes over the world
 database; each pass is a function in `src/app/world.c`:
@@ -240,12 +238,49 @@ database; each pass is a function in `src/app/world.c`:
 | 7 | `world_layout_territory` × 4 | `TERRITORY_TABLE`, `TERRITORY_STAMP_TABLE` | `AreaTable`, `CellTable.block_type` |
 | 8 | `area_floor_index_build` | `AreaTable` | `AreaFloorIndex` |
 | 9 | `world_calculate_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
-| 10 | `area_link_index_build` | `AreaTable`, `LinkTable` | `AreaLinkIndex` |
-| 11 | `world_construct_areas` | `AreaTable` ⋈ `AREA_STRUCTURE_TABLE` on area type | `CellTable.block_type` |
-| 12 | `world_construct_doors` | `LinkTable` ⋈ `AreaTable` | `CellTable.block_type` |
-| 13 | `world_calculate_direction_masks` | `CellTable.block_type`, direction tables | `CellTable.direction_mask` |
+| 10 | `world_construct_areas` | `AreaTable` ⋈ `AREA_STRUCTURE_TABLE` on area type | `CellTable.block_type` |
+| 11 | `world_construct_doors` | `LinkTable` ⋈ `AreaTable` | `CellTable.block_type` |
+| 12 | `world_resolve_links` | `AreaTable`, `CellTable.block_type` | `LinkTable` |
+| 13 | `world_calculate_elevator_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
+| 14 | `area_link_index_build` | `AreaTable`, `LinkTable` | `AreaLinkIndex` |
+| 15 | `world_calculate_direction_masks` | `CellTable.block_type`, direction tables | `CellTable.direction_mask` |
 
 After `world_init` returns, the world database is read-only.
+
+### Walkability
+
+`world_is_standable` is the single definition of walkable ground: a cell at a
+floor's level, inside `world_is_on_tower`, with solid floor below and
+`WALK_CLEARANCE_Z` clear cells above. `world_is_on_tower` makes every step off
+the tower blocked by definition. It excludes the outer wall line of the tower
+floors whatever gaps its panels leave, and it admits the trading platforms on
+the roof. The rule lives in these queries, not in the geometry or in physics.
+
+Every row of `LinkTable` satisfies `world_link_is_walkable`. A link touching a
+room needs a shared border of at least `ROOM_LINK_BORDER_MIN` cells, because a
+shorter one would open a door into a wall.
+
+Floors are joined only by vertical links, which join a floor directly to the one
+above it at one cell column. Navigation counts a floor as one block high: a floor
+change costs and takes the same as walking one cell, and no link stores a height.
+The actor is interpolated between the two levels. The elevator is six such links
+at the column of its `BLOCK_TYPE_LADDER` blocks, one cell into the open shaft at
+the middle of its south edge. They are the only links between the lower floors and
+between those floors and the roof.
+
+### How a route is made
+
+1. **Corridor.** `navigation_run_search` runs A* over directed links, with a
+   link's middle as its position. The result says which links the route passes;
+   it says nothing yet about where the actor walks.
+2. **Consolidation.** `navigation_build_waypoints` turns the corridor into
+   waypoints. Doorways, vertical links and the goal are fixed places. Open
+   borders are not: from each point the route aims for the farthest gate up to
+   the next fixed place that a straight line can reach, so open floor collapses
+   into one straight line however many areas it crosses. A detour goes around an
+   obstacle only when no straight line reaches even the next gate.
+3. **Following.** `navigation_follow` walks those waypoints in order and nothing
+   else. The overlay draws the same list.
 
 ## 4. How common operations are written
 

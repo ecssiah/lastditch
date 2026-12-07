@@ -9,6 +9,7 @@
 #define APP_DEBUG_H
 
 #include "app/data/render/vertex.h"
+#include "app/population.h"
 #include "app/world.h"
 #include "core/color.h"
 #include "core/geometry.h"
@@ -18,11 +19,13 @@
 // Table:    DebugVertexTable
 // Purpose:  The debug lines to draw, stored directly in the vertex format
 //           the renderer uploads: two consecutive rows are the two end
-//           points of one line.
+//           points of one line. The lines of the areas and links come first
+//           and never change; the lines of the routes follow them and are
+//           rebuilt every frame.
 // Key:      row number; line L owns rows 2L and 2L + 1
 // Order:    the order in which the lines were added
-// Lifetime: filled by debug_init; read by the renderer every frame;
-//           released by debug_quit
+// Lifetime: filled by debug_init and debug_update; read by the renderer
+//           every frame; released by debug_quit
 // ----------------------------------------------------------------------------
 typedef struct DebugVertexTable
 {
@@ -38,6 +41,7 @@ typedef struct DebugVertexTable
 typedef struct Debug
 {
     DebugVertexTable line;          // The lines of the overlay.
+    s32 static_row_count;           // Rows of line that debug_init filled and debug_update keeps.
 } Debug;
 
 // ----------------------------------------------------------------------------
@@ -56,14 +60,18 @@ void debug_init(Debug* debug, const World* world);
 
 // ----------------------------------------------------------------------------
 // Function: debug_update
-// Purpose:  Per-frame hook of the overlay, called after the frame has been
-//           drawn. The overlay is static, so it does nothing yet.
-// Params:   debug - debug state
+// Purpose:  Rebuilds the route lines for this frame. While the path test is
+//           on, every route in progress is drawn through the waypoints its
+//           actor really follows: yellow straight lines for walking, green for
+//           floor changes, and a magenta box at its goal.
+// Params:   debug      - debug state
+//           world      - world database; not used yet
+//           population - population whose routes are drawn
 // Returns:  nothing
-// Reads:    nothing
-// Writes:   nothing
+// Reads:    population.path, population.path_test_active, actor.position
+// Writes:   debug.line
 // ----------------------------------------------------------------------------
-void debug_update(Debug* debug);
+void debug_update(Debug* debug, const World* world, const Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: debug_quit

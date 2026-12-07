@@ -283,6 +283,97 @@ int world_is_solid(const World* world, s32 x, s32 y, s32 z);
 int world_is_clear(const World* world, s32 x, s32 y, s32 z, u8 direction_mask);
 
 // ----------------------------------------------------------------------------
+// Function: world_is_on_tower
+// Purpose:  Tests whether a cell column lies where navigation may go on a
+//           floor. This is the rule that makes every step off the tower
+//           blocked: on tower floors the outer wall line is excluded, whatever
+//           gaps its panels leave, and on the roof the walkable region is the
+//           tower's footprint plus the trading platforms.
+// Params:   x            - cell coordinate along X
+//           y            - cell coordinate along Y
+//           floor_number - floor to test
+// Returns:  true when the column belongs to the floor's walkable region.
+// Reads:    TERRITORY_TABLE
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int world_is_on_tower(s32 x, s32 y, s32 floor_number);
+
+// ----------------------------------------------------------------------------
+// Function: world_is_standable
+// Purpose:  Tests whether an agent can stand in a cell column on a floor's
+//           level: the column is on the tower, the floor below it is solid
+//           and the cells above that are clear.
+// Params:   world        - world to query
+//           x            - cell coordinate along X
+//           y            - cell coordinate along Y
+//           floor_number - floor to test, 0 <= floor_number < FLOOR_COUNT
+// Returns:  true when the cell is walkable.
+// Reads:    world.cell.block_type, TERRITORY_TABLE
+// Writes:   nothing
+// Notes:    Agents only ever stand at the level of a floor, so this is the
+//           single definition of walkable ground used by every path query.
+// ----------------------------------------------------------------------------
+int world_is_standable(const World* world, s32 x, s32 y, s32 floor_number);
+
+// ----------------------------------------------------------------------------
+// Function: world_crossing_is_walkable
+// Purpose:  Tests whether an agent can walk straight across a border at one
+//           place: the two cells across the border and the cell beyond each
+//           of them must all be standable.
+// Params:   world        - world to query
+//           x            - lower cell across the border along X
+//           y            - lower cell across the border along Y
+//           axis         - axis along which the border runs
+//           floor_number - floor of the border
+// Returns:  true when the crossing can be walked.
+// Reads:    world.cell.block_type, TERRITORY_TABLE
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int world_crossing_is_walkable(const World* world, s32 x, s32 y, s32 axis, s32 floor_number);
+
+// ----------------------------------------------------------------------------
+// Function: world_find_area
+// Purpose:  Finds the area that contains a cell column on a floor.
+// Params:   world        - world to query
+//           x            - cell coordinate along X
+//           y            - cell coordinate along Y
+//           floor_number - floor to search
+// Returns:  The row of the area, or TABLE_ROW_NONE.
+// Reads:    world.area, world.area_floor_index
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 world_find_area(const World* world, s32 x, s32 y, s32 floor_number);
+
+// ----------------------------------------------------------------------------
+// Function: world_add_vertical_link
+// Purpose:  Joins a floor directly to the one above it at one cell column.
+//           This is how every vertical access point enters the graph.
+// Params:   world       - world to edit
+//           x           - column of the link along X
+//           y           - column of the link along Y
+//           lower_floor - the lower of the two floors joined
+// Returns:  nothing
+// Reads:    world.area, world.area_floor_index
+// Writes:   world.link
+// Notes:    The column must lie in an area on both floors. Invalidates the
+//           area link index.
+// ----------------------------------------------------------------------------
+void world_add_vertical_link(World* world, s32 x, s32 y, s32 lower_floor);
+
+// ----------------------------------------------------------------------------
+// Function: world_link_is_walkable
+// Purpose:  Tests whether an agent can use a link. A walk link must satisfy
+//           world_crossing_is_walkable; a vertical link's column must be
+//           standable on the floors of both its areas.
+// Params:   world    - world to query
+//           link_row - row of the link, 0 <= link_row < link row count
+// Returns:  true when the link can be walked.
+// Reads:    world.link, world.area, world.cell.block_type
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int world_link_is_walkable(const World* world, s32 link_row);
+
+// ----------------------------------------------------------------------------
 // Function: world_set_block
 // Purpose:  Writes the block of one cell.
 // Params:   world      - world to edit
@@ -330,7 +421,8 @@ Border world_calculate_border(const AreaRecord* area_left, const AreaRecord* are
 // ----------------------------------------------------------------------------
 // Function: world_add_link
 // Purpose:  Inserts a link after checking its foreign keys: both areas must
-//           exist, differ and lie on the same floor.
+//           exist and differ, on the same floor for a walk link and on
+//           adjacent floors for a vertical link.
 // Params:   world  - world to edit
 //           record - values of the link to insert
 // Returns:  nothing

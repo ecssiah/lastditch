@@ -57,11 +57,12 @@ population_init_judge(Population* population)
 // Function: population_init_agents
 // Purpose:  Inserts the agents of every nation at random cells around the
 //           nation's home, facing random headings, and registers each in
-//           the decision table.
+//           the decision and path tables.
 // Params:   population - population to extend
 // Returns:  nothing
 // Reads:    NATION_TABLE, NATION_TYPE_NAME
-// Writes:   population.actor, population.decision, population.random
+// Writes:   population.actor, population.decision, population.path,
+//           population.random
 // ----------------------------------------------------------------------------
 static void
 population_init_agents(Population* population)
@@ -111,6 +112,7 @@ population_init_agents(Population* population)
 
             actor_table_insert(&population->actor, &agent);
             decision_table_insert(&population->decision, agent.actor_id, 0);
+            path_table_insert(&population->path, agent.actor_id);
 
             LOG_INFO(
                 "Generated %s agent, ID: %i, at (%.1f %.1f %.1f)",
@@ -144,6 +146,8 @@ population_quit(Population* population)
 {
     actor_table_free(&population->actor);
     decision_table_free(&population->decision);
+    path_table_free(&population->path);
+    navigation_search_free(&population->search);
 
     population->judge_id = TABLE_KEY_NONE;
 }

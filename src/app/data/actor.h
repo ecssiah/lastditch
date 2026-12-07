@@ -79,6 +79,7 @@ typedef struct ActorTable
     u8* collision_enabled;              // Non-zero when the actor collides with blocks.
     f32* collider_radius[AXIS_COUNT];   // Half extents of the box collider, one column per axis.
     u8* is_grounded;                    // [derived] Non-zero when the last physics step ended standing on a block.
+    u8* is_kinematic;                   // Non-zero while another system moves the actor; physics leaves it alone. Starts at zero.
 } ActorTable;
 
 // ----------------------------------------------------------------------------

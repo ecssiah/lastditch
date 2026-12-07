@@ -328,7 +328,7 @@ test_simulation_decisions(World* world)
 
     decision_table_insert(&population.decision, actor->actor_id[agent], 3);
 
-    action_init(&action, world);
+    action_init(&action);
 
     // The decision system runs on every fourth step.
     for (step = 1; step <= 12; ++step)
@@ -358,20 +358,6 @@ test_simulation_decisions(World* world)
     TEST_CHECK_F32(actor->velocity[AXIS_X][bystander], 0.25f, 0.0f);
     TEST_CHECK_F32(actor->position[AXIS_X][bystander], 100.5f + 16.0f * FIXED_FRAME_TIME_32 * 0.25f, 1e-4f);
     TEST_CHECK_S32(actor->is_grounded[bystander], 1);
-
-    // Once the agent has finished turning, every expired timer either sends
-    // it walking at its move speed or stops it.
-    for (step = 0; step < 2000; ++step)
-    {
-        const f32 speed_squared =
-            actor->velocity[AXIS_X][agent] * actor->velocity[AXIS_X][agent] +
-            actor->velocity[AXIS_Y][agent] * actor->velocity[AXIS_Y][agent];
-
-        TEST_CHECK(speed_squared < 1e-6f || f32_abs(speed_squared - 1.0f) < 1e-4f);
-        TEST_CHECK(actor->rotation_target[AXIS_Z][agent] >= 0.0f && actor->rotation_target[AXIS_Z][agent] <= 360.0f);
-
-        action_update(&action, world, &population);
-    }
 
     population_quit(&population);
 }
@@ -403,7 +389,7 @@ test_simulation_schedule(World* world, Population* population)
     s32 step;
     s32 row;
 
-    action_init(&action, world);
+    action_init(&action);
 
     TEST_CHECK(action.tick_count == 0);
 
@@ -423,6 +409,8 @@ test_simulation_schedule(World* world, Population* population)
     TEST_CHECK(action_is_due(&action, &work));
 
     action.tick_count = 0;
+
+    population->path_test_active = true;
 
     for (step = 0; step < TEST_SIMULATION_STEP_COUNT; ++step)
     {
@@ -485,8 +473,8 @@ test_simulation_schedule(World* world, Population* population)
             f32_abs(position.y - (f32)spawn->y) > 0.5f;
     }
 
-    // Agents wander: in thirty seconds most of them have left their spawn
-    // cell. (The exact paths depend on the platform's math library, so
+    // The path test keeps agents walking: in thirty seconds most of them have
+    // left their spawn cell. (The exact paths depend on the platform's math library, so
     // only the tendency is checked.)
     TEST_CHECK(moved_count > (TEST_SPAWN_COUNT - 1) / 2);
 }
@@ -573,6 +561,20 @@ test_simulation_control(Population* population)
 
     // The judge faces +Y (yaw 90): forward is +Y, strafing right is +X,
     // and a diagonal is no faster than a straight line.
+    // The path test toggles once per press, however long the key is held.
+    TEST_CHECK_S32(population->path_test_active, 0);
+    test_simulation_press(&platform, BUTTON_TYPE_P, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population);
+    TEST_CHECK(population->path_test_active);
+    test_simulation_press(&platform, BUTTON_TYPE_P, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population);
+    TEST_CHECK(population->path_test_active);
+    test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population);
+    test_simulation_press(&platform, BUTTON_TYPE_P, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population);
+    TEST_CHECK_S32(population->path_test_active, 0);
+
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
     control_update(&control, &platform, population);
 

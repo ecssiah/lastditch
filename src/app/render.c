@@ -1409,7 +1409,7 @@ render_init(Render* render, const Platform* platform, const Control* control, co
 
 // Documented in src/app/render.h.
 void
-render_update(Render* render, const Control* control, const Population* population)
+render_update(Render* render, const Control* control, const World* world, const Population* population)
 {
     SDL_GPUCommandBuffer* commands;
     SDL_GPUTexture* swapchain = NULL;
@@ -1419,7 +1419,8 @@ render_update(Render* render, const Control* control, const Population* populati
     Uint32 width = 0;
     Uint32 height = 0;
 
-    screen_update(&render->screen, control);
+    screen_update(&render->screen, control, population);
+    debug_update(&render->debug, world, population);
 
     render_prepare_text_geometry(render);
 
@@ -1510,8 +1511,6 @@ render_update(Render* render, const Control* control, const Population* populati
         LOG_ERROR("GPU frame submission failed: %s", SDL_GetError());
         assert(0 && "GPU frame submission failed");
     }
-
-    debug_update(&render->debug);
 }
 
 // Documented in src/app/render.h.

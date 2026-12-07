@@ -20,7 +20,7 @@
 // Constants: work schedule size
 // Purpose:   Row count of WORK_TABLE.
 // ----------------------------------------------------------------------------
-#define WORK_COUNT 3                // Rows of WORK_TABLE.
+#define WORK_COUNT 6                // Rows of WORK_TABLE.
 
 // ----------------------------------------------------------------------------
 // State:   Action
@@ -45,14 +45,13 @@ extern const WorkRecord WORK_TABLE[WORK_COUNT];
 
 // ----------------------------------------------------------------------------
 // Function: action_init
-// Purpose:  Resets the simulation driver and initialises navigation.
+// Purpose:  Resets the simulation driver.
 // Params:   action - driver state to initialise
-//           world  - the generated world
 // Returns:  nothing
 // Reads:    nothing
 // Writes:   action
 // ----------------------------------------------------------------------------
-void action_init(Action* action, World* world);
+void action_init(Action* action);
 
 // ----------------------------------------------------------------------------
 // Function: action_update
@@ -82,18 +81,51 @@ int action_is_due(const Action* action, const WorkRecord* work);
 // ----------------------------------------------------------------------------
 // Function: work_decide
 // Purpose:  Decision system. For every row of the decision table: counts
-//           the actor's timer down; when it expires, restarts it and, if
-//           the actor has finished turning, either picks a new random
-//           heading to walk along or makes the actor stand still.
+//           the actor's timer down and restarts it when it expires. Agents
+//           have no decisions to take yet, so they stand still outside the
+//           path test.
 // Params:   world      - world database; not used by this system
 //           population - population database
 // Returns:  nothing
-// Reads:    population.decision; actor.movement_yaw, actor.rotation_target,
-//           actor.move_speed, actor.velocity
-// Writes:   decision.decision_timer; actor.rotation_target[AXIS_Z],
-//           actor.velocity[AXIS_X], actor.velocity[AXIS_Y]; population.random
+// Reads:    population.decision
+// Writes:   decision.decision_timer; population.random
 // ----------------------------------------------------------------------------
 void work_decide(World* world, Population* population);
+
+// ----------------------------------------------------------------------------
+// Function: work_path_test
+// Purpose:  Path test system. Gives every actor without a route a new random
+//           one while the test is on.
+// Params:   world      - world database to choose destinations from
+//           population - population database
+// Returns:  nothing
+// Reads:    see navigation_update_path_test
+// Writes:   see navigation_update_path_test
+// ----------------------------------------------------------------------------
+void work_path_test(World* world, Population* population);
+
+// ----------------------------------------------------------------------------
+// Function: work_navigate
+// Purpose:  Navigation search system. Runs waiting path searches within the
+//           budget of one simulation step.
+// Params:   world      - world database to search
+//           population - population database
+// Returns:  nothing
+// Reads:    see navigation_update
+// Writes:   see navigation_update
+// ----------------------------------------------------------------------------
+void work_navigate(World* world, Population* population);
+
+// ----------------------------------------------------------------------------
+// Function: work_follow
+// Purpose:  Route following system. Steers every actor along its route.
+// Params:   world      - world database to walk through
+//           population - population database
+// Returns:  nothing
+// Reads:    see navigation_follow
+// Writes:   see navigation_follow
+// ----------------------------------------------------------------------------
+void work_follow(World* world, Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: work_orient
@@ -111,12 +143,13 @@ void work_orient(World* world, Population* population);
 
 // ----------------------------------------------------------------------------
 // Function: work_move
-// Purpose:  Movement system. Advances every actor by one physics step.
+// Purpose:  Movement system. Advances every actor by one physics step,
+//           except those another system is moving.
 // Params:   world      - world database to collide against
 //           population - population database
 // Returns:  nothing
 // Reads:    world.cell.block_type; actor.velocity, actor.position,
-//           actor.collider_radius, actor.collision_enabled
+//           actor.collider_radius, actor.collision_enabled, actor.is_kinematic
 // Writes:   actor.velocity, actor.position, actor.is_grounded
 // ----------------------------------------------------------------------------
 void work_move(World* world, Population* population);

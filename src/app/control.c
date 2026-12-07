@@ -286,6 +286,11 @@ control_update(Control* control, const Platform* platform, Population* populatio
         control_toggle_possession(control, population);
     }
 
+    if (platform_button_is_pressed(platform, BUTTON_TYPE_P))
+    {
+        population->path_test_active = !population->path_test_active;
+    }
+
     control_gather_inputs(control, platform);
 
     if (control->actor_id == TABLE_KEY_NONE)

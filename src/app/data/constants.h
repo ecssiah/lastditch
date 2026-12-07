@@ -128,13 +128,32 @@
 #define TEMPLE_SIZE_Y 20                                    // Short edge of a nation's temple.
 #define TEMPLE_BORDER_OFFSET 24                             // Distance of a temple from the tower edge.
 #define ELEVATOR_SIZE 16                                    // Edge length of the elevator shaft.
+#define ELEVATOR_SHAFT_INSET 3                              // Width of the rim between the elevator's walls and its open shaft.
+#define ELEVATOR_LINK_X WORLD_CENTER_S32                    // Column of the elevator's vertical links along X: the middle of the south edge.
+#define ELEVATOR_LINK_Y (WORLD_CENTER_S32 - ELEVATOR_SIZE / 2 + ELEVATOR_SHAFT_INSET) // Column of the elevator's vertical links along Y: the first row of the shaft.
 #define PLACE_ROOM_CONTENT 1                                // Non-zero marks rooms as eligible for content stacks.
+
+// ----------------------------------------------------------------------------
+// Constants: walkability
+// Purpose:   What navigation requires of the cells an agent stands in and of
+//            the borders it passes through.
+// ----------------------------------------------------------------------------
+#define WALK_CLEARANCE_Z 2                                  // Empty cells an agent needs above the floor it stands on.
+#define ROOM_LINK_BORDER_MIN 3                              // Shortest shared border through which a room door opens into both areas.
+#define WALK_RADIUS 0.40f                                   // Horizontal half extent of the collider a route must leave room for.
+
+// ----------------------------------------------------------------------------
+// Constants: navigation
+// Purpose:   Tuning of the route search and of movement between floors.
+// ----------------------------------------------------------------------------
+#define NAVIGATION_EXPANSION_BUDGET 20000                   // Search nodes after which no new search starts in a simulation step.
+#define NAVIGATION_FLOOR_COST 1.0f                          // Route cost of one floor change: navigation counts a floor as one block high.
 
 // ----------------------------------------------------------------------------
 // Constants: actors
 // Purpose:   Default movement tuning of actors.
 // ----------------------------------------------------------------------------
-#define ACTOR_DEFAULT_MOVE_SPEED 1.0f           // Agent walking speed, in cells per second.
+#define ACTOR_DEFAULT_MOVE_SPEED 3.0f           // Agent walking speed, in cells per second.
 #define ACTOR_DEFAULT_TURN_SPEED 5.0f           // Agent turning rate (exponential smoothing rate).
 #define ACTOR_DEFAULT_JUMP_SPEED 28.0f          // Upward speed given by a jump, in cells per second.
 #define JUDGE_DEFAULT_MOVE_SPEED 12.0f          // Judge walking speed, in cells per second.

@@ -72,22 +72,26 @@ const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT] =
 
     // Elevator segments are metal shells with a door opening on each side.
     // The top segment is open at the bottom, the base is open at the top
-    // and a middle segment is open at both ends.
+    // and a middle segment is open at both ends. Every level has one ladder
+    // block in its floor layer, where its vertical links stand.
     { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
     { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_TOP, CUBE,  ELEVATOR_SIZE / 2, ELEVATOR_SHAFT_INSET, 0, 0, 0, 1, 1, 1, BLOCK_TYPE_LADDER },
 
     { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
     { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, FLOOR_TOP,   1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_MID, CUBE,  ELEVATOR_SIZE / 2, ELEVATOR_SHAFT_INSET, 0, 0, 0, 1, 1, 1, BLOCK_TYPE_LADDER },
 
     { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
     { AREA_TYPE_ELEVATOR_BASE,  BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_BASE,  BOX,   3,  3, FLOOR_TOP,   1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_BASE, CUBE,  ELEVATOR_SIZE / 2, ELEVATOR_SHAFT_INSET, 0, 0, 0, 1, 1, 1, BLOCK_TYPE_LADDER },
 
     // A platform is a floor slab, a gap cut into the roof's rim where the
     // platform meets it, and two server blocks.

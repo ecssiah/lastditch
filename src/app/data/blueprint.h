@@ -25,7 +25,7 @@
 // Purpose:   Row counts of the blueprint reference tables whose size is not
 //            given by an enum.
 // ----------------------------------------------------------------------------
-#define AREA_STRUCTURE_COUNT 20     // Rows of AREA_STRUCTURE_TABLE.
+#define AREA_STRUCTURE_COUNT 23     // Rows of AREA_STRUCTURE_TABLE.
 #define TERRITORY_COUNT 4           // Rows of TERRITORY_TABLE.
 #define TERRITORY_STAMP_COUNT 12    // Rows of TERRITORY_STAMP_TABLE.
 #define TEST_AREA_COUNT 2           // Rows of TEST_AREA_TABLE.

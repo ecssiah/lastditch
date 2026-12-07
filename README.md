@@ -35,6 +35,7 @@ Open `TAGS` with `M-x visit-tags-table`.
 | Mouse | Look |
 | `Space` | Jump |
 | `Tab` | Switch between the judge and a free-flying camera |
+| `P` | Toggle the path test: every agent keeps walking to random cells, with routes drawn |
 | `E` / `Q` | Fly up / down (free camera) |
 | `Esc` | Quit |
 

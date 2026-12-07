@@ -77,6 +77,16 @@ typedef struct AreaTable
 } AreaTable;
 
 // ----------------------------------------------------------------------------
+// Enum:    LinkType
+// Purpose: Domain of LinkTable.link_type: how a link is traversed.
+// ----------------------------------------------------------------------------
+typedef enum LinkType
+{
+    LINK_TYPE_WALK,                 // A border between two areas of one floor, walked across.
+    LINK_TYPE_VERTICAL              // A cell column joining a floor directly to the floor above it.
+} LinkType;
+
+// ----------------------------------------------------------------------------
 // Record:  LinkRecord
 // Purpose: One row of the link table as a value.
 // ----------------------------------------------------------------------------
@@ -85,19 +95,24 @@ typedef struct LinkRecord
     s32 link_id;                    // Primary key of the row.
     s32 area_1_id;                  // First area joined by the link.
     s32 area_2_id;                  // Second area joined by the link.
-    Axis axis;                      // Axis along which the shared border runs.
-    IVec2 position;                 // Cell at the middle of the shared border.
+    LinkType link_type;             // How the link is traversed.
+    Axis axis;                      // Axis along which the shared border runs; AXIS_Z for a vertical link.
+    IVec2 position;                 // Lower cell across the middle of the border, or the column of a vertical link.
 } LinkRecord;
 
 // ----------------------------------------------------------------------------
 // Table:    LinkTable
-// Purpose:  Connections between pairs of areas that share a border on the
-//           same floor. A link marks where a doorway may be cut. The floor
-//           of a link is not stored; it is the floor of either area.
+// Purpose:  Connections between pairs of areas: walk links across a border
+//           shared on one floor, and vertical links between a floor and the
+//           one above it. No link stores a height: floors are its only
+//           vertical coordinate, through its areas, so a link can only ever
+//           join floor levels. Every link is usable: world_link_is_walkable
+//           holds for each row once world_init returns.
 // Key:      link_id, a surrogate key issued by id_sequence
 // Order:    clustered on link_id, ascending
-// Lifetime: filled by world_calculate_links; read-only afterwards; released
-//           by link_table_free
+// Lifetime: filled by world_calculate_links and corrected by
+//           world_resolve_links; read-only afterwards; released by
+//           link_table_free
 // ----------------------------------------------------------------------------
 typedef struct LinkTable
 {
@@ -108,8 +123,9 @@ typedef struct LinkTable
     s32* link_id;                       // [PK] Key of the link.
     s32* area_1_id;                     // [FK -> AreaTable.area_id] First area joined.
     s32* area_2_id;                     // [FK -> AreaTable.area_id] Second area joined.
-    u8* axis;                           // Axis along which the shared border runs.
-    s32* position[AREA_AXIS_COUNT];     // Cell at the middle of the shared border, one column per axis.
+    u8* link_type;                      // LinkType of the link.
+    u8* axis;                           // Axis along which the shared border runs; AXIS_Z for a vertical link.
+    s32* position[AREA_AXIS_COUNT];     // Lower cell across the border's crossing, or the vertical link's column, one column per axis.
 } LinkTable;
 
 // ----------------------------------------------------------------------------
@@ -270,8 +286,8 @@ void area_table_free(AreaTable* table);
 // Returns:  The row at which the link was stored.
 // Reads:    record
 // Writes:   table: every column, row_count, revision
-// Notes:    The caller guarantees that both areas exist, differ and lie on
-//           the same floor; world_add_link checks this.
+// Notes:    The caller guarantees that both areas exist and differ and that
+//           their floors suit the link type; world_add_link checks this.
 // ----------------------------------------------------------------------------
 s32 link_table_insert(LinkTable* table, const LinkRecord* record);
 
