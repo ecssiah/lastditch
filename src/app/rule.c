@@ -8,33 +8,36 @@
 
 #include <assert.h>
 
-#include "app/collect.h"
+#include "app/need.h"
 #include "app/population.h"
 #include "app/scavenge.h"
 #include "app/task.h"
+#include "app/trade.h"
 #include "app/world.h"
 #include "core/geometry.h"
 
 // ----------------------------------------------------------------------------
-// Function: rule_plan_gather_home
-// Purpose:  What Gather Home asks of an agent with no tasks: put away the block it
-//           holds, or else get home and wander around there, pausing after each
-//           leg. An agent away from home walks straight back. One already close by
-//           looks ahead for somewhere to walk, as a search does, staying within
+// Function: rule_plan_rest
+// Purpose:  What Rest asks of an agent with no tasks: put away the block it holds
+//           and the provisions it carries, or else consume what it wants from the
+//           storage block, or else get home and wander around there, pausing after
+//           each leg. An agent away from home walks straight back. One already close
+//           by looks ahead for somewhere to walk, as a search does, staying within
 //           NATION_WANDER_RADIUS of home.
-// Params:   world      - not used
+// Params:   world      - the world to read
 //           population - population database
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
 // Returns:  nothing
-// Reads:    actor.held_block, actor.position, actor.nation_type, NATION_DIRECTION
+// Reads:    actor.held_block, actor.position, actor.nation_type, NATION_DIRECTION,
+//           population.inventory, population.need, the nation's store
 // Writes:   population.tasks, population.random
 // ----------------------------------------------------------------------------
 static void
-rule_plan_gather_home(World *world,
-                      Population *population,
-                      const s32 row,
-                      const s32 actor_row)
+rule_plan_rest(World *world,
+               Population *population,
+               const s32 row,
+               const s32 actor_row)
 {
     const ActorTable *actor = &population->actor;
     const IVec3 home = nation_get_home(actor->nation_type[actor_row]);
@@ -43,11 +46,20 @@ rule_plan_gather_home(World *world,
     const s32 y = (s32)f32_floor(actor->position[AXIS_Y][actor_row]);
     const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
 
-    (void)world;
-
     if (actor->held_block[actor_row] != BLOCK_TYPE_NONE)
     {
         scavenge_append_stash_tasks(population, row, actor_row);
+        return;
+    }
+
+    if (trade_agent_carries_provisions(population, actor->actor_id[actor_row]))
+    {
+        trade_append_store_tasks(world, population, row, actor_row);
+        return;
+    }
+
+    if (need_append_consume_tasks(world, population, row, actor_row))
+    {
         return;
     }
 
@@ -69,53 +81,125 @@ rule_plan_gather_home(World *world,
 }
 
 // ----------------------------------------------------------------------------
-// Function: rule_plan_collect_items
-// Purpose:  What Collect Items asks of an agent with no tasks: look for another
-//           item, with or without a block in its hands. An agent with no room
-//           left does what it would do under Gather Home.
-// Params:   world      - the world to choose from
+// Function: rule_plan_trade
+// Purpose:  What Trade asks of an agent with no tasks: an economic agent goes about
+//           trading, and any other rests.
+// Params:   world      - the world to read
 //           population - population database
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
 // Returns:  nothing
-// Reads:    actor.position, population.inventory; see rule_plan_gather_home
-// Writes:   population.tasks, population.random
+// Reads:    actor.specialization; see trade_plan and rule_plan_rest
+// Writes:   see trade_plan and rule_plan_rest
 // ----------------------------------------------------------------------------
 static void
-rule_plan_collect_items(World *world,
-                        Population *population,
-                        const s32 row,
-                        const s32 actor_row)
+rule_plan_trade(World *world,
+                Population *population,
+                const s32 row,
+                const s32 actor_row)
 {
-    const InventoryTable *inventory = &population->inventory;
-    const s32 inventory_row = inventory_table_find_row(inventory, population->tasks.actor_id[row]);
-
-    if (inventory->item_count[inventory_row] >= INVENTORY_CAPACITY)
+    if (population->actor.specialization[actor_row] == SPECIALIZATION_ECONOMIC)
     {
-        rule_plan_gather_home(world, population, row, actor_row);
-        return;
+        trade_plan(world, population, row, actor_row);
     }
-
-    collect_plan(population, row, actor_row);
+    else
+    {
+        rule_plan_rest(world, population, row, actor_row);
+    }
 }
 
 const RuleRecord RULE_TABLE[RULE_COUNT] =
 {
-    // name                 plan
-    { "Gather Home",        rule_plan_gather_home },
-    { "Scavenge Resources", scavenge_plan },
-    { "Collect Items",      rule_plan_collect_items }
+    // name         plan             rest per step
+    { "Rest",       rule_plan_rest,  1.0f / (f32)NEED_REST_ENERGY_STEPS },
+    { "Scavenge",   scavenge_plan,   -1.0f / (f32)NEED_SCAVENGE_ENERGY_STEPS },
+    { "Trade",      rule_plan_trade, -1.0f / (f32)NEED_TRADE_ENERGY_STEPS }
 };
 
 // ----------------------------------------------------------------------------
-// Function: rule_get_judge_nation
-// Purpose:  Finds the nation a judge rules: its own.
-// Params:   population - population database
-// Returns:  The nation of the judge.
-// Reads:    population.judge_id, actor.nation_type
-// Writes:   nothing
+// Function: rule_change_specialization
+// Purpose:  Moves one agent of a nation from one specialization to another: the last
+//           one by key that has it, so that the first agents keep their callings. Under
+//           Trade it takes up its new part at once.
+// Params:   world      - the world the agents act in
+//           population - population database
+//           nation     - nation to rule
+//           from       - specialization to take, or SPECIALIZATION_NONE
+//           to         - specialization to give, or SPECIALIZATION_NONE
+// Returns:  false, changing nothing, when no agent has the one to take.
+// Reads:    population.tasks, actor.nation_type, actor.specialization
+// Writes:   actor.specialization; see task_interrupt
 // ----------------------------------------------------------------------------
-static NationType
+static int
+rule_change_specialization(World *world,
+                           Population *population,
+                           const NationType nation,
+                           const SpecializationType from,
+                           const SpecializationType to)
+{
+    ActorTable *actor = &population->actor;
+
+    for (s32 row = population->tasks.row_count - 1; row >= 0; --row)
+    {
+        const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
+
+        if (actor->nation_type[actor_row] == nation && actor->specialization[actor_row] == (u8)from)
+        {
+            actor->specialization[actor_row] = (u8)to;
+
+            if (population->nation_rule[nation] == RULE_TRADE)
+            {
+                task_interrupt(world, population, row);
+            }
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Documented in src/app/rule.h.
+s32
+rule_count_specialization(const Population *population,
+                          const NationType nation,
+                          const SpecializationType specialization)
+{
+    const ActorTable *actor = &population->actor;
+    s32 count = 0;
+
+    for (s32 row = 0; row < population->tasks.row_count; ++row)
+    {
+        const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
+
+        count += actor->nation_type[actor_row] == nation && actor->specialization[actor_row] == (u8)specialization;
+    }
+
+    return count;
+}
+
+// Documented in src/app/rule.h.
+int
+rule_add_specialization(World *world,
+                        Population *population,
+                        const NationType nation,
+                        const SpecializationType specialization)
+{
+    return rule_change_specialization(world, population, nation, SPECIALIZATION_NONE, specialization);
+}
+
+// Documented in src/app/rule.h.
+int
+rule_remove_specialization(World *world,
+                           Population *population,
+                           const NationType nation,
+                           const SpecializationType specialization)
+{
+    return rule_change_specialization(world, population, nation, specialization, SPECIALIZATION_NONE);
+}
+
+// Documented in src/app/rule.h.
+NationType
 rule_get_judge_nation(const Population *population)
 {
     const s32 row = actor_table_find_row(&population->actor, population->judge_id);
@@ -144,6 +228,36 @@ rule_set_nation_rule(World *world,
         const s32 actor_row = actor_table_find_row(&population->actor, population->tasks.actor_id[row]);
 
         if (population->actor.nation_type[actor_row] == nation)
+        {
+            task_interrupt(world, population, row);
+        }
+    }
+}
+
+// Documented in src/app/rule.h.
+void
+rule_set_nation_scavenge_floor(World *world,
+                               Population *population,
+                               const NationType nation,
+                               const s32 floor_number)
+{
+    TaskTable *tasks = &population->tasks;
+    const ActorTable *actor = &population->actor;
+    const s32 lowest = s32_max(0, s32_min(floor_number, ROOF_FLOOR_NUMBER - 1));
+
+    population->nation_scavenge_floor[nation] = lowest;
+
+    for (s32 row = 0; row < tasks->row_count; ++row)
+    {
+        const s32 actor_row = actor_table_find_row(actor, tasks->actor_id[row]);
+        const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
+
+        if (actor->nation_type[actor_row] != nation || tasks->task_count[row] == 0)
+        {
+            continue;
+        }
+
+        if (population->nation_rule[nation] == RULE_SCAVENGE && (actor_floor < lowest || tasks->floor_number[row * TASK_CAPACITY] < lowest))
         {
             task_interrupt(world, population, row);
         }

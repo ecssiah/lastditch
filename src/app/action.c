@@ -9,20 +9,65 @@
 
 #include <assert.h>
 
+#include "app/judge.h"
 #include "app/navigation.h"
+#include "app/need.h"
 #include "app/physics.h"
 #include "app/task.h"
+#include "app/trade.h"
 #include "core/geometry.h"
 
 const WorkRecord WORK_TABLE[WORK_COUNT] =
 {
     // frequency, phase, system
+    { JUDGE_DECISION_STEPS, 0, work_judges },
+    { 1, 0, work_messages },
+    { 1, 0, work_ships },
+    { 1, 0, work_needs },
     { 1, 0, work_tasks },
     { 1, 0, work_navigate },
     { 1, 0, work_follow },
     { 1, 0, work_orient },
     { 1, 0, work_move }
 };
+
+// Documented in src/app/action.h.
+void
+work_judges(World *world,
+            Population *population)
+{
+    judge_update(world, population, JUDGE_DECISION_STEPS);
+}
+
+// Documented in src/app/action.h.
+void
+work_messages(World *world,
+              Population *population)
+{
+    (void)world;
+
+    message_table_update(&population->message);
+}
+
+// Documented in src/app/action.h.
+void
+work_ships(World *world,
+           Population *population)
+{
+    (void)world;
+
+    trade_update_ships(population);
+}
+
+// Documented in src/app/action.h.
+void
+work_needs(World *world,
+           Population *population)
+{
+    (void)world;
+
+    need_update(population);
+}
 
 // Documented in src/app/action.h.
 void

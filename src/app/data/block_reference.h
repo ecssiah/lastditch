@@ -88,14 +88,67 @@ extern const char *const BLOCK_TYPE_NAME[BLOCK_TYPE_COUNT];
 extern const FaceType BLOCK_FACE_TYPE[BLOCK_TYPE_COUNT][BLOCK_FACE_COUNT];
 
 // ----------------------------------------------------------------------------
+// Constants: server blocks
+// Purpose:   Row count of SERVER_BLOCK_TABLE.
+// ----------------------------------------------------------------------------
+// One row per server block type, SERVER1 to SERVER7.
+#define SERVER_BLOCK_COUNT 7
+
+// ----------------------------------------------------------------------------
+// Record:  ServerBlockRecord
+// Purpose: Row type of SERVER_BLOCK_TABLE.
+// ----------------------------------------------------------------------------
+typedef struct ServerBlockRecord
+{
+    // Gathering work the block takes on the floor just below the roof.
+    s32 gather_cost;
+    // Server components that can be recovered from the block and traded.
+    s32 components;
+} ServerBlockRecord;
+
+// ----------------------------------------------------------------------------
+// Reference: SERVER_BLOCK_TABLE
+// Purpose:   What each server block is worth and how hard it is to recover.
+// Key:       block type minus BLOCK_TYPE_SERVER1
+// Order:     SERVER1 to SERVER7, cheapest first; the deeper a floor, the higher
+//            the types its rooms hold
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+extern const ServerBlockRecord SERVER_BLOCK_TABLE[SERVER_BLOCK_COUNT];
+
+// ----------------------------------------------------------------------------
 // Function: block_get_gather_cost
-// Purpose:  Finds how much gathering work it takes to pick up a block. All
-//           server blocks cost the same for now.
+// Purpose:  Finds how much gathering work a block takes on the floor just below
+//           the roof.
 // Params:   block_type - block to query
 // Returns:  The cost, or 0 for a block that cannot be gathered.
-// Reads:    arguments only
+// Reads:    SERVER_BLOCK_TABLE
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 s32 block_get_gather_cost(BlockType block_type);
+
+// ----------------------------------------------------------------------------
+// Function: block_get_gather_work
+// Purpose:  Finds how much gathering work a block takes where it stands. Each floor
+//           further down the tower adds a quarter of the cost it has just below the
+//           roof, on top of the costlier types that deep floors hold.
+// Params:   block_type   - block to query
+//           floor_number - floor the block stands on
+// Returns:  The work, or 0 for a block that cannot be gathered.
+// Reads:    SERVER_BLOCK_TABLE
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 block_get_gather_work(BlockType block_type,
+                          s32 floor_number);
+
+// ----------------------------------------------------------------------------
+// Function: block_get_components
+// Purpose:  Finds how many server components can be recovered from a block.
+// Params:   block_type - block to query
+// Returns:  The components, or 0 for a block that holds none.
+// Reads:    SERVER_BLOCK_TABLE
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 block_get_components(BlockType block_type);
 
 #endif

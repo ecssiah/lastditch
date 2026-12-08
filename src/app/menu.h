@@ -54,11 +54,28 @@ typedef enum MenuAction
 {
     MENU_ACTION_NONE,               // Nothing.
     MENU_ACTION_QUIT,               // Quit the application.
-    MENU_ACTION_RULE_GATHER_HOME,   // Put the judge's nation under Gather Home.
-    // Put the judge's nation under Scavenge Resources.
+    // Put the judge's nation under Rest.
+    MENU_ACTION_RULE_REST,
+    // Put the judge's nation under Scavenge.
     MENU_ACTION_RULE_SCAVENGE,
-    // Put the judge's nation under Collect Items.
-    MENU_ACTION_RULE_COLLECT_ITEMS
+    // Put the judge's nation under Trade.
+    MENU_ACTION_RULE_TRADE,
+    // Let the judge's agents scavenge one floor deeper.
+    MENU_ACTION_FLOOR_DEEPER,
+    // Keep the judge's agents one floor higher.
+    MENU_ACTION_FLOOR_HIGHER,
+    // Make one of the judge's military agents unassigned.
+    MENU_ACTION_MILITARY_FEWER,
+    // Make one of the judge's religious agents unassigned.
+    MENU_ACTION_RELIGIOUS_FEWER,
+    // Make one of the judge's economic agents unassigned.
+    MENU_ACTION_ECONOMIC_FEWER,
+    // Make one of the judge's unassigned agents military.
+    MENU_ACTION_MILITARY_MORE,
+    // Make one of the judge's unassigned agents religious.
+    MENU_ACTION_RELIGIOUS_MORE,
+    // Make one of the judge's unassigned agents economic.
+    MENU_ACTION_ECONOMIC_MORE
 } MenuAction;
 
 // ----------------------------------------------------------------------------
@@ -67,7 +84,22 @@ typedef enum MenuAction
 //            by an enum.
 // ----------------------------------------------------------------------------
 // Rows of MENU_BUTTON_TABLE.
-#define MENU_BUTTON_COUNT 4
+#define MENU_BUTTON_COUNT 12
+
+// ----------------------------------------------------------------------------
+// Enum:    MenuButtonSlot
+// Purpose: How much of its row of a column a button fills: all of it, or half of it
+//          so that a pair shares the row.
+// ----------------------------------------------------------------------------
+typedef enum MenuButtonSlot
+{
+    // The whole row.
+    MENU_BUTTON_SLOT_WHOLE,
+    // The left half of the row.
+    MENU_BUTTON_SLOT_LEFT,
+    // The right half of the row.
+    MENU_BUTTON_SLOT_RIGHT
+} MenuButtonSlot;
 
 // ----------------------------------------------------------------------------
 // Record:  MenuButtonRecord
@@ -76,6 +108,11 @@ typedef enum MenuAction
 typedef struct MenuButtonRecord
 {
     MenuPageType page;              // Page the button is on.
+    // Column of the page the button is stacked in, from the left.
+    s32 column;
+    // Part of its row the button fills. A right half shares the row of the left half
+    // before it in the table.
+    MenuButtonSlot slot;
     const char *text;               // Text shown on the button.
     MenuAction action;              // What pressing the button does.
 } MenuButtonRecord;
@@ -170,7 +207,7 @@ MenuLayout menu_get_layout(f32 width,
 // ----------------------------------------------------------------------------
 // Function: menu_get_button_rect
 // Purpose:  Computes where a button lies on a screen: below the page's title,
-//           after the buttons before it on the same page.
+//           after the rows before it in the same column of the same page.
 // Params:   button - row of MENU_BUTTON_TABLE
 //           width  - width of the screen, in pixels
 //           height - height of the screen, in pixels

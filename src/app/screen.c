@@ -10,7 +10,9 @@
 
 #include "app/data/constants.h"
 #include "app/population.h"
+#include "app/judge.h"
 #include "app/rule.h"
+#include "app/trade.h"
 #include "app/world.h"
 
 // ----------------------------------------------------------------------------
@@ -29,6 +31,29 @@
 #define SCREEN_MENU_JUDGE_SECTION_GAP 20.0f
 // Distance of a section's lines from the left edge of its heading.
 #define SCREEN_MENU_JUDGE_INDENT 20.0f
+// Distance of the Rule page's status from the left edge of the page.
+#define SCREEN_MENU_STATUS_X 336.0f
+// Distance of the Rule page's status from the top edge of the page: below its four
+// rows of paired buttons.
+#define SCREEN_MENU_STATUS_TOP 380.0f
+// Distance of the other judges' lines from the top edge of the page: level with the
+// status, clear of the paired buttons beside the first column.
+#define SCREEN_MENU_JUDGES_TOP 380.0f
+// Distance of a button pair's label from the pair's right edge.
+#define SCREEN_MENU_PAIR_LABEL_GAP 16.0f
+// Distance between the lines of the Rule page's status.
+#define SCREEN_MENU_STATUS_LINE 24.0f
+
+// ----------------------------------------------------------------------------
+// Constants: messages
+// Purpose:   Where the player's messages sit, in screen pixels.
+// ----------------------------------------------------------------------------
+// Distance of the messages from the right edge of the screen.
+#define SCREEN_MESSAGE_MARGIN_X 24.0f
+// Distance of the newest message's top edge from the bottom edge of the screen.
+#define SCREEN_MESSAGE_MARGIN_Y 48.0f
+// Distance between the lines of the messages.
+#define SCREEN_MESSAGE_LINE 28.0f
 
 // ----------------------------------------------------------------------------
 // Reference: menu colors
@@ -76,6 +101,7 @@ screen_draw_text(Screen *screen,
 
     label->x[row] = x;
     label->y[row] = y;
+    label->is_right_aligned[row] = false;
 
     label->row_count = row + 1;
 }
@@ -263,6 +289,151 @@ screen_draw_judge_page(Screen *screen,
 }
 
 // ----------------------------------------------------------------------------
+// Function: screen_draw_pair_label
+// Purpose:  Adds a label to the right of a pair of buttons, on its row.
+// Params:   screen - screen state
+//           action - action of the pair's right button
+//           text   - the label
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    MENU_BUTTON_TABLE
+// Writes:   screen.label
+// ----------------------------------------------------------------------------
+static void
+screen_draw_pair_label(Screen *screen,
+                       const MenuAction action,
+                       const char *text,
+                       const f32 width,
+                       const f32 height)
+{
+    for (s32 row = 0; row < MENU_BUTTON_COUNT; ++row)
+    {
+        if (MENU_BUTTON_TABLE[row].action == action)
+        {
+            const MenuRect rect = menu_get_button_rect(row, width, height);
+
+            screen_draw_text(screen, text, rect.x + rect.width + SCREEN_MENU_PAIR_LABEL_GAP, rect.y + SCREEN_MENU_TEXT_INSET);
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_rule_status
+// Purpose:  Adds what a judge needs in order to rule: the lowest floor of the Scavenge
+//           rule and the split of its agents beside the buttons that change them, its
+//           nation's stores, needs and ship, and how the other judges are ruling.
+// Params:   screen     - screen state
+//           layout     - where the page lies
+//           population - source of the figures
+//           width      - width of the screen, in pixels
+//           height     - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    population.nation_*, population.need, population.ship, RULE_TABLE,
+//           actor.specialization
+// Writes:   screen.label
+// ----------------------------------------------------------------------------
+static void
+screen_draw_rule_status(Screen *screen,
+                        const MenuLayout *layout,
+                        const Population *population,
+                        const f32 width,
+                        const f32 height)
+{
+    static const MenuAction specialization_action[SPECIALIZATION_COUNT] =
+    {
+        MENU_ACTION_MILITARY_MORE,
+        MENU_ACTION_RELIGIOUS_MORE,
+        MENU_ACTION_ECONOMIC_MORE
+    };
+
+    const NationType nation = rule_get_judge_nation(population);
+    const JudgeNationView view = judge_view_nation(population, nation);
+    const ShipTable *ship = &population->ship;
+    const f32 x = layout->page.x + SCREEN_MENU_STATUS_X;
+    f32 y = layout->page.y + SCREEN_MENU_STATUS_TOP;
+
+    char text[SCREEN_LABEL_TEXT_CAPACITY];
+
+    SDL_snprintf(text, sizeof(text), "Lowest floor: T-%d", (int)population->nation_scavenge_floor[nation]);
+    screen_draw_pair_label(screen, MENU_ACTION_FLOOR_HIGHER, text, width, height);
+
+    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+    {
+        SDL_snprintf(
+            text, sizeof(text), "%s: %d",
+            SPECIALIZATION_NAME[kind], (int)rule_count_specialization(population, nation, (SpecializationType)kind)
+        );
+        screen_draw_pair_label(screen, specialization_action[kind], text, width, height);
+    }
+
+    SDL_snprintf(text, sizeof(text), "Unassigned: %d", (int)rule_count_specialization(population, nation, SPECIALIZATION_NONE));
+    screen_draw_text(screen, text, x, y);
+    y += SCREEN_MENU_STATUS_LINE;
+
+    SDL_snprintf(
+        text, sizeof(text), "Store: %d rations, %d water",
+        (int)population->nation_rations[nation], (int)population->nation_water[nation]
+    );
+    screen_draw_text(screen, text, x, y);
+    y += SCREEN_MENU_STATUS_LINE;
+
+    SDL_snprintf(
+        text, sizeof(text), "Components: %d credit, %d in piles",
+        (int)population->nation_components[nation], (int)population->nation_pile_value[nation]
+    );
+    screen_draw_text(screen, text, x, y);
+    y += SCREEN_MENU_STATUS_LINE;
+
+    SDL_snprintf(
+        text, sizeof(text), "Agents: food %d%%, water %d%%, rest %d%%",
+        (int)(view.food * 100.0f), (int)(view.water * 100.0f), (int)(view.energy * 100.0f)
+    );
+    screen_draw_text(screen, text, x, y);
+    y += SCREEN_MENU_STATUS_LINE;
+
+    if (ship->row_count > 0)
+    {
+        const s32 until_open = trade_steps_until_open(population, nation);
+
+        if (until_open == 0)
+        {
+            SDL_snprintf(
+                text, sizeof(text), "Ship: open, %d rations, %d water",
+                (int)ship->ration_stock[nation], (int)ship->water_stock[nation]
+            );
+        }
+        else
+        {
+            SDL_snprintf(
+                text, sizeof(text), "Ship: %s, opens in %ds",
+                SHIP_PHASE_NAME[ship->phase[nation]], (int)((f64)until_open * FIXED_FRAME_TIME_64)
+            );
+        }
+
+        screen_draw_text(screen, text, x, y);
+    }
+
+    // The other judges, short enough to fit in the first column.
+    f32 other_y = layout->page.y + SCREEN_MENU_JUDGES_TOP;
+
+    for (s32 other = 0; other < NATION_TYPE_COUNT; ++other)
+    {
+        if (other != nation)
+        {
+            SDL_snprintf(
+                text, sizeof(text), "%s: %s T-%d R%d W%d",
+                NATION_TYPE_NAME[other], RULE_TABLE[population->nation_rule[other]].name,
+                (int)population->nation_scavenge_floor[other],
+                (int)population->nation_rations[other], (int)population->nation_water[other]
+            );
+            screen_draw_text(screen, text, layout->page.x + SCREEN_MENU_PADDING, other_y);
+            other_y += SCREEN_MENU_STATUS_LINE;
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: screen_draw_menu
 // Purpose:  Adds the primary menu: a frame centered on the screen, a row of
 //           tabs with the current page's tab highlighted and joined to the page
@@ -324,6 +495,7 @@ screen_draw_menu(Screen *screen,
         SDL_snprintf(rule_text, sizeof(rule_text), "Current rule: %s", RULE_TABLE[rule_get_judge_rule(population)].name);
 
         screen_draw_text(screen, rule_text, layout.page.x + SCREEN_MENU_RULE_TEXT_X, layout.page.y + SCREEN_MENU_PADDING);
+        screen_draw_rule_status(screen, &layout, population, width, height);
     }
 
     for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
@@ -342,6 +514,42 @@ screen_draw_menu(Screen *screen,
 
             screen_draw_text(screen, MENU_BUTTON_TABLE[button].text, rect.x + SCREEN_MENU_PADDING, rect.y + SCREEN_MENU_TEXT_INSET);
         }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_messages
+// Purpose:  Adds the player's messages at the bottom right of the screen. The newest
+//           is lowest, and each one sent pushes the others up a line.
+// Params:   screen   - screen state
+//           messages - what to show
+//           width    - width of the screen, in pixels
+//           height   - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    messages
+// Writes:   screen.label
+// ----------------------------------------------------------------------------
+static void
+screen_draw_messages(Screen *screen,
+                     const MessageTable *messages,
+                     const f32 width,
+                     const f32 height)
+{
+    const f32 scroll = message_table_get_scroll(messages) * SCREEN_MESSAGE_LINE;
+
+    for (s32 row = 0; row < messages->row_count; ++row)
+    {
+        const s32 rank = messages->row_count - 1 - row;
+        const s32 label_row = screen->label.row_count;
+
+        screen_draw_text(
+            screen,
+            messages->text[row],
+            width - SCREEN_MESSAGE_MARGIN_X,
+            height - SCREEN_MESSAGE_MARGIN_Y - (f32)rank * SCREEN_MESSAGE_LINE + scroll
+        );
+
+        screen->label.is_right_aligned[label_row] = true;
     }
 }
 
@@ -366,4 +574,6 @@ screen_update(Screen *screen,
     {
         screen_draw_debug_info(screen, control);
     }
+
+    screen_draw_messages(screen, &population->message, width, height);
 }

@@ -44,7 +44,7 @@ typedef enum ItemType
 // Purpose:   Ranges of ItemType. Usable types come first, so that these counts
 //            are also the bounds of a loop over each group.
 // ----------------------------------------------------------------------------
-// Number of usable item types, the only ones that are scattered in the world.
+// Number of usable item types.
 #define ITEM_USABLE_TYPE_COUNT (ITEM_TYPE_FUEL + 1)
 // Layers of the item texture array: one per item type, and one more per nation
 // beyond the first for the judge hat, which is the last type.
@@ -157,8 +157,8 @@ extern const char *const EQUIPMENT_SLOT_NAME[EQUIPMENT_SLOT_COUNT];
 //           several, and agents walk through them.
 // Key:      item_id, a surrogate key issued by id_sequence
 // Order:    clustered on item_id, ascending
-// Lifetime: filled by item_scatter; a row is deleted when an agent picks the item
-//           up; released by item_table_free
+// Lifetime: starts empty, and nothing adds to it at present; a row is deleted when
+//           item_pick_up moves the item to an inventory; released by item_table_free
 // ----------------------------------------------------------------------------
 typedef struct ItemTable
 {
@@ -178,10 +178,13 @@ typedef struct ItemTable
 
 // ----------------------------------------------------------------------------
 // Table:    InventoryTable
-// Purpose:  The items each agent and judge carries.
+// Purpose:  The items each agent and judge carries. Rations and water are carried this
+//           way between the trader and the storage block; the store itself only counts
+//           them.
 // Key:      actor_id
 // Order:    clustered on actor_id, ascending; rows are only ever appended
-// Lifetime: filled by population_init; updated by item_pick_up; released by
+// Lifetime: filled by population_init; updated by the trader's deals, by storing
+//           provisions and by the functions of app/item.h; released by
 //           inventory_table_free
 // Notes:    The item column holds INVENTORY_CAPACITY entries per row, starting at
 //           row * INVENTORY_CAPACITY, in the order they were picked up. Every

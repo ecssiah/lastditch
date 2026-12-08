@@ -43,16 +43,17 @@ typedef enum SearchPhase
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_plan
-// Purpose:  What the Scavenge Resources rule asks of an agent with no tasks: put
-//           away the block it holds, or else search one of the floors within
-//           SCAVENGE_FLOOR_RANGE below the roof: the one it is on if it can, or a
-//           random one that it first goes to.
-// Params:   world      - not used
+// Purpose:  What the Scavenge rule asks of an agent with no tasks: put away the
+//           block it holds and the provisions it carries, or else search one of the
+//           floors from the roof down to its nation's lowest floor: the one it is on
+//           if it can, or a random one that it first goes to.
+// Params:   world      - the world to read
 //           population - population database
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
 // Returns:  nothing
-// Reads:    actor.held_block, actor.position, actor.nation_type
+// Reads:    actor.held_block, actor.position, actor.nation_type,
+//           population.nation_scavenge_floor, population.inventory
 // Writes:   population.tasks, population.random
 // ----------------------------------------------------------------------------
 void scavenge_plan(struct World *world,
@@ -197,15 +198,16 @@ TaskStatus scavenge_update_search(struct World *world,
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_update_gather
-// Purpose:  One step of work on a resource. When the work reaches the block's
-//           gathering cost, the agent picks up the top block of the stack.
+// Purpose:  One step of work on a resource, as much as the agent's ability and
+//           strength allow. When the work reaches what the block takes on its floor,
+//           the agent picks up the top block of the stack.
 // Params:   world      - the world to edit
 //           population - population database
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
 // Returns:  DONE once the block is picked up or the resource has gone, FAILED if
 //           it cannot be picked up, else RUNNING.
-// Reads:    world.cell.block_type, actor.technical_ability
+// Reads:    world.cell.block_type, actor.technical_ability, actor.strength
 // Writes:   the task's counter, actor.held_block, world blocks
 // ----------------------------------------------------------------------------
 TaskStatus scavenge_update_gather(struct World *world,
@@ -233,6 +235,46 @@ TaskStatus scavenge_update_stash(struct World *world,
                                  struct Population *population,
                                  s32 row,
                                  s32 actor_row);
+
+// ----------------------------------------------------------------------------
+// Function: scavenge_find_top_resource
+// Purpose:  Finds the top gatherable block of a column on a floor.
+// Params:   world        - the world to read
+//           x            - column along X
+//           y            - column along Y
+//           floor_number - floor to look on
+// Returns:  The height of the block, or -1 if the column holds none.
+// Reads:    world.cell.block_type
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 scavenge_find_top_resource(const struct World *world,
+                               s32 x,
+                               s32 y,
+                               s32 floor_number);
+
+// ----------------------------------------------------------------------------
+// Function: scavenge_find_beside
+// Purpose:  Finds the walkable cell beside a column that is nearest to an agent.
+// Params:   world        - the world to read
+//           actor        - actor table to read
+//           actor_row    - row of the agent
+//           x            - column along X
+//           y            - column along Y
+//           floor_number - floor of the column
+//           found_x      - receives the cell along X
+//           found_y      - receives the cell along Y
+// Returns:  false when no cell beside the column is walkable.
+// Reads:    world.cell.block_type, actor.position
+// Writes:   found_x, found_y
+// ----------------------------------------------------------------------------
+int scavenge_find_beside(const struct World *world,
+                         const ActorTable *actor,
+                         s32 actor_row,
+                         s32 x,
+                         s32 y,
+                         s32 floor_number,
+                         s32 *found_x,
+                         s32 *found_y);
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_get_stash_spot

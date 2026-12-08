@@ -29,6 +29,34 @@ typedef enum ActorType
 } ActorType;
 
 // ----------------------------------------------------------------------------
+// Enum:    SpecializationType
+// Purpose: Domain of ActorTable.specialization: the calling an agent's judge has
+//          given it.
+// ----------------------------------------------------------------------------
+typedef enum SpecializationType
+{
+    // Has no duties of its own yet.
+    SPECIALIZATION_MILITARY,
+    // Has no duties of its own yet.
+    SPECIALIZATION_RELIGIOUS,
+    // Deals with the trader under the Trade rule.
+    SPECIALIZATION_ECONOMIC,
+    // Number of specializations.
+    SPECIALIZATION_COUNT,
+    // Not given one yet. Judges stay this way.
+    SPECIALIZATION_NONE = SPECIALIZATION_COUNT
+} SpecializationType;
+
+// ----------------------------------------------------------------------------
+// Reference: SPECIALIZATION_NAME
+// Purpose:   Name of each specialization, shown to the player.
+// Key:       SpecializationType
+// Order:     rows in SpecializationType order
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+extern const char *const SPECIALIZATION_NAME[SPECIALIZATION_COUNT];
+
+// ----------------------------------------------------------------------------
 // Record:  ActorRecord
 // Purpose: One row of the actor table as a value, used to insert actors.
 // ----------------------------------------------------------------------------
@@ -84,6 +112,11 @@ typedef struct ActorTable
     u8 *is_kinematic;                   // Non-zero while another system moves the actor; physics leaves it alone. Starts at zero.
     BlockType *held_block;              // [FK -> BLOCK_TYPE_NAME] The one block the actor holds, or BLOCK_TYPE_NONE. Starts empty.
     s32 *technical_ability;             // Gathering work the actor does per simulation step. Starts at AGENT_TECHNICAL_ABILITY.
+    // SpecializationType of the actor. Starts at SPECIALIZATION_NONE.
+    u8 *specialization;
+    // [derived] How much of its speed and gathering work an agent has left, from
+    // NEED_STRENGTH_MIN to 1.0, set by need_update. Starts at 1.0; a judge keeps that.
+    f32 *strength;
     // Which way the actor climbs a ladder it touches: 1 up, -1 down, 0 holding still. Starts at zero.
     f32 *climb_direction;
 } ActorTable;

@@ -35,6 +35,8 @@ typedef struct LadderTable
     s32 *z_min;
     // Cell above the highest cell of the ladder along Z.
     s32 *z_max;
+    // [FK -> Direction] Side of its cells the ladder is mounted on.
+    u8 *direction;
 } LadderTable;
 
 // ----------------------------------------------------------------------------
@@ -47,6 +49,7 @@ typedef struct LadderTable
 //           y     - column along Y
 //           z_min - lowest cell of the range
 //           z_max - cell above the highest cell of the range
+//           direction - side of its cells a new ladder is mounted on
 // Returns:  The row of the ladder.
 // Reads:    table
 // Writes:   table
@@ -55,7 +58,8 @@ s32 ladder_table_add_span(LadderTable *table,
                           s32 x,
                           s32 y,
                           s32 z_min,
-                          s32 z_max);
+                          s32 z_max,
+                          u8 direction);
 
 // ----------------------------------------------------------------------------
 // Function: ladder_table_find_touching

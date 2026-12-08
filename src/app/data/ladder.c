@@ -15,7 +15,8 @@ ladder_table_add_span(LadderTable *table,
                       const s32 x,
                       const s32 y,
                       const s32 z_min,
-                      const s32 z_max)
+                      const s32 z_max,
+                      const u8 direction)
 {
     s32 row;
     for (row = 0; row < table->row_count; ++row)
@@ -37,6 +38,7 @@ ladder_table_add_span(LadderTable *table,
         table->y = (s32 *)column_resize(table->y, sizeof(s32), capacity);
         table->z_min = (s32 *)column_resize(table->z_min, sizeof(s32), capacity);
         table->z_max = (s32 *)column_resize(table->z_max, sizeof(s32), capacity);
+        table->direction = (u8 *)column_resize(table->direction, sizeof(u8), capacity);
         table->row_capacity = capacity;
     }
 
@@ -44,6 +46,7 @@ ladder_table_add_span(LadderTable *table,
     table->y[row] = y;
     table->z_min[row] = z_min;
     table->z_max[row] = z_max;
+    table->direction[row] = direction;
 
     table->row_count = row + 1;
 
@@ -81,6 +84,7 @@ ladder_table_free(LadderTable *table)
     column_free(table->y);
     column_free(table->z_min);
     column_free(table->z_max);
+    column_free(table->direction);
 
     memset(table, 0, sizeof(*table));
 }

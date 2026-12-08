@@ -50,7 +50,7 @@ the numeric IDs and must stay stable for existing rows.
 
 | File | Row format |
 | --- | --- |
-| `nation_types.def` | `NATION(ID, name, texture)` |
+| `nation_types.def` | `NATION(ID, name, texture, DIRECTION)`, where the direction is the side of the tower the nation belongs to |
 | `face_types.def` | `FACE(ID, texture)` |
 | `block_types.def` | `BLOCK(ID, name, FACE)` for a single texture or `BLOCK_FACES(ID, name, EAST, WEST, NORTH, SOUTH, UP, DOWN)` for six textures |
 

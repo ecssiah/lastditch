@@ -7,6 +7,8 @@
 
 #include "app/data/blueprint.h"
 
+#include "app/data/direction.h"
+
 // ----------------------------------------------------------------------------
 // Constants: tower floor grid
 // Purpose:   Coordinates of the lines that divide a tower floor into its
@@ -62,6 +64,14 @@ const SectionRecord SECTION_TABLE[SECTION_TYPE_COUNT] =
 #define FLOOR_TOP (FLOOR_SIZE_Z - 1)                // Offset of a floor's topmost layer.
 #define SHAFT_Z (FLOOR_SIZE_Z - 4)                  // Height of an elevator door opening.
 
+const ElevatorAccessRecord ELEVATOR_ACCESS_TABLE[ELEVATOR_ACCESS_COUNT] =
+{
+    { ELEVATOR_LINK_X,        ELEVATOR_LINK_Y,        DIRECTION_SOUTH },
+    { ELEVATOR_SHAFT_MAX,     WORLD_CENTER_S32,       DIRECTION_EAST },
+    { WORLD_CENTER_S32 - 1,   ELEVATOR_SHAFT_MAX,     DIRECTION_NORTH },
+    { ELEVATOR_SHAFT_MIN,     WORLD_CENTER_S32 - 1,   DIRECTION_WEST }
+};
+
 const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT] =
 {
     // area type                shape  offset x, y, z      scale   extent x, y, z                                     block
@@ -101,7 +111,8 @@ const PlatformStampRecord PLATFORM_STAMP_TABLE[PLATFORM_STAMP_COUNT] =
 {
     // depth, along, z     depth size, along size, z size            block
     // A floor slab, a gap cut into the roof's rim where the platform meets it
-    // (depth -1), and two server blocks.
+    // (depth -1), and two stacks of server blocks: the stock the nation can trade
+    // from the moment its first ship docks.
     {  0, 0, 0,   PLATFORM_SIZE_Y,     PLATFORM_SIZE_X, 1,   BLOCK_TYPE_SMOOTH2 },
     { -1, 0, 1,   PLATFORM_SIZE_Y + 1, PLATFORM_SIZE_X, 1,   BLOCK_TYPE_NONE },
     {  2, 2, 1,   2,                   2,               2,   BLOCK_TYPE_SERVER1 },

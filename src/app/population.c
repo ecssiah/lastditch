@@ -8,6 +8,8 @@
 #include "app/population.h"
 
 #include "app/data/direction.h"
+#include "app/judge.h"
+#include "app/trade.h"
 #include "core/geometry.h"
 #include "core/log.h"
 
@@ -114,6 +116,47 @@ population_init_nation_judges(Population *population)
 }
 
 // ----------------------------------------------------------------------------
+// Function: population_init_specializations
+// Purpose:  Gives each nation's agents the split its judge's temperament calls for,
+//           in key order. The player's judge starts from the same table and can change
+//           it from the menu.
+// Params:   population - population to edit; its agents are already in place
+// Returns:  nothing
+// Reads:    JUDGE_TEMPERAMENT_TABLE, actor.actor_type, actor.nation_type
+// Writes:   actor.specialization
+// ----------------------------------------------------------------------------
+static void
+population_init_specializations(Population *population)
+{
+    ActorTable *actor = &population->actor;
+    s32 given[NATION_TYPE_COUNT] = { 0 };
+
+    for (s32 row = 0; row < actor->row_count; ++row)
+    {
+        if (actor->actor_type[row] != ACTOR_TYPE_AGENT)
+        {
+            continue;
+        }
+
+        const NationType nation = actor->nation_type[row];
+        s32 first = given[nation]++;
+
+        for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+        {
+            const s32 count = JUDGE_TEMPERAMENT_TABLE[nation].specialization_count[kind];
+
+            if (first < count)
+            {
+                actor->specialization[row] = (u8)kind;
+                break;
+            }
+
+            first -= count;
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: population_init_agents
 // Purpose:  Inserts the agents of every nation at random cells around the
 //           nation's home, facing random headings, and registers each in
@@ -171,6 +214,7 @@ population_init_agents(Population *population)
             path_table_insert(&population->path, agent.actor_id);
             inventory_table_insert(&population->inventory, agent.actor_id);
             equipment_table_insert(&population->equipment, agent.actor_id);
+            need_table_insert(&population->need, agent.actor_id);
 
             LOG_INFO(
                 "Generated %s agent, ID: %i, at (%.1f %.1f %.1f)",
@@ -201,6 +245,18 @@ population_init(Population *population)
 
     population_init_agents(population);
     population_init_nation_judges(population);
+    trade_init_ships(population);
+    population_init_specializations(population);
+
+    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+    {
+        const int is_ai = row != POPULATION_PLAYER_NATION;
+
+        population->nation_judge_is_ai[row] = (u8)is_ai;
+        population->nation_scavenge_floor[row] = is_ai ? JUDGE_TEMPERAMENT_TABLE[row].first_floor : ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
+        population->nation_rations[row] = NATION_RATIONS_START;
+        population->nation_water[row] = NATION_WATER_START;
+    }
 
     LOG_INFO("POPULATION INIT");
 }
@@ -214,6 +270,8 @@ population_quit(Population *population)
     path_table_free(&population->path);
     inventory_table_free(&population->inventory);
     equipment_table_free(&population->equipment);
+    need_table_free(&population->need);
+    ship_table_free(&population->ship);
     navigation_search_free(&population->search);
 
     population->judge_id = TABLE_KEY_NONE;

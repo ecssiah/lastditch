@@ -8,7 +8,6 @@
 #include "app/app.h"
 
 #include "app/data/constants.h"
-#include "app/item.h"
 #include "app/rule.h"
 #include "core/log.h"
 
@@ -24,7 +23,6 @@ app_init(App *app)
     platform_init(&app->platform);
 
     world_init(&app->world);
-    item_scatter(&app->world);
     population_init(&app->population);
 
     action_init(&app->action);
@@ -60,16 +58,50 @@ app_update(App *app)
             platform_request_quit(&app->platform);
             break;
 
-        case MENU_ACTION_RULE_GATHER_HOME:
-            rule_set_judge_rule(&app->world, &app->population, RULE_GATHER_HOME);
+        case MENU_ACTION_RULE_REST:
+            rule_set_judge_rule(&app->world, &app->population, RULE_REST);
             break;
 
         case MENU_ACTION_RULE_SCAVENGE:
             rule_set_judge_rule(&app->world, &app->population, RULE_SCAVENGE);
             break;
 
-        case MENU_ACTION_RULE_COLLECT_ITEMS:
-            rule_set_judge_rule(&app->world, &app->population, RULE_COLLECT_ITEMS);
+        case MENU_ACTION_RULE_TRADE:
+            rule_set_judge_rule(&app->world, &app->population, RULE_TRADE);
+            break;
+
+        case MENU_ACTION_FLOOR_DEEPER:
+        case MENU_ACTION_FLOOR_HIGHER:
+        {
+            const NationType nation = rule_get_judge_nation(&app->population);
+            const s32 change = app->menu.action == MENU_ACTION_FLOOR_DEEPER ? -1 : 1;
+
+            rule_set_nation_scavenge_floor(&app->world, &app->population, nation, app->population.nation_scavenge_floor[nation] + change);
+            break;
+        }
+
+        case MENU_ACTION_MILITARY_FEWER:
+            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_MILITARY);
+            break;
+
+        case MENU_ACTION_RELIGIOUS_FEWER:
+            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_RELIGIOUS);
+            break;
+
+        case MENU_ACTION_ECONOMIC_FEWER:
+            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_ECONOMIC);
+            break;
+
+        case MENU_ACTION_MILITARY_MORE:
+            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_MILITARY);
+            break;
+
+        case MENU_ACTION_RELIGIOUS_MORE:
+            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_RELIGIOUS);
+            break;
+
+        case MENU_ACTION_ECONOMIC_MORE:
+            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_ECONOMIC);
             break;
 
         default:

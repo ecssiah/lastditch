@@ -8,7 +8,7 @@ The standard answers four questions, always in the same place:
 | --- | --- |
 | What is this file for? | The file banner. |
 | What is this data, and what are its keys, order and lifetime? | The block above the type or table. |
-| What does each column, member or constant mean? | The trailing comment on its line. |
+| What does each column, member or constant mean? | The comment on the line above it. |
 | What does this function do, and which data does it read and write? | The block above the function. |
 
 ## 1. Comment syntax
@@ -39,8 +39,7 @@ Every file starts with a banner with exactly these fields, in this order:
 // ============================================================================
 ```
 
-* `File` is the path of the file relative to the repository root (generated
-  files use `generated/<name>`).
+* `File` is the path of the file relative to the repository root.
 * `Layer` is one of `core` (no knowledge of the game), `app` (the game),
   `platform` (the operating system boundary) or `test`.
 * `Purpose` says what the file is responsible for.
@@ -87,17 +86,22 @@ The four fields of the tabular kinds mean:
 // ----------------------------------------------------------------------------
 typedef struct LinkTable
 {
-    s32 row_count;                      // Number of rows stored.
+    // Number of rows stored.
+    s32 row_count;
     ...
-    s32 *link_id;                       // [PK] Key of the link.
-    s32 *area_1_id;                     // [FK -> AreaTable.area_id] First area joined.
+    // [PK] Key of the link.
+    s32 *link_id;
+    // [FK -> AreaTable.area_id] First area joined.
+    s32 *area_1_id;
 ```
 
 ### Members, enumerators and constants
 
 Every struct member, every enumerator and every `#define` in a `Constants`
-group has a trailing comment on its own line. Column comments start with a
-tag when one applies:
+group has a comment on the line directly above it. End-of-line comments are never
+written (see `AGENTS.md`). Older declarations still have them, and each is replaced
+with a comment on the line above when that code is next changed. Column comments
+start with a tag when one applies:
 
 | Tag | Meaning |
 | --- | --- |

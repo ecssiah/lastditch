@@ -19,6 +19,8 @@
 #define MENU_BUTTON_WIDTH 280.0f        // Width of a button.
 #define MENU_BUTTON_HEIGHT 60.0f        // Height of a button.
 #define MENU_BUTTON_GAP 12.0f           // Gap between the buttons of a page.
+// Gap between the columns of a page.
+#define MENU_COLUMN_GAP 28.0f
 
 const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
 {
@@ -30,11 +32,19 @@ const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
 
 const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
 {
-    // page             text    action
-    { MENU_PAGE_SYSTEM, "Quit", MENU_ACTION_QUIT },
-    { MENU_PAGE_RULE,   "Gather Home", MENU_ACTION_RULE_GATHER_HOME },
-    { MENU_PAGE_RULE,   "Scavenge Resources", MENU_ACTION_RULE_SCAVENGE },
-    { MENU_PAGE_RULE,   "Collect Items", MENU_ACTION_RULE_COLLECT_ITEMS }
+    // page             column  slot                    text        action
+    { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Quit",     MENU_ACTION_QUIT },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Rest",     MENU_ACTION_RULE_REST },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Scavenge", MENU_ACTION_RULE_SCAVENGE },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Trade",    MENU_ACTION_RULE_TRADE },
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "Deeper",   MENU_ACTION_FLOOR_DEEPER },
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "Higher",   MENU_ACTION_FLOOR_HIGHER },
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_MILITARY_FEWER },
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_MILITARY_MORE },
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_RELIGIOUS_FEWER },
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_RELIGIOUS_MORE },
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_ECONOMIC_FEWER },
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_ECONOMIC_MORE }
 };
 
 // Documented in src/app/menu.h.
@@ -84,14 +94,21 @@ menu_get_button_rect(const s32 button,
 
     for (s32 row = 0; row < button; ++row)
     {
-        position += MENU_BUTTON_TABLE[row].page == MENU_BUTTON_TABLE[button].page;
+        position += MENU_BUTTON_TABLE[row].page == MENU_BUTTON_TABLE[button].page &&
+            MENU_BUTTON_TABLE[row].column == MENU_BUTTON_TABLE[button].column &&
+            MENU_BUTTON_TABLE[row].slot != MENU_BUTTON_SLOT_LEFT;
     }
 
     MenuRect rect;
-    rect.x = layout.page.x + MENU_CONTENT_INSET;
+    rect.x = layout.page.x + MENU_CONTENT_INSET + (f32)MENU_BUTTON_TABLE[button].column * (MENU_BUTTON_WIDTH + MENU_COLUMN_GAP);
     rect.y = layout.page.y + MENU_CONTENT_TOP + (f32)position * (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
-    rect.width = MENU_BUTTON_WIDTH;
+    rect.width = MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_WHOLE ? MENU_BUTTON_WIDTH : (MENU_BUTTON_WIDTH - MENU_BUTTON_GAP) / 2.0f;
     rect.height = MENU_BUTTON_HEIGHT;
+
+    if (MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_RIGHT)
+    {
+        rect.x += rect.width + MENU_BUTTON_GAP;
+    }
 
     return rect;
 }

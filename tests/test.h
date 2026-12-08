@@ -180,6 +180,17 @@ void test_world_run(void);
 void test_navigation_run(void);
 
 // ----------------------------------------------------------------------------
+// Function: test_ruling_run
+// Purpose:  Runs the checks of the ruling system: server block values, needs, the
+//           trading ships, the Trade and Rest rules and the judges' minds.
+// Params:   none
+// Returns:  nothing
+// Reads:    the shared world fixture
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+void test_ruling_run(void);
+
+// ----------------------------------------------------------------------------
 // Function: test_simulation_run
 // Purpose:  Runs the checks of the simulation: population, physics, the
 //           work schedule and player control.

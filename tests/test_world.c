@@ -24,11 +24,11 @@
 // Rows of the area table.
 #define TEST_WORLD_AREA_COUNT 1011
 // Rows of the link table.
-#define TEST_WORLD_LINK_COUNT 2556
+#define TEST_WORLD_LINK_COUNT 2574
 // FNV-1a hash of cell.block_type.
-#define TEST_WORLD_BLOCK_HASH 0xDEF53C2670A6C3B9ULL
+#define TEST_WORLD_BLOCK_HASH 0x72DC2CE9C6335681ULL
 // FNV-1a hash of cell.direction_mask.
-#define TEST_WORLD_MASK_HASH 0xB0604FD67546D31AULL
+#define TEST_WORLD_MASK_HASH 0x5A01031808F304AAULL
 
 // ----------------------------------------------------------------------------
 // Function: test_world_coordinates
@@ -406,8 +406,18 @@ test_world_generated_areas(const World *world)
         if (link->link_type[row] == LINK_TYPE_VERTICAL)
         {
             TEST_CHECK_S32(link->axis[row], AXIS_Z);
-            TEST_CHECK_S32(link->position[AXIS_X][row], ELEVATOR_LINK_X);
-            TEST_CHECK_S32(link->position[AXIS_Y][row], ELEVATOR_LINK_Y);
+            {
+                int is_access = false;
+
+                for (s32 access = 0; access < ELEVATOR_ACCESS_COUNT; ++access)
+                {
+                    is_access = is_access ||
+                        (link->position[AXIS_X][row] == ELEVATOR_ACCESS_TABLE[access].x &&
+                         link->position[AXIS_Y][row] == ELEVATOR_ACCESS_TABLE[access].y);
+                }
+
+                TEST_CHECK(is_access);
+            }
             TEST_CHECK_S32(area->floor_number[area_2_row], area->floor_number[area_1_row] + 1);
             continue;
         }

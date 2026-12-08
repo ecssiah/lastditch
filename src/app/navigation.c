@@ -1247,7 +1247,7 @@ navigation_begin_climb(Population *population,
 
     path->stage[path_row] = (u8)PATH_STAGE_CLIMB;
     path->climb_step[path_row] = 0;
-    path->climb_step_count[path_row] = s32_max(1, (s32)f32_ceil((f32)FLOOR_SIZE_Z / (actor->move_speed[actor_row] * FIXED_FRAME_TIME_32)));
+    path->climb_step_count[path_row] = s32_max(1, (s32)f32_ceil((f32)FLOOR_SIZE_Z / (actor->move_speed[actor_row] * actor->strength[actor_row] * FIXED_FRAME_TIME_32)));
     path->climb_from_floor[path_row] = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
     path->climb_to_floor[path_row] = path->waypoint_floor[offset];
 
@@ -1303,6 +1303,12 @@ navigation_follow(Population *population)
             }
 
             ++path->waypoint_index[row];
+
+            // Reaching a waypoint is progress. Without this, an agent walking back the
+            // way it came can return to where it was last measured and look stuck.
+            path->stuck_step[row] = 0;
+            path->stuck_position[0][row] = x;
+            path->stuck_position[1][row] = y;
         }
 
         if (offset == TABLE_ROW_NONE)
@@ -1326,7 +1332,7 @@ navigation_follow(Population *population)
             const f32 dx = path->waypoint[0][offset] - x;
             const f32 dy = path->waypoint[1][offset] - y;
             const f32 distance = f32_square_root(dx * dx + dy * dy);
-            const f32 speed = f32_min(actor->move_speed[actor_row], distance / FIXED_FRAME_TIME_32);
+            const f32 speed = f32_min(actor->move_speed[actor_row] * actor->strength[actor_row], distance / FIXED_FRAME_TIME_32);
             f32 yaw = f32_to_degrees(f32_atan2(dy, dx));
 
             if (yaw < 0.0f)

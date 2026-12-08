@@ -10,6 +10,7 @@
 #include "app/navigation.h"
 #include "app/population.h"
 #include "app/task.h"
+#include "app/trade.h"
 #include "app/world.h"
 #include "core/geometry.h"
 
@@ -28,24 +29,28 @@
 // ----------------------------------------------------------------------------
 // Function: scavenge_choose_floor
 // Purpose:  Chooses the floor an agent scavenges: the one it is on if that is among
-//           the floors within SCAVENGE_FLOOR_RANGE below the roof, or else a random
+//           the floors from the roof down to its nation's lowest, or else a random
 //           one of them.
 // Params:   population  - population database
+//           nation      - nation of the agent
 //           actor_floor - floor the agent is on
 // Returns:  The floor number.
-// Reads:    arguments only
+// Reads:    population.nation_scavenge_floor
 // Writes:   population.random
 // ----------------------------------------------------------------------------
 static s32
 scavenge_choose_floor(Population *population,
+                      const NationType nation,
                       const s32 actor_floor)
 {
-    if (actor_floor >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE && actor_floor < ROOF_FLOOR_NUMBER)
+    const s32 lowest = population->nation_scavenge_floor[nation];
+
+    if (actor_floor >= lowest && actor_floor < ROOF_FLOOR_NUMBER)
     {
         return actor_floor;
     }
 
-    return ROOF_FLOOR_NUMBER - random_uniform_s32(&population->random, 1, SCAVENGE_FLOOR_RANGE);
+    return random_uniform_s32(&population->random, lowest, ROOF_FLOOR_NUMBER - 1);
 }
 
 // Documented in src/app/scavenge.h.
@@ -162,18 +167,8 @@ scavenge_find_visible_resource(const World *world,
     return best < f32_infinity();
 }
 
-// ----------------------------------------------------------------------------
-// Function: scavenge_find_top_resource
-// Purpose:  Finds the top gatherable block of a column on a floor.
-// Params:   world        - the world to read
-//           x            - column along X
-//           y            - column along Y
-//           floor_number - floor to look on
-// Returns:  The height of the block, or -1 if the column holds none.
-// Reads:    world.cell.block_type
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static s32
+// Documented in src/app/scavenge.h.
+s32
 scavenge_find_top_resource(const World *world,
                            const s32 x,
                            const s32 y,
@@ -192,22 +187,8 @@ scavenge_find_top_resource(const World *world,
     return -1;
 }
 
-// ----------------------------------------------------------------------------
-// Function: scavenge_find_beside
-// Purpose:  Finds the walkable cell beside a column that is nearest to an agent.
-// Params:   world        - the world to read
-//           actor        - actor table to read
-//           actor_row    - row of the agent
-//           x            - column along X
-//           y            - column along Y
-//           floor_number - floor of the column
-//           found_x      - receives the cell along X
-//           found_y      - receives the cell along Y
-// Returns:  false when no cell beside the column is walkable.
-// Reads:    world.cell.block_type, actor.position
-// Writes:   found_x, found_y
-// ----------------------------------------------------------------------------
-static int
+// Documented in src/app/scavenge.h.
+int
 scavenge_find_beside(const World *world,
                      const ActorTable *actor,
                      const s32 actor_row,
@@ -422,19 +403,26 @@ scavenge_plan(World *world,
 {
     const s32 actor_floor = world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row]));
 
-    (void)world;
-
     if (population->actor.held_block[actor_row] != BLOCK_TYPE_NONE)
     {
         scavenge_append_stash_tasks(population, row, actor_row);
         return;
     }
 
-    s32 floor_number = scavenge_choose_floor(population, actor_floor);
+    if (trade_agent_carries_provisions(population, population->actor.actor_id[actor_row]))
+    {
+        trade_append_store_tasks(world, population, row, actor_row);
+        return;
+    }
+
+    s32 floor_number = scavenge_choose_floor(population, population->actor.nation_type[actor_row], actor_floor);
 
     if (actor_floor != floor_number)
     {
-        task_table_append(&population->tasks, row, TASK_TYPE_WALK, ELEVATOR_LINK_X, ELEVATOR_LINK_Y - 1, floor_number, 0);
+        // The nearest way there, so that agents spread over the access points.
+        const IVec2 rim = world_get_elevator_rim(world_find_nearest_elevator_access(population->actor.position[AXIS_X][actor_row], population->actor.position[AXIS_Y][actor_row]));
+
+        task_table_append(&population->tasks, row, TASK_TYPE_WALK, rim.x, rim.y, floor_number, 0);
     }
 
     task_table_append(&population->tasks, row, TASK_TYPE_SEARCH_RESOURCE, 0, 0, floor_number, 0);
@@ -674,9 +662,9 @@ scavenge_update_gather(World *world,
         return TASK_STATUS_DONE;
     }
 
-    tasks->counter[offset] += population->actor.technical_ability[actor_row];
+    tasks->counter[offset] += (s32)((f32)(population->actor.technical_ability[actor_row] * GATHER_WORK_UNITS) * population->actor.strength[actor_row]);
 
-    if (tasks->counter[offset] < block_get_gather_cost(world_get_block_type(world, x, y, z)))
+    if (tasks->counter[offset] < block_get_gather_work(world_get_block_type(world, x, y, z), tasks->floor_number[offset]) * GATHER_WORK_UNITS)
     {
         return TASK_STATUS_RUNNING;
     }

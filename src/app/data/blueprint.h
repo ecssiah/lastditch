@@ -166,6 +166,33 @@ typedef struct ContentBlockRecord
 } ContentBlockRecord;
 
 // ----------------------------------------------------------------------------
+// Record:  ElevatorAccessRecord
+// Purpose: Row type of ELEVATOR_ACCESS_TABLE.
+// ----------------------------------------------------------------------------
+typedef struct ElevatorAccessRecord
+{
+    // Column of the access point along X.
+    s32 x;
+    // Column of the access point along Y.
+    s32 y;
+    // [FK -> Direction] Side of the shaft it is on: the wall its ladder is mounted
+    // against, and the way to the rim from its column.
+    u8 direction;
+} ElevatorAccessRecord;
+
+// ----------------------------------------------------------------------------
+// Reference: ELEVATOR_ACCESS_TABLE
+// Purpose:   The access points of the elevator shaft, one on each side. Each is a
+//            quarter turn of the one before about the center of the world, so the
+//            shaft looks the same from every side.
+// Key:       row number
+// Order:     south, east, north, west; the south row is ELEVATOR_LINK_X and
+//            ELEVATOR_LINK_Y
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+extern const ElevatorAccessRecord ELEVATOR_ACCESS_TABLE[ELEVATOR_ACCESS_COUNT];
+
+// ----------------------------------------------------------------------------
 // Reference: SECTION_TABLE
 // Purpose:   Position, size and area type of every section of a tower
 //            floor. The room quadrants are the sections of type

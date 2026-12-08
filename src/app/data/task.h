@@ -31,12 +31,17 @@ typedef enum TaskType
     TASK_TYPE_STASH_BLOCK,          // Choose a spot at home and place the held block there.
     // Look ahead and walk somewhere in view, staying near a place.
     TASK_TYPE_WANDER,
-    // Wander a floor until an item comes into sight.
-    TASK_TYPE_SEARCH_ITEM,
-    // Walk to an item and take it, unless someone else takes it first.
-    TASK_TYPE_PICK_UP_ITEM,
     // Stand still: there is nowhere to go and nothing to pick up. Lasts until a new rule.
     TASK_TYPE_IDLE,
+    // Consume rations at the storage block.
+    TASK_TYPE_CONSUME,
+    // Take the top block of a stash pile, to offer to the trader.
+    TASK_TYPE_TAKE_BLOCK,
+    // Stand in the trader's line and, at the front, hand over any held block and buy
+    // provisions. Its x is the agent's ticket, which sets its place in line.
+    TASK_TYPE_OFFER,
+    // Put the provisions an agent carries into the storage block.
+    TASK_TYPE_STORE_PROVISIONS,
     TASK_TYPE_COUNT                 // Number of task types.
 } TaskType;
 
@@ -51,7 +56,7 @@ typedef enum TaskType
 //           task_table_free
 // Notes:    Every per-task column holds TASK_CAPACITY entries per row, starting
 //           at row * TASK_CAPACITY; entry 0 is the current task. An agent has a
-//           row here exactly when it steers itself, so the judge has none.
+//           row here exactly when it steers itself, so judges have none.
 // ----------------------------------------------------------------------------
 typedef struct TaskTable
 {
@@ -65,8 +70,6 @@ typedef struct TaskTable
     s32 *y;                         // Column each task is about along Y, when it has one.
     s32 *floor_number;              // Floor each task is about, when it has one.
     s32 *counter;                   // Work done or simulation steps left on each task.
-    // [FK -> ItemTable.item_id] Item each task is about, or TABLE_KEY_NONE.
-    s32 *item_id;
 } TaskTable;
 
 // ----------------------------------------------------------------------------

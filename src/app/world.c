@@ -663,7 +663,8 @@ void
 world_add_vertical_link(World *world,
                         const s32 x,
                         const s32 y,
-                        const s32 lower_floor)
+                        const s32 lower_floor,
+                        const u8 direction)
 {
     const s32 lower_row = world_find_area(world, x, y, lower_floor);
     const s32 upper_row = world_find_area(world, x, y, lower_floor + 1);
@@ -686,8 +687,44 @@ world_add_vertical_link(World *world,
         x,
         y,
         world_get_height(lower_floor) + 1,
-        world_get_height(lower_floor + 1) + 1 + WALK_CLEARANCE_Z
+        world_get_height(lower_floor + 1) + 1 + WALK_CLEARANCE_Z,
+        direction
     );
+}
+
+// Documented in src/app/world.h.
+IVec2
+world_get_elevator_rim(const s32 access)
+{
+    const ElevatorAccessRecord *record = &ELEVATOR_ACCESS_TABLE[access];
+    const s32 *normal = DIRECTION_NORMAL[record->direction];
+
+    return ivec2_make(record->x + normal[AXIS_X], record->y + normal[AXIS_Y]);
+}
+
+// Documented in src/app/world.h.
+s32
+world_find_nearest_elevator_access(const f32 x,
+                                   const f32 y)
+{
+    s32 nearest = 0;
+    f32 nearest_distance = f32_infinity();
+
+    for (s32 access = 0; access < ELEVATOR_ACCESS_COUNT; ++access)
+    {
+        const IVec2 rim = world_get_elevator_rim(access);
+        const f32 dx = (f32)rim.x + 0.5f - x;
+        const f32 dy = (f32)rim.y + 0.5f - y;
+        const f32 distance = dx * dx + dy * dy;
+
+        if (distance < nearest_distance)
+        {
+            nearest = access;
+            nearest_distance = distance;
+        }
+    }
+
+    return nearest;
 }
 
 // Documented in src/app/world.h.
@@ -1234,6 +1271,11 @@ world_layout_territory(World *world,
         );
     }
 
+    // The nation's food and water are kept in one block on the temple floor.
+    const IVec3 storage = nation_get_storage_cell(territory->nation_type);
+
+    world_set_cube(world, storage.x, storage.y, storage.z, 1, 1, 1, BLOCK_TYPE_STORAGE);
+
     record.area_id = sequence_next(&world->area.id_sequence);
     record.area_type = AREA_TYPE_PLATFORM;
     record.floor_number = ROOF_FLOOR_NUMBER;
@@ -1469,20 +1511,25 @@ world_resolve_links(World *world)
 
 // ----------------------------------------------------------------------------
 // Function: world_calculate_elevator_links
-// Purpose:  Joins every level of the elevator to the next at one column of its
-//           shaft, which gets a ladder along the way. These are the only links
-//           between the lower floors, and the only one between them and the roof.
+// Purpose:  Joins every level of the elevator to the next at each of its access
+//           points, each of which gets a ladder along the way. These are the only
+//           links between the lower floors, and between them and the roof.
 // Params:   world - world to edit
 // Returns:  nothing
-// Reads:    world.area, world.area_floor_index
+// Reads:    world.area, world.area_floor_index, ELEVATOR_ACCESS_TABLE
 // Writes:   world.link, world.ladder
 // ----------------------------------------------------------------------------
 static void
 world_calculate_elevator_links(World *world)
 {
-    for (s32 floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
+    for (s32 access = 0; access < ELEVATOR_ACCESS_COUNT; ++access)
     {
-        world_add_vertical_link(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, floor_number);
+        const ElevatorAccessRecord *record = &ELEVATOR_ACCESS_TABLE[access];
+
+        for (s32 floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
+        {
+            world_add_vertical_link(world, record->x, record->y, floor_number, record->direction);
+        }
     }
 }
 

@@ -74,6 +74,21 @@ nation_get_temple_bounds(const NationType nation_type)
 }
 
 // Documented in src/app/data/nation.h.
+IVec3
+nation_get_storage_cell(const NationType nation_type)
+{
+    const IBounds2 cell = nation_get_layout_bounds(
+        nation_type,
+        NATION_STORAGE_DEPTH,
+        NATION_STORAGE_DEPTH + 1,
+        NATION_STORAGE_ALONG,
+        NATION_STORAGE_ALONG + 1
+    );
+
+    return ivec3_make(cell.min.x, cell.min.y, ROOF_Z + 1);
+}
+
+// Documented in src/app/data/nation.h.
 IBounds2
 nation_get_platform_bounds(const NationType nation_type)
 {

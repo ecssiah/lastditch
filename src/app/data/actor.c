@@ -11,6 +11,13 @@
 #include <assert.h>
 #include <string.h>
 
+const char *const SPECIALIZATION_NAME[SPECIALIZATION_COUNT] =
+{
+    "Military",
+    "Religious",
+    "Economic"
+};
+
 // ----------------------------------------------------------------------------
 // Function: actor_table_reserve
 // Purpose:  Ensures every column of the actor table can hold a given number
@@ -44,6 +51,8 @@ actor_table_reserve(ActorTable *table,
     table->is_kinematic = (u8 *)column_resize(table->is_kinematic, sizeof(u8), capacity);
     table->held_block = (BlockType *)column_resize(table->held_block, sizeof(BlockType), capacity);
     table->technical_ability = (s32 *)column_resize(table->technical_ability, sizeof(s32), capacity);
+    table->specialization = (u8 *)column_resize(table->specialization, sizeof(u8), capacity);
+    table->strength = (f32 *)column_resize(table->strength, sizeof(f32), capacity);
     table->climb_direction = (f32 *)column_resize(table->climb_direction, sizeof(f32), capacity);
 
     for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
@@ -82,6 +91,8 @@ actor_table_insert(ActorTable *table,
     table->is_kinematic[row] = 0;
     table->held_block[row] = BLOCK_TYPE_NONE;
     table->technical_ability[row] = AGENT_TECHNICAL_ABILITY;
+    table->specialization[row] = (u8)SPECIALIZATION_NONE;
+    table->strength[row] = 1.0f;
     table->climb_direction[row] = 0.0f;
 
     table->position[AXIS_X][row] = record->position.x;
@@ -161,6 +172,8 @@ actor_table_free(ActorTable *table)
     column_free(table->is_kinematic);
     column_free(table->held_block);
     column_free(table->technical_ability);
+    column_free(table->specialization);
+    column_free(table->strength);
     column_free(table->climb_direction);
 
     for (s32 axis = 0; axis < AXIS_COUNT; ++axis)

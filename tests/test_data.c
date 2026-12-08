@@ -17,8 +17,76 @@
 #include "app/data/nation.h"
 #include "app/data/item.h"
 #include "app/data/ladder.h"
+#include "app/data/message.h"
 #include "app/data/task.h"
 #include "app/item.h"
+
+// ----------------------------------------------------------------------------
+// Function: test_data_messages
+// Purpose:  Checks the message table: messages arrive newest last, scroll into place,
+//           disappear when their time is up, and the oldest is dropped when it is full.
+// Params:   none
+// Returns:  nothing
+// Reads:    arguments only
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_data_messages(void)
+{
+    static MessageTable table;
+
+    memset(&table, 0, sizeof(table));
+
+    TEST_CHECK_F32(message_table_get_scroll(&table), 0.0f, 0.0f);
+
+    message_table_send(&table, "first");
+    TEST_CHECK_S32(table.row_count, 1);
+    TEST_CHECK(strcmp(table.text[0], "first") == 0);
+
+    // Just sent: a line below its place, then settling.
+    TEST_CHECK_F32(message_table_get_scroll(&table), 1.0f, 0.0f);
+
+    for (s32 step = 0; step < MESSAGE_SCROLL_STEPS; ++step)
+    {
+        const f32 scroll = message_table_get_scroll(&table);
+
+        message_table_update(&table);
+
+        TEST_CHECK(message_table_get_scroll(&table) < scroll);
+    }
+
+    TEST_CHECK_F32(message_table_get_scroll(&table), 0.0f, 0.0f);
+
+    message_table_send(&table, "second");
+
+    // Each stays until its time is up and then is gone, oldest first.
+    while (table.age[0] < MESSAGE_LIFETIME_STEPS - 1)
+    {
+        message_table_update(&table);
+
+        TEST_CHECK_S32(table.row_count, 2);
+    }
+
+    message_table_update(&table);
+
+    TEST_CHECK_S32(table.row_count, 1);
+    TEST_CHECK(strcmp(table.text[0], "second") == 0);
+
+    // A full table drops the oldest, and long text is cut short and terminated.
+    char longest[MESSAGE_TEXT_CAPACITY * 2];
+
+    memset(longest, 'x', sizeof(longest) - 1);
+    longest[sizeof(longest) - 1] = '\0';
+
+    for (s32 row = 0; row < MESSAGE_CAPACITY; ++row)
+    {
+        message_table_send(&table, row == MESSAGE_CAPACITY - 1 ? longest : "filler");
+    }
+
+    TEST_CHECK_S32(table.row_count, MESSAGE_CAPACITY);
+    TEST_CHECK(strcmp(table.text[0], "filler") == 0);
+    TEST_CHECK_S32((s32)strlen(table.text[MESSAGE_CAPACITY - 1]), MESSAGE_TEXT_CAPACITY - 1);
+}
 
 // ----------------------------------------------------------------------------
 // Function: test_data_make_area
@@ -573,19 +641,21 @@ test_data_ladder_table(void)
 
     TEST_CHECK_S32(ladder_table_find_touching(&table, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f), TABLE_ROW_NONE);
 
-    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 10, 20), 0);
+    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 10, 20, DIRECTION_SOUTH), 0);
 
     // Touching spans and overlapping spans grow it, in either direction.
-    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 20, 30), 0);
-    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 8, 12), 0);
+    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 20, 30, DIRECTION_SOUTH), 0);
+    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 8, 12, DIRECTION_SOUTH), 0);
     TEST_CHECK_S32(table.row_count, 1);
     TEST_CHECK_S32(table.z_min[0], 8);
     TEST_CHECK_S32(table.z_max[0], 30);
 
     // A gap, or another column, is another ladder.
-    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 40, 50), 1);
-    TEST_CHECK_S32(ladder_table_add_span(&table, 6, 6, 10, 20), 2);
+    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 40, 50, DIRECTION_SOUTH), 1);
+    TEST_CHECK_S32(ladder_table_add_span(&table, 6, 6, 10, 20, DIRECTION_EAST), 2);
     TEST_CHECK_S32(table.row_count, 3);
+    TEST_CHECK_S32(table.direction[0], DIRECTION_SOUTH);
+    TEST_CHECK_S32(table.direction[2], DIRECTION_EAST);
 
     TEST_CHECK_S32(ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 9.0f, 11.0f), 0);
     TEST_CHECK_S32(ladder_table_find_touching(&table, 4.8f, 5.1f, 6.2f, 6.8f, 9.0f, 11.0f), 0);
@@ -645,15 +715,6 @@ test_data_task_table(void)
     TEST_CHECK_S32(tasks.counter[row * TASK_CAPACITY + 1], 4);
     TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY + 2], TASK_TYPE_PAUSE);
     TEST_CHECK_S32(tasks.floor_number[row * TASK_CAPACITY + 2], 7);
-
-    // A task is about no item until told otherwise, and keeps it when moved.
-    TEST_CHECK_S32(tasks.item_id[row * TASK_CAPACITY], TABLE_KEY_NONE);
-
-    tasks.item_id[row * TASK_CAPACITY + 1] = 77;
-    task_table_push_front(&tasks, row, TASK_TYPE_PAUSE, 0, 0, 0, 0);
-    TEST_CHECK_S32(tasks.item_id[row * TASK_CAPACITY + 2], 77);
-    task_table_pop_front(&tasks, row);
-    TEST_CHECK_S32(tasks.item_id[row * TASK_CAPACITY + 1], 77);
 
     // Removing the current task brings up the next, keeping its progress.
     tasks.phase[row * TASK_CAPACITY + 1] = 1;
@@ -955,6 +1016,7 @@ test_data_reference_tables(void)
 void
 test_data_run(void)
 {
+    test_data_messages();
     test_data_area_table();
     test_data_change_set();
     test_data_link_table_and_indexes();

@@ -1,7 +1,28 @@
 # Last Ditch
 The Garden of Civilization
 
-![Wolf](assets/textures/face/WolfImage.png) ![Eagle](assets/textures/face/EagleImage.png) ![Bear](assets/textures/face/BearImage.png) ![Lion](assets/textures/face/LionImage.png)
+![Wolf](assets/textures/block/symbol_wolf.png) ![Eagle](assets/textures/block/symbol_eagle.png) ![Bear](assets/textures/block/symbol_bear.png) ![Lion](assets/textures/block/symbol_lion.png)
+
+## The game
+
+Four judges rule four tribes on top of a tower. You are the judge of the Lion
+tribe. The Bear, Eagle and Wolf judges rule for themselves.
+
+From the Rule page of the menu, a judge puts their whole tribe under one rule at a time:
+
+| Rule | What the agents do |
+| --- | --- |
+| Rest | Wander near the temple, recover, and eat and drink from the storage block. |
+| Scavenge | Go down the tower, no lower than the floor the judge sets, and carry server blocks home. Deeper floors hold more valuable blocks that take longer to recover. |
+| Trade | Economic agents carry server blocks to the trader on the platform, wait in line, and bring food and water back to the storage block. All other agents rest. |
+
+Agents get hungry and thirsty under every rule, and tired from working, and they weaken
+as their lowest need runs out. Each tribe's platform has its own trading ship, which visits regularly, and
+a message warns you when yours is close. Every tribe starts with two stacks of server
+blocks on its platform, so it can trade with its first ship.
+
+The Rule page also sets how many of your agents are Military, Religious and Economic.
+Only the Economic role does anything different so far.
 
 ## Building
 
@@ -11,11 +32,10 @@ in [the build guide](build.md#debian-development-with-gnu-make), then run:
 ```sh
 make -j
 make check
-./build-make/lastditch
+./build/lastditch
 ```
 
-The [build guide](build.md) also covers the vendored CMake build, reference
-tables, shaders, and tests.
+The [build guide](build.md) also covers macOS, reference tables and shaders.
 
 ## Editor navigation
 
@@ -48,4 +68,4 @@ Open `TAGS` with `M-x visit-tags-table`.
 | --- | --- |
 | [build.md](build.md) | How the project is built and tested. |
 | [docs/data_model.md](docs/data_model.md) | How the simulation's data is organised: tables, keys, indexes, reference tables and the systems that work on them. |
-| [docs/documentation_standard.md](docs/documentation_standard.md) | The rules every source comment follows, and the tool that checks them. |
+| [docs/documentation_standard.md](docs/documentation_standard.md) | The rules every source comment follows. |

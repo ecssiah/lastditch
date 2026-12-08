@@ -7,11 +7,12 @@
 
 #include "app/task.h"
 
-#include "app/collect.h"
 #include "app/navigation.h"
+#include "app/need.h"
 #include "app/population.h"
 #include "app/rule.h"
 #include "app/scavenge.h"
+#include "app/trade.h"
 #include "app/world.h"
 
 // ----------------------------------------------------------------------------
@@ -174,9 +175,11 @@ const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
     { "Gather block",     scavenge_update_gather, false },
     { "Stash block",      scavenge_update_stash,  true },
     { "Wander",           task_update_wander,     false },
-    { "Search item",      collect_update_search,  false },
-    { "Pick up item",     collect_update_pick_up, false },
-    { "Idle",             task_update_idle,       false }
+    { "Idle",             task_update_idle,       false },
+    { "Consume",          need_update_consume,    false },
+    { "Take block",       trade_update_take_block, false },
+    { "Offer",            trade_update_offer,     false },
+    { "Store provisions", trade_update_store,     true }
 };
 
 // ----------------------------------------------------------------------------

@@ -1,9 +1,9 @@
 // ============================================================================
 // File:    src/app/item.h
 // Layer:   app
-// Purpose: How items get into the world, move into an agent's inventory and move
-//          from there onto its body. These functions are the only way any of that
-//          happens. They never touch the block an actor holds.
+// Purpose: How items move from the world into an agent's inventory and from there
+//          onto its body. These functions are the only way either happens. They
+//          never touch the block an actor holds.
 // ============================================================================
 
 #ifndef APP_ITEM_H
@@ -13,25 +13,6 @@
 
 #include "app/data/item.h"
 #include "core/types.h"
-
-struct World;
-
-// ----------------------------------------------------------------------------
-// Function: item_scatter
-// Purpose:  Scatters ITEM_SCATTER_COUNT items of random usable type at
-//           random points of the roof, the floor where the agents spawn. A point
-//           qualifies when the item's whole footprint fits on walkable ground of
-//           an area, clear of other items and of stash spots, where a block
-//           would one day bury it.
-// Params:   world - world to fill; its generation must be complete
-// Returns:  nothing
-// Reads:    world.cell.block_type, world.area, NATION_DIRECTION
-// Writes:   world.item
-// Notes:    Deterministic: the result depends only on ITEM_SEED and the world.
-//           It has a random stream of its own, so scattering changes nothing that
-//           world generation or spawning draw.
-// ----------------------------------------------------------------------------
-void item_scatter(struct World *world);
 
 // ----------------------------------------------------------------------------
 // Function: item_pick_up

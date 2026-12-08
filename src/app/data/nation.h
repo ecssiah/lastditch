@@ -76,4 +76,15 @@ IBounds2 nation_get_temple_bounds(NationType nation_type);
 // ----------------------------------------------------------------------------
 IBounds2 nation_get_platform_bounds(NationType nation_type);
 
+// ----------------------------------------------------------------------------
+// Function: nation_get_storage_cell
+// Purpose:  Finds the cell of a nation's storage block, inside its temple and clear
+//           of its stash spots.
+// Params:   nation_type - nation to query
+// Returns:  The cell, standing on the temple floor.
+// Reads:    NATION_DIRECTION, DIRECTION_NORMAL
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+IVec3 nation_get_storage_cell(NationType nation_type);
+
 #endif

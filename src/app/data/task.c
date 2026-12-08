@@ -38,7 +38,6 @@ task_table_write(TaskTable *table,
     table->y[offset] = y;
     table->floor_number[offset] = floor_number;
     table->counter[offset] = counter;
-    table->item_id[offset] = TABLE_KEY_NONE;
 }
 
 // ----------------------------------------------------------------------------
@@ -62,7 +61,6 @@ task_table_copy(TaskTable *table,
     table->y[to] = table->y[from];
     table->floor_number[to] = table->floor_number[from];
     table->counter[to] = table->counter[from];
-    table->item_id[to] = table->item_id[from];
 }
 
 // Documented in src/app/data/task.h.
@@ -85,7 +83,6 @@ task_table_insert(TaskTable *table,
         table->y = (s32 *)column_resize(table->y, sizeof(s32) * TASK_CAPACITY, capacity);
         table->floor_number = (s32 *)column_resize(table->floor_number, sizeof(s32) * TASK_CAPACITY, capacity);
         table->counter = (s32 *)column_resize(table->counter, sizeof(s32) * TASK_CAPACITY, capacity);
-        table->item_id = (s32 *)column_resize(table->item_id, sizeof(s32) * TASK_CAPACITY, capacity);
         table->row_capacity = capacity;
     }
 
@@ -175,7 +172,6 @@ task_table_free(TaskTable *table)
     column_free(table->y);
     column_free(table->floor_number);
     column_free(table->counter);
-    column_free(table->item_id);
 
     memset(table, 0, sizeof(*table));
 }

@@ -45,6 +45,9 @@ SIMULATION_SOURCES := src/core/table.c \
 	src/app/data/path.c \
 	src/app/data/task.c \
 	src/app/data/item.c \
+	src/app/data/need.c \
+	src/app/data/ship.c \
+	src/app/data/message.c \
 	src/app/data/ladder.c \
 	src/app/data/blueprint.c \
 	src/app/data/nation.c \
@@ -54,8 +57,10 @@ SIMULATION_SOURCES := src/core/table.c \
 	src/app/held_block.c \
 	src/app/item.c \
 	src/app/rule.c \
+	src/app/need.c \
+	src/app/trade.c \
+	src/app/judge.c \
 	src/app/scavenge.c \
-	src/app/collect.c \
 	src/app/task.c \
 	src/app/physics.c \
 	src/app/navigation.c \
@@ -77,6 +82,7 @@ TEST_SOURCES := tests/test_main.c \
 	tests/test_world.c \
 	tests/test_simulation.c \
 	tests/test_navigation.c \
+	tests/test_ruling.c \
 	tests/test_presentation.c
 
 COMMON_OBJECTS := $(addprefix $(BUILD_DIR)/obj/,$(SIMULATION_SOURCES:.c=.o))

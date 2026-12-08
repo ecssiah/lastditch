@@ -201,6 +201,14 @@ typedef struct ModelContext
     SDL_GPUBuffer *ladder_buffer;
     // Number of vertices in the buffer.
     u32 ladder_vertex_count;
+    // Texture array with the one layer of the trader.
+    SDL_GPUTexture *trader_texture;
+    // Texture array with the one layer of the ship.
+    SDL_GPUTexture *ship_texture;
+    // Vertex buffer of the ship.
+    SDL_GPUBuffer *ship_buffer;
+    // Number of vertices in the buffer.
+    u32 ship_vertex_count;
     ModelVertexTable vertex;        // Staging: vertices of the model being loaded.
 } ModelContext;
 

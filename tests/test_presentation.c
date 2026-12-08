@@ -23,9 +23,9 @@
 //            world values they are platform independent.
 // ----------------------------------------------------------------------------
 // Vertices of all sector meshes together.
-#define TEST_MESH_VERTEX_COUNT 10923552
+#define TEST_MESH_VERTEX_COUNT 10923648
 // Lines of the debug overlay.
-#define TEST_DEBUG_LINE_COUNT 73476
+#define TEST_DEBUG_LINE_COUNT 73908
 // Vertices of assets/model/actor.obj.
 #define TEST_MODEL_VERTEX_COUNT 228
 #define TEST_PATH_SIZE 1100                 // Size of the buffers that hold asset paths.
@@ -180,7 +180,7 @@ test_presentation_menu(void)
             TEST_CHECK_S32(
                 screen.label.row_count,
                 MENU_PAGE_COUNT + 2 + button_count +
-                (page == MENU_PAGE_RULE ? 1 : 0) +
+                (page == MENU_PAGE_RULE ? 1 + 1 + SPECIALIZATION_COUNT + 5 + NATION_TYPE_COUNT - 1 : 0) +
                 (page == MENU_PAGE_JUDGE ? 2 + EQUIPMENT_SLOT_COUNT + INVENTORY_CAPACITY : 0)
             );
         }
@@ -234,19 +234,82 @@ test_presentation_menu(void)
     TEST_CHECK_S32(menu.page, MENU_PAGE_SYSTEM);
 
     // The Rule page offers every rule and names the current one, which is
-    // Gather Home until the judge says otherwise.
+    // Rest until the judge says otherwise.
     TEST_CHECK_S32(MENU_BUTTON_TABLE[1].page, MENU_PAGE_RULE);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[1].action, MENU_ACTION_RULE_GATHER_HOME);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[1].action, MENU_ACTION_RULE_REST);
     TEST_CHECK_S32(MENU_BUTTON_TABLE[2].page, MENU_PAGE_RULE);
     TEST_CHECK_S32(MENU_BUTTON_TABLE[2].action, MENU_ACTION_RULE_SCAVENGE);
     TEST_CHECK(menu_get_button_rect(2, width, height).y > menu_get_button_rect(1, width, height).y);
     TEST_CHECK_S32(MENU_BUTTON_TABLE[3].page, MENU_PAGE_RULE);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[3].action, MENU_ACTION_RULE_COLLECT_ITEMS);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[3].action, MENU_ACTION_RULE_TRADE);
     TEST_CHECK(menu_get_button_rect(3, width, height).y > menu_get_button_rect(2, width, height).y);
+
+    // A pair of buttons shares a row, side by side, and no two buttons overlap.
+    for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
+    {
+        const MenuRect rect = menu_get_button_rect(button, width, height);
+
+        if (MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_RIGHT)
+        {
+            const MenuRect left = menu_get_button_rect(button - 1, width, height);
+
+            TEST_CHECK_S32(MENU_BUTTON_TABLE[button - 1].slot, MENU_BUTTON_SLOT_LEFT);
+            TEST_CHECK_F32(rect.y, left.y, 0.0f);
+            TEST_CHECK(rect.x >= left.x + left.width);
+        }
+
+        for (s32 other = 0; other < button; ++other)
+        {
+            const MenuRect second = menu_get_button_rect(other, width, height);
+
+            if (MENU_BUTTON_TABLE[other].page == MENU_BUTTON_TABLE[button].page)
+            {
+                TEST_CHECK(rect.x + rect.width <= second.x || second.x + second.width <= rect.x ||
+                           rect.y + rect.height <= second.y || second.y + second.height <= rect.y);
+            }
+        }
+    }
 
     menu.page = MENU_PAGE_RULE;
     screen_update(&screen, &control, &menu, &population, width, height, true);
-    TEST_CHECK(strcmp(screen.label.text[MENU_PAGE_COUNT + 2], "Current rule: Gather Home") == 0);
+    TEST_CHECK(strcmp(screen.label.text[MENU_PAGE_COUNT + 2], "Current rule: Rest") == 0);
+
+    // Messages sit at the bottom right whatever else is on screen, newest lowest, after
+    // everything else.
+    {
+        const s32 labels_before = (screen_update(&screen, &control, &menu, &population, width, height, true), screen.label.row_count);
+
+        message_table_send(&population.message, "older");
+
+        for (s32 step = 0; step < MESSAGE_SCROLL_STEPS; ++step)
+        {
+            message_table_update(&population.message);
+        }
+
+        message_table_send(&population.message, "newer");
+
+        for (s32 step = 0; step < MESSAGE_SCROLL_STEPS; ++step)
+        {
+            message_table_update(&population.message);
+        }
+
+        screen_update(&screen, &control, &menu, &population, width, height, true);
+
+        TEST_CHECK_S32(screen.label.row_count, labels_before + 2);
+
+        const s32 older = labels_before;
+        const s32 newer = labels_before + 1;
+
+        TEST_CHECK(strcmp(screen.label.text[older], "older") == 0);
+        TEST_CHECK(strcmp(screen.label.text[newer], "newer") == 0);
+        TEST_CHECK(screen.label.is_right_aligned[newer]);
+        TEST_CHECK(!screen.label.is_right_aligned[0]);
+        TEST_CHECK(screen.label.x[newer] > width / 2.0f && screen.label.x[newer] < width);
+        TEST_CHECK(screen.label.y[newer] > height / 2.0f && screen.label.y[newer] < height);
+        TEST_CHECK(screen.label.y[older] < screen.label.y[newer]);
+
+        population.message.row_count = 0;
+    }
 
     // The Judge page shows what the player's judge wears and carries, empty
     // places included, and follows them as they change.
@@ -880,6 +943,34 @@ test_presentation_model(void)
         TEST_CHECK(signed_volume > 0.0f);
 
         test_presentation_pixel_grid(&vertex, LADDER_TEXTURE_SIZE);
+
+        // The ship lies on the same grid of pixels, whole cells of them.
+        SDL_snprintf(path, sizeof(path), "%smodel/ship.obj", test_get_asset_directory());
+
+        TEST_CHECK(mesh_load_model(path, &vertex));
+        TEST_CHECK(vertex.row_count > 0);
+
+        test_presentation_pixel_grid(&vertex, SHIP_TEXTURE_SIZE);
+
+        // The ship is hollow: it has a deck to stand on, one cell above its bottom, and
+        // nothing stands in the doorway or in the hold that the trader walks through.
+        // The trader's path runs down the middle of the ship along its X axis.
+        s32 deck_vertex_count = 0;
+        s32 in_the_way_count = 0;
+
+        for (s32 row = 0; row < vertex.row_count; ++row)
+        {
+            const f32 x = vertex.vertex[row].position[0];
+            const f32 y = vertex.vertex[row].position[1];
+            const f32 z = vertex.vertex[row].position[2];
+
+            deck_vertex_count += z == 1.0f && vertex.vertex[row].normal[2] > 0.5f && x >= -2.0f && x <= 2.0f;
+
+            in_the_way_count += x > -4.0f && x < 2.0f && y > -1.0f && y < 1.0f && z > 1.0f && z < 3.0f;
+        }
+
+        TEST_CHECK(deck_vertex_count > 0);
+        TEST_CHECK_S32(in_the_way_count, 0);
     }
 
     // Each item has a model of its own. It stands on the ground, faces outward, as

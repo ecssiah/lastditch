@@ -19,9 +19,9 @@
 // Purpose:   Fixed capacity of the label table. Labels are rebuilt every
 //            frame, so the table never allocates.
 // ----------------------------------------------------------------------------
-#define SCREEN_LABEL_CAPACITY 16            // Most labels on screen at once.
+#define SCREEN_LABEL_CAPACITY 40            // Most labels on screen at once.
 #define SCREEN_LABEL_TEXT_CAPACITY 96       // Longest label text, with terminator.
-#define SCREEN_PANEL_CAPACITY 16            // Most panels on screen at once.
+#define SCREEN_PANEL_CAPACITY 24            // Most panels on screen at once.
 
 // ----------------------------------------------------------------------------
 // Table:    ScreenLabelTable
@@ -37,6 +37,8 @@ typedef struct ScreenLabelTable
     char text[SCREEN_LABEL_CAPACITY][SCREEN_LABEL_TEXT_CAPACITY];       // Label text, null-terminated UTF-8.
     f32 x[SCREEN_LABEL_CAPACITY];                                       // Left edge of the label, in screen pixels.
     f32 y[SCREEN_LABEL_CAPACITY];                                       // Top edge of the label, in screen pixels.
+    // Non-zero when x is the right edge of the label rather than its left.
+    u8 is_right_aligned[SCREEN_LABEL_CAPACITY];
 } ScreenLabelTable;
 
 // ----------------------------------------------------------------------------
@@ -72,7 +74,8 @@ typedef struct Screen
 // Purpose:  Rebuilds the labels and panels for this frame: while the menu is
 //           open, its panels, tabs and current page; otherwise, if the debug
 //           text is shown, the camera position and the cell, sector and floor
-//           that contain it.
+//           that contain it. The player's messages are always shown, at the bottom
+//           right of the screen, newest lowest.
 // Params:   screen - screen state
 //           control - source of the camera position
 //           menu    - state of the primary menu
@@ -83,7 +86,7 @@ typedef struct Screen
 //           show_debug_info - whether the debug text is shown
 // Returns:  nothing
 // Reads:    control.position; menu; MENU_PAGE_TABLE; population.nation_rule,
-//           population.equipment, population.inventory
+//           population.equipment, population.inventory, population.message
 // Writes:   screen.label, screen.panel
 // ----------------------------------------------------------------------------
 void screen_update(Screen *screen,

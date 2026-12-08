@@ -37,7 +37,7 @@ typedef struct World
     AreaFloorIndex area_floor_index;    // Areas grouped by floor; valid once world_init returns.
     AreaLinkIndex area_link_index;      // Links grouped by area; valid once world_init returns.
     AreaChangeSet area_change_set;      // Scratch batch used while editing the area table; empty between passes.
-    // Items lying in the world; empty until item_scatter.
+    // Items lying in the world. Nothing puts any there at present.
     ItemTable item;
     // The ladders of the vertical links.
     LadderTable ladder;
@@ -414,6 +414,7 @@ s32 world_find_area(const World *world,
 //           x           - column of the link along X
 //           y           - column of the link along Y
 //           lower_floor - the lower of the two floors joined
+//           direction   - side of the column the ladder is mounted on
 // Returns:  nothing
 // Reads:    world.area, world.area_floor_index
 // Writes:   world.link, world.ladder
@@ -423,7 +424,32 @@ s32 world_find_area(const World *world,
 void world_add_vertical_link(World *world,
                              s32 x,
                              s32 y,
-                             s32 lower_floor);
+                             s32 lower_floor,
+                             u8 direction);
+
+// ----------------------------------------------------------------------------
+// Function: world_get_elevator_rim
+// Purpose:  Finds the cell of the rim next to an access point of the elevator,
+//           where an actor steps on and off its ladder. It is walkable on every
+//           floor.
+// Params:   access - row of ELEVATOR_ACCESS_TABLE
+// Returns:  The column of the cell.
+// Reads:    ELEVATOR_ACCESS_TABLE, DIRECTION_NORMAL
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+IVec2 world_get_elevator_rim(s32 access);
+
+// ----------------------------------------------------------------------------
+// Function: world_find_nearest_elevator_access
+// Purpose:  Finds the access point of the elevator nearest to a position.
+// Params:   x - position along X
+//           y - position along Y
+// Returns:  The row of ELEVATOR_ACCESS_TABLE; the first of those equally near.
+// Reads:    ELEVATOR_ACCESS_TABLE, DIRECTION_NORMAL
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 world_find_nearest_elevator_access(f32 x,
+                                       f32 y);
 
 // ----------------------------------------------------------------------------
 // Function: world_link_is_walkable

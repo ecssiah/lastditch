@@ -915,6 +915,45 @@ render_load_items(Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_load_ship
+// Purpose:  Loads the trading ship's texture and model, and the trader's texture.
+//           The trader wears it on the actor model.
+// Params:   render   - render state
+//           platform - locates the asset files
+// Returns:  nothing
+// Reads:    the asset files
+// Writes:   render.model_context.ship_texture, render.model_context.ship_buffer,
+//           render.model_context.ship_vertex_count,
+//           render.model_context.trader_texture, render.model_context.vertex
+// ----------------------------------------------------------------------------
+static void
+render_load_ship(Render *render,
+                 const Platform *platform)
+{
+    static const char *const ship_name_array[1] = { "ship" };
+    static const char *const trader_name_array[1] = { "trader" };
+
+    render->model_context.ship_texture = render_create_texture_array(
+        render, platform,
+        SHIP_TEXTURE_SIZE, SHIP_TEXTURE_SIZE, 1,
+        "ship", ship_name_array,
+        true
+    );
+
+    render->model_context.trader_texture = render_create_texture_array(
+        render, platform,
+        ACTOR_TEXTURE_SIZE, ACTOR_TEXTURE_SIZE, 1,
+        "actor", trader_name_array,
+        true
+    );
+
+    render_load_model_file(
+        render, platform, "assets/model/ship.obj",
+        &render->model_context.ship_buffer, &render->model_context.ship_vertex_count
+    );
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_load_ladder
 // Purpose:  Loads the ladder texture and model.
 // Params:   render   - render state
@@ -1077,6 +1116,7 @@ render_init_model_render(Render *render,
 
     render_load_items(render, platform);
     render_load_ladder(render, platform);
+    render_load_ship(render, platform);
 }
 
 // ----------------------------------------------------------------------------
@@ -1188,6 +1228,18 @@ render_prepare_text_geometry(Render *render)
             strcpy(cache->text[label_row], label->text[label_row]);
         }
 
+        // A right-aligned label is placed by its width, which only the layout knows.
+        f32 label_x = label->x[label_row];
+
+        if (label->is_right_aligned[label_row])
+        {
+            int text_width = 0;
+
+            TTF_GetTextSize(text, &text_width, NULL);
+
+            label_x -= (f32)text_width;
+        }
+
         TTF_GPUAtlasDrawSequence *sequence = TTF_GetGPUTextDrawData(text);
 
         if (sequence == NULL && label->text[label_row][0] != '\0')
@@ -1219,7 +1271,7 @@ render_prepare_text_geometry(Render *render)
 
                 // SDL_ttf lays text out with Y pointing up; the screen has
                 // Y pointing down.
-                text_vertex->position[0] = label->x[label_row] + sequence->xy[element].x;
+                text_vertex->position[0] = label_x + sequence->xy[element].x;
                 text_vertex->position[1] = label->y[label_row] - sequence->xy[element].y;
                 text_vertex->uv[0] = sequence->uv[element].x;
                 text_vertex->uv[1] = sequence->uv[element].y;
@@ -1692,8 +1744,111 @@ render_draw_equipment(const Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_draw_ship_model
+// Purpose:  Draws one model of the ship or trader, with its one-layer texture.
+// Params:   render       - render state
+//           pass         - render pass of the frame
+//           commands     - command buffer of the frame
+//           texture      - texture of the model
+//           buffer       - vertex buffer of the model
+//           vertex_count - number of vertices in the buffer
+//           position     - where the model goes
+//           yaw          - heading of the model, in degrees
+// Returns:  nothing
+// Reads:    render.sampler
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_ship_model(const Render *render,
+                       SDL_GPURenderPass *pass,
+                       SDL_GPUCommandBuffer *commands,
+                       SDL_GPUTexture *texture,
+                       SDL_GPUBuffer *buffer,
+                       const u32 vertex_count,
+                       const Vec3 position,
+                       const f32 yaw)
+{
+    SDL_GPUTextureSamplerBinding sampler_binding;
+    SDL_zero(sampler_binding);
+    sampler_binding.texture = texture;
+    sampler_binding.sampler = render->sampler[RENDER_PIPELINE_MODEL];
+
+    SDL_BindGPUFragmentSamplers(pass, 0, &sampler_binding, 1);
+
+    ObjectUniform object;
+    object.model = mat4_translate(mat4_diagonal(1.0f), position);
+    object.model = mat4_rotate(object.model, f32_to_radians(yaw), vec3_make(0.0f, 0.0f, 1.0f));
+
+    LayerUniform layer;
+    SDL_zero(layer);
+
+    SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+    SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
+
+    SDL_GPUBufferBinding binding;
+    SDL_zero(binding);
+    binding.buffer = buffer;
+
+    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+    SDL_DrawGPUPrimitives(pass, vertex_count, 1, 0, 0);
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_draw_ships
+// Purpose:  Draws every ship that is in sight and its trader, facing the tower, in its
+//           hold or on the platform.
+// Params:   render     - render state
+//           pass       - render pass of the frame
+//           commands   - command buffer of the frame
+//           control    - source of the camera matrices
+//           population - ships to read
+// Returns:  nothing
+// Reads:    population.ship; render.model_context, render.pipeline, render.sampler
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_ships(const Render *render,
+                  SDL_GPURenderPass *pass,
+                  SDL_GPUCommandBuffer *commands,
+                  const Control *control,
+                  const Population *population)
+{
+    const ModelContext *context = &render->model_context;
+    const ShipTable *ship = &population->ship;
+
+    render_push_camera(commands, control);
+
+    SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
+
+    for (s32 row = 0; row < ship->row_count; ++row)
+    {
+        const ShipPhase phase = (ShipPhase)ship->phase[row];
+
+        if (phase == SHIP_PHASE_AWAY)
+        {
+            continue;
+        }
+
+        render_draw_ship_model(
+            render, pass, commands, context->ship_texture, context->ship_buffer, context->ship_vertex_count,
+            vec3_make(ship->position[AXIS_X][row], ship->position[AXIS_Y][row], ship->position[AXIS_Z][row]),
+            ship->yaw[row]
+        );
+
+        render_draw_ship_model(
+            render, pass, commands, context->trader_texture, context->model.buffer[0], context->model.vertex_count[0],
+            vec3_make(ship->trader_position[AXIS_X][row], ship->trader_position[AXIS_Y][row], ship->trader_position[AXIS_Z][row]),
+            ship->yaw[row] + 180.0f
+        );
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_draw_ladders
-// Purpose:  Draws the ladder model in every cell of every ladder.
+// Purpose:  Draws the ladder model in every cell of every ladder, turned to the
+//           side of its cells the ladder is mounted on. The model is built for the
+//           south side, and a quarter turn about the center of the cell keeps it
+//           on the pixel grid.
 // Params:   render   - render state
 //           pass     - render pass of the frame
 //           commands - command buffer of the frame
@@ -1710,6 +1865,8 @@ render_draw_ladders(const Render *render,
                     const Control *control,
                     const World *world)
 {
+    // Degrees that turn the model to a side, by Direction: east, west, north, south.
+    static const f32 ladder_yaw[DIRECTION_UP] = { 90.0f, 270.0f, 180.0f, 0.0f };
     const LadderTable *ladder = &world->ladder;
 
     render_push_camera(commands, control);
@@ -1744,6 +1901,7 @@ render_draw_ladders(const Render *render,
                 mat4_diagonal(1.0f),
                 vec3_make((f32)ladder->x[row] + 0.5f, (f32)ladder->y[row] + 0.5f, (f32)z)
             );
+            object.model = mat4_rotate(object.model, f32_to_radians(ladder_yaw[ladder->direction[row]]), vec3_make(0.0f, 0.0f, 1.0f));
 
             SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
             SDL_DrawGPUPrimitives(pass, render->model_context.ladder_vertex_count, 1, 0, 0);
@@ -2053,6 +2211,7 @@ render_update(Render *render,
     render_draw_items(render, pass, commands, control, world);
     render_draw_equipment(render, pass, commands, control, population);
     render_draw_ladders(render, pass, commands, control, world);
+    render_draw_ships(render, pass, commands, control, population);
     render_draw_panels(render, pass, commands, width, height);
     render_draw_text(render, pass, commands, width, height);
 
@@ -2151,6 +2310,12 @@ render_quit(Render *render)
         }
     }
 
+    if (render->model_context.ship_buffer != NULL)
+    {
+        SDL_ReleaseGPUBuffer(render->device, render->model_context.ship_buffer);
+        render->model_context.ship_buffer = NULL;
+    }
+
     if (render->model_context.ladder_buffer != NULL)
     {
         SDL_ReleaseGPUBuffer(render->device, render->model_context.ladder_buffer);
@@ -2192,6 +2357,18 @@ render_quit(Render *render)
     {
         SDL_ReleaseGPUTexture(render->device, render->model_context.item_texture);
         render->model_context.item_texture = NULL;
+    }
+
+    if (render->model_context.ship_texture != NULL)
+    {
+        SDL_ReleaseGPUTexture(render->device, render->model_context.ship_texture);
+        render->model_context.ship_texture = NULL;
+    }
+
+    if (render->model_context.trader_texture != NULL)
+    {
+        SDL_ReleaseGPUTexture(render->device, render->model_context.trader_texture);
+        render->model_context.trader_texture = NULL;
     }
 
     if (render->model_context.ladder_texture != NULL)

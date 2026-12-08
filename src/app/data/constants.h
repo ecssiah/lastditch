@@ -29,8 +29,6 @@
 #define WORLD_SEED (PRIMARY_SEED + 0u)          // Seed of World.random (world generation).
 #define POPULATION_SEED (PRIMARY_SEED + 1u)     // Seed of Population.random (spawning, decisions).
 #define WORK_SEED (PRIMARY_SEED + 2u)           // Seed of Action.random (scheduled work).
-// Seed of the stream item_scatter draws from.
-#define ITEM_SEED (PRIMARY_SEED + 3u)
 
 // ----------------------------------------------------------------------------
 // Constants: timing
@@ -66,10 +64,10 @@
 // ----------------------------------------------------------------------------
 #define INITIAL_POPULATION_SIZE (1 << 3)        // Agents spawned per nation.
 #define NATION_HOME_OFFSET 80                   // Distance of each nation's home from the world center.
-#define WANDER_PAUSE_STEPS_MIN 40               // Fewest simulation steps an agent under Gather Home pauses between walks.
-#define WANDER_PAUSE_STEPS_MAX 200              // Most simulation steps an agent under Gather Home pauses between walks.
-#define NATION_WANDER_RADIUS 6                  // Farthest an agent under Gather Home wanders from its nation's home along each axis.
-// How many floors below the roof agents scavenge, counting down from the first.
+#define WANDER_PAUSE_STEPS_MIN 40               // Fewest simulation steps an agent under Rest pauses between walks.
+#define WANDER_PAUSE_STEPS_MAX 200              // Most simulation steps an agent under Rest pauses between walks.
+#define NATION_WANDER_RADIUS 6                  // Farthest an agent under Rest wanders from its nation's home along each axis.
+// How many floors below the roof a nation scavenges until its judge says otherwise.
 #define SCAVENGE_FLOOR_RANGE 2
 // Farthest an agent can see, in cells: the length of the shots of its view.
 #define SCAVENGE_SIGHT_RADIUS 14
@@ -81,7 +79,9 @@
 #define VIEW_TURN_TOLERANCE 5.0f
 #define SCAVENGE_SCAN_STEPS 15                  // Simulation steps between two looks around.
 #define AGENT_TECHNICAL_ABILITY 1               // Gathering work an agent does per simulation step.
-#define GATHER_COST_SERVER 60                   // Gathering work needed to pick up one server block.
+// Units a task's gathering counter gains per point of work, so that a weakened agent
+// makes partial progress.
+#define GATHER_WORK_UNITS 100
 #define HELD_BLOCK_GAP 0.10f                    // Gap between an actor's collider and the block it holds.
 #define HELD_BLOCK_HEIGHT 0.10f                 // Height of a held block's center above the actor's center.
 #define STASH_HEIGHT_MAX (FLOOR_SIZE_Z - 2)     // Highest pile of items on one spot at home.
@@ -100,8 +100,106 @@
 #define ITEM_AMOUNT_START 1.0f
 // Quality a new item has, from 0.0 to 1.0.
 #define ITEM_QUALITY_START 1.0f
-// Items scattered over the roof.
-#define ITEM_SCATTER_COUNT 256
+
+// ----------------------------------------------------------------------------
+// Constants: needs
+// Purpose:   How food, water and rest run down and what they do to an agent. A need
+//            runs from 0.0, nothing left, to 1.0, full.
+// ----------------------------------------------------------------------------
+// Simulation steps for a full stomach to run empty: 8 minutes.
+#define NEED_FOOD_EMPTY_STEPS 14400
+// Simulation steps for full water to run out: 5 minutes.
+#define NEED_WATER_EMPTY_STEPS 9000
+// Simulation steps of scavenging for a rested agent to wear out: 4 minutes.
+#define NEED_SCAVENGE_ENERGY_STEPS 7200
+// Simulation steps of waiting at the trader for a rested agent to wear out: 16 minutes.
+#define NEED_TRADE_ENERGY_STEPS 28800
+// Simulation steps of resting for a worn out agent to recover: 1 minute.
+#define NEED_REST_ENERGY_STEPS 1800
+// How much of its rest an agent gets with food or water at nothing.
+#define NEED_STARVING_REST_SCALE 0.25f
+// Lowest need at which an agent is at full strength.
+#define NEED_WEAK_BELOW 0.35f
+// Strength of an agent whose lowest need has run out.
+#define NEED_STRENGTH_MIN 0.40f
+// Food or water below which a resting agent goes to consume a ration.
+#define NEED_CONSUME_BELOW 0.60f
+// Simulation steps an agent takes to consume at the storage block.
+#define NEED_CONSUME_STEPS 60
+// Food one ration gives.
+#define NEED_RATION_FOOD 0.50f
+// Water one water gives.
+#define NEED_WATER_DRINK 0.50f
+
+// ----------------------------------------------------------------------------
+// Constants: nation stores
+// Purpose:   What a nation starts with.
+// ----------------------------------------------------------------------------
+// Rations in a nation's storage block at the start.
+#define NATION_RATIONS_START 16
+// Water in a nation's storage block at the start.
+#define NATION_WATER_START 16
+// Distance from the world center of the row of a nation's storage block.
+#define NATION_STORAGE_DEPTH 78
+// Position of a nation's storage block along its temple: past the last stash column.
+#define NATION_STORAGE_ALONG 13
+
+// ----------------------------------------------------------------------------
+// Constants: trade
+// Purpose:   The trading ships' round and what they sell. Depths are measured out
+//            from the tower edge.
+// ----------------------------------------------------------------------------
+// Components a ration costs.
+#define TRADE_PRICE_RATION 2
+// Components a water costs.
+#define TRADE_PRICE_WATER 1
+// Simulation steps the trader takes to deal with the agent at the front of the line.
+#define TRADE_DEAL_STEPS 60
+// Distance between the places in line, leaving room for the blocks agents hold.
+#define TRADE_LINE_SPACING 2
+// Last place in line that has a spot of its own; anyone further back shares it.
+#define TRADE_LINE_PLACE_MAX 15
+// Rations a ship brings on each visit.
+#define SHIP_RATION_STOCK 24
+// Water a ship brings on each visit.
+#define SHIP_WATER_STOCK 32
+// Simulation steps a ship stays away between visits: 3 minutes.
+#define SHIP_AWAY_STEPS 5400
+// Simulation steps a ship flies when coming in or leaving: 20 seconds.
+#define SHIP_FLIGHT_STEPS 600
+// Simulation steps the trader takes between the ship's hold and its post: 6 seconds,
+// the first and last of it standing still in the hold.
+#define SHIP_TRADER_WALK_STEPS 180
+// Simulation steps the trader stays at its post: 2 minutes.
+#define SHIP_OPEN_STEPS 3600
+// Simulation steps until the first ship's first arrival: 30 seconds.
+#define SHIP_FIRST_ARRIVAL_STEPS 900
+// Simulation steps between the first arrivals at one platform and the next: 45 seconds.
+#define SHIP_ARRIVAL_STAGGER_STEPS 1350
+// How far out from the tower edge a docked ship is centered: its cargo door, 4 cells
+// from its center, touches the outer edge of the platform, and its deck, one cell above
+// its bottom, is level with it.
+#define SHIP_DOCK_DEPTH (PLATFORM_SIZE_Y + 4)
+// How far along the platform's edge a ship starts and ends its flight: past the corner
+// of the tower, on either side.
+#define SHIP_FLIGHT_DISTANCE 150.0f
+// How far above its dock a ship starts and ends its flight.
+#define SHIP_FLIGHT_HEIGHT 12.0f
+// Share of the walk the trader spends standing still in the hold.
+#define TRADER_HOLD_SHARE (1.0f / 6.0f)
+// How far out from the tower edge the trader stands.
+#define TRADER_STAND_DEPTH 6
+// Height of a standing trader's center above the floor it stands on: 58 pixels.
+#define TRADER_CENTER_HEIGHT 0.90625f
+
+// ----------------------------------------------------------------------------
+// Constants: judges
+// Purpose:   How the judges the player does not embody think.
+// ----------------------------------------------------------------------------
+// Simulation steps between a judge's decisions.
+#define JUDGE_DECISION_STEPS 150
+// How long before its trader opens a judge sends agents to the platform: 45 seconds.
+#define JUDGE_TRADE_LEAD_STEPS 1350
 
 // ----------------------------------------------------------------------------
 // Constants: world dimensions
@@ -170,8 +268,17 @@
 #define TEMPLE_BORDER_OFFSET 24                             // Distance of a temple from the tower edge.
 #define ELEVATOR_SIZE 16                                    // Edge length of the elevator shaft.
 #define ELEVATOR_SHAFT_INSET 3                              // Width of the rim between the elevator's walls and its open shaft.
-#define ELEVATOR_LINK_X WORLD_CENTER_S32                    // Column of the elevator's vertical links along X: the middle of the south edge.
-#define ELEVATOR_LINK_Y (WORLD_CENTER_S32 - ELEVATOR_SIZE / 2 + ELEVATOR_SHAFT_INSET) // Column of the elevator's vertical links along Y: the first row of the shaft.
+// Access points of the elevator shaft: one on each side, each with a ladder and a
+// vertical link for every floor transition.
+#define ELEVATOR_ACCESS_COUNT 4
+// First column of the open shaft, along either axis.
+#define ELEVATOR_SHAFT_MIN (WORLD_CENTER_S32 - ELEVATOR_SIZE / 2 + ELEVATOR_SHAFT_INSET)
+// Last column of the open shaft, along either axis.
+#define ELEVATOR_SHAFT_MAX (WORLD_CENTER_S32 + ELEVATOR_SIZE / 2 - ELEVATOR_SHAFT_INSET - 1)
+// Column along X of the south access point: the middle of the south edge.
+#define ELEVATOR_LINK_X WORLD_CENTER_S32
+// Column along Y of the south access point: the first row of the shaft.
+#define ELEVATOR_LINK_Y ELEVATOR_SHAFT_MIN
 #define PLACE_ROOM_CONTENT 1                                // Non-zero scatters stacks of server blocks through the tower's rooms.
 
 // ----------------------------------------------------------------------------
@@ -214,9 +321,11 @@
 // Edge length of an actor texture, in pixels.
 #define ACTOR_TEXTURE_SIZE 256
 // Edge length of the ladder texture, in pixels.
-#define LADDER_TEXTURE_SIZE FACE_TEXTURE_SIZE
+#define LADDER_TEXTURE_SIZE 128
 // Edge length of an item texture, in pixels.
 #define ITEM_TEXTURE_SIZE 128
+// Edge length of the ship texture, in pixels.
+#define SHIP_TEXTURE_SIZE 256
 #define FACE_COUNT_PER_VOXEL 6                  // Faces of a cube; equals DIRECTION_COUNT.
 #define VERTEX_COUNT_PER_FACE 4                 // Corners of a cube face.
 #define COORDINATES_PER_VERTEX 3                // Coordinates of a corner.

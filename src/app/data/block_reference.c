@@ -35,9 +35,52 @@ const FaceType BLOCK_FACE_TYPE[BLOCK_TYPE_COUNT][BLOCK_FACE_COUNT] =
 #undef BLOCK
 };
 
+const ServerBlockRecord SERVER_BLOCK_TABLE[SERVER_BLOCK_COUNT] =
+{
+    // gather cost, components
+    { 450,  3 },
+    { 600,  5 },
+    { 750,  8 },
+    { 900,  14 },
+    { 1200, 22 },
+    { 1500, 34 },
+    { 1800, 60 }
+};
+
+// ----------------------------------------------------------------------------
+// Function: block_is_server
+// Purpose:  Tests whether a block is a server block.
+// Params:   block_type - block to query
+// Returns:  true when SERVER_BLOCK_TABLE has a row for the block.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+block_is_server(const BlockType block_type)
+{
+    return block_type >= BLOCK_TYPE_SERVER1 && block_type <= BLOCK_TYPE_SERVER7;
+}
+
 // Documented in src/app/data/block_reference.h.
 s32
 block_get_gather_cost(const BlockType block_type)
 {
-    return block_type >= BLOCK_TYPE_SERVER1 && block_type <= BLOCK_TYPE_SERVER7 ? GATHER_COST_SERVER : 0;
+    return block_is_server(block_type) ? SERVER_BLOCK_TABLE[block_type - BLOCK_TYPE_SERVER1].gather_cost : 0;
+}
+
+// Documented in src/app/data/block_reference.h.
+s32
+block_get_gather_work(const BlockType block_type,
+                      const s32 floor_number)
+{
+    const s32 depth = ROOF_FLOOR_NUMBER - floor_number;
+
+    return block_get_gather_cost(block_type) * (depth + 3) / 4;
+}
+
+// Documented in src/app/data/block_reference.h.
+s32
+block_get_components(const BlockType block_type)
+{
+    return block_is_server(block_type) ? SERVER_BLOCK_TABLE[block_type - BLOCK_TYPE_SERVER1].components : 0;
 }

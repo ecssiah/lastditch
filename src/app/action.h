@@ -20,7 +20,7 @@
 // Constants: work schedule size
 // Purpose:   Row count of WORK_TABLE.
 // ----------------------------------------------------------------------------
-#define WORK_COUNT 5                // Rows of WORK_TABLE.
+#define WORK_COUNT 9                // Rows of WORK_TABLE.
 
 // ----------------------------------------------------------------------------
 // State:   Action
@@ -80,6 +80,54 @@ void action_update(Action *action,
 // ----------------------------------------------------------------------------
 int action_is_due(const Action *action,
                   const WorkRecord *work);
+
+// ----------------------------------------------------------------------------
+// Function: work_judges
+// Purpose:  Judge system. Lets every judge the player does not embody decide.
+// Params:   world      - the world the agents act in
+//           population - population database
+// Returns:  nothing
+// Reads:    see judge_update
+// Writes:   see judge_update
+// ----------------------------------------------------------------------------
+void work_judges(World *world,
+                 Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: work_messages
+// Purpose:  Message system. Ages the player's messages.
+// Params:   world      - not used
+//           population - population database
+// Returns:  nothing
+// Reads:    population.message
+// Writes:   population.message
+// ----------------------------------------------------------------------------
+void work_messages(World *world,
+                   Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: work_ships
+// Purpose:  Ship system. Advances every trading ship and trader.
+// Params:   world      - not used
+//           population - population database
+// Returns:  nothing
+// Reads:    see trade_update_ships
+// Writes:   see trade_update_ships
+// ----------------------------------------------------------------------------
+void work_ships(World *world,
+                Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: work_needs
+// Purpose:  Need system. Advances every agent's food, water and rest.
+// Params:   world      - not used
+//           population - population database
+// Returns:  nothing
+// Reads:    see need_update
+// Writes:   see need_update
+// ----------------------------------------------------------------------------
+void work_needs(World *world,
+                Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: work_tasks
