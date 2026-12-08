@@ -43,7 +43,8 @@ Vec3 rotation_get_right(Vec3 rotation);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 quaternion_rotate_vector(Quaternion orientation, Vec3 vector);
+Vec3 quaternion_rotate_vector(Quaternion orientation,
+                              Vec3 vector);
 
 // ----------------------------------------------------------------------------
 // Function: quaternion_get_forward

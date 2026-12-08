@@ -30,12 +30,11 @@
 // Writes:   random
 // ----------------------------------------------------------------------------
 static void
-random_refill(Random* random)
+random_refill(Random *random)
 {
-    u32* state = random->state_array;
-    s32 index;
+    u32 *state = random->state_array;
 
-    for (index = 0; index < RANDOM_STATE_COUNT; ++index)
+    for (s32 index = 0; index < RANDOM_STATE_COUNT; ++index)
     {
         const u32 mixed =
             (state[index] & RANDOM_UPPER_MASK) |
@@ -56,14 +55,14 @@ random_refill(Random* random)
 
 // Documented in src/core/random.h.
 void
-random_seed(Random* random, const u32 seed)
+random_seed(Random *random,
+            const u32 seed)
 {
-    u32* state = random->state_array;
-    s32 index;
+    u32 *state = random->state_array;
 
     state[0] = seed;
 
-    for (index = 1; index < RANDOM_STATE_COUNT; ++index)
+    for (s32 index = 1; index < RANDOM_STATE_COUNT; ++index)
     {
         const u32 previous = state[index - 1];
 
@@ -75,16 +74,14 @@ random_seed(Random* random, const u32 seed)
 
 // Documented in src/core/random.h.
 u32
-random_next_u32(Random* random)
+random_next_u32(Random *random)
 {
-    u32 value;
-
     if (random->state_index >= RANDOM_STATE_COUNT)
     {
         random_refill(random);
     }
 
-    value = random->state_array[random->state_index++];
+    u32 value = random->state_array[random->state_index++];
 
     value ^= value >> 11;
     value ^= (value << 7) & 0x9D2C5680u;
@@ -96,12 +93,11 @@ random_next_u32(Random* random)
 
 // Documented in src/core/random.h.
 s32
-random_uniform_s32(Random* random, const s32 min, const s32 max)
+random_uniform_s32(Random *random,
+                   const s32 min,
+                   const s32 max)
 {
     const u32 range = (u32)max - (u32)min + 1u;
-    u32 bit_count;
-    u32 mask;
-    u32 value;
 
     assert(max >= min);
 
@@ -117,15 +113,16 @@ random_uniform_s32(Random* random, const s32 min, const s32 max)
     }
 
     // Smallest number of bits that can represent every value below range.
-    bit_count = 0;
+    u32 bit_count = 0;
 
     while (bit_count < 32u && (range - 1u) >> bit_count != 0u)
     {
         ++bit_count;
     }
 
-    mask = bit_count >= 32u ? 0xFFFFFFFFu : (1u << bit_count) - 1u;
+    u32 mask = bit_count >= 32u ? 0xFFFFFFFFu : (1u << bit_count) - 1u;
 
+    u32 value;
     do
     {
         value = random_next_u32(random) & mask;
@@ -137,7 +134,9 @@ random_uniform_s32(Random* random, const s32 min, const s32 max)
 
 // Documented in src/core/random.h.
 f32
-random_uniform_f32(Random* random, const f32 min, const f32 max)
+random_uniform_f32(Random *random,
+                   const f32 min,
+                   const f32 max)
 {
     const f32 draw = (f32)random_next_u32(random);
     const f32 canonical = draw / 4294967296.0f;

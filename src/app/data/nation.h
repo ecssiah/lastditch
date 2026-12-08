@@ -49,7 +49,11 @@ IVec3 nation_get_home(NationType nation_type);
 // Reads:    NATION_DIRECTION, DIRECTION_NORMAL
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IBounds2 nation_get_layout_bounds(NationType nation_type, s32 depth_min, s32 depth_max, s32 along_min, s32 along_max);
+IBounds2 nation_get_layout_bounds(NationType nation_type,
+                                  s32 depth_min,
+                                  s32 depth_max,
+                                  s32 along_min,
+                                  s32 along_max);
 
 // ----------------------------------------------------------------------------
 // Function: nation_get_temple_bounds

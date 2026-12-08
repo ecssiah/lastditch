@@ -29,6 +29,8 @@
 #define WORLD_SEED (PRIMARY_SEED + 0u)          // Seed of World.random (world generation).
 #define POPULATION_SEED (PRIMARY_SEED + 1u)     // Seed of Population.random (spawning, decisions).
 #define WORK_SEED (PRIMARY_SEED + 2u)           // Seed of Action.random (scheduled work).
+// Seed of the stream item_scatter draws from.
+#define ITEM_SEED (PRIMARY_SEED + 3u)
 
 // ----------------------------------------------------------------------------
 // Constants: timing
@@ -44,6 +46,8 @@
 // Constants: debug view
 // Purpose:   Settings of the debug overlay and of the free-flying camera.
 // ----------------------------------------------------------------------------
+// Non-zero shows the debug text and lines when the game starts; the ~ key toggles them.
+#define DEBUG_VISIBLE_AT_START 0
 #define DEBUG_SHOW_AREAS 1                      // Non-zero draws area and link outlines.
 #define DEBUG_SHOW_ROUTES 1                     // Non-zero draws the routes agents are walking.
 #define DEBUG_CONTROL_SPEED 10.0f               // Free camera speed, in cells per second.
@@ -65,9 +69,16 @@
 #define WANDER_PAUSE_STEPS_MIN 40               // Fewest simulation steps an agent under Gather Home pauses between walks.
 #define WANDER_PAUSE_STEPS_MAX 200              // Most simulation steps an agent under Gather Home pauses between walks.
 #define NATION_WANDER_RADIUS 6                  // Farthest an agent under Gather Home wanders from its nation's home along each axis.
-#define WANDER_GOAL_ATTEMPTS 8                  // Random cells an agent tries when choosing where to wander.
-#define SCAVENGE_FLOOR_RANGE 1                  // Floors below the roof that agents scavenge.
-#define SCAVENGE_SIGHT_RADIUS 14                // Farthest an agent sees a resource along each axis.
+// How many floors below the roof agents scavenge, counting down from the first.
+#define SCAVENGE_FLOOR_RANGE 2
+// Farthest an agent can see, in cells: the length of the shots of its view.
+#define SCAVENGE_SIGHT_RADIUS 14
+// How far to either side of its heading an agent can see, in degrees.
+#define VIEW_HALF_ANGLE 70.0f
+// Line of sight shots fanned across an agent's view when it looks for somewhere to walk.
+#define VIEW_SHOT_COUNT 15
+// How close to facing the other way, in degrees, an agent must be to look again.
+#define VIEW_TURN_TOLERANCE 5.0f
 #define SCAVENGE_SCAN_STEPS 15                  // Simulation steps between two looks around.
 #define AGENT_TECHNICAL_ABILITY 1               // Gathering work an agent does per simulation step.
 #define GATHER_COST_SERVER 60                   // Gathering work needed to pick up one server block.
@@ -76,6 +87,21 @@
 #define STASH_HEIGHT_MAX (FLOOR_SIZE_Z - 2)     // Highest pile of items on one spot at home.
 #define STASH_ROW_COUNT 7                       // Rows of stash spots in a temple, from back to front.
 #define STASH_COLUMN_COUNT 12                   // Stash spots in each row.
+// Half the edge of the square every item model fits inside.
+#define ITEM_FOOTPRINT_RADIUS 0.15f
+// Tallest an item model can be, so that it passes for something carried.
+#define ITEM_MODEL_HEIGHT_MAX 0.30f
+// Half the edge of the square every equipment model fits inside. Equipment is
+// worn around an actor's body, so it may be wider than a carried item.
+#define EQUIPMENT_FOOTPRINT_RADIUS 0.40f
+// Tallest an equipment model can be.
+#define EQUIPMENT_MODEL_HEIGHT_MAX 0.60f
+// Amount a new item has: how much of it is left, from 0.0 to 1.0.
+#define ITEM_AMOUNT_START 1.0f
+// Quality a new item has, from 0.0 to 1.0.
+#define ITEM_QUALITY_START 1.0f
+// Items scattered over the roof.
+#define ITEM_SCATTER_COUNT 256
 
 // ----------------------------------------------------------------------------
 // Constants: world dimensions
@@ -162,7 +188,8 @@
 // Purpose:   Tuning of the route search and of movement between floors.
 // ----------------------------------------------------------------------------
 #define NAVIGATION_EXPANSION_BUDGET 20000                   // Search nodes after which no new search starts in a simulation step.
-#define NAVIGATION_FLOOR_COST 1.0f                          // Route cost of one floor change: navigation counts a floor as one block high.
+// Route cost of one floor change: the cells climbed, as on par with walking them.
+#define NAVIGATION_FLOOR_COST ((f32)FLOOR_SIZE_Z)
 
 // ----------------------------------------------------------------------------
 // Constants: actors
@@ -171,6 +198,8 @@
 #define ACTOR_DEFAULT_MOVE_SPEED 3.0f           // Agent walking speed, in cells per second.
 #define ACTOR_DEFAULT_TURN_SPEED 5.0f           // Agent turning rate (exponential smoothing rate).
 #define ACTOR_DEFAULT_JUMP_SPEED 28.0f          // Upward speed given by a jump, in cells per second.
+// Speed of climbing a ladder, in cells per second.
+#define LADDER_CLIMB_SPEED 6.0f
 #define JUDGE_DEFAULT_MOVE_SPEED 12.0f          // Judge walking speed, in cells per second.
 #define JUDGE_DEFAULT_TURN_SPEED 12.0f          // Judge turning rate (exponential smoothing rate).
 
@@ -179,7 +208,15 @@
 // Purpose:   Fixed properties of the art assets and of cube geometry.
 // ----------------------------------------------------------------------------
 #define FACE_TEXTURE_SIZE 64                    // Edge length of a block face texture, in pixels.
-#define ACTOR_TEXTURE_SIZE 128                  // Edge length of an actor texture, in pixels.
+// Pixels along one edge of a cell: the grid that the shape and the texture of every
+// ladder, item and actor model lie on, so that all their pixels render at one size.
+#define CELL_SIZE_IN_PIXELS FACE_TEXTURE_SIZE
+// Edge length of an actor texture, in pixels.
+#define ACTOR_TEXTURE_SIZE 256
+// Edge length of the ladder texture, in pixels.
+#define LADDER_TEXTURE_SIZE FACE_TEXTURE_SIZE
+// Edge length of an item texture, in pixels.
+#define ITEM_TEXTURE_SIZE 128
 #define FACE_COUNT_PER_VOXEL 6                  // Faces of a cube; equals DIRECTION_COUNT.
 #define VERTEX_COUNT_PER_FACE 4                 // Corners of a cube face.
 #define COORDINATES_PER_VERTEX 3                // Coordinates of a corner.

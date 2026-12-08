@@ -2,9 +2,9 @@
 // File:    src/core/types.h
 // Layer:   core
 // Purpose: Fixed-width scalar aliases and the small set of language-level
-//          helpers shared by every module. ANSI C89 has no <stdint.h>, so
-//          the exact-width types are taken from SDL, which already provides
-//          them on every platform the application targets.
+//          helpers shared by every module. The exact-width types are taken
+//          from SDL, which provides them on every platform the application
+//          targets.
 // ============================================================================
 
 #ifndef CORE_TYPES_H

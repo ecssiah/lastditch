@@ -31,7 +31,11 @@ struct Population;
 // Notes:    An actor in the middle of a floor change finishes it first: the
 //           request replaces the route when it lands.
 // ----------------------------------------------------------------------------
-void navigation_request(struct Population* population, s32 actor_id, s32 goal_x, s32 goal_y, s32 goal_floor);
+void navigation_request(struct Population *population,
+                        s32 actor_id,
+                        s32 goal_x,
+                        s32 goal_y,
+                        s32 goal_floor);
 
 // ----------------------------------------------------------------------------
 // Function: navigation_update
@@ -49,7 +53,9 @@ void navigation_request(struct Population* population, s32 actor_id, s32 goal_x,
 //           budget counts work rather than time so that the simulation stays
 //           deterministic.
 // ----------------------------------------------------------------------------
-void navigation_update(const struct World* world, struct Population* population, s32 expansion_budget);
+void navigation_update(const struct World *world,
+                       struct Population *population,
+                       s32 expansion_budget);
 
 // ----------------------------------------------------------------------------
 // Function: navigation_follow
@@ -63,7 +69,7 @@ void navigation_update(const struct World* world, struct Population* population,
 // Writes:   population.path; actor.velocity, actor.rotation_target[AXIS_Z],
 //           actor.is_kinematic, and actor.position during a floor change
 // ----------------------------------------------------------------------------
-void navigation_follow(struct Population* population);
+void navigation_follow(struct Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: navigation_link_middle
@@ -78,6 +84,9 @@ void navigation_follow(struct Population* population);
 // Reads:    link.position, link.axis, link.link_type
 // Writes:   x, y
 // ----------------------------------------------------------------------------
-void navigation_link_middle(const LinkTable* link, s32 link_row, f32* x, f32* y);
+void navigation_link_middle(const LinkTable *link,
+                            s32 link_row,
+                            f32 *x,
+                            f32 *y);
 
 #endif

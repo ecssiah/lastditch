@@ -14,6 +14,7 @@
 #include "core/color.h"
 #include "core/geometry.h"
 #include "core/types.h"
+#include "platform/platform.h"
 
 // ----------------------------------------------------------------------------
 // Table:    DebugVertexTable
@@ -31,7 +32,7 @@ typedef struct DebugVertexTable
 {
     s32 row_count;                  // Number of vertices stored; always even.
     s32 row_capacity;               // Number of vertices the column can hold.
-    DebugVertex* vertex;            // End point position and color, in GPU layout.
+    DebugVertex *vertex;            // End point position and color, in GPU layout.
 } DebugVertexTable;
 
 // ----------------------------------------------------------------------------
@@ -42,6 +43,8 @@ typedef struct Debug
 {
     DebugVertexTable line;          // The lines of the overlay.
     s32 static_row_count;           // Rows of line that debug_init filled and debug_update keeps.
+    // Non-zero while the debug text and lines are shown.
+    int is_visible;
 } Debug;
 
 // ----------------------------------------------------------------------------
@@ -54,9 +57,23 @@ typedef struct Debug
 // Returns:  nothing
 // Reads:    world.area, world.link, world.area_floor_index,
 //           world.area_link_index
-// Writes:   debug.line
+// Writes:   debug.line, debug.is_visible
 // ----------------------------------------------------------------------------
-void debug_init(Debug* debug, const World* world);
+void debug_init(Debug *debug,
+                const World *world);
+
+// ----------------------------------------------------------------------------
+// Function: debug_update_visibility
+// Purpose:  Shows or hides the debug text and lines when the ~ key is pressed.
+//           Holding the key changes them only once.
+// Params:   debug    - debug state
+//           platform - source of the button state
+// Returns:  nothing
+// Reads:    platform: BUTTON_TYPE_GRAVE
+// Writes:   debug.is_visible
+// ----------------------------------------------------------------------------
+void debug_update_visibility(Debug *debug,
+                             const Platform *platform);
 
 // ----------------------------------------------------------------------------
 // Function: debug_update
@@ -70,7 +87,8 @@ void debug_init(Debug* debug, const World* world);
 // Reads:    population.path, actor.position
 // Writes:   debug.line
 // ----------------------------------------------------------------------------
-void debug_update(Debug* debug, const Population* population);
+void debug_update(Debug *debug,
+                  const Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: debug_quit
@@ -80,6 +98,6 @@ void debug_update(Debug* debug, const Population* population);
 // Reads:    debug
 // Writes:   debug
 // ----------------------------------------------------------------------------
-void debug_quit(Debug* debug);
+void debug_quit(Debug *debug);
 
 #endif

@@ -48,6 +48,9 @@ extern const Color COLOR_MAGENTA;
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Color color_make(f32 r, f32 g, f32 b, f32 a);
+Color color_make(f32 r,
+                 f32 g,
+                 f32 b,
+                 f32 a);
 
 #endif

@@ -65,7 +65,7 @@ typedef char BlockTypeCapacityCheck[BLOCK_TYPE_COUNT <= 256 ? 1 : -1];
 // Order:     rows in FaceTypeId order
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const char* const FACE_TYPE_NAME[FACE_TYPE_COUNT];
+extern const char *const FACE_TYPE_NAME[FACE_TYPE_COUNT];
 
 // ----------------------------------------------------------------------------
 // Reference: BLOCK_TYPE_NAME
@@ -74,7 +74,7 @@ extern const char* const FACE_TYPE_NAME[FACE_TYPE_COUNT];
 // Order:     rows in BlockTypeId order
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const char* const BLOCK_TYPE_NAME[BLOCK_TYPE_COUNT];
+extern const char *const BLOCK_TYPE_NAME[BLOCK_TYPE_COUNT];
 
 // ----------------------------------------------------------------------------
 // Reference: BLOCK_FACE_TYPE

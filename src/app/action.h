@@ -51,7 +51,7 @@ extern const WorkRecord WORK_TABLE[WORK_COUNT];
 // Reads:    nothing
 // Writes:   action
 // ----------------------------------------------------------------------------
-void action_init(Action* action);
+void action_init(Action *action);
 
 // ----------------------------------------------------------------------------
 // Function: action_update
@@ -64,7 +64,9 @@ void action_init(Action* action);
 // Reads:    WORK_TABLE
 // Writes:   action.tick_count, and whatever the due work functions write
 // ----------------------------------------------------------------------------
-void action_update(Action* action, World* world, Population* population);
+void action_update(Action *action,
+                   World *world,
+                   Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: action_is_due
@@ -76,7 +78,8 @@ void action_update(Action* action, World* world, Population* population);
 // Reads:    action.tick_count, work
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int action_is_due(const Action* action, const WorkRecord* work);
+int action_is_due(const Action *action,
+                  const WorkRecord *work);
 
 // ----------------------------------------------------------------------------
 // Function: work_tasks
@@ -87,7 +90,8 @@ int action_is_due(const Action* action, const WorkRecord* work);
 // Reads:    see task_update
 // Writes:   see task_update
 // ----------------------------------------------------------------------------
-void work_tasks(World* world, Population* population);
+void work_tasks(World *world,
+                Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: work_navigate
@@ -99,7 +103,8 @@ void work_tasks(World* world, Population* population);
 // Reads:    see navigation_update
 // Writes:   see navigation_update
 // ----------------------------------------------------------------------------
-void work_navigate(World* world, Population* population);
+void work_navigate(World *world,
+                   Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: work_follow
@@ -110,7 +115,8 @@ void work_navigate(World* world, Population* population);
 // Reads:    see navigation_follow
 // Writes:   see navigation_follow
 // ----------------------------------------------------------------------------
-void work_follow(World* world, Population* population);
+void work_follow(World *world,
+                 Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: work_orient
@@ -124,7 +130,8 @@ void work_follow(World* world, Population* population);
 //           actor.orientation
 // Writes:   actor.movement_yaw, actor.orientation
 // ----------------------------------------------------------------------------
-void work_orient(World* world, Population* population);
+void work_orient(World *world,
+                 Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: work_move
@@ -137,6 +144,7 @@ void work_orient(World* world, Population* population);
 //           actor.collider_radius, actor.collision_enabled, actor.is_kinematic
 // Writes:   actor.velocity, actor.position, actor.is_grounded
 // ----------------------------------------------------------------------------
-void work_move(World* world, Population* population);
+void work_move(World *world,
+               Population *population);
 
 #endif

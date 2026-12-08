@@ -33,12 +33,13 @@ const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
     // page             text    action
     { MENU_PAGE_SYSTEM, "Quit", MENU_ACTION_QUIT },
     { MENU_PAGE_RULE,   "Gather Home", MENU_ACTION_RULE_GATHER_HOME },
-    { MENU_PAGE_RULE,   "Scavenge Resources", MENU_ACTION_RULE_SCAVENGE }
+    { MENU_PAGE_RULE,   "Scavenge Resources", MENU_ACTION_RULE_SCAVENGE },
+    { MENU_PAGE_RULE,   "Collect Items", MENU_ACTION_RULE_COLLECT_ITEMS }
 };
 
 // Documented in src/app/menu.h.
 void
-menu_init(Menu* menu)
+menu_init(Menu *menu)
 {
     menu->is_open = false;
     menu->page = MENU_PAGE_JUDGE;
@@ -49,7 +50,8 @@ menu_init(Menu* menu)
 
 // Documented in src/app/menu.h.
 MenuLayout
-menu_get_layout(const f32 width, const f32 height)
+menu_get_layout(const f32 width,
+                const f32 height)
 {
     MenuLayout layout;
 
@@ -73,18 +75,19 @@ menu_get_layout(const f32 width, const f32 height)
 
 // Documented in src/app/menu.h.
 MenuRect
-menu_get_button_rect(const s32 button, const f32 width, const f32 height)
+menu_get_button_rect(const s32 button,
+                     const f32 width,
+                     const f32 height)
 {
     const MenuLayout layout = menu_get_layout(width, height);
     s32 position = 0;
-    s32 row;
-    MenuRect rect;
 
-    for (row = 0; row < button; ++row)
+    for (s32 row = 0; row < button; ++row)
     {
         position += MENU_BUTTON_TABLE[row].page == MENU_BUTTON_TABLE[button].page;
     }
 
+    MenuRect rect;
     rect.x = layout.page.x + MENU_CONTENT_INSET;
     rect.y = layout.page.y + MENU_CONTENT_TOP + (f32)position * (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
     rect.width = MENU_BUTTON_WIDTH;
@@ -104,11 +107,10 @@ menu_get_button_rect(const s32 button, const f32 width, const f32 height)
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static s32
-menu_find_hover_button(const Menu* menu, const Platform* platform)
+menu_find_hover_button(const Menu *menu,
+                       const Platform *platform)
 {
-    s32 row;
-
-    for (row = 0; row < MENU_BUTTON_COUNT; ++row)
+    for (s32 row = 0; row < MENU_BUTTON_COUNT; ++row)
     {
         if (MENU_BUTTON_TABLE[row].page == menu->page)
         {
@@ -127,10 +129,9 @@ menu_find_hover_button(const Menu* menu, const Platform* platform)
 
 // Documented in src/app/menu.h.
 void
-menu_update(Menu* menu, const Platform* platform)
+menu_update(Menu *menu,
+            const Platform *platform)
 {
-    s32 page;
-
     menu->action = MENU_ACTION_NONE;
 
     if (platform_button_is_pressed(platform, BUTTON_TYPE_TAB))
@@ -146,7 +147,7 @@ menu_update(Menu* menu, const Platform* platform)
         return;
     }
 
-    for (page = 0; page < MENU_PAGE_COUNT; ++page)
+    for (s32 page = 0; page < MENU_PAGE_COUNT; ++page)
     {
         if (platform_button_is_pressed(platform, MENU_PAGE_TABLE[page].button) && menu->page != (MenuPageType)page)
         {

@@ -26,11 +26,11 @@ typedef struct AreaTable
     s32 row_capacity;                   // Number of rows the columns can hold.
     u32 revision;                       // Incremented by every insert and delete ...
     Sequence id_sequence;               // Issues area_id values.
-    s32* area_id;                       // [PK] Key of the area.
-    u8* area_type;                      // AreaType of the area.
-    s32* floor_number;                  // Floor the area lies on ...
-    s32* bounds_min[AREA_AXIS_COUNT];   // Inclusive lower corner, one column per axis.
-    s32* bounds_max[AREA_AXIS_COUNT];   // Exclusive upper corner, one column per axis.
+    s32 *area_id;                       // [PK] Key of the area.
+    u8 *area_type;                      // AreaType of the area.
+    s32 *floor_number;                  // Floor the area lies on ...
+    s32 *bounds_min[AREA_AXIS_COUNT];   // Inclusive lower corner, one column per axis.
+    s32 *bounds_max[AREA_AXIS_COUNT];   // Exclusive upper corner, one column per axis.
 } AreaTable;
 ```
 
@@ -50,6 +50,10 @@ explicit.
   `Quaternion` values.
 * Tables whose row layout is dictated by the GPU (vertex tables) have a
   single column of a `Record` struct in exactly the layout that is uploaded.
+* Items are a fat struct: `Item` holds every stat any item has, a stat that means
+  nothing to a type stays zero, and `ItemTable` and `InventoryTable` store it as a
+  single column. An item is always moved whole, between tables, by plain copy, so
+  a new characteristic is one new member of `Item`.
 
 ### Keys
 
@@ -142,6 +146,8 @@ table: each row names a system, how often it runs and with which phase.
 | `AreaFloorIndex` | Index | `floor_number` | area rows grouped by floor | "Which areas lie on floor F?" |
 | `AreaLinkIndex` | Index | area row | link rows grouped by area | "Which links touch area A?" — the many-to-many relation between areas and links. |
 | `AreaChangeSet` | Table (staging) | `area_id` | staged inserts, staged deletes | Used by the layout passes. |
+| `LadderTable` | Table | row | `x`, `y`, `z_min`, `z_max` | The ladders of the vertical links. Models, not part of `CellTable`. |
+| `ItemTable` | Table | `item_id` (surrogate, clustered) | `item`, `position[x,y,z]` | Items lying anywhere on a floor. They are not blocks: they are off the cell grid, a cell can hold several, and agents walk through them. |
 
 ```
  BLOCK_TYPE_NAME ──< CellTable.block_type              AreaTable ──< LinkTable.area_1_id
@@ -154,8 +160,10 @@ table: each row names a system, how often it runs and with which phase.
 
 | Table | Kind | Key | Columns | Notes |
 | --- | --- | --- | --- | --- |
-| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic`, `held_block` [FK → block types], `technical_ability` | Everything that moves. An actor holds at most one block, drawn in front of it. |
-| `TaskTable` | Table | `actor_id` [FK → actor] | `task_count`; per task: `type`, `phase`, `x`, `y`, `floor_number`, `counter` | The ordered tasks of each actor that steers itself. Membership replaces a type test: the judge has no row, so the task system never sees it. |
+| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic`, `held_block` [FK → block types], `technical_ability`, `climb_direction` | Everything that moves. An actor holds at most one block, drawn in front of it. |
+| `TaskTable` | Table | `actor_id` [FK → actor] | `task_count`; per task: `type`, `phase`, `x`, `y`, `floor_number`, `counter`, `item_id` [FK → item] | The ordered tasks of each actor that steers itself. Membership replaces a type test: the judge has no row, so the task system never sees it. |
+| `InventoryTable` | Table | `actor_id` [FK → actor] | `item_count`; `INVENTORY_CAPACITY` entries of `item` per row | What each actor carries, in the order it was picked up. Every actor has a row, the judges too. |
+| `EquipmentTable` | Table | `actor_id` [FK → actor] | `EQUIPMENT_SLOT_COUNT` entries of `is_worn` and `item` per row | What each actor wears, by slot. Every actor has a row, the judge too. |
 | `PathTable` | Table | `actor_id` [FK → actor] | status, stage, goal, corridor of links, waypoints, floor change and progress state | One route per actor that steers itself. The waypoints are consolidated from the corridor; they are what the actor walks and what the overlay draws. |
 
 `Population.nation_rule` holds the rule each nation is under, keyed by nation
@@ -173,13 +181,16 @@ freely.
 | `BLOCK_TYPE_NAME` | `BlockTypeId` | name | defined in `data/block_types.def` |
 | `BLOCK_FACE_TYPE` | (`BlockTypeId`, `Direction`) | face type shown on each side | defined in `data/block_types.def` |
 | `NATION_TYPE_NAME`, `NATION_TEXTURE_NAME`, `NATION_DIRECTION` | `NationTypeId` | name, actor texture, side of the tower: the source of every position in the nation's territory | defined in `data/nation_types.def` |
+| `ITEM_TYPE_NAME`, `ITEM_DISPLAY_NAME`, `ITEM_DESCRIPTION`, `ITEM_CATEGORY`, `ITEM_EQUIPMENT_SLOT` | `ItemType` | base name of its model, name and short description of a new item, what it is for and the slot it is worn in | `src/app/data/item.c` |
+| `ITEM_TEXTURE_NAME` | item texture layer | base name of the layer's image | `src/app/data/item.c` |
+| `EQUIPMENT_SLOT_HEIGHT` | `EquipmentSlot` | height of what the slot holds, above the wearer's center | `src/app/data/item.c` |
 | `NATION_SPAWN_ORDER` | row | the order in which nations' agents spawn | `src/app/data/nation.c` |
 | `DIRECTION_NORMAL`, `DIRECTION_OPPOSITE`, `DIRECTION_STRIDE`, `DIRECTION_NAME` | `Direction` | cell offset, opposite direction, cell index stride, name | `src/app/data/direction.c` |
 | `SECTION_TABLE` | `SectionType` | origin, size and area type of the 25 sections of a tower floor | `src/app/data/blueprint.c` |
 | `AREA_STRUCTURE_TABLE` | (`area_type`, position) | block-writing operations that build an area of each type | `src/app/data/blueprint.c` |
 | `TERRITORY_TABLE` | `nation_type` | blocks of each nation's temple | `src/app/data/blueprint.c` |
 | `PLATFORM_STAMP_TABLE` | row | blocks of a platform, in the nation's frame | `src/app/data/blueprint.c` |
-| `TEST_AREA_TABLE`, `TEST_BLOCK_TABLE` | row / coordinate | the test areas and sample blocks on the roof | `src/app/data/blueprint.c` |
+| `TEST_BLOCK_TABLE` | coordinate | the sample blocks on the roof | `src/app/data/blueprint.c` |
 | `CONTENT_BLOCK_TABLE` | (`content_level`, `block_type`) | block types of room content per level | `src/app/data/blueprint.c` |
 | `WORK_TABLE` | row | the simulation schedule: frequency, phase, system | `src/app/action.c` |
 | `PLATFORM_KEY_BINDING_TABLE`, `PLATFORM_MOUSE_BINDING_TABLE` | scancode / mouse button | which physical input drives which `ButtonType` | `src/platform/platform.c` |
@@ -205,6 +216,8 @@ freely.
 | `SectorQuadTable` | Staging | (local x, y, z, direction) | visible faces of the sector being meshed | `VoxelContext` |
 | `VoxelVertexTable` | Staging | row | packed vertices of the sector being meshed | `VoxelContext` |
 | `BlockGpuTable` | Table | block type (implicit) | one uploaded cube and its vertex count per block type | `VoxelContext` |
+| `ModelContext.ladder_buffer` | State | – | one cell of ladder, drawn per cell | `ModelContext` |
+| `ItemModelGpuTable` | Table | item type (implicit) | vertex buffer, vertex count per item type | `ModelContext` |
 | `ModelVertexTable` | Staging | row | vertices of the model being loaded | `ModelContext` |
 | `SectorGpuTable` | Table | sector index (implicit) | vertex buffer and vertex count per sector | `VoxelContext` |
 | `ModelGpuTable` | Table | nation type (implicit) | texture layer, vertex buffer, vertex count per nation | `ModelContext` |
@@ -218,11 +231,11 @@ Simulation systems, in the order `WORK_TABLE` runs them within a step:
 
 | System | Runs | Reads | Writes |
 | --- | --- | --- | --- |
-| `work_tasks` (`task_update`) | every step | `TaskTable`, `Population.nation_rule`, `PathTable`, actor `position`, `held_block`, `technical_ability`, the world's areas and cells | `TaskTable`, actor `held_block`, `PathTable`, `Population.random`, blocks through `held_block_pick_up` and `held_block_place` |
+| `work_tasks` (`task_update`) | every step | `TaskTable`, `Population.nation_rule`, `PathTable`, `InventoryTable`, `ItemTable`, actor `position`, `held_block`, `technical_ability`, the world's areas and cells | `TaskTable`, actor `held_block`, `PathTable`, `Population.random`, blocks through `held_block_pick_up` and `held_block_place`, `ItemTable` and `InventoryTable` through `item_pick_up` |
 | `work_navigate` (`navigation_update`) | every step | world areas, links, cells; actor `position`; `PathTable` | `PathTable`, `NavigationSearch` |
 | `work_follow` (`navigation_follow`) | every step | world areas, links, cells; actor `position`, `move_speed`, `is_grounded`; `PathTable` | `PathTable`; actor `velocity`, `rotation_target[z]`, `is_kinematic`, and `position` during a floor change |
 | `work_orient` | every step | actor `turn_speed`, `rotation_target`, `movement_yaw`, `orientation` | actor `movement_yaw`, `orientation` |
-| `work_move` (`physics_update_actor`) | every step | `CellTable.block_type`; actor `velocity`, `position`, `collider_radius`, `collision_enabled` | actor `velocity`, `position`, `is_grounded` |
+| `work_move` (`physics_update_actor`) | every step | `CellTable.block_type`, `LadderTable`; actor `velocity`, `position`, `collider_radius`, `collision_enabled`, `climb_direction` | actor `velocity`, `position`, `is_grounded` |
 
 Per-frame systems, in the order `app_update` runs them:
 
@@ -231,8 +244,9 @@ Per-frame systems, in the order `app_update` runs them:
 | `platform_begin_frame` | SDL events and clock; the binding tables | `Platform` |
 | `action_update` | `WORK_TABLE` | `Action.tick_count`, plus the due systems above |
 | `menu_update` | `Platform` buttons; `MENU_PAGE_TABLE` | `Menu` |
+| `debug_update_visibility` | `Platform` buttons | `Debug.is_visible` |
 | `control_update` | `Platform` buttons and pointer; the possessed actor's row | `Control`; the possessed actor's `velocity`, `rotation_target`, `move_speed` |
-| `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`, `held_block`; `PathTable`; `World.sector_dirty`; GPU tables | `ScreenLabelTable`, `ScreenPanelTable`, `DebugVertexTable` route rows, text and panel staging tables, dynamic GPU buffers |
+| `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`, `held_block`; `ItemTable`; `InventoryTable`; `EquipmentTable`; `PathTable`; `World.sector_dirty`; GPU tables | `ScreenLabelTable`, `ScreenPanelTable`, `DebugVertexTable` route rows, text and panel staging tables, dynamic GPU buffers |
 
 World generation (`world_init`) is a pipeline of passes over the world
 database; each pass is a function in `src/app/world.c`:
@@ -244,7 +258,7 @@ database; each pass is a function in `src/app/world.c`:
 | 3 | `world_layout_tower_areas` | `SECTION_TABLE` | `AreaTable` (via `AreaChangeSet`), `World.random` |
 | 4 | `world_layout_roof_areas` | – | `AreaTable` |
 | 5 | `world_layout_elevator_areas` | `AreaTable` | `AreaTable` (via `world_place_area`) |
-| 6 | `world_setup_test_area` | `TEST_AREA_TABLE`, `TEST_BLOCK_TABLE` | `AreaTable`, `CellTable.block_type` |
+| 6 | `world_place_test_blocks` | `TEST_BLOCK_TABLE` | `CellTable.block_type` |
 | 7 | `world_layout_territory` × 4 | `TERRITORY_TABLE`, `NATION_DIRECTION`, `PLATFORM_STAMP_TABLE` | `AreaTable`, `CellTable.block_type` |
 | 8 | `area_floor_index_build` | `AreaTable` | `AreaFloorIndex` |
 | 9 | `world_calculate_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
@@ -255,6 +269,10 @@ database; each pass is a function in `src/app/world.c`:
 | 14 | `world_place_content` × 6 | `AreaTable`, `CONTENT_BLOCK_TABLE` | `CellTable.block_type`, `World.random` |
 | 15 | `area_link_index_build` | `AreaTable`, `LinkTable` | `AreaLinkIndex` |
 | 16 | `world_calculate_direction_masks` | `CellTable.block_type`, direction tables | `CellTable.direction_mask` |
+
+`app_init` then calls `item_scatter`, which reads the finished world and fills
+`ItemTable`. It is not a generation pass: it draws from its own stream, seeded with
+`ITEM_SEED`, so it changes nothing that generation or spawning produce.
 
 After `world_init` returns, areas and links are read-only. Blocks change only
 through `world_edit_block`, which keeps the direction masks correct and flags the
@@ -274,12 +292,30 @@ room needs a shared border of at least `ROOM_LINK_BORDER_MIN` cells, because a
 shorter one would open a door into a wall.
 
 Floors are joined only by vertical links, which join a floor directly to the one
-above it at one cell column. Navigation counts a floor as one block high: a floor
-change costs and takes the same as walking one cell, and no link stores a height.
+above it at one cell column. In the graph such a link is a single step with no way off
+it to any other level. In distance it is the `FLOOR_SIZE_Z` cells it really climbs: a
+floor change costs and takes the same as walking that many cells, so an agent crosses
+each cell at the same speed vertically as horizontally. No link stores a height.
 The actor is interpolated between the two levels. The elevator is six such links
-at the column of its `BLOCK_TYPE_LADDER` blocks, one cell into the open shaft at
-the middle of its south edge. They are the only links between the lower floors and
-between those floors and the roof.
+at one column, one cell into the open shaft at the middle of its south edge. They are
+the only links between the lower floors and between those floors and the roof.
+
+### Ladders
+
+Every vertical link gets a ladder along its whole stretch from `world_add_vertical_link`,
+and links that join end to end in a column share one row of `LadderTable`. A ladder
+reaches `WALK_CLEARANCE_Z` cells above its top floor, so that an actor walking in at
+that level touches it. Ladders are models, drawn once per cell: they are not in
+`CellTable`, so nothing collides with them. `world_is_standable` counts a ladder as
+holding an actor at a floor's level, which is what makes the link's column walkable.
+
+An actor whose collider overlaps a ladder has no gravity. It stays at the height it
+arrived at and counts as grounded, and it moves vertically only as
+`ActorTable.climb_direction` says: `E` and `Q` set this for the player. Climbing up
+stops with its feet level with the top floor. Walking until the collider no longer
+overlaps the ladder lets go, and a floor must be under it by then or it falls. An agent
+crosses by the floor change described above, and is held the same way on either side of
+it. Wandering never chooses a ladder's cell as a goal, and no item lies on one.
 
 ### Nation positions
 
@@ -302,11 +338,15 @@ with the tasks before it; everything else is dropped. Only stashing a block fini
 today. Whatever stays is finished first, and the new rule's tasks follow when the
 list runs out. Rules never need to know what an agent was doing.
 
-Both rules start the same way: an agent holding a block plans to put it away.
-Otherwise Gather Home plans a walk close to home and a pause, and Scavenge Resources
-plans going down to the floor `SCAVENGE_FLOOR_RANGE` below the roof and searching it.
-The search looks for a server block within `SCAVENGE_SIGHT_RADIUS`, with a line of
-sight in the walking layer, and is then replaced by walking beside the block and
+Gather Home and Scavenge Resources start the same way: an agent holding a block plans
+to put it away. Otherwise Gather Home plans a walk straight home if the agent is away,
+or a leg of wandering if it is within `NATION_WANDER_RADIUS` of home, and a pause.
+Wandering looks for where to walk just as a search does, described under Items and
+inventories, with its shots stopping at that distance from home. Scavenge Resources
+plans searching one of the `SCAVENGE_FLOOR_RANGE` floors below the roof: the one the
+agent is on if it can, or else a random one that it goes down to first.
+The search looks for a server block in the agent's view, described under Items and
+inventories, and is then replaced by walking beside the block and
 gathering it. Gathering adds `technical_ability` per step until it reaches
 `block_get_gather_cost`, then picks up the stack's top block. The list is then empty,
 so the rule's next plan is to put that block away.
@@ -325,7 +365,79 @@ a single value, so an actor can never hold two. A block moves between the world 
 an actor's hands only through `held_block_pick_up` and `held_block_place`, which
 leave everything unchanged when the move is not possible. `render_draw_held_blocks`
 draws it in front of the actor. It has nothing to do with personal possessions,
-which do not exist yet.
+which are the items below.
+
+### The pixel grid
+
+Blocks are textured at 64 pixels to a cell, `CELL_SIZE_IN_PIXELS`, and drawn with nearest
+filtering. Ladder, item and actor models are built as if the world had a sub-cell of one
+such pixel: their corners and texture coordinates fall on whole pixels, their faces are
+axis aligned, and every pixel of surface has exactly one texel, so that all their pixels
+render at the size of a block's. A texture may be larger than 64 texels to hold more
+faces; only the ratio matters.
+
+The grid describes models, not where they are. Actors walk and items lie at any real
+position, with no snapping. Worn equipment is the exception: it shares its wearer's
+center and heading and stands `EQUIPMENT_SLOT_HEIGHT`, a whole number of pixels, above
+its center, so its pixels stay lined up with the actor's as the actor moves.
+
+### Items and inventories
+
+An item is a personal possession. Its category says what it is for: a ration, water
+and fuel are usable, and a judge hat is equipment. Every item has a name, a
+short description, and an amount and a quality that `item_make` holds between
+0.0 and 1.0. New items start with both at 1.0. Models of usable items are small enough to pass for things
+carried on the person: each fits inside `ITEM_FOOTPRINT_RADIUS` and `ITEM_MODEL_HEIGHT_MAX`.
+Every actor can carry `INVENTORY_CAPACITY` items in `InventoryTable`, each
+taking one entry. Items are unique and never stack: two of a kind take two entries. This is entirely
+separate from `held_block`: an agent can carry four items and hold a block.
+
+Every actor has a body with `EQUIPMENT_SLOT_COUNT` slots in `EquipmentTable`; the only
+slot so far is the head. A worn item is in its slot and takes up no inventory entry.
+`item_equip` moves equipment from an inventory to its slot, and refuses, changing
+nothing, when the item is not equipment or the slot is taken. `render_draw_equipment`
+draws what actors wear, except on the actor the camera looks out of.
+
+Every nation has one judge, told apart from its agents by its hat. The player embodies
+the Lion judge, `Population.judge_id`. The others stand at their nations' homes, which
+are never stash spots, and do nothing yet: like the player's judge, they have no task
+row. Judge hats are never scattered: `population_init`
+makes one for each judge, in the color of its nation, already on its head. There is
+one item type for all of them: `Item.nation_type` sets the color, through
+`item_get_texture_layer`.
+
+The Judge page of the menu lists what the player's judge wears, by slot, and what it
+carries, by inventory entry. `screen_draw_judge_page` rebuilds the list every frame
+from `EquipmentTable` and `InventoryTable`.
+
+`item_scatter` places `ITEM_SCATTER_COUNT` items of random usable type at random
+points of the roof: positions are real numbers, not cells. An item lies only where its
+whole footprint fits on walkable ground of an area, clear of other items and of stash
+spots, so that an agent can reach it and no pile ever buries it. An item moves from the
+world to an inventory only through `item_pick_up`, which also logs what the agent now
+carries: a topic line about the agent and an indented line per item.
+
+Collect Items is a rule for testing. An agent under it plans to search the roof,
+coming up from wherever it is, whether or not it holds a block. The search looks for
+the nearest item in the agent's view, and moves on until it sees one, as described
+below. It is then replaced by going for it: walking to the cell it lies in and picking it up. The list is
+then empty, so the rule's next plan is to look for another. An agent with a full
+inventory does what it would do under Gather Home.
+
+A search, for items or for resources, is driven by what the agent sees ahead of it. Its
+view reaches `SCAVENGE_SIGHT_RADIUS` cells and `VIEW_HALF_ANGLE` degrees to either side
+of its heading, and `scavenge_can_see` is the one test of what lies in it. To choose
+where to walk, `scavenge_wander` shoots a fan of `VIEW_SHOT_COUNT` lines of sight across
+that view. Each shot runs until it meets anything an agent cannot walk on, and the agent
+walks to the far end of a random one of those that got anywhere. If none did, it turns
+to face the other way and shoots again. If there is still nowhere to go, the search
+becomes `TASK_TYPE_IDLE`: the agent stands still until a new rule is given. It keeps no
+memory of where it has been.
+
+Agents compete for items, so nobody reserves one. Any number can go for the same item.
+The task holds the item's key and checks each step that it still exists; when another
+agent takes it first, the task cancels at once, drops the route and the agent searches
+again.
 
 ### How a route is made
 

@@ -22,7 +22,7 @@ const NationType NATION_SPAWN_ORDER[NATION_TYPE_COUNT] =
 IVec3
 nation_get_home(const NationType nation_type)
 {
-    const s32* normal = DIRECTION_NORMAL[NATION_DIRECTION[nation_type]];
+    const s32 *normal = DIRECTION_NORMAL[NATION_DIRECTION[nation_type]];
 
     return ivec3_make(
         WORLD_CENTER_S32 + normal[AXIS_X] * NATION_HOME_OFFSET,
@@ -34,12 +34,12 @@ nation_get_home(const NationType nation_type)
 // Documented in src/app/data/nation.h.
 IBounds2
 nation_get_layout_bounds(const NationType nation_type,
-			 const s32 depth_min,
-			 const s32 depth_max,
-			 const s32 along_min,
-			 const s32 along_max)
+                         const s32 depth_min,
+                         const s32 depth_max,
+                         const s32 along_min,
+                         const s32 along_max)
 {
-    const s32* normal = DIRECTION_NORMAL[NATION_DIRECTION[nation_type]];
+    const s32 *normal = DIRECTION_NORMAL[NATION_DIRECTION[nation_type]];
     const s32 along_x = -normal[AXIS_Y];
     const s32 along_y = normal[AXIS_X];
 

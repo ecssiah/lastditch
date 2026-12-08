@@ -43,7 +43,8 @@ typedef struct Random
 // Reads:    arguments only
 // Writes:   random
 // ----------------------------------------------------------------------------
-void random_seed(Random* random, u32 seed);
+void random_seed(Random *random,
+                 u32 seed);
 
 // ----------------------------------------------------------------------------
 // Function: random_next_u32
@@ -53,7 +54,7 @@ void random_seed(Random* random, u32 seed);
 // Reads:    random
 // Writes:   random
 // ----------------------------------------------------------------------------
-u32 random_next_u32(Random* random);
+u32 random_next_u32(Random *random);
 
 // ----------------------------------------------------------------------------
 // Function: random_uniform_s32
@@ -68,7 +69,9 @@ u32 random_next_u32(Random* random);
 //           so the number of raw draws consumed varies. No draw is consumed
 //           when min equals max.
 // ----------------------------------------------------------------------------
-s32 random_uniform_s32(Random* random, s32 min, s32 max);
+s32 random_uniform_s32(Random *random,
+                       s32 min,
+                       s32 max);
 
 // ----------------------------------------------------------------------------
 // Function: random_uniform_f32
@@ -82,6 +85,8 @@ s32 random_uniform_s32(Random* random, s32 min, s32 max);
 // Writes:   random
 // Notes:    Consumes exactly one raw draw.
 // ----------------------------------------------------------------------------
-f32 random_uniform_f32(Random* random, f32 min, f32 max);
+f32 random_uniform_f32(Random *random,
+                       f32 min,
+                       f32 max);
 
 #endif

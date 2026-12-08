@@ -33,9 +33,11 @@
 // Writes:   control.input
 // ----------------------------------------------------------------------------
 static void
-control_gather_inputs(Control* control, const Platform* platform, const int input_enabled)
+control_gather_inputs(Control *control,
+                      const Platform *platform,
+                      const int input_enabled)
 {
-    Inputs* input = &control->input;
+    Inputs *input = &control->input;
 
     input->move = vec3_make(0.0f, 0.0f, 0.0f);
     input->rotate = vec2_make(0.0f, 0.0f);
@@ -126,9 +128,9 @@ control_clamp_pitch(const f32 pitch)
 // Writes:   control.position, control.rotation, control.orientation
 // ----------------------------------------------------------------------------
 static void
-control_drive(Control* control)
+control_drive(Control *control)
 {
-    const Inputs* input = &control->input;
+    const Inputs *input = &control->input;
 
     const Vec3 direction = vec3_add(
         vec3_add(
@@ -158,19 +160,22 @@ control_drive(Control* control)
 // Function: control_drive_actor
 // Purpose:  Steers the possessed actor: sets its horizontal velocity from
 //           the movement intent relative to its heading, turns its rotation
-//           target with the pointer and starts a jump when requested.
+//           target with the pointer, starts a jump when requested and sets which
+//           way it climbs a ladder it touches.
 // Params:   control - control state
 //           actor   - actor table that holds the possessed actor
 //           row     - row of the possessed actor
 // Returns:  nothing
 // Reads:    control.input; actor.movement_yaw, actor.move_speed,
 //           actor.is_grounded
-// Writes:   actor.velocity, actor.rotation_target
+// Writes:   actor.velocity, actor.rotation_target, actor.climb_direction
 // ----------------------------------------------------------------------------
 static void
-control_drive_actor(const Control* control, ActorTable* actor, const s32 row)
+control_drive_actor(const Control *control,
+                    ActorTable *actor,
+                    const s32 row)
 {
-    const Inputs* input = &control->input;
+    const Inputs *input = &control->input;
 
     const Vec3 movement_rotation = vec3_make(0.0f, 0.0f, actor->movement_yaw[row]);
     const Vec3 forward = rotation_get_forward(movement_rotation);
@@ -187,6 +192,7 @@ control_drive_actor(const Control* control, ActorTable* actor, const s32 row)
 
     actor->velocity[AXIS_X][row] = velocity.x;
     actor->velocity[AXIS_Y][row] = velocity.y;
+    actor->climb_direction[row] = input->move.z;
 
     actor->rotation_target[AXIS_Z][row] -= CAMERA_SENSITIVITY_X * input->rotate.x;
     actor->rotation_target[AXIS_X][row] -= CAMERA_SENSITIVITY_Y * input->rotate.y;
@@ -210,7 +216,9 @@ control_drive_actor(const Control* control, ActorTable* actor, const s32 row)
 // Writes:   control.position, control.rotation, control.orientation
 // ----------------------------------------------------------------------------
 static void
-control_sync_to_actor(Control* control, const ActorTable* actor, const s32 row)
+control_sync_to_actor(Control *control,
+                      const ActorTable *actor,
+                      const s32 row)
 {
     const Vec3 eye_offset = vec3_make(0.0f, 0.0f, CONTROL_EYE_HEIGHT);
 
@@ -228,12 +236,13 @@ control_sync_to_actor(Control* control, const ActorTable* actor, const s32 row)
 //           population - population that holds the judge
 // Returns:  nothing
 // Reads:    control.actor_id, population.judge_id
-// Writes:   control.actor_id; the judge's move_speed and velocity
+// Writes:   control.actor_id; the judge's move_speed, velocity and climb_direction
 // ----------------------------------------------------------------------------
 static void
-control_toggle_possession(Control* control, Population* population)
+control_toggle_possession(Control *control,
+                          Population *population)
 {
-    ActorTable* actor = &population->actor;
+    ActorTable *actor = &population->actor;
     const int is_taking = control->actor_id == TABLE_KEY_NONE;
     const s32 actor_id = is_taking ? population->judge_id : control->actor_id;
     const s32 row = actor_table_find_row(actor, actor_id);
@@ -247,6 +256,7 @@ control_toggle_possession(Control* control, Population* population)
         actor->velocity[AXIS_X][row] = 0.0f;
         actor->velocity[AXIS_Y][row] = 0.0f;
         actor->velocity[AXIS_Z][row] = 0.0f;
+        actor->climb_direction[row] = 0.0f;
     }
 
     control->actor_id = is_taking ? actor_id : TABLE_KEY_NONE;
@@ -254,7 +264,8 @@ control_toggle_possession(Control* control, Population* population)
 
 // Documented in src/app/control.h.
 void
-control_init(Control* control, const Population* population)
+control_init(Control *control,
+             const Population *population)
 {
     memset(control, 0, sizeof(*control));
 
@@ -278,7 +289,10 @@ control_init(Control* control, const Population* population)
 
 // Documented in src/app/control.h.
 void
-control_update(Control* control, const Platform* platform, Population* population, const int input_enabled)
+control_update(Control *control,
+               const Platform *platform,
+               Population *population,
+               const int input_enabled)
 {
     control->projection_matrix = mat4_projection(
         f32_to_radians(CONTROL_FIELD_OF_VIEW),

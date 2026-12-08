@@ -33,8 +33,8 @@ static const s32 STRUCTURE_SHAPE_BOUNDARY_COUNT[STRUCTURE_SHAPE_COUNT] =
 // Documented in src/app/world.h.
 int
 world_cell_coordinate_is_valid(const s32 x,
-			       const s32 y,
-			       const s32 z)
+                               const s32 y,
+                               const s32 z)
 {
     return
         x >= 0 && x < WORLD_SIZE_IN_CELLS &&
@@ -45,7 +45,7 @@ world_cell_coordinate_is_valid(const s32 x,
 // Documented in src/app/world.h.
 int
 world_sector_coordinate_is_valid(const s32 x,
-				 const s32 y)
+                                 const s32 y)
 {
     return
         x >= 0 && x < WORLD_SIZE_IN_SECTORS &&
@@ -72,8 +72,8 @@ world_sector_index_to_coordinate(const s32 sector_index)
 // Documented in src/app/world.h.
 s32
 world_cell_coordinate_to_index(const s32 x,
-			       const s32 y,
-			       const s32 z)
+                               const s32 y,
+                               const s32 z)
 {
     return x * WORLD_STRIDE_X + y * WORLD_STRIDE_Y + z * WORLD_STRIDE_Z;
 }
@@ -92,7 +92,7 @@ world_cell_index_to_coordinate(const s32 cell_index)
 // Documented in src/app/world.h.
 IVec2
 world_cell_coordinate_to_sector_coordinate(const s32 x,
-					   const s32 y)
+                                           const s32 y)
 {
     return ivec2_make(
         x >> SECTOR_SIZE_IN_CELLS_LOG2,
@@ -103,7 +103,7 @@ world_cell_coordinate_to_sector_coordinate(const s32 x,
 // Documented in src/app/world.h.
 s32
 world_cell_coordinate_to_sector_index(const s32 x,
-				      const s32 y)
+                                      const s32 y)
 {
     return world_sector_coordinate_to_index(world_cell_coordinate_to_sector_coordinate(x, y));
 }
@@ -111,8 +111,8 @@ world_cell_coordinate_to_sector_index(const s32 x,
 // Documented in src/app/world.h.
 IVec3
 world_cell_coordinate_to_local_coordinate(const s32 x,
-					  const s32 y,
-					  const s32 z)
+                                          const s32 y,
+                                          const s32 z)
 {
     return ivec3_make(
         x & (SECTOR_SIZE_IN_CELLS - 1),
@@ -124,8 +124,8 @@ world_cell_coordinate_to_local_coordinate(const s32 x,
 // Documented in src/app/world.h.
 s32
 world_cell_coordinate_to_local_index(const s32 x,
-				     const s32 y,
-				     const s32 z)
+                                     const s32 y,
+                                     const s32 z)
 {
     const IVec3 local_coordinate = world_cell_coordinate_to_local_coordinate(x, y, z);
 
@@ -138,8 +138,8 @@ world_cell_coordinate_to_local_index(const s32 x,
 // Documented in src/app/world.h.
 Vec3
 world_cell_coordinate_to_position(const s32 x,
-				  const s32 y,
-				  const s32 z)
+                                  const s32 y,
+                                  const s32 z)
 {
     return vec3_make((f32)x, (f32)y, (f32)z);
 }
@@ -147,8 +147,8 @@ world_cell_coordinate_to_position(const s32 x,
 // Documented in src/app/world.h.
 IVec3
 world_position_to_cell_coordinate(const f32 x,
-				  const f32 y,
-				  const f32 z)
+                                  const f32 y,
+                                  const f32 z)
 {
     return ivec3_make(
         (s32)f32_floor(x),
@@ -175,25 +175,21 @@ world_get_height(const s32 floor_number)
 s32
 world_get_content_level(const s32 z)
 {
-    s32 floor_number;
-
     if (z >= ROOF_Z)
     {
         return 0;
     }
 
-    floor_number = z / FLOOR_SIZE_Z;
+    s32 floor_number = z / FLOOR_SIZE_Z;
 
     return (TOWER_FLOOR_COUNT - 1 - floor_number) / 2 + 1;
 }
 
 // Documented in src/app/world.h.
 s32
-world_face_type_index_from_string(const char* face_type_string)
+world_face_type_index_from_string(const char *face_type_string)
 {
-    s32 face_type_index;
-
-    for (face_type_index = 0; face_type_index < FACE_TYPE_COUNT; ++face_type_index)
+    for (s32 face_type_index = 0; face_type_index < FACE_TYPE_COUNT; ++face_type_index)
     {
         if (strcmp(face_type_string, FACE_TYPE_NAME[face_type_index]) == 0)
         {
@@ -206,10 +202,10 @@ world_face_type_index_from_string(const char* face_type_string)
 
 // Documented in src/app/world.h.
 BlockType
-world_get_block_type(const World* world,
-		     const s32 x,
-		     const s32 y,
-		     const s32 z)
+world_get_block_type(const World *world,
+                     const s32 x,
+                     const s32 y,
+                     const s32 z)
 {
     assert(world_cell_coordinate_is_valid(x, y, z));
 
@@ -218,10 +214,10 @@ world_get_block_type(const World* world,
 
 // Documented in src/app/world.h.
 int
-world_is_solid(const World* world,
-	       const s32 x,
-	       const s32 y,
-	       const s32 z)
+world_is_solid(const World *world,
+               const s32 x,
+               const s32 y,
+               const s32 z)
 {
     if (!world_cell_coordinate_is_valid(x, y, z))
     {
@@ -233,19 +229,17 @@ world_is_solid(const World* world,
 
 // Documented in src/app/world.h.
 int
-world_is_clear(const World* world,
-	       const s32 x,
-	       const s32 y,
-	       const s32 z,
-	       const u8 direction_mask)
+world_is_clear(const World *world,
+               const s32 x,
+               const s32 y,
+               const s32 z,
+               const u8 direction_mask)
 {
-    s32 direction_index;
-
-    for (direction_index = 0; direction_index < DIRECTION_COUNT; ++direction_index)
+    for (s32 direction_index = 0; direction_index < DIRECTION_COUNT; ++direction_index)
     {
         if ((direction_mask & (1u << direction_index)) != 0)
         {
-            const s32* normal = DIRECTION_NORMAL[direction_index];
+            const s32 *normal = DIRECTION_NORMAL[direction_index];
 
             if (world_is_solid(world, x + normal[AXIS_X], y + normal[AXIS_Y], z + normal[AXIS_Z]))
             {
@@ -260,11 +254,10 @@ world_is_clear(const World* world,
 // Documented in src/app/world.h.
 int
 world_is_on_tower(const s32 x,
-		  const s32 y,
-		  const s32 floor_number)
+                  const s32 y,
+                  const s32 floor_number)
 {
     const s32 tower_max = TOWER_BORDER + TOWER_SIZE;
-    s32 row;
 
     if (floor_number < TOWER_FLOOR_COUNT)
     {
@@ -281,7 +274,7 @@ world_is_on_tower(const s32 x,
         return false;
     }
 
-    for (row = 0; row < NATION_TYPE_COUNT; ++row)
+    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
     {
         const IBounds2 platform = nation_get_platform_bounds((NationType)row);
 
@@ -296,20 +289,39 @@ world_is_on_tower(const s32 x,
 
 // Documented in src/app/world.h.
 int
-world_is_standable(const World* world,
-		   const s32 x,
-		   const s32 y,
-		   const s32 floor_number)
+world_is_ladder(const World *world,
+                const s32 x,
+                const s32 y,
+                const s32 z)
+{
+    const LadderTable *ladder = &world->ladder;
+
+    for (s32 row = 0; row < ladder->row_count; ++row)
+    {
+        if (ladder->x[row] == x && ladder->y[row] == y && z >= ladder->z_min[row] && z < ladder->z_max[row])
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Documented in src/app/world.h.
+int
+world_is_standable(const World *world,
+                   const s32 x,
+                   const s32 y,
+                   const s32 floor_number)
 {
     const s32 z = world_get_height(floor_number) + 1;
-    s32 clearance;
 
-    if (!world_is_on_tower(x, y, floor_number) || !world_is_solid(world, x, y, z - 1))
+    if (!world_is_on_tower(x, y, floor_number) || (!world_is_solid(world, x, y, z - 1) && !world_is_ladder(world, x, y, z)))
     {
         return false;
     }
 
-    for (clearance = 0; clearance < WALK_CLEARANCE_Z; ++clearance)
+    for (s32 clearance = 0; clearance < WALK_CLEARANCE_Z; ++clearance)
     {
         if (world_is_solid(world, x, y, z + clearance))
         {
@@ -322,10 +334,10 @@ world_is_standable(const World* world,
 
 // Documented in src/app/world.h.
 int
-world_link_is_walkable(const World* world,
-		       const s32 link_row)
+world_link_is_walkable(const World *world,
+                       const s32 link_row)
 {
-    const LinkTable* link = &world->link;
+    const LinkTable *link = &world->link;
     const s32 area_row = area_table_find_row(&world->area, link->area_1_id[link_row]);
     const s32 floor_number = world->area.floor_number[area_row];
     const s32 x = link->position[AXIS_X][link_row];
@@ -345,19 +357,18 @@ world_link_is_walkable(const World* world,
 
 // Documented in src/app/world.h.
 int
-world_crossing_is_walkable(const World* world,
-			   const s32 x,
-			   const s32 y,
-			   const s32 axis,
-			   const s32 floor_number)
+world_crossing_is_walkable(const World *world,
+                           const s32 x,
+                           const s32 y,
+                           const s32 axis,
+                           const s32 floor_number)
 {
     const s32 step_x = axis == AXIS_Y ? 1 : 0;
     const s32 step_y = axis == AXIS_X ? 1 : 0;
-    s32 step;
 
     // The position is the lower of the two cells across the border, so the
     // crossing runs from one step before it to two steps after it.
-    for (step = -1; step <= 2; ++step)
+    for (s32 step = -1; step <= 2; ++step)
     {
         if (!world_is_standable(world, x + step * step_x, y + step * step_y, floor_number))
         {
@@ -370,17 +381,16 @@ world_crossing_is_walkable(const World* world,
 
 // Documented in src/app/world.h.
 s32
-world_find_area(const World* world,
-		const s32 x,
-		const s32 y,
-		const s32 floor_number)
+world_find_area(const World *world,
+                const s32 x,
+                const s32 y,
+                const s32 floor_number)
 {
-    const AreaTable* area = &world->area;
+    const AreaTable *area = &world->area;
     s32 row_count;
-    const s32* rows = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &row_count);
-    s32 index;
+    const s32 *rows = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &row_count);
 
-    for (index = 0; index < row_count; ++index)
+    for (s32 index = 0; index < row_count; ++index)
     {
         const s32 row = rows[index];
 
@@ -396,11 +406,11 @@ world_find_area(const World* world,
 
 // Documented in src/app/world.h.
 void
-world_set_block(World* world,
-		const s32 x,
-		const s32 y,
-		const s32 z,
-		const BlockType block_type)
+world_set_block(World *world,
+                const s32 x,
+                const s32 y,
+                const s32 z,
+                const BlockType block_type)
 {
     assert(world_cell_coordinate_is_valid(x, y, z));
 
@@ -420,19 +430,21 @@ world_set_block(World* world,
 // Writes:   world.cell.direction_mask, world.sector_dirty
 // ----------------------------------------------------------------------------
 static void
-world_update_cell_mask(World* world, const s32 x, const s32 y, const s32 z)
+world_update_cell_mask(World *world,
+                       const s32 x,
+                       const s32 y,
+                       const s32 z)
 {
     u8 mask = DIRECTION_MASK_NONE;
-    s32 direction;
 
     if (!world_cell_coordinate_is_valid(x, y, z))
     {
         return;
     }
 
-    for (direction = 0; direction < DIRECTION_COUNT; ++direction)
+    for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
     {
-        const s32* normal = DIRECTION_NORMAL[direction];
+        const s32 *normal = DIRECTION_NORMAL[direction];
 
         if (!world_is_solid(world, x + normal[AXIS_X], y + normal[AXIS_Y], z + normal[AXIS_Z]))
         {
@@ -446,23 +458,21 @@ world_update_cell_mask(World* world, const s32 x, const s32 y, const s32 z)
 
 // Documented in src/app/world.h.
 void
-world_edit_block(World* world,
-		 const s32 x,
-		 const s32 y,
-		 const s32 z,
-		 const BlockType block_type)
+world_edit_block(World *world,
+                 const s32 x,
+                 const s32 y,
+                 const s32 z,
+                 const BlockType block_type)
 {
-    s32 direction;
-
     world_set_block(world, x, y, z, block_type);
 
     world_update_cell_mask(world, x, y, z);
 
     // A neighbour's mask, and so its visible faces, depends on this cell, and
     // that neighbour may belong to another sector.
-    for (direction = 0; direction < DIRECTION_COUNT; ++direction)
+    for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
     {
-        const s32* normal = DIRECTION_NORMAL[direction];
+        const s32 *normal = DIRECTION_NORMAL[direction];
 
         world_update_cell_mask(world, x + normal[AXIS_X], y + normal[AXIS_Y], z + normal[AXIS_Z]);
     }
@@ -470,23 +480,20 @@ world_edit_block(World* world,
 
 // Documented in src/app/world.h.
 void
-world_set_shape(World* world,
-		const StructureShape shape,
-		const IVec3 origin,
-		const IVec3 size,
-		const BlockType block_type)
+world_set_shape(World *world,
+                const StructureShape shape,
+                const IVec3 origin,
+                const IVec3 size,
+                const BlockType block_type)
 {
     const IVec3 max = ivec3_make(origin.x + size.x, origin.y + size.y, origin.z + size.z);
     const s32 boundary_count_required = STRUCTURE_SHAPE_BOUNDARY_COUNT[shape];
-    s32 cell_x;
-    s32 cell_y;
-    s32 cell_z;
 
-    for (cell_z = origin.z; cell_z < max.z; ++cell_z)
+    for (s32 cell_z = origin.z; cell_z < max.z; ++cell_z)
     {
-        for (cell_y = origin.y; cell_y < max.y; ++cell_y)
+        for (s32 cell_y = origin.y; cell_y < max.y; ++cell_y)
         {
-            for (cell_x = origin.x; cell_x < max.x; ++cell_x)
+            for (s32 cell_x = origin.x; cell_x < max.x; ++cell_x)
             {
                 s32 boundary_count = 0;
 
@@ -531,14 +538,14 @@ world_set_shape(World* world,
 // Writes:   world.cell.block_type
 // ----------------------------------------------------------------------------
 static void
-world_set_cube(World* world,
-	       const s32 x,
-	       const s32 y,
-	       const s32 z,
-	       const s32 size_x,
-	       const s32 size_y,
-	       const s32 size_z,
-	       const BlockType block_type)
+world_set_cube(World *world,
+               const s32 x,
+               const s32 y,
+               const s32 z,
+               const s32 size_x,
+               const s32 size_y,
+               const s32 size_z,
+               const BlockType block_type)
 {
     world_set_shape(
         world,
@@ -551,8 +558,8 @@ world_set_cube(World* world,
 
 // Documented in src/app/world.h.
 Border
-world_calculate_border(const AreaRecord* area_left,
-		       const AreaRecord* area_right)
+world_calculate_border(const AreaRecord *area_left,
+                       const AreaRecord *area_right)
 {
     const IBounds2 left = area_left->bounds;
     const IBounds2 right = area_right->bounds;
@@ -606,8 +613,8 @@ world_calculate_border(const AreaRecord* area_left,
 // Writes:   world.link.id_sequence
 // ----------------------------------------------------------------------------
 static LinkRecord
-world_calculate_link(World* world,
-		     const Border* border)
+world_calculate_link(World *world,
+                     const Border *border)
 {
     const IVec2 size = ibounds2_size(border->bounds);
     LinkRecord record;
@@ -634,8 +641,8 @@ world_calculate_link(World* world,
 
 // Documented in src/app/world.h.
 void
-world_add_link(World* world,
-	       const LinkRecord* record)
+world_add_link(World *world,
+               const LinkRecord *record)
 {
     const s32 area_1_row = area_table_find_row(&world->area, record->area_1_id);
     const s32 area_2_row = area_table_find_row(&world->area, record->area_2_id);
@@ -653,18 +660,18 @@ world_add_link(World* world,
 
 // Documented in src/app/world.h.
 void
-world_add_vertical_link(World* world,
-		 const s32 x,
-		 const s32 y,
-		 const s32 lower_floor)
+world_add_vertical_link(World *world,
+                        const s32 x,
+                        const s32 y,
+                        const s32 lower_floor)
 {
     const s32 lower_row = world_find_area(world, x, y, lower_floor);
     const s32 upper_row = world_find_area(world, x, y, lower_floor + 1);
-    LinkRecord record;
 
     assert(lower_row != TABLE_ROW_NONE);
     assert(upper_row != TABLE_ROW_NONE);
 
+    LinkRecord record;
     record.link_id = sequence_next(&world->link.id_sequence);
     record.area_1_id = world->area.area_id[lower_row];
     record.area_2_id = world->area.area_id[upper_row];
@@ -673,31 +680,36 @@ world_add_vertical_link(World* world,
     record.position = ivec2_make(x, y);
 
     world_add_link(world, &record);
+
+    ladder_table_add_span(
+        &world->ladder,
+        x,
+        y,
+        world_get_height(lower_floor) + 1,
+        world_get_height(lower_floor + 1) + 1 + WALK_CLEARANCE_Z
+    );
 }
 
 // Documented in src/app/world.h.
 void
-world_place_area(World* world,
-		 const AreaRecord* record)
+world_place_area(World *world,
+                 const AreaRecord *record)
 {
-    const AreaTable* area = &world->area;
-    AreaChangeSet* change_set = &world->area_change_set;
-    s32 row;
+    const AreaTable *area = &world->area;
+    AreaChangeSet *change_set = &world->area_change_set;
 
-    for (row = 0; row < area->row_count; ++row)
+    for (s32 row = 0; row < area->row_count; ++row)
     {
         const IBounds2 test_bounds = area_table_get_bounds(area, row);
-        IBounds2List piece_list;
-        s32 piece_index;
 
         if (area->floor_number[row] != record->floor_number || !ibounds2_overlaps(test_bounds, record->bounds))
         {
             continue;
         }
 
-        piece_list = ibounds2_subtract(test_bounds, record->bounds);
+        IBounds2List piece_list = ibounds2_subtract(test_bounds, record->bounds);
 
-        for (piece_index = 0; piece_index < piece_list.count; ++piece_index)
+        for (s32 piece_index = 0; piece_index < piece_list.count; ++piece_index)
         {
             AreaRecord piece;
 
@@ -718,20 +730,18 @@ world_place_area(World* world,
 
 // Documented in src/app/world.h.
 void
-world_place_content(World* world,
-		    const s32 floor_number)
+world_place_content(World *world,
+                    const s32 floor_number)
 {
-    const AreaTable* area = &world->area;
+    const AreaTable *area = &world->area;
     const s32 floor_z = world_get_height(floor_number);
     const s32 content_level = world_get_content_level(floor_z);
     s32 content_first = 0;
     s32 content_count = 0;
-    s32 content_row;
-    s32 row;
 
     // Select the rows of CONTENT_BLOCK_TABLE for this level; they are
     // contiguous because the table is grouped by level.
-    for (content_row = 0; content_row < CONTENT_BLOCK_COUNT; ++content_row)
+    for (s32 content_row = 0; content_row < CONTENT_BLOCK_COUNT; ++content_row)
     {
         if (CONTENT_BLOCK_TABLE[content_row].content_level == content_level)
         {
@@ -749,12 +759,10 @@ world_place_content(World* world,
         return;
     }
 
-    for (row = 0; row < area->row_count; ++row)
+    for (s32 row = 0; row < area->row_count; ++row)
     {
         const IBounds2 bounds = area_table_get_bounds(area, row);
         const IVec2 size = ibounds2_size(bounds);
-        s32 stack_count;
-        s32 stack_index;
 
         if (area->floor_number[row] != floor_number || area->area_type[row] != AREA_TYPE_ROOM)
         {
@@ -768,9 +776,9 @@ world_place_content(World* world,
             continue;
         }
 
-        stack_count = size.x * size.y / 14;
+        s32 stack_count = size.x * size.y / 14;
 
-        for (stack_index = 0; stack_index < stack_count; ++stack_index)
+        for (s32 stack_index = 0; stack_index < stack_count; ++stack_index)
         {
             const s32 stack_x = bounds.min.x + 2 + 2 * random_uniform_s32(&world->random, 0, (size.x - 5) / 2);
             const s32 stack_y = bounds.min.y + 2 + 2 * random_uniform_s32(&world->random, 0, (size.y - 5) / 2);
@@ -801,15 +809,15 @@ world_place_content(World* world,
 // Writes:   world.cell.block_type, world.random (two draws)
 // ----------------------------------------------------------------------------
 static void
-world_construct_wall_panel(World* world,
-			   const s32 x,
-			   const s32 y,
-			   const s32 floor_z)
+world_construct_wall_panel(World *world,
+                           const s32 x,
+                           const s32 y,
+                           const s32 floor_z)
 {
     const s32 offset = random_uniform_s32(&world->random, 0, FLOOR_SIZE_Z - 3);
+
     s32 position_z;
     s32 size_z;
-
     if (random_uniform_s32(&world->random, 0, 1) == 0)
     {
         position_z = floor_z + 1;
@@ -835,18 +843,15 @@ world_construct_wall_panel(World* world,
 // Writes:   world.cell.block_type, world.random
 // ----------------------------------------------------------------------------
 static void
-world_construct_tower_frame(World* world)
+world_construct_tower_frame(World *world)
 {
     const s32 hall_inset = TOWER_SIZE / 2 - TOWER_CENTER_HALL_SIZE / 2 + 4;
     const s32 wall_min = TOWER_BORDER;
     const s32 wall_max = TOWER_BORDER + TOWER_SIZE - 1;
-    s32 floor_number;
 
-    for (floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
+    for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
     {
         const s32 floor_z = floor_number * FLOOR_SIZE_Z;
-        s32 cell_x;
-        s32 cell_y;
 
         world_set_cube(
             world,
@@ -884,13 +889,13 @@ world_construct_tower_frame(World* world)
             BLOCK_TYPE_SMOOTH1
         );
 
-        for (cell_x = wall_min + 1; cell_x < wall_max; ++cell_x)
+        for (s32 cell_x = wall_min + 1; cell_x < wall_max; ++cell_x)
         {
             world_construct_wall_panel(world, cell_x, wall_max, floor_z);
             world_construct_wall_panel(world, cell_x, wall_min, floor_z);
         }
 
-        for (cell_y = wall_min + 1; cell_y < wall_max; ++cell_y)
+        for (s32 cell_y = wall_min + 1; cell_y < wall_max; ++cell_y)
         {
             world_construct_wall_panel(world, wall_max, cell_y, floor_z);
             world_construct_wall_panel(world, wall_min, cell_y, floor_z);
@@ -940,23 +945,21 @@ world_construct_tower_frame(World* world)
 // Writes:   world.area
 // ----------------------------------------------------------------------------
 static void
-world_layout_sections(World* world,
-		      const s32 floor_number,
-		      const int include_room)
+world_layout_sections(World *world,
+                      const s32 floor_number,
+                      const int include_room)
 {
-    s32 section_index;
-
-    for (section_index = 0; section_index < SECTION_TYPE_COUNT; ++section_index)
+    for (s32 section_index = 0; section_index < SECTION_TYPE_COUNT; ++section_index)
     {
-        const SectionRecord* section = &SECTION_TABLE[section_index];
+        const SectionRecord *section = &SECTION_TABLE[section_index];
         const int is_room = section->area_type == AREA_TYPE_ROOM;
-        AreaRecord record;
 
         if ((is_room && !include_room) || (!is_room && include_room))
         {
             continue;
         }
 
+        AreaRecord record;
         record.area_id = sequence_next(&world->area.id_sequence);
         record.area_type = section->area_type;
         record.floor_number = floor_number;
@@ -986,43 +989,34 @@ world_layout_sections(World* world,
 //           new keys and keep the type of the area they replace.
 // ----------------------------------------------------------------------------
 static void
-world_split_areas(World* world,
-		  const s32 floor_number)
+world_split_areas(World *world,
+                  const s32 floor_number)
 {
-    const AreaTable* area = &world->area;
-    AreaChangeSet* change_set = &world->area_change_set;
-    s32 row;
+    const AreaTable *area = &world->area;
+    AreaChangeSet *change_set = &world->area_change_set;
 
-    for (row = 0; row < area->row_count; ++row)
+    for (s32 row = 0; row < area->row_count; ++row)
     {
-        AreaRecord half;
-        s32 size_x;
-        s32 size_y;
-        s32 axis;
-        s32 axis_size;
-        s32 split_offset;
-        s32 split_coordinate;
-
         if (area->floor_number[row] != floor_number)
         {
             continue;
         }
 
-        size_x = area->bounds_max[AXIS_X][row] - area->bounds_min[AXIS_X][row];
-        size_y = area->bounds_max[AXIS_Y][row] - area->bounds_min[AXIS_Y][row];
+        s32 size_x = area->bounds_max[AXIS_X][row] - area->bounds_min[AXIS_X][row];
+        s32 size_y = area->bounds_max[AXIS_Y][row] - area->bounds_min[AXIS_Y][row];
 
-        axis = size_x > size_y ? AXIS_X : AXIS_Y;
-        axis_size = axis == AXIS_X ? size_x : size_y;
+        s32 axis = size_x > size_y ? AXIS_X : AXIS_Y;
+        s32 axis_size = axis == AXIS_X ? size_x : size_y;
 
         if (axis_size < AREA_EXPANSION_SIZE_MIN)
         {
             continue;
         }
 
-        split_offset = random_uniform_s32(&world->random, -2, AREA_EXPANSION_SIZE_MIN - 3);
-        split_coordinate = area->bounds_min[axis][row] + axis_size / 2 + split_offset;
+        s32 split_offset = random_uniform_s32(&world->random, -2, AREA_EXPANSION_SIZE_MIN - 3);
+        s32 split_coordinate = area->bounds_min[axis][row] + axis_size / 2 + split_offset;
 
-        half = area_table_get_record(area, row);
+        AreaRecord half = area_table_get_record(area, row);
         half.area_id = sequence_next(&world->area.id_sequence);
 
         if (axis == AXIS_X)
@@ -1066,16 +1060,13 @@ world_split_areas(World* world,
 // Writes:   world.area, world.area_change_set, world.random
 // ----------------------------------------------------------------------------
 static void
-world_layout_tower_areas(World* world)
+world_layout_tower_areas(World *world)
 {
-    s32 floor_number;
-    s32 iteration;
-
-    for (floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
+    for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
     {
         world_layout_sections(world, floor_number, true);
 
-        for (iteration = 0; iteration < AREA_EXPANSION_ITERATIONS; ++iteration)
+        for (s32 iteration = 0; iteration < AREA_EXPANSION_ITERATIONS; ++iteration)
         {
             world_split_areas(world, floor_number);
         }
@@ -1093,15 +1084,13 @@ world_layout_tower_areas(World* world)
 // Writes:   world.area
 // ----------------------------------------------------------------------------
 static void
-world_layout_roof_areas(World* world)
+world_layout_roof_areas(World *world)
 {
     const s32 roof_area_size = TOWER_SIZE / 8;
-    s32 area_x;
-    s32 area_y;
 
-    for (area_y = TOWER_BORDER; area_y < TOWER_SIZE + TOWER_BORDER; area_y += roof_area_size)
+    for (s32 area_y = TOWER_BORDER; area_y < TOWER_SIZE + TOWER_BORDER; area_y += roof_area_size)
     {
-        for (area_x = TOWER_BORDER; area_x < TOWER_SIZE + TOWER_BORDER; area_x += roof_area_size)
+        for (s32 area_x = TOWER_BORDER; area_x < TOWER_SIZE + TOWER_BORDER; area_x += roof_area_size)
         {
             AreaRecord record;
 
@@ -1125,12 +1114,11 @@ world_layout_roof_areas(World* world)
 // Writes:   world.area, world.area_change_set
 // ----------------------------------------------------------------------------
 static void
-world_layout_elevator_areas(World* world)
+world_layout_elevator_areas(World *world)
 {
     const s32 elevator_min = WORLD_CENTER_S32 - ELEVATOR_SIZE / 2;
-    s32 floor_number;
 
-    for (floor_number = 0; floor_number < TOWER_FLOOR_COUNT + 1; ++floor_number)
+    for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT + 1; ++floor_number)
     {
         AreaRecord record;
 
@@ -1159,39 +1147,19 @@ world_layout_elevator_areas(World* world)
 }
 
 // ----------------------------------------------------------------------------
-// Function: world_setup_test_area
-// Purpose:  Places the wireframe test areas and the sample blocks on the
-//           roof.
+// Function: world_place_test_blocks
+// Purpose:  Places the sample blocks on the roof.
 // Params:   world - world to edit
 // Returns:  nothing
-// Reads:    TEST_AREA_TABLE, TEST_BLOCK_TABLE, world.area
-// Writes:   world.area, world.area_change_set, world.cell.block_type
+// Reads:    TEST_BLOCK_TABLE
+// Writes:   world.cell.block_type
 // ----------------------------------------------------------------------------
 static void
-world_setup_test_area(World* world)
+world_place_test_blocks(World *world)
 {
-    AreaRecord record_array[TEST_AREA_COUNT];
-    s32 row;
-
-    // All keys are issued before the first area is placed, so the test
-    // areas receive consecutive keys ahead of the pieces their placement
-    // creates.
-    for (row = 0; row < TEST_AREA_COUNT; ++row)
+    for (s32 row = 0; row < TEST_BLOCK_COUNT; ++row)
     {
-        record_array[row].area_id = sequence_next(&world->area.id_sequence);
-        record_array[row].area_type = AREA_TYPE_WIREFRAME;
-        record_array[row].floor_number = TOWER_FLOOR_COUNT;
-        record_array[row].bounds = TEST_AREA_TABLE[row];
-    }
-
-    for (row = 0; row < TEST_AREA_COUNT; ++row)
-    {
-        world_place_area(world, &record_array[row]);
-    }
-
-    for (row = 0; row < TEST_BLOCK_COUNT; ++row)
-    {
-        const TestBlockRecord* block = &TEST_BLOCK_TABLE[row];
+        const TestBlockRecord *block = &TEST_BLOCK_TABLE[row];
 
         world_set_block(world, block->coordinate.x, block->coordinate.y, block->coordinate.z, block->block_type);
     }
@@ -1210,19 +1178,16 @@ world_setup_test_area(World* world)
 // Writes:   world.area, world.area_change_set, world.cell.block_type
 // ----------------------------------------------------------------------------
 static void
-world_layout_territory(World* world,
-		       const TerritoryRecord* territory)
+world_layout_territory(World *world,
+                       const TerritoryRecord *territory)
 {
     const s32 pillar_offset = 2;
     const IBounds2 temple = nation_get_temple_bounds(territory->nation_type);
     const IBounds2 platform = nation_get_platform_bounds(territory->nation_type);
     const IVec2 temple_origin = temple.min;
     const IVec2 temple_size = ibounds2_size(temple);
-    AreaRecord record;
-    s32 layer;
-    s32 corner;
-    s32 row;
 
+    AreaRecord record;
     record.area_id = sequence_next(&world->area.id_sequence);
     record.area_type = AREA_TYPE_FREE;
     record.floor_number = ROOF_FLOOR_NUMBER;
@@ -1231,7 +1196,7 @@ world_layout_territory(World* world,
     world_place_area(world, &record);
 
     // Floor and ceiling: a slab of the nation's stone with a smooth inlay.
-    for (layer = 0; layer < 2; ++layer)
+    for (s32 layer = 0; layer < 2; ++layer)
     {
         const s32 layer_z = layer == 0 ? ROOF_Z : ROOF_Z + FLOOR_SIZE_Z - 1;
 
@@ -1251,7 +1216,7 @@ world_layout_territory(World* world,
     }
 
     // One pillar in each corner, reaching from the floor through the ceiling.
-    for (corner = 0; corner < 4; ++corner)
+    for (s32 corner = 0; corner < 4; ++corner)
     {
         const s32 pillar_x = (corner & 1) == 0
             ? temple_origin.x + pillar_offset
@@ -1276,9 +1241,9 @@ world_layout_territory(World* world,
 
     world_place_area(world, &record);
 
-    for (row = 0; row < PLATFORM_STAMP_COUNT; ++row)
+    for (s32 row = 0; row < PLATFORM_STAMP_COUNT; ++row)
     {
-        const PlatformStampRecord* stamp = &PLATFORM_STAMP_TABLE[row];
+        const PlatformStampRecord *stamp = &PLATFORM_STAMP_TABLE[row];
         const s32 depth = TOWER_SIZE / 2 + stamp->depth;
         const s32 along = stamp->along - PLATFORM_SIZE_X / 2;
         const IBounds2 box = nation_get_layout_bounds(
@@ -1313,23 +1278,19 @@ world_layout_territory(World* world,
 //           order per floor, which determines the link keys.
 // ----------------------------------------------------------------------------
 static void
-world_calculate_links(World* world)
+world_calculate_links(World *world)
 {
-    s32 floor_number;
-
-    for (floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
+    for (s32 floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
     {
         s32 row_count;
-        const s32* row_array =
+        const s32 *row_array =
             area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &row_count);
-        s32 first;
-        s32 second;
 
-        for (first = 0; first < row_count; ++first)
+        for (s32 first = 0; first < row_count; ++first)
         {
             const AreaRecord area_1 = area_table_get_record(&world->area, row_array[first]);
 
-            for (second = first + 1; second < row_count; ++second)
+            for (s32 second = first + 1; second < row_count; ++second)
             {
                 const AreaRecord area_2 = area_table_get_record(&world->area, row_array[second]);
                 const Border border = world_calculate_border(&area_1, &area_2);
@@ -1364,21 +1325,19 @@ world_calculate_links(World* world)
 //           applied in table order.
 // ----------------------------------------------------------------------------
 static void
-world_construct_areas(World* world)
+world_construct_areas(World *world)
 {
-    const AreaTable* area = &world->area;
-    s32 row;
-    s32 structure_row;
+    const AreaTable *area = &world->area;
 
-    for (row = 0; row < area->row_count; ++row)
+    for (s32 row = 0; row < area->row_count; ++row)
     {
         const IBounds2 bounds = area_table_get_bounds(area, row);
         const IVec2 size = ibounds2_size(bounds);
         const s32 floor_z = world_get_height(area->floor_number[row]);
 
-        for (structure_row = 0; structure_row < AREA_STRUCTURE_COUNT; ++structure_row)
+        for (s32 structure_row = 0; structure_row < AREA_STRUCTURE_COUNT; ++structure_row)
         {
-            const AreaStructureRecord* structure = &AREA_STRUCTURE_TABLE[structure_row];
+            const AreaStructureRecord *structure = &AREA_STRUCTURE_TABLE[structure_row];
 
             if ((u8)structure->area_type != area->area_type[row])
             {
@@ -1415,24 +1374,22 @@ world_construct_areas(World* world)
 // Writes:   world.cell.block_type
 // ----------------------------------------------------------------------------
 static void
-world_construct_doors(World* world)
+world_construct_doors(World *world)
 {
-    const LinkTable* link = &world->link;
-    const AreaTable* area = &world->area;
-    s32 row;
+    const LinkTable *link = &world->link;
+    const AreaTable *area = &world->area;
 
-    for (row = 0; row < link->row_count; ++row)
+    for (s32 row = 0; row < link->row_count; ++row)
     {
         const s32 area_1_row = area_table_find_row(area, link->area_1_id[row]);
         const s32 area_2_row = area_table_find_row(area, link->area_2_id[row]);
-        s32 door_z;
 
         if (area->area_type[area_1_row] != AREA_TYPE_ROOM && area->area_type[area_2_row] != AREA_TYPE_ROOM)
         {
             continue;
         }
 
-        door_z = world_get_height(area->floor_number[area_1_row]) + 1;
+        s32 door_z = world_get_height(area->floor_number[area_1_row]) + 1;
 
         if (link->axis[row] == AXIS_X)
         {
@@ -1470,12 +1427,11 @@ world_construct_doors(World* world)
 //           A doorway cannot move, because it has already been cut.
 // ----------------------------------------------------------------------------
 static void
-world_resolve_links(World* world)
+world_resolve_links(World *world)
 {
-    LinkTable* link = &world->link;
-    s32 row;
+    LinkTable *link = &world->link;
 
-    for (row = link->row_count - 1; row >= 0; --row)
+    for (s32 row = link->row_count - 1; row >= 0; --row)
     {
         const AreaRecord area_1 = area_table_get_record(&world->area, area_table_find_row(&world->area, link->area_1_id[row]));
         const AreaRecord area_2 = area_table_get_record(&world->area, area_table_find_row(&world->area, link->area_2_id[row]));
@@ -1490,9 +1446,7 @@ world_resolve_links(World* world)
 
         for (distance = 1; is_open && !is_walkable && distance < border_max - border_min; ++distance)
         {
-            s32 side;
-
-            for (side = -1; side <= 1 && !is_walkable; side += 2)
+            for (s32 side = -1; side <= 1 && !is_walkable; side += 2)
             {
                 const s32 candidate = middle + side * distance;
 
@@ -1515,20 +1469,18 @@ world_resolve_links(World* world)
 
 // ----------------------------------------------------------------------------
 // Function: world_calculate_elevator_links
-// Purpose:  Joins every level of the elevator to the next at the column of
-//           its ladder blocks. These are the only links between the lower
-//           floors, and the only one between them and the roof.
+// Purpose:  Joins every level of the elevator to the next at one column of its
+//           shaft, which gets a ladder along the way. These are the only links
+//           between the lower floors, and the only one between them and the roof.
 // Params:   world - world to edit
 // Returns:  nothing
 // Reads:    world.area, world.area_floor_index
-// Writes:   world.link
+// Writes:   world.link, world.ladder
 // ----------------------------------------------------------------------------
 static void
-world_calculate_elevator_links(World* world)
+world_calculate_elevator_links(World *world)
 {
-    s32 floor_number;
-
-    for (floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
+    for (s32 floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
     {
         world_add_vertical_link(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, floor_number);
     }
@@ -1536,27 +1488,23 @@ world_calculate_elevator_links(World* world)
 
 // Documented in src/app/world.h.
 void
-world_calculate_direction_masks(World* world)
+world_calculate_direction_masks(World *world)
 {
-    const BlockType* block_type = world->cell.block_type;
-    u8* direction_mask = world->cell.direction_mask;
+    const BlockType *block_type = world->cell.block_type;
+    u8 *direction_mask = world->cell.direction_mask;
     s32 cell_index = 0;
-    s32 x;
-    s32 y;
-    s32 z;
-    s32 direction_index;
 
-    for (z = 0; z < SECTOR_HEIGHT_IN_CELLS; ++z)
+    for (s32 z = 0; z < SECTOR_HEIGHT_IN_CELLS; ++z)
     {
-        for (y = 0; y < WORLD_SIZE_IN_CELLS; ++y)
+        for (s32 y = 0; y < WORLD_SIZE_IN_CELLS; ++y)
         {
-            for (x = 0; x < WORLD_SIZE_IN_CELLS; ++x)
+            for (s32 x = 0; x < WORLD_SIZE_IN_CELLS; ++x)
             {
                 u8 mask = DIRECTION_MASK_NONE;
 
-                for (direction_index = 0; direction_index < DIRECTION_COUNT; ++direction_index)
+                for (s32 direction_index = 0; direction_index < DIRECTION_COUNT; ++direction_index)
                 {
-                    const s32* normal = DIRECTION_NORMAL[direction_index];
+                    const s32 *normal = DIRECTION_NORMAL[direction_index];
 
                     const int neighbor_is_valid = world_cell_coordinate_is_valid(
                         x + normal[AXIS_X],
@@ -1582,8 +1530,6 @@ world_calculate_direction_masks(World* world)
 void
 world_init(World *world)
 {
-    s32 row;
-
     random_seed(&world->random, WORLD_SEED);
 
     cell_table_init(&world->cell);
@@ -1594,9 +1540,9 @@ world_init(World *world)
     world_layout_roof_areas(world);
 
     world_layout_elevator_areas(world);
-    world_setup_test_area(world);
+    world_place_test_blocks(world);
 
-    for (row = 0; row < TERRITORY_COUNT; ++row)
+    for (s32 row = 0; row < TERRITORY_COUNT; ++row)
     {
         world_layout_territory(world, &TERRITORY_TABLE[row]);
     }
@@ -1613,9 +1559,7 @@ world_init(World *world)
 
     if (PLACE_ROOM_CONTENT)
     {
-        s32 floor_number;
-
-        for (floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
+        for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
         {
             world_place_content(world, floor_number);
         }
@@ -1638,4 +1582,6 @@ world_quit(World *world)
     area_floor_index_free(&world->area_floor_index);
     area_link_index_free(&world->area_link_index);
     area_change_set_free(&world->area_change_set);
+    item_table_free(&world->item);
+    ladder_table_free(&world->ladder);
 }

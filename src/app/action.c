@@ -26,21 +26,24 @@ const WorkRecord WORK_TABLE[WORK_COUNT] =
 
 // Documented in src/app/action.h.
 void
-work_tasks(World* world, Population* population)
+work_tasks(World *world,
+           Population *population)
 {
     task_update(world, population);
 }
 
 // Documented in src/app/action.h.
 void
-work_navigate(World* world, Population* population)
+work_navigate(World *world,
+              Population *population)
 {
     navigation_update(world, population, NAVIGATION_EXPANSION_BUDGET);
 }
 
 // Documented in src/app/action.h.
 void
-work_follow(World* world, Population* population)
+work_follow(World *world,
+            Population *population)
 {
     (void)world;
 
@@ -49,14 +52,14 @@ work_follow(World* world, Population* population)
 
 // Documented in src/app/action.h.
 void
-work_orient(World* world, Population* population)
+work_orient(World *world,
+            Population *population)
 {
-    ActorTable* actor = &population->actor;
-    s32 row;
+    ActorTable *actor = &population->actor;
 
     (void)world;
 
-    for (row = 0; row < actor->row_count; ++row)
+    for (s32 row = 0; row < actor->row_count; ++row)
     {
         const f32 alpha = 1.0f - f32_exp(-actor->turn_speed[row] * FIXED_FRAME_TIME_32);
 
@@ -92,12 +95,12 @@ work_orient(World* world, Population* population)
 
 // Documented in src/app/action.h.
 void
-work_move(World* world, Population* population)
+work_move(World *world,
+          Population *population)
 {
-    ActorTable* actor = &population->actor;
-    s32 row;
+    ActorTable *actor = &population->actor;
 
-    for (row = 0; row < actor->row_count; ++row)
+    for (s32 row = 0; row < actor->row_count; ++row)
     {
         if (!actor->is_kinematic[row])
         {
@@ -108,7 +111,7 @@ work_move(World* world, Population* population)
 
 // Documented in src/app/action.h.
 void
-action_init(Action* action)
+action_init(Action *action)
 {
     random_seed(&action->random, WORK_SEED);
 
@@ -117,15 +120,15 @@ action_init(Action* action)
 
 // Documented in src/app/action.h.
 void
-action_update(Action* action, World* world, Population* population)
+action_update(Action *action,
+              World *world,
+              Population *population)
 {
-    s32 work_row;
-
     ++action->tick_count;
 
-    for (work_row = 0; work_row < WORK_COUNT; ++work_row)
+    for (s32 work_row = 0; work_row < WORK_COUNT; ++work_row)
     {
-        const WorkRecord* work = &WORK_TABLE[work_row];
+        const WorkRecord *work = &WORK_TABLE[work_row];
 
         if (action_is_due(action, work))
         {
@@ -136,7 +139,8 @@ action_update(Action* action, World* world, Population* population)
 
 // Documented in src/app/action.h.
 int
-action_is_due(const Action* action, const WorkRecord* work)
+action_is_due(const Action *action,
+              const WorkRecord *work)
 {
     return (action->tick_count + (u64)work->phase) % (u64)work->frequency == 0;
 }

@@ -89,8 +89,8 @@ typedef struct LinkTable
 {
     s32 row_count;                      // Number of rows stored.
     ...
-    s32* link_id;                       // [PK] Key of the link.
-    s32* area_1_id;                     // [FK -> AreaTable.area_id] First area joined.
+    s32 *link_id;                       // [PK] Key of the link.
+    s32 *area_1_id;                     // [FK -> AreaTable.area_id] First area joined.
 ```
 
 ### Members, enumerators and constants
@@ -128,7 +128,8 @@ this order:
 // Notes:    Links are not cascaded; the caller must not leave links that
 //           refer to the deleted area.
 // ----------------------------------------------------------------------------
-void area_table_delete(AreaTable* table, s32 area_id);
+void area_table_delete(AreaTable *table,
+                       s32 area_id);
 ```
 
 * `Purpose` – what the function does, in terms of the data it transforms.
@@ -161,7 +162,8 @@ the function name starts the line:
 ```c
 // Documented in src/app/data/area.h.
 void
-area_table_delete(AreaTable* table, const s32 area_id)
+area_table_delete(AreaTable *table,
+                  const s32 area_id)
 {
 ```
 

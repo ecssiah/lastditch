@@ -35,7 +35,7 @@ typedef char NationTypeCapacityCheck[NATION_TYPE_COUNT <= 256 ? 1 : -1];
 // Order:     rows in NationTypeId order
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const char* const NATION_TYPE_NAME[NATION_TYPE_COUNT];
+extern const char *const NATION_TYPE_NAME[NATION_TYPE_COUNT];
 
 // ----------------------------------------------------------------------------
 // Reference: NATION_TEXTURE_NAME
@@ -45,7 +45,7 @@ extern const char* const NATION_TYPE_NAME[NATION_TYPE_COUNT];
 // Order:     rows in NationTypeId order
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const char* const NATION_TEXTURE_NAME[NATION_TYPE_COUNT];
+extern const char *const NATION_TEXTURE_NAME[NATION_TYPE_COUNT];
 
 // ----------------------------------------------------------------------------
 // Reference: NATION_DIRECTION

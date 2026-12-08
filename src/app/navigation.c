@@ -19,13 +19,13 @@
 // Purpose:   Tolerances of the route follower. A doorway leaves an agent 0.1
 //            cells to either side, so the waypoint tolerance must be smaller.
 // ----------------------------------------------------------------------------
-#define NAVIGATION_WAYPOINT_TOLERANCE 0.05f     // Distance at which a waypoint counts as reached.
-#define NAVIGATION_LINE_SAMPLE_STEP 0.20f       // Distance between the samples of a line test.
-#define NAVIGATION_START_SEARCH_RADIUS 2        // Cells searched around an actor for walkable ground.
-#define NAVIGATION_LEG_BOUNDS_MARGIN 2          // Cells a leg search may reach beyond its area.
-#define NAVIGATION_STUCK_CHECK_STEPS 30         // Simulation steps between progress measurements.
-#define NAVIGATION_STUCK_DISTANCE 0.10f         // Least movement between two measurements.
-#define NAVIGATION_REPLAN_MAX 3                 // Searches repeated before a goal is given up.
+#define NAVIGATION_WAYPOINT_TOLERANCE	0.05f	// Distance at which a waypoint counts as reached.
+#define NAVIGATION_LINE_SAMPLE_STEP		0.20f	// Distance between the samples of a line test.
+#define NAVIGATION_START_SEARCH_RADIUS	2	// Cells searched around an actor for walkable ground.
+#define NAVIGATION_LEG_BOUNDS_MARGIN	2	// Cells a leg search may reach beyond its area.
+#define NAVIGATION_STUCK_CHECK_STEPS	30	// Simulation steps between progress measurements.
+#define NAVIGATION_STUCK_DISTANCE		0.10f	// Least movement between two measurements.
+#define NAVIGATION_REPLAN_MAX			3	// Searches repeated before a goal is given up.
 
 // ----------------------------------------------------------------------------
 // Function: navigation_cell_distance
@@ -39,7 +39,10 @@
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static s32
-navigation_cell_distance(const s32 ax, const s32 ay, const s32 bx, const s32 by)
+navigation_cell_distance(const s32 ax,
+                         const s32 ay,
+                         const s32 bx,
+                         const s32 by)
 {
     return s32_max(ax, bx) - s32_min(ax, bx) + s32_max(ay, by) - s32_min(ay, by);
 }
@@ -56,7 +59,10 @@ navigation_cell_distance(const s32 ax, const s32 ay, const s32 bx, const s32 by)
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static f32
-navigation_distance(const f32 ax, const f32 ay, const f32 bx, const f32 by)
+navigation_distance(const f32 ax,
+                    const f32 ay,
+                    const f32 bx,
+                    const f32 by)
 {
     const f32 dx = bx - ax;
     const f32 dy = by - ay;
@@ -76,16 +82,19 @@ navigation_distance(const f32 ax, const f32 ay, const f32 bx, const f32 by)
 // Writes:   search: heap columns, heap_count, heap_capacity
 // ----------------------------------------------------------------------------
 static void
-navigation_heap_push(NavigationSearch* search, const f32 key, const f32 g, const s32 id)
+navigation_heap_push(NavigationSearch *search,
+                     const f32 key,
+                     const f32 g,
+                     const s32 id)
 {
     const s32 capacity = table_grow_capacity(search->heap_capacity, search->heap_count + 1);
     s32 index = search->heap_count++;
 
     if (capacity != search->heap_capacity)
     {
-        search->heap_key = (f32*)column_resize(search->heap_key, sizeof(f32), capacity);
-        search->heap_g = (f32*)column_resize(search->heap_g, sizeof(f32), capacity);
-        search->heap_id = (s32*)column_resize(search->heap_id, sizeof(s32), capacity);
+        search->heap_key = (f32 *)column_resize(search->heap_key, sizeof(f32), capacity);
+        search->heap_g = (f32 *)column_resize(search->heap_g, sizeof(f32), capacity);
+        search->heap_id = (s32 *)column_resize(search->heap_id, sizeof(s32), capacity);
         search->heap_capacity = capacity;
     }
 
@@ -94,7 +103,8 @@ navigation_heap_push(NavigationSearch* search, const f32 key, const f32 g, const
         const s32 parent = (index - 1) / 2;
 
         // Equal keys order by id, so every platform pops in the same order.
-        if (search->heap_key[parent] < key || (search->heap_key[parent] == key && search->heap_id[parent] <= id))
+        if (search->heap_key[parent] < key ||
+			(search->heap_key[parent] == key && search->heap_id[parent] <= id))
         {
             break;
         }
@@ -121,7 +131,9 @@ navigation_heap_push(NavigationSearch* search, const f32 key, const f32 g, const
 // Writes:   search: heap columns, heap_count; g, id
 // ----------------------------------------------------------------------------
 static void
-navigation_heap_pop(NavigationSearch* search, f32* g, s32* id)
+navigation_heap_pop(NavigationSearch *search,
+                    f32 *g,
+                    s32 *id)
 {
     const s32 count = --search->heap_count;
     const f32 last_key = search->heap_key[count];
@@ -143,12 +155,14 @@ navigation_heap_pop(NavigationSearch* search, f32* g, s32* id)
 
         if (child + 1 < count &&
             (search->heap_key[child + 1] < search->heap_key[child] ||
-             (search->heap_key[child + 1] == search->heap_key[child] && search->heap_id[child + 1] < search->heap_id[child])))
+             (search->heap_key[child + 1] == search->heap_key[child] &&
+			  search->heap_id[child + 1] < search->heap_id[child])))
         {
             ++child;
         }
 
-        if (last_key < search->heap_key[child] || (last_key == search->heap_key[child] && last_id <= search->heap_id[child]))
+        if (last_key < search->heap_key[child] ||
+			(last_key == search->heap_key[child] && last_id <= search->heap_id[child]))
         {
             break;
         }
@@ -166,7 +180,10 @@ navigation_heap_pop(NavigationSearch* search, f32* g, s32* id)
 
 // Documented in src/app/navigation.h.
 void
-navigation_link_middle(const LinkTable* link, const s32 link_row, f32* x, f32* y)
+navigation_link_middle(const LinkTable *link,
+                       const s32 link_row,
+                       f32 *x,
+                       f32 *y)
 {
     *x = (f32)link->position[AXIS_X][link_row] + 0.5f;
     *y = (f32)link->position[AXIS_Y][link_row] + 0.5f;
@@ -196,18 +213,18 @@ navigation_link_middle(const LinkTable* link, const s32 link_row, f32* x, f32* y
 // Writes:   search
 // ----------------------------------------------------------------------------
 static void
-navigation_search_prepare(const World* world, NavigationSearch* search)
+navigation_search_prepare(const World *world,
+                          NavigationSearch *search)
 {
-    const LinkTable* link = &world->link;
+    const LinkTable *link = &world->link;
     const s32 state_count = 2 * link->row_count;
-    s32 row;
 
     if (search->grid_g == NULL)
     {
-        search->grid_g = (s32*)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
-        search->grid_parent = (s32*)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
-        search->grid_stamp = (u32*)column_resize(NULL, sizeof(u32), WORLD_AREA_IN_CELLS);
-        search->grid_route = (s32*)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
+        search->grid_g = (s32 *)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
+        search->grid_parent = (s32 *)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
+        search->grid_stamp = (u32 *)column_resize(NULL, sizeof(u32), WORLD_AREA_IN_CELLS);
+        search->grid_route = (s32 *)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
         search->grid_stamp_value = 0;
 
         memset(search->grid_stamp, 0, sizeof(u32) * WORLD_AREA_IN_CELLS);
@@ -224,20 +241,19 @@ navigation_search_prepare(const World* world, NavigationSearch* search)
     {
         const s32 capacity = table_grow_capacity(search->state_capacity, state_count + 1);
 
-        search->state_x = (f32*)column_resize(search->state_x, sizeof(f32), capacity);
-        search->state_y = (f32*)column_resize(search->state_y, sizeof(f32), capacity);
-        search->state_area_row = (s32*)column_resize(search->state_area_row, sizeof(s32), capacity);
-        search->state_g = (f32*)column_resize(search->state_g, sizeof(f32), capacity);
-        search->state_parent = (s32*)column_resize(search->state_parent, sizeof(s32), capacity);
-        search->state_stamp = (u32*)column_resize(search->state_stamp, sizeof(u32), capacity);
+        search->state_x = (f32 *)column_resize(search->state_x, sizeof(f32), capacity);
+        search->state_y = (f32 *)column_resize(search->state_y, sizeof(f32), capacity);
+        search->state_area_row = (s32 *)column_resize(search->state_area_row, sizeof(s32), capacity);
+        search->state_g = (f32 *)column_resize(search->state_g, sizeof(f32), capacity);
+        search->state_parent = (s32 *)column_resize(search->state_parent, sizeof(s32), capacity);
+        search->state_stamp = (u32 *)column_resize(search->state_stamp, sizeof(u32), capacity);
         search->state_capacity = capacity;
     }
 
-    for (row = 0; row < link->row_count; ++row)
+    for (s32 row = 0; row < link->row_count; ++row)
     {
         f32 x;
         f32 y;
-
         navigation_link_middle(link, row, &x, &y);
 
         // State 2 * row leads into area 2; state 2 * row + 1 into area 1.
@@ -271,7 +287,11 @@ navigation_search_prepare(const World* world, NavigationSearch* search)
 // Writes:   search: state columns and the queue
 // ----------------------------------------------------------------------------
 static void
-navigation_search_relax(NavigationSearch* search, const s32 state, const s32 parent, const f32 g, const f32 heuristic)
+navigation_search_relax(NavigationSearch *search,
+                        const s32 state,
+                        const s32 parent,
+                        const f32 g,
+                        const f32 heuristic)
 {
     if (search->state_stamp[state] == search->state_stamp_value && search->state_g[state] <= g)
     {
@@ -299,26 +319,31 @@ navigation_search_relax(NavigationSearch* search, const s32 state, const s32 par
 // Writes:   cell_x, cell_y
 // ----------------------------------------------------------------------------
 static int
-navigation_find_ground(const World* world,
-		       const f32 position_x,
-		       const f32 position_y,
-		       const s32 floor_number,
-		       s32* cell_x,
-		       s32* cell_y)
+navigation_find_ground(const World *world,
+                       const f32 position_x,
+                       const f32 position_y,
+                       const s32 floor_number,
+                       s32 *cell_x,
+                       s32 *cell_y)
 {
     const s32 center_x = (s32)f32_floor(position_x);
     const s32 center_y = (s32)f32_floor(position_y);
     f32 best = f32_infinity();
-    s32 x;
-    s32 y;
 
-    for (y = center_y - NAVIGATION_START_SEARCH_RADIUS; y <= center_y + NAVIGATION_START_SEARCH_RADIUS; ++y)
+    for (s32 y = center_y - NAVIGATION_START_SEARCH_RADIUS;
+		 y <= center_y + NAVIGATION_START_SEARCH_RADIUS;
+		 ++y)
     {
-        for (x = center_x - NAVIGATION_START_SEARCH_RADIUS; x <= center_x + NAVIGATION_START_SEARCH_RADIUS; ++x)
+        for (s32 x = center_x - NAVIGATION_START_SEARCH_RADIUS;
+			 x <= center_x + NAVIGATION_START_SEARCH_RADIUS;
+			 ++x)
         {
             if (world_is_standable(world, x, y, floor_number))
             {
-                const f32 distance = navigation_distance(position_x, position_y, (f32)x + 0.5f, (f32)y + 0.5f);
+                const f32 distance = navigation_distance(position_x,
+														 position_y,
+														 (f32)x + 0.5f,
+														 (f32)y + 0.5f);
 
                 if (distance < best)
                 {
@@ -349,33 +374,37 @@ navigation_find_ground(const World* world,
 // Writes:   search.work_count
 // ----------------------------------------------------------------------------
 static int
-navigation_line_is_clear(const World* world,
-			 NavigationSearch* search,
-			 const s32 floor_number,
-			 const f32 from_x,
-			 const f32 from_y,
-			 const f32 to_x,
-			 const f32 to_y)
+navigation_line_is_clear(const World *world,
+                         NavigationSearch *search,
+                         const s32 floor_number,
+                         const f32 from_x,
+                         const f32 from_y,
+                         const f32 to_x,
+                         const f32 to_y)
 {
     const f32 distance = navigation_distance(from_x, from_y, to_x, to_y);
     const s32 sample_count = (s32)f32_ceil(distance / NAVIGATION_LINE_SAMPLE_STEP) + 1;
-    s32 sample;
 
-    for (sample = 0; sample <= sample_count; ++sample)
+    for (s32 sample = 0; sample <= sample_count; ++sample)
     {
         const f32 t = (f32)sample / (f32)sample_count;
         const f32 x = from_x + (to_x - from_x) * t;
         const f32 y = from_y + (to_y - from_y) * t;
-        s32 corner;
 
         ++search->work_count;
 
-        for (corner = 0; corner < 4; ++corner)
+        for (s32 corner = 0; corner < 4; ++corner)
         {
             const f32 corner_x = x + ((corner & 1) != 0 ? WALK_RADIUS : -WALK_RADIUS);
             const f32 corner_y = y + ((corner & 2) != 0 ? WALK_RADIUS : -WALK_RADIUS);
 
-            if (!world_is_standable(world, (s32)f32_floor(corner_x), (s32)f32_floor(corner_y), floor_number))
+            const s32 is_standable =
+                world_is_standable(world,
+                                   (s32)f32_floor(corner_x),
+                                   (s32)f32_floor(corner_y),
+                                   floor_number);
+            
+            if (!is_standable)
             {
                 return false;
             }
@@ -399,7 +428,12 @@ navigation_line_is_clear(const World* world,
 // Writes:   path: waypoint columns, waypoint_count
 // ----------------------------------------------------------------------------
 static int
-navigation_append_waypoint(PathTable* path, const s32 path_row, const f32 x, const f32 y, const s32 floor_number, const WaypointKind kind)
+navigation_append_waypoint(PathTable *path,
+                           const s32 path_row,
+                           const f32 x,
+                           const f32 y,
+                           const s32 floor_number,
+                           const WaypointKind kind)
 {
     const s32 count = path->waypoint_count[path_row];
     const s32 offset = path_row * PATH_WAYPOINT_CAPACITY + count;
@@ -437,34 +471,25 @@ navigation_append_waypoint(PathTable* path, const s32 path_row, const f32 x, con
 // Writes:   search; path: waypoint columns, waypoint_count
 // ----------------------------------------------------------------------------
 static int
-navigation_append_detour(const World* world,
-			 NavigationSearch* search,
-			 PathTable* path,
-			 const s32 path_row,
-			 const s32 floor_number,
-			 const f32 from_x,
-			 const f32 from_y,
-			 const f32 to_x,
-			 const f32 to_y)
+navigation_append_detour(const World *world,
+                         NavigationSearch *search,
+                         PathTable *path,
+                         const s32 path_row,
+                         const s32 floor_number,
+                         const f32 from_x,
+                         const f32 from_y,
+                         const f32 to_x,
+                         const f32 to_y)
 {
     const s32 target_x = (s32)f32_floor(to_x);
     const s32 target_y = (s32)f32_floor(to_y);
-    s32 start_x;
-    s32 start_y;
-    s32 area_row;
-    s32 min_x;
-    s32 min_y;
-    s32 max_x;
-    s32 max_y;
-    s32 start_cell;
-    s32 target_cell;
     int found = false;
     s32 route_length = 0;
     f32 anchor_x = from_x;
     f32 anchor_y = from_y;
-    s32 walk;
-    s32 next;
 
+    s32 start_x;
+    s32 start_y;
     if (!navigation_find_ground(world, from_x, from_y, floor_number, &start_x, &start_y))
     {
         return false;
@@ -472,12 +497,12 @@ navigation_append_detour(const World* world,
 
     // The search stays near the area it starts in, and always includes the
     // target, which can lie just across a border.
-    min_x = s32_min(start_x, target_x);
-    min_y = s32_min(start_y, target_y);
-    max_x = s32_max(start_x, target_x);
-    max_y = s32_max(start_y, target_y);
+    s32 min_x = s32_min(start_x, target_x);
+    s32 min_y = s32_min(start_y, target_y);
+    s32 max_x = s32_max(start_x, target_x);
+    s32 max_y = s32_max(start_y, target_y);
 
-    area_row = world_find_area(world, start_x, start_y, floor_number);
+    s32 area_row = world_find_area(world, start_x, start_y, floor_number);
 
     if (area_row != TABLE_ROW_NONE)
     {
@@ -494,8 +519,8 @@ navigation_append_detour(const World* world,
     max_x += NAVIGATION_LEG_BOUNDS_MARGIN;
     max_y += NAVIGATION_LEG_BOUNDS_MARGIN;
 
-    start_cell = start_x + start_y * WORLD_SIZE_IN_CELLS;
-    target_cell = target_x + target_y * WORLD_SIZE_IN_CELLS;
+    s32 start_cell = start_x + start_y * WORLD_SIZE_IN_CELLS;
+    s32 target_cell = target_x + target_y * WORLD_SIZE_IN_CELLS;
 
     ++search->grid_stamp_value;
     search->heap_count = 0;
@@ -504,16 +529,15 @@ navigation_append_detour(const World* world,
     search->grid_g[start_cell] = 0;
     search->grid_parent[start_cell] = -1;
 
-    navigation_heap_push(search, (f32)navigation_cell_distance(target_x, target_y, start_x, start_y), 0.0f, start_cell);
+    navigation_heap_push(search,
+                         (f32)navigation_cell_distance(target_x, target_y, start_x, start_y),
+                         0.0f,
+                         start_cell);
 
     while (search->heap_count > 0)
     {
         f32 g;
         s32 cell;
-        s32 cell_x;
-        s32 cell_y;
-        s32 direction;
-
         navigation_heap_pop(search, &g, &cell);
 
         if ((s32)g > search->grid_g[cell])
@@ -529,15 +553,14 @@ navigation_append_detour(const World* world,
             break;
         }
 
-        cell_x = cell % WORLD_SIZE_IN_CELLS;
-        cell_y = cell / WORLD_SIZE_IN_CELLS;
+        s32 cell_x = cell % WORLD_SIZE_IN_CELLS;
+        s32 cell_y = cell / WORLD_SIZE_IN_CELLS;
 
-        for (direction = 0; direction < DIRECTION_UP; ++direction)
+        for (s32 direction = 0; direction < DIRECTION_UP; ++direction)
         {
             const s32 next_x = cell_x + DIRECTION_NORMAL[direction][AXIS_X];
             const s32 next_y = cell_y + DIRECTION_NORMAL[direction][AXIS_Y];
             const s32 next_g = (s32)g + 1;
-            s32 next_cell;
 
             if (next_x < min_x || next_x > max_x || next_y < min_y || next_y > max_y ||
                 !world_is_standable(world, next_x, next_y, floor_number))
@@ -545,9 +568,13 @@ navigation_append_detour(const World* world,
                 continue;
             }
 
-            next_cell = next_x + next_y * WORLD_SIZE_IN_CELLS;
+            s32 next_cell = next_x + next_y * WORLD_SIZE_IN_CELLS;
 
-            if (search->grid_stamp[next_cell] == search->grid_stamp_value && search->grid_g[next_cell] <= next_g)
+            const s32 should_skip =
+                search->grid_stamp[next_cell] == search->grid_stamp_value &&
+                search->grid_g[next_cell] <= next_g;
+            
+            if (should_skip)
             {
                 continue;
             }
@@ -556,7 +583,12 @@ navigation_append_detour(const World* world,
             search->grid_g[next_cell] = next_g;
             search->grid_parent[next_cell] = cell;
 
-            navigation_heap_push(search, (f32)(next_g + navigation_cell_distance(target_x, target_y, next_x, next_y)), (f32)next_g, next_cell);
+            const s32 cell_distance = navigation_cell_distance(target_x, target_y, next_x, next_y);
+            
+            navigation_heap_push(search,
+                                 (f32)(next_g + cell_distance),
+                                 (f32)next_g,
+                                 next_cell);
         }
     }
 
@@ -565,6 +597,7 @@ navigation_append_detour(const World* world,
         return false;
     }
 
+    s32 walk;
     for (walk = target_cell; walk != -1; walk = search->grid_parent[walk])
     {
         ++route_length;
@@ -572,6 +605,7 @@ navigation_append_detour(const World* world,
 
     walk = target_cell;
 
+    s32 next;
     for (next = route_length - 1; next >= 0; --next)
     {
         search->grid_route[next] = walk;
@@ -585,9 +619,8 @@ navigation_append_detour(const World* world,
     while (next < route_length)
     {
         s32 reach = next;
-        s32 candidate;
 
-        for (candidate = next + 1; candidate < route_length; ++candidate)
+        for (s32 candidate = next + 1; candidate < route_length; ++candidate)
         {
             const f32 x = (f32)(search->grid_route[candidate] % WORLD_SIZE_IN_CELLS) + 0.5f;
             const f32 y = (f32)(search->grid_route[candidate] / WORLD_SIZE_IN_CELLS) + 0.5f;
@@ -603,7 +636,15 @@ navigation_append_detour(const World* world,
         anchor_x = (f32)(search->grid_route[reach] % WORLD_SIZE_IN_CELLS) + 0.5f;
         anchor_y = (f32)(search->grid_route[reach] / WORLD_SIZE_IN_CELLS) + 0.5f;
 
-        if (!navigation_append_waypoint(path, path_row, anchor_x, anchor_y, floor_number, WAYPOINT_KIND_WALK))
+        const s32 waypoint_appended =
+            navigation_append_waypoint(path,
+                                       path_row,
+                                       anchor_x,
+                                       anchor_y,
+                                       floor_number,
+                                       WAYPOINT_KIND_WALK);
+        
+        if (!waypoint_appended)
         {
             return false;
         }
@@ -627,9 +668,10 @@ navigation_append_detour(const World* world,
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static int
-navigation_link_is_open(const World* world, const s32 link_row)
+navigation_link_is_open(const World *world,
+                        const s32 link_row)
 {
-    const LinkTable* link = &world->link;
+    const LinkTable *link = &world->link;
 
     return
         link->link_type[link_row] == LINK_TYPE_WALK &&
@@ -653,15 +695,15 @@ navigation_link_is_open(const World* world, const s32 link_row)
 // Writes:   entry_x, entry_y, exit_x, exit_y
 // ----------------------------------------------------------------------------
 static void
-navigation_door_crossing(const World* world,
-			 const s32 link_row,
-			 const s32 area_id,
-			 f32* entry_x,
-			 f32* entry_y,
-			 f32* exit_x,
-			 f32* exit_y)
+navigation_door_crossing(const World *world,
+                         const s32 link_row,
+                         const s32 area_id,
+                         f32 *entry_x,
+                         f32 *entry_y,
+                         f32 *exit_x,
+                         f32 *exit_y)
 {
-    const LinkTable* link = &world->link;
+    const LinkTable *link = &world->link;
     const s32 axis = link->axis[link_row];
     const s32 entered_row = area_table_find_row(&world->area, area_id);
     const s32 across = axis == AXIS_X ? AXIS_Y : AXIS_X;
@@ -703,10 +745,14 @@ navigation_door_crossing(const World* world,
 // Writes:   x, y
 // ----------------------------------------------------------------------------
 static void
-navigation_gate_point(const World* world, const PathTable* path, const s32 path_row, const s32 position, f32* x, f32* y)
+navigation_gate_point(const World *world,
+                      const PathTable *path,
+                      const s32 path_row,
+                      const s32 position,
+                      f32 *x,
+                      f32 *y)
 {
     const s32 offset = path_row * PATH_CORRIDOR_CAPACITY + position;
-    s32 link_row;
 
     if (position == path->corridor_count[path_row])
     {
@@ -715,14 +761,19 @@ navigation_gate_point(const World* world, const PathTable* path, const s32 path_
         return;
     }
 
-    link_row = link_table_find_row(&world->link, path->corridor_link_id[offset]);
+    s32 link_row = link_table_find_row(&world->link, path->corridor_link_id[offset]);
 
     if (world->link.link_type[link_row] == LINK_TYPE_WALK && !navigation_link_is_open(world, link_row))
     {
         f32 exit_x;
         f32 exit_y;
-
-        navigation_door_crossing(world, link_row, path->corridor_area_id[offset], x, y, &exit_x, &exit_y);
+        navigation_door_crossing(world,
+                                 link_row,
+                                 path->corridor_area_id[offset],
+                                 x,
+                                 y,
+                                 &exit_x,
+                                 &exit_y);
     }
     else
     {
@@ -751,13 +802,13 @@ navigation_gate_point(const World* world, const PathTable* path, const s32 path_
 // Writes:   search; path: waypoint columns, waypoint_count, waypoint_index
 // ----------------------------------------------------------------------------
 static int
-navigation_build_waypoints(const World* world,
-			   NavigationSearch* search,
-			   PathTable* path,
-			   const s32 path_row,
-			   const f32 start_x,
-			   const f32 start_y,
-			   const s32 start_floor)
+navigation_build_waypoints(const World *world,
+                           NavigationSearch *search,
+                           PathTable *path,
+                           const s32 path_row,
+                           const f32 start_x,
+                           const f32 start_y,
+                           const s32 start_floor)
 {
     const s32 corridor_count = path->corridor_count[path_row];
     f32 x = start_x;
@@ -771,7 +822,6 @@ navigation_build_waypoints(const World* world,
     while (position <= corridor_count)
     {
         s32 fixed = position;
-        s32 gate;
         s32 reached = TABLE_ROW_NONE;
         f32 gate_x = x;
         f32 gate_y = y;
@@ -782,7 +832,7 @@ navigation_build_waypoints(const World* world,
             ++fixed;
         }
 
-        for (gate = fixed; gate >= position; --gate)
+        for (s32 gate = fixed; gate >= position; --gate)
         {
             navigation_gate_point(world, path, path_row, gate, &gate_x, &gate_y);
 
@@ -835,7 +885,6 @@ navigation_build_waypoints(const World* world,
             {
                 f32 entry_x;
                 f32 entry_y;
-
                 navigation_door_crossing(world, link_row, path->corridor_area_id[offset], &entry_x, &entry_y, &x, &y);
 
                 if (!navigation_append_waypoint(path, path_row, x, y, floor_number, WAYPOINT_KIND_WALK))
@@ -865,12 +914,14 @@ navigation_build_waypoints(const World* world,
 // Writes:   population.search; path: status, stage, corridor and waypoints
 // ----------------------------------------------------------------------------
 static s32
-navigation_run_search(const World* world, Population* population, const s32 path_row)
+navigation_run_search(const World *world,
+                      Population *population,
+                      const s32 path_row)
 {
-    NavigationSearch* search = &population->search;
-    PathTable* path = &population->path;
-    const AreaTable* area = &world->area;
-    const LinkTable* link = &world->link;
+    NavigationSearch *search = &population->search;
+    PathTable *path = &population->path;
+    const AreaTable *area = &world->area;
+    const LinkTable *link = &world->link;
     const s32 actor_row = actor_table_find_row(&population->actor, path->actor_id[path_row]);
     const f32 start_x = population->actor.position[AXIS_X][actor_row];
     const f32 start_y = population->actor.position[AXIS_Y][actor_row];
@@ -878,22 +929,16 @@ navigation_run_search(const World* world, Population* population, const s32 path
     const s32 goal_floor = path->goal_floor[path_row];
     const f32 goal_x = (f32)path->goal_x[path_row] + 0.5f;
     const f32 goal_y = (f32)path->goal_y[path_row] + 0.5f;
-    s32 goal_state;
-    s32 start_cell_x;
-    s32 start_cell_y;
-    s32 start_area_row;
-    s32 goal_area_row;
     s32 expansion_count = 0;
-    s32 link_count;
-    const s32* link_rows;
-    s32 index;
 
     navigation_search_prepare(world, search);
 
-    goal_state = search->state_count;
+    s32 goal_state = search->state_count;
 
     path->status[path_row] = (u8)PATH_STATUS_UNREACHABLE;
 
+    s32 start_cell_x;
+    s32 start_cell_y;
     if (goal_floor < 0 || goal_floor >= FLOOR_COUNT ||
         start_floor < 0 || start_floor >= FLOOR_COUNT ||
         !world_is_standable(world, path->goal_x[path_row], path->goal_y[path_row], goal_floor) ||
@@ -902,8 +947,8 @@ navigation_run_search(const World* world, Population* population, const s32 path
         return 0;
     }
 
-    start_area_row = world_find_area(world, start_cell_x, start_cell_y, start_floor);
-    goal_area_row = world_find_area(world, path->goal_x[path_row], path->goal_y[path_row], goal_floor);
+    s32 start_area_row = world_find_area(world, start_cell_x, start_cell_y, start_floor);
+    s32 goal_area_row = world_find_area(world, path->goal_x[path_row], path->goal_y[path_row], goal_floor);
 
     if (start_area_row == TABLE_ROW_NONE || goal_area_row == TABLE_ROW_NONE)
     {
@@ -926,9 +971,10 @@ navigation_run_search(const World* world, Population* population, const s32 path
         return 0;
     }
 
-    link_rows = area_link_index_get_rows(&world->area_link_index, area, link, start_area_row, &link_count);
+    s32 link_count;
+    const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, area, link, start_area_row, &link_count);
 
-    for (index = 0; index < link_count; ++index)
+    for (s32 index = 0; index < link_count; ++index)
     {
         const s32 link_row = link_rows[index];
         const s32 state = 2 * link_row + (search->state_area_row[2 * link_row] == start_area_row ? 1 : 0);
@@ -949,8 +995,6 @@ navigation_run_search(const World* world, Population* population, const s32 path
     {
         f32 g;
         s32 state;
-        s32 area_row;
-
         navigation_heap_pop(search, &g, &state);
 
         if (g > search->state_g[state])
@@ -964,7 +1008,6 @@ navigation_run_search(const World* world, Population* population, const s32 path
         {
             s32 route_length = 0;
             s32 walk = search->state_parent[goal_state];
-            s32 position;
 
             while (walk != -1)
             {
@@ -979,7 +1022,7 @@ navigation_run_search(const World* world, Population* population, const s32 path
 
             walk = search->state_parent[goal_state];
 
-            for (position = route_length - 1; position >= 0; --position)
+            for (s32 position = route_length - 1; position >= 0; --position)
             {
                 path->corridor_link_id[path_row * PATH_CORRIDOR_CAPACITY + position] = link->link_id[walk / 2];
                 path->corridor_area_id[path_row * PATH_CORRIDOR_CAPACITY + position] = area->area_id[search->state_area_row[walk]];
@@ -997,7 +1040,7 @@ navigation_run_search(const World* world, Population* population, const s32 path
             return expansion_count;
         }
 
-        area_row = search->state_area_row[state];
+        s32 area_row = search->state_area_row[state];
 
         if (area_row == goal_area_row)
         {
@@ -1010,7 +1053,7 @@ navigation_run_search(const World* world, Population* population, const s32 path
 
         link_rows = area_link_index_get_rows(&world->area_link_index, area, link, area_row, &link_count);
 
-        for (index = 0; index < link_count; ++index)
+        for (s32 index = 0; index < link_count; ++index)
         {
             const s32 link_row = link_rows[index];
             const s32 next_state = 2 * link_row + (search->state_area_row[2 * link_row] == area_row ? 1 : 0);
@@ -1037,13 +1080,13 @@ navigation_run_search(const World* world, Population* population, const s32 path
 
 // Documented in src/app/navigation.h.
 void
-navigation_request(Population* population,
-		   const s32 actor_id,
-		   const s32 goal_x,
-		   const s32 goal_y,
-		   const s32 goal_floor)
+navigation_request(Population *population,
+                   const s32 actor_id,
+                   const s32 goal_x,
+                   const s32 goal_y,
+                   const s32 goal_floor)
 {
-    PathTable* path = &population->path;
+    PathTable *path = &population->path;
     const s32 row = path_table_find_row(path, actor_id);
 
     assert(row != TABLE_ROW_NONE);
@@ -1070,9 +1113,11 @@ navigation_request(Population* population,
 
 // Documented in src/app/navigation.h.
 void
-navigation_update(const World* world, Population* population, const s32 expansion_budget)
+navigation_update(const World *world,
+                  Population *population,
+                  const s32 expansion_budget)
 {
-    PathTable* path = &population->path;
+    PathTable *path = &population->path;
     s32 spent = 0;
     s32 visited;
 
@@ -1108,7 +1153,8 @@ navigation_update(const World* world, Population* population, const s32 expansio
 //           stuck_step, failed_count
 // ----------------------------------------------------------------------------
 static void
-navigation_fail(PathTable* path, const s32 path_row)
+navigation_fail(PathTable *path,
+                const s32 path_row)
 {
     ++path->replan_count[path_row];
 
@@ -1135,10 +1181,12 @@ navigation_fail(PathTable* path, const s32 path_row)
 //           stuck_position; actor.position[AXIS_Z], actor.is_kinematic
 // ----------------------------------------------------------------------------
 static void
-navigation_update_climb(Population* population, const s32 path_row, const s32 actor_row)
+navigation_update_climb(Population *population,
+                        const s32 path_row,
+                        const s32 actor_row)
 {
-    PathTable* path = &population->path;
-    ActorTable* actor = &population->actor;
+    PathTable *path = &population->path;
+    ActorTable *actor = &population->actor;
     const s32 step = ++path->climb_step[path_row];
     const s32 step_count = path->climb_step_count[path_row];
     const s32 from_floor = path->climb_from_floor[path_row];
@@ -1176,8 +1224,9 @@ navigation_update_climb(Population* population, const s32 path_row, const s32 ac
 // ----------------------------------------------------------------------------
 // Function: navigation_begin_climb
 // Purpose:  Starts a floor change: the actor stops, stands exactly in the link's
-//           column and leaves physics until it lands. A floor counts as one
-//           block high, so the change takes as long as walking one cell.
+//           column and leaves physics until it lands. The change takes as long as
+//           walking the height of a floor, so each cell climbed takes as long as
+//           each cell walked.
 // Params:   population - population database
 //           path_row   - row of the route
 //           actor_row  - row of the actor
@@ -1188,14 +1237,17 @@ navigation_update_climb(Population* population, const s32 path_row, const s32 ac
 //           actor.position[AXIS_X], actor.position[AXIS_Y]
 // ----------------------------------------------------------------------------
 static void
-navigation_begin_climb(Population* population, const s32 path_row, const s32 actor_row, const s32 offset)
+navigation_begin_climb(Population *population,
+                       const s32 path_row,
+                       const s32 actor_row,
+                       const s32 offset)
 {
-    PathTable* path = &population->path;
-    ActorTable* actor = &population->actor;
+    PathTable *path = &population->path;
+    ActorTable *actor = &population->actor;
 
     path->stage[path_row] = (u8)PATH_STAGE_CLIMB;
     path->climb_step[path_row] = 0;
-    path->climb_step_count[path_row] = s32_max(1, (s32)f32_ceil(1.0f / (actor->move_speed[actor_row] * FIXED_FRAME_TIME_32)));
+    path->climb_step_count[path_row] = s32_max(1, (s32)f32_ceil((f32)FLOOR_SIZE_Z / (actor->move_speed[actor_row] * FIXED_FRAME_TIME_32)));
     path->climb_from_floor[path_row] = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
     path->climb_to_floor[path_row] = path->waypoint_floor[offset];
 
@@ -1209,17 +1261,14 @@ navigation_begin_climb(Population* population, const s32 path_row, const s32 act
 
 // Documented in src/app/navigation.h.
 void
-navigation_follow(Population* population)
+navigation_follow(Population *population)
 {
-    PathTable* path = &population->path;
-    ActorTable* actor = &population->actor;
-    s32 row;
+    PathTable *path = &population->path;
+    ActorTable *actor = &population->actor;
 
-    for (row = 0; row < path->row_count; ++row)
+    for (s32 row = 0; row < path->row_count; ++row)
     {
         const s32 actor_row = actor_table_find_row(actor, path->actor_id[row]);
-        f32 x;
-        f32 y;
         s32 offset = TABLE_ROW_NONE;
 
         assert(actor_row != TABLE_ROW_NONE);
@@ -1239,8 +1288,8 @@ navigation_follow(Population* population)
             continue;
         }
 
-        x = actor->position[AXIS_X][actor_row];
-        y = actor->position[AXIS_Y][actor_row];
+        f32 x = actor->position[AXIS_X][actor_row];
+        f32 y = actor->position[AXIS_Y][actor_row];
 
         while (path->waypoint_index[row] < path->waypoint_count[row])
         {

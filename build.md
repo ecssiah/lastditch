@@ -13,7 +13,7 @@ make check
 
 The Make build uses GNU Make 4.3 or newer. It links against the installed
 SDL3 and SDL3_ttf, plus SDL3_image for PNG support on SDL 3.2. It compiles
-the C files separately in GNU C90 mode and puts the game, assets, data and
+the C files separately in C99 mode and puts the game, assets, data and
 Vulkan shaders in `build/`. The default target updates runtime files
 independently of linking.
 

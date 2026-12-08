@@ -10,6 +10,7 @@
 #ifndef APP_SCAVENGE_H
 #define APP_SCAVENGE_H
 
+#include "app/data/actor.h"
 #include "app/data/actor_reference.h"
 
 #include "app/task.h"
@@ -19,19 +20,45 @@ struct World;
 struct Population;
 
 // ----------------------------------------------------------------------------
+// Constants: wandering limits
+// Purpose:   Value of a limit that lets an agent go anywhere it can see.
+// ----------------------------------------------------------------------------
+// No limit on how far an agent may go.
+#define SCAVENGE_LIMIT_NONE (-1)
+
+// ----------------------------------------------------------------------------
+// Enum:    SearchPhase
+// Purpose: What the current task's phase means while the task looks for somewhere
+//          to walk.
+// ----------------------------------------------------------------------------
+typedef enum SearchPhase
+{
+    // Looking ahead for somewhere to walk.
+    SEARCH_PHASE_LOOKING,
+    // Found nowhere: turning around to look the other way.
+    SEARCH_PHASE_TURNING,
+    // Found somewhere and walking there, for a task that ends on arrival.
+    SEARCH_PHASE_WALKING
+} SearchPhase;
+
+// ----------------------------------------------------------------------------
 // Function: scavenge_plan
 // Purpose:  What the Scavenge Resources rule asks of an agent with no tasks: put
-//           away the block it holds, or else go to the floor being scavenged
-//           and search it.
+//           away the block it holds, or else search one of the floors within
+//           SCAVENGE_FLOOR_RANGE below the roof: the one it is on if it can, or a
+//           random one that it first goes to.
 // Params:   world      - not used
 //           population - population database
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
 // Returns:  nothing
 // Reads:    actor.held_block, actor.position, actor.nation_type
-// Writes:   population.tasks
+// Writes:   population.tasks, population.random
 // ----------------------------------------------------------------------------
-void scavenge_plan(struct World* world, struct Population* population, s32 row, s32 actor_row);
+void scavenge_plan(struct World *world,
+                   struct Population *population,
+                   s32 row,
+                   s32 actor_row);
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_append_stash_tasks
@@ -45,13 +72,115 @@ void scavenge_plan(struct World* world, struct Population* population, s32 row, 
 // Reads:    actor.nation_type, NATION_DIRECTION
 // Writes:   population.tasks
 // ----------------------------------------------------------------------------
-void scavenge_append_stash_tasks(struct Population* population, s32 row, s32 actor_row);
+void scavenge_append_stash_tasks(struct Population *population,
+                                 s32 row,
+                                 s32 actor_row);
+
+// ----------------------------------------------------------------------------
+// Function: scavenge_line_of_sight
+// Purpose:  Tests whether an agent can see a column on its floor: no block
+//           stands between them in the layer of cells it walks in.
+// Params:   world        - the world to look through
+//           floor_number - floor of the line
+//           from_x       - eye along X
+//           from_y       - eye along Y
+//           to_x         - column looked at along X
+//           to_y         - column looked at along Y
+// Returns:  true when the line reaches the column.
+// Reads:    world.cell.block_type
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int scavenge_line_of_sight(const struct World *world,
+                           s32 floor_number,
+                           f32 from_x,
+                           f32 from_y,
+                           s32 to_x,
+                           s32 to_y);
+
+// ----------------------------------------------------------------------------
+// Function: scavenge_can_see
+// Purpose:  Tests whether a column is in an agent's view: within
+//           SCAVENGE_SIGHT_RADIUS, within VIEW_HALF_ANGLE of its heading and with
+//           a line of sight.
+// Params:   world        - the world to look through
+//           actor        - actor table to read
+//           actor_row    - row of the agent
+//           floor_number - floor the agent is on
+//           x            - point looked at along X
+//           y            - point looked at along Y
+// Returns:  true when the agent sees it.
+// Reads:    actor.position, actor.movement_yaw, world.cell.block_type
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int scavenge_can_see(const struct World *world,
+                     const ActorTable *actor,
+                     s32 actor_row,
+                     s32 floor_number,
+                     f32 x,
+                     f32 y);
+
+// ----------------------------------------------------------------------------
+// Function: scavenge_wander
+// Purpose:  Has an agent choose somewhere to walk by shooting a fan of
+//           VIEW_SHOT_COUNT lines of sight across its forward view. Each shot runs
+//           until it meets anything an agent cannot walk on, reaches
+//           SCAVENGE_SIGHT_RADIUS or would leave the limit. The agent walks to the
+//           far end of a random one of the shots that got anywhere.
+// Params:   world        - the world to look through
+//           population   - population database
+//           actor_id     - agent to route
+//           actor_row    - row of the agent in the actor table
+//           floor_number - floor the agent is on
+//           limit_x      - column along X the agent must stay near
+//           limit_y      - column along Y the agent must stay near
+//           limit        - farthest from there the agent may go along each axis, or
+//                          SCAVENGE_LIMIT_NONE
+// Returns:  false, sending the agent nowhere, when no shot got anywhere.
+// Reads:    actor.position, actor.movement_yaw, world.cell.block_type, world.area,
+//           world.area_floor_index
+// Writes:   population.path, population.random
+// ----------------------------------------------------------------------------
+int scavenge_wander(const struct World *world,
+                    struct Population *population,
+                    s32 actor_id,
+                    s32 actor_row,
+                    s32 floor_number,
+                    s32 limit_x,
+                    s32 limit_y,
+                    s32 limit);
+
+// ----------------------------------------------------------------------------
+// Function: scavenge_search_move
+// Purpose:  Moves on an agent that has no route: it looks ahead for somewhere to
+//           walk. If there is nowhere it turns around to face what it has not
+//           checked and looks again, and if there is still nowhere its current
+//           task is replaced by standing idle.
+// Params:   world      - the world to look through
+//           population - population database
+//           row        - row of the agent in the task table
+//           actor_row  - row of the agent in the actor table
+//           limit_x    - column along X the agent must stay near
+//           limit_y    - column along Y the agent must stay near
+//           limit      - farthest from there the agent may go along each axis, or
+//                        SCAVENGE_LIMIT_NONE
+// Returns:  true when the agent was sent somewhere.
+// Reads:    the task's phase, actor.movement_yaw, actor.rotation_target; see
+//           scavenge_wander
+// Writes:   population.tasks, actor.rotation_target; see scavenge_wander
+// ----------------------------------------------------------------------------
+int scavenge_search_move(const struct World *world,
+                         struct Population *population,
+                         s32 row,
+                         s32 actor_row,
+                         s32 limit_x,
+                         s32 limit_y,
+                         s32 limit);
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_update_search
-// Purpose:  One step of the search task: looks around every so often and keeps
-//           wandering the floor. On seeing a resource, the task is replaced by
-//           walking beside it and gathering it.
+// Purpose:  One step of the search task: looks ahead every so often and moves on
+//           as scavenge_search_move says. On seeing a resource, the task is
+//           replaced by walking beside it and gathering it.
 // Params:   world      - the world to look through
 //           population - population database
 //           row        - row of the agent in the task table
@@ -61,7 +190,10 @@ void scavenge_append_stash_tasks(struct Population* population, s32 row, s32 act
 //           world.area, population.path.status
 // Writes:   population.tasks, population.path, population.random
 // ----------------------------------------------------------------------------
-TaskStatus scavenge_update_search(struct World* world, struct Population* population, s32 row, s32 actor_row);
+TaskStatus scavenge_update_search(struct World *world,
+                                  struct Population *population,
+                                  s32 row,
+                                  s32 actor_row);
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_update_gather
@@ -76,7 +208,10 @@ TaskStatus scavenge_update_search(struct World* world, struct Population* popula
 // Reads:    world.cell.block_type, actor.technical_ability
 // Writes:   the task's counter, actor.held_block, world blocks
 // ----------------------------------------------------------------------------
-TaskStatus scavenge_update_gather(struct World* world, struct Population* population, s32 row, s32 actor_row);
+TaskStatus scavenge_update_gather(struct World *world,
+                                  struct Population *population,
+                                  s32 row,
+                                  s32 actor_row);
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_update_stash
@@ -94,7 +229,10 @@ TaskStatus scavenge_update_gather(struct World* world, struct Population* popula
 //           population.tasks
 // Writes:   population.tasks, actor.held_block, world blocks
 // ----------------------------------------------------------------------------
-TaskStatus scavenge_update_stash(struct World* world, struct Population* population, s32 row, s32 actor_row);
+TaskStatus scavenge_update_stash(struct World *world,
+                                 struct Population *population,
+                                 s32 row,
+                                 s32 actor_row);
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_get_stash_spot
@@ -111,6 +249,9 @@ TaskStatus scavenge_update_stash(struct World* world, struct Population* populat
 // Reads:    NATION_DIRECTION
 // Writes:   x, y
 // ----------------------------------------------------------------------------
-int scavenge_get_stash_spot(NationType nation_type, s32 spot, s32* x, s32* y);
+int scavenge_get_stash_spot(NationType nation_type,
+                            s32 spot,
+                            s32 *x,
+                            s32 *y);
 
 #endif

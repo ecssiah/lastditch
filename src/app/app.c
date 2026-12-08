@@ -8,12 +8,13 @@
 #include "app/app.h"
 
 #include "app/data/constants.h"
+#include "app/item.h"
 #include "app/rule.h"
 #include "core/log.h"
 
 // Documented in src/app/app.h.
 void
-app_init(App* app)
+app_init(App *app)
 {
     app->is_evolving = true;
     app->simulation_time = 0.0;
@@ -23,6 +24,7 @@ app_init(App* app)
     platform_init(&app->platform);
 
     world_init(&app->world);
+    item_scatter(&app->world);
     population_init(&app->population);
 
     action_init(&app->action);
@@ -34,7 +36,7 @@ app_init(App* app)
 
 // Documented in src/app/app.h.
 void
-app_update(App* app)
+app_update(App *app)
 {
     platform_begin_frame(&app->platform);
 
@@ -66,9 +68,15 @@ app_update(App* app)
             rule_set_judge_rule(&app->world, &app->population, RULE_SCAVENGE);
             break;
 
+        case MENU_ACTION_RULE_COLLECT_ITEMS:
+            rule_set_judge_rule(&app->world, &app->population, RULE_COLLECT_ITEMS);
+            break;
+
         default:
             break;
     }
+
+    debug_update_visibility(&app->render.debug, &app->platform);
 
     control_update(&app->control, &app->platform, &app->population, !app->menu.is_open);
     render_update(&app->render, &app->control, &app->menu, &app->world, &app->population);
@@ -76,7 +84,7 @@ app_update(App* app)
 
 // Documented in src/app/app.h.
 void
-app_quit(App* app)
+app_quit(App *app)
 {
     render_quit(&app->render);
     platform_quit(&app->platform);
@@ -89,7 +97,7 @@ app_quit(App* app)
 
 // Documented in src/app/app.h.
 int
-app_is_active(const App* app)
+app_is_active(const App *app)
 {
     return app->platform.active;
 }

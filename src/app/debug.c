@@ -38,15 +38,18 @@ static const s32 DEBUG_FLOOR_TABLE[DEBUG_FLOOR_COUNT] = { 0, 1, 2, 3, 4, 5, 6 };
 // Writes:   debug.line
 // ----------------------------------------------------------------------------
 static void
-debug_add_line(Debug* debug, const Vec3 a, const Vec3 b, const Color color)
+debug_add_line(Debug *debug,
+               const Vec3 a,
+               const Vec3 b,
+               const Color color)
 {
-    DebugVertexTable* line = &debug->line;
+    DebugVertexTable *line = &debug->line;
     const s32 capacity = table_grow_capacity(line->row_capacity, line->row_count + 2);
-    DebugVertex* vertex;
+    DebugVertex *vertex;
 
     if (capacity != line->row_capacity)
     {
-        line->vertex = (DebugVertex*)column_resize(line->vertex, sizeof(DebugVertex), capacity);
+        line->vertex = (DebugVertex *)column_resize(line->vertex, sizeof(DebugVertex), capacity);
         line->row_capacity = capacity;
     }
 
@@ -81,7 +84,10 @@ debug_add_line(Debug* debug, const Vec3 a, const Vec3 b, const Color color)
 // Writes:   debug.line
 // ----------------------------------------------------------------------------
 static void
-debug_add_box(Debug* debug, const Vec3 min, const Vec3 max, const Color color)
+debug_add_box(Debug *debug,
+              const Vec3 min,
+              const Vec3 max,
+              const Color color)
 {
     const Vec3 v000 = vec3_make(min.x, min.y, min.z);
     const Vec3 v100 = vec3_make(max.x, min.y, min.z);
@@ -111,34 +117,34 @@ debug_add_box(Debug* debug, const Vec3 min, const Vec3 max, const Color color)
 
 // Documented in src/app/debug.h.
 void
-debug_init(Debug* debug, const World* world)
+debug_init(Debug *debug,
+           const World *world)
 {
-    const AreaTable* area = &world->area;
-    const LinkTable* link = &world->link;
-    s32 floor_row;
+    const AreaTable *area = &world->area;
+    const LinkTable *link = &world->link;
+
+    debug->is_visible = DEBUG_VISIBLE_AT_START;
 
     if (!DEBUG_SHOW_AREAS)
     {
         return;
     }
 
-    for (floor_row = 0; floor_row < DEBUG_FLOOR_COUNT; ++floor_row)
+    for (s32 floor_row = 0; floor_row < DEBUG_FLOOR_COUNT; ++floor_row)
     {
         const s32 floor_number = DEBUG_FLOOR_TABLE[floor_row];
         s32 area_count;
-        const s32* area_row_array =
+        const s32 *area_row_array =
             area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &area_count);
-        s32 area_index;
 
-        for (area_index = 0; area_index < area_count; ++area_index)
+        for (s32 area_index = 0; area_index < area_count; ++area_index)
         {
             const s32 area_row = area_row_array[area_index];
             const IBounds2 bounds = area_table_get_bounds(area, area_row);
             const f32 floor_z = (f32)world_get_height(area->floor_number[area_row]);
             s32 link_count;
-            const s32* link_row_array =
+            const s32 *link_row_array =
                 area_link_index_get_rows(&world->area_link_index, area, link, area_row, &link_count);
-            s32 link_index;
 
             debug_add_box(
                 debug,
@@ -147,7 +153,7 @@ debug_init(Debug* debug, const World* world)
                 COLOR_RED
             );
 
-            for (link_index = 0; link_index < link_count; ++link_index)
+            for (s32 link_index = 0; link_index < link_count; ++link_index)
             {
                 const s32 link_row = link_row_array[link_index];
                 const f32 link_x = (f32)link->position[AXIS_X][link_row];
@@ -219,7 +225,11 @@ debug_route_height(const s32 floor_number)
 // Writes:   debug.line
 // ----------------------------------------------------------------------------
 static void
-debug_add_route(Debug* debug, const ActorTable* actor, const PathTable* path, const s32 path_row, const s32 actor_row)
+debug_add_route(Debug *debug,
+                const ActorTable *actor,
+                const PathTable *path,
+                const s32 path_row,
+                const s32 actor_row)
 {
     const f32 goal_x = (f32)path->goal_x[path_row];
     const f32 goal_y = (f32)path->goal_y[path_row];
@@ -229,9 +239,8 @@ debug_add_route(Debug* debug, const ActorTable* actor, const PathTable* path, co
         actor->position[AXIS_Y][actor_row],
         actor->position[AXIS_Z][actor_row]
     );
-    s32 index;
 
-    for (index = path->waypoint_index[path_row]; index < path->waypoint_count[path_row]; ++index)
+    for (s32 index = path->waypoint_index[path_row]; index < path->waypoint_count[path_row]; ++index)
     {
         const s32 offset = path_row * PATH_WAYPOINT_CAPACITY + index;
         const Vec3 next = vec3_make(path->waypoint[0][offset], path->waypoint[1][offset], debug_route_height(path->waypoint_floor[offset]));
@@ -251,10 +260,21 @@ debug_add_route(Debug* debug, const ActorTable* actor, const PathTable* path, co
 
 // Documented in src/app/debug.h.
 void
-debug_update(Debug* debug, const Population* population)
+debug_update_visibility(Debug *debug,
+                        const Platform *platform)
 {
-    const PathTable* path = &population->path;
-    s32 row;
+    if (platform_button_is_pressed(platform, BUTTON_TYPE_GRAVE))
+    {
+        debug->is_visible = !debug->is_visible;
+    }
+}
+
+// Documented in src/app/debug.h.
+void
+debug_update(Debug *debug,
+             const Population *population)
+{
+    const PathTable *path = &population->path;
 
     debug->line.row_count = debug->static_row_count;
 
@@ -263,7 +283,7 @@ debug_update(Debug* debug, const Population* population)
         return;
     }
 
-    for (row = 0; row < path->row_count; ++row)
+    for (s32 row = 0; row < path->row_count; ++row)
     {
         if (path->status[row] == PATH_STATUS_READY)
         {
@@ -276,7 +296,7 @@ debug_update(Debug* debug, const Population* population)
 
 // Documented in src/app/debug.h.
 void
-debug_quit(Debug* debug)
+debug_quit(Debug *debug)
 {
     column_free(debug->line.vertex);
 

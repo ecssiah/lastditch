@@ -7,6 +7,7 @@
 
 #include "app/task.h"
 
+#include "app/collect.h"
 #include "app/navigation.h"
 #include "app/population.h"
 #include "app/rule.h"
@@ -26,12 +27,14 @@
 // Writes:   the task's phase, population.path
 // ----------------------------------------------------------------------------
 static TaskStatus
-task_update_walk(World* world, Population* population, const s32 row, const s32 actor_row)
+task_update_walk(World *world,
+                 Population *population,
+                 const s32 row,
+                 const s32 actor_row)
 {
-    TaskTable* tasks = &population->tasks;
+    TaskTable *tasks = &population->tasks;
     const s32 offset = row * TASK_CAPACITY;
     const s32 actor_id = tasks->actor_id[row];
-    s32 path_row;
 
     (void)world;
     (void)actor_row;
@@ -45,7 +48,7 @@ task_update_walk(World* world, Population* population, const s32 row, const s32 
         return TASK_STATUS_RUNNING;
     }
 
-    path_row = path_table_find_row(&population->path, actor_id);
+    s32 path_row = path_table_find_row(&population->path, actor_id);
 
     if (population->path.status[path_row] == PATH_STATUS_IDLE)
     {
@@ -67,15 +70,99 @@ task_update_walk(World* world, Population* population, const s32 row, const s32 
 // Writes:   the task's counter
 // ----------------------------------------------------------------------------
 static TaskStatus
-task_update_pause(World* world, Population* population, const s32 row, const s32 actor_row)
+task_update_pause(World *world,
+                  Population *population,
+                  const s32 row,
+                  const s32 actor_row)
 {
-    TaskTable* tasks = &population->tasks;
+    TaskTable *tasks = &population->tasks;
     const s32 offset = row * TASK_CAPACITY;
 
     (void)world;
     (void)actor_row;
 
     return --tasks->counter[offset] <= 0 ? TASK_STATUS_DONE : TASK_STATUS_RUNNING;
+}
+
+// ----------------------------------------------------------------------------
+// Function: task_update_wander
+// Purpose:  One leg of wandering around the task's cell, staying within the task's
+//           counter of it along each axis: looks ahead for somewhere to walk, as a
+//           search does, and walks there. A route the agent was already on is
+//           replaced as soon as there is somewhere to go instead.
+// Params:   world      - the world to look through
+//           population - population database
+//           row        - row of the agent in the task table
+//           actor_row  - row of the agent in the actor table
+// Returns:  DONE on arrival, FAILED when there is no way there, else RUNNING. The
+//           task may be replaced by standing idle; see scavenge_search_move.
+// Reads:    the agent's current task, population.path.status; see
+//           scavenge_search_move
+// Writes:   the task's phase; see scavenge_search_move
+// ----------------------------------------------------------------------------
+static TaskStatus
+task_update_wander(World *world,
+                   Population *population,
+                   const s32 row,
+                   const s32 actor_row)
+{
+    TaskTable *tasks = &population->tasks;
+    const s32 offset = row * TASK_CAPACITY;
+    const s32 actor_id = tasks->actor_id[row];
+    const u8 status = population->path.status[path_table_find_row(&population->path, actor_id)];
+
+    if (tasks->phase[offset] == SEARCH_PHASE_WALKING)
+    {
+        if (status == PATH_STATUS_IDLE)
+        {
+            return TASK_STATUS_DONE;
+        }
+
+        return status == PATH_STATUS_UNREACHABLE ? TASK_STATUS_FAILED : TASK_STATUS_RUNNING;
+    }
+
+    if (status != PATH_STATUS_IDLE && status != PATH_STATUS_UNREACHABLE)
+    {
+        // The agent cannot turn around while a route is still steering it.
+        if (scavenge_wander(world, population, actor_id, actor_row, tasks->floor_number[offset], tasks->x[offset], tasks->y[offset], tasks->counter[offset]))
+        {
+            tasks->phase[offset] = SEARCH_PHASE_WALKING;
+        }
+
+        return TASK_STATUS_RUNNING;
+    }
+
+    if (scavenge_search_move(world, population, row, actor_row, tasks->x[offset], tasks->y[offset], tasks->counter[offset]))
+    {
+        tasks->phase[offset] = SEARCH_PHASE_WALKING;
+    }
+
+    return TASK_STATUS_RUNNING;
+}
+
+// ----------------------------------------------------------------------------
+// Function: task_update_idle
+// Purpose:  Stands still. Only a new rule ends this task.
+// Params:   world      - not used
+//           population - not used
+//           row        - not used
+//           actor_row  - not used
+// Returns:  TASK_STATUS_RUNNING.
+// Reads:    nothing
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static TaskStatus
+task_update_idle(World *world,
+                 Population *population,
+                 const s32 row,
+                 const s32 actor_row)
+{
+    (void)world;
+    (void)population;
+    (void)row;
+    (void)actor_row;
+
+    return TASK_STATUS_RUNNING;
 }
 
 const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
@@ -85,7 +172,11 @@ const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
     { "Pause",            task_update_pause,      false },
     { "Search resource",  scavenge_update_search, false },
     { "Gather block",     scavenge_update_gather, false },
-    { "Stash block",      scavenge_update_stash,  true }
+    { "Stash block",      scavenge_update_stash,  true },
+    { "Wander",           task_update_wander,     false },
+    { "Search item",      collect_update_search,  false },
+    { "Pick up item",     collect_update_pick_up, false },
+    { "Idle",             task_update_idle,       false }
 };
 
 // ----------------------------------------------------------------------------
@@ -100,11 +191,12 @@ const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
 // Writes:   population.tasks, and whatever the plan and the task write
 // ----------------------------------------------------------------------------
 static void
-task_step_agent(World* world, Population* population, const s32 row)
+task_step_agent(World *world,
+                Population *population,
+                const s32 row)
 {
-    TaskTable* tasks = &population->tasks;
+    TaskTable *tasks = &population->tasks;
     const s32 actor_row = actor_table_find_row(&population->actor, tasks->actor_id[row]);
-    TaskStatus status;
 
     if (tasks->task_count[row] == 0)
     {
@@ -118,7 +210,7 @@ task_step_agent(World* world, Population* population, const s32 row)
         }
     }
 
-    status = TASK_TABLE[tasks->type[row * TASK_CAPACITY]].update(world, population, row, actor_row);
+    TaskStatus status = TASK_TABLE[tasks->type[row * TASK_CAPACITY]].update(world, population, row, actor_row);
 
     if (status == TASK_STATUS_DONE)
     {
@@ -132,11 +224,10 @@ task_step_agent(World* world, Population* population, const s32 row)
 
 // Documented in src/app/task.h.
 void
-task_update(World* world, Population* population)
+task_update(World *world,
+            Population *population)
 {
-    s32 row;
-
-    for (row = 0; row < population->tasks.row_count; ++row)
+    for (s32 row = 0; row < population->tasks.row_count; ++row)
     {
         task_step_agent(world, population, row);
     }
@@ -144,13 +235,14 @@ task_update(World* world, Population* population)
 
 // Documented in src/app/task.h.
 void
-task_interrupt(World* world, Population* population, const s32 row)
+task_interrupt(World *world,
+               Population *population,
+               const s32 row)
 {
-    TaskTable* tasks = &population->tasks;
+    TaskTable *tasks = &population->tasks;
     s32 keep_count = 0;
-    s32 index;
 
-    for (index = 0; index < tasks->task_count[row]; ++index)
+    for (s32 index = 0; index < tasks->task_count[row]; ++index)
     {
         if (TASK_TABLE[tasks->type[row * TASK_CAPACITY + index]].finishes_when_interrupted)
         {

@@ -5,7 +5,7 @@ The Garden of Civilization
 
 ## Building
 
-Last Ditch is written in ANSI C89. On Debian, install the dependencies listed
+Last Ditch is written in C99. On Debian, install the dependencies listed
 in [the build guide](build.md#debian-development-with-gnu-make), then run:
 
 ```sh
@@ -38,7 +38,8 @@ Open `TAGS` with `M-x visit-tags-table`.
 | `1` `2` `3` | Menu pages: Judge, Rule, System |
 | Left click | Press a menu button |
 | `F` | Switch between the judge and a free-flying camera |
-| `E` / `Q` | Fly up / down (free camera) |
+| `~` | Show or hide the debug text and lines |
+| `E` / `Q` | Climb up / down a ladder you are touching; fly up / down (free camera) |
 | `Esc` | Quit |
 
 ## Documentation

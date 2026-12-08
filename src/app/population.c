@@ -7,41 +7,58 @@
 
 #include "app/population.h"
 
+#include "app/data/direction.h"
 #include "core/geometry.h"
 #include "core/log.h"
 
 // ----------------------------------------------------------------------------
-// Function: population_init_judge
-// Purpose:  Inserts the judge, the actor the player embodies, just south of
-//           the world center above the roof.
-// Params:   population - population to extend
-// Returns:  nothing
-// Reads:    NATION_TYPE_NAME
-// Writes:   population.actor, population.judge_id
+// Constants: population roles
+// Purpose:   Choices private to spawning.
 // ----------------------------------------------------------------------------
-static void
-population_init_judge(Population* population)
+// Nation of the judge the player embodies.
+#define POPULATION_PLAYER_NATION NATION_TYPE_LION
+// Height above a nation's home at which its judge starts falling.
+#define POPULATION_JUDGE_DROP 1
+
+// ----------------------------------------------------------------------------
+// Function: population_init_judge
+// Purpose:  Inserts a judge above the roof, wearing the judge hat of its nation.
+// Params:   population  - population to extend
+//           nation_type - nation the judge rules
+//           position    - where the judge starts
+//           yaw         - heading of the judge, in degrees
+// Returns:  The key of the judge.
+// Reads:    NATION_TYPE_NAME
+// Writes:   population.actor, population.inventory, population.equipment
+// ----------------------------------------------------------------------------
+static s32
+population_init_judge(Population *population,
+                      const NationType nation_type,
+                      const Vec3 position,
+                      const f32 yaw)
 {
     ActorRecord judge;
-
     judge.actor_id = sequence_next(&population->actor.id_sequence);
     judge.actor_type = ACTOR_TYPE_JUDGE;
-    judge.nation_type = NATION_TYPE_LION;
+    judge.nation_type = nation_type;
     judge.move_speed = JUDGE_DEFAULT_MOVE_SPEED;
     judge.turn_speed = JUDGE_DEFAULT_TURN_SPEED;
-    judge.position = vec3_make(WORLD_CENTER_F32, WORLD_CENTER_F32 - 12.0f, (f32)ROOF_Z + 4.0f);
+    judge.position = position;
     judge.position_target = judge.position;
-    judge.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, 90.0f);
-    judge.rotation_target = vec3_make(0.0f, 0.0f, 90.0f);
-    judge.movement_yaw = 90.0f;
+    judge.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, yaw);
+    judge.rotation_target = vec3_make(0.0f, 0.0f, yaw);
+    judge.movement_yaw = yaw;
     judge.velocity = vec3_make(0.0f, 0.0f, 0.0f);
     judge.collision_enabled = true;
     judge.collider_radius = vec3_make(0.30f, 0.30f, 0.90f);
     judge.is_grounded = false;
 
-    population->judge_id = judge.actor_id;
-
     actor_table_insert(&population->actor, &judge);
+
+    inventory_table_insert(&population->inventory, judge.actor_id);
+
+    s32 equipment_row = equipment_table_insert(&population->equipment, judge.actor_id);
+    equipment_table_wear(&population->equipment, equipment_row, item_make_judge_hat(judge.nation_type));
 
     LOG_INFO(
         "Generated %s judge, ID: %i, at (%.1f %.1f %.1f)",
@@ -51,47 +68,85 @@ population_init_judge(Population* population)
         (double)judge.position.y,
         (double)judge.position.z
     );
+
+    return judge.actor_id;
+}
+
+// ----------------------------------------------------------------------------
+// Function: population_init_nation_judges
+// Purpose:  Inserts the judge of every nation but the player's, at its nation's
+//           home and facing the tower. Home is never a stash spot, so no pile
+//           buries a judge there. These judges have no tasks, so they stand still.
+// Params:   population - population to extend
+// Returns:  nothing
+// Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, DIRECTION_NORMAL
+// Writes:   population.actor, population.inventory, population.equipment
+// Notes:    Runs after the agents and draws no random numbers, so the agents' keys
+//           and positions do not depend on it.
+// ----------------------------------------------------------------------------
+static void
+population_init_nation_judges(Population *population)
+{
+    for (s32 nation_row = 0; nation_row < NATION_TYPE_COUNT; ++nation_row)
+    {
+        const NationType nation_type = NATION_SPAWN_ORDER[nation_row];
+        const IVec3 home = nation_get_home(nation_type);
+        const s32 *normal = DIRECTION_NORMAL[NATION_DIRECTION[nation_type]];
+        f32 yaw = f32_to_degrees(f32_atan2((f32)-normal[AXIS_Y], (f32)-normal[AXIS_X]));
+
+        if (nation_type == POPULATION_PLAYER_NATION)
+        {
+            continue;
+        }
+
+        if (yaw < 0.0f)
+        {
+            yaw += 360.0f;
+        }
+
+        population_init_judge(
+            population,
+            nation_type,
+            vec3_make((f32)home.x, (f32)home.y, (f32)(home.z + POPULATION_JUDGE_DROP)),
+            yaw
+        );
+    }
 }
 
 // ----------------------------------------------------------------------------
 // Function: population_init_agents
 // Purpose:  Inserts the agents of every nation at random cells around the
 //           nation's home, facing random headings, and registers each in
-//           the task and path tables.
+//           the task, path, inventory and equipment tables.
 // Params:   population - population to extend
 // Returns:  nothing
 // Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, NATION_TYPE_NAME
 // Writes:   population.actor, population.tasks, population.path,
-//           population.random
+//           population.inventory, population.equipment, population.random
 // ----------------------------------------------------------------------------
 static void
-population_init_agents(Population* population)
+population_init_agents(Population *population)
 {
-    s32 nation_row;
-    s32 agent_index;
-
-    for (nation_row = 0; nation_row < NATION_TYPE_COUNT; ++nation_row)
+    for (s32 nation_row = 0; nation_row < NATION_TYPE_COUNT; ++nation_row)
     {
         const NationType nation_type = NATION_SPAWN_ORDER[nation_row];
         const IVec3 home = nation_get_home(nation_type);
 
-        for (agent_index = 0; agent_index < INITIAL_POPULATION_SIZE; ++agent_index)
+        for (s32 agent_index = 0; agent_index < INITIAL_POPULATION_SIZE; ++agent_index)
         {
-            ActorRecord agent;
             IVec3 position;
-            IVec3 rotation;
-            Vec3 rotation_degrees;
-
             position.x = home.x - 6 + random_uniform_s32(&population->random, 0, 11);
             position.y = home.y - 6 + random_uniform_s32(&population->random, 0, 11);
             position.z = home.z + 4;
 
+            IVec3 rotation;
             rotation.x = 0;
             rotation.y = 0;
             rotation.z = random_uniform_s32(&population->random, 0, 360);
 
-            rotation_degrees = vec3_from_ivec3(rotation);
+            Vec3 rotation_degrees = vec3_from_ivec3(rotation);
 
+            ActorRecord agent;
             agent.actor_id = sequence_next(&population->actor.id_sequence);
             agent.actor_type = ACTOR_TYPE_AGENT;
             agent.nation_type = nation_type;
@@ -114,6 +169,8 @@ population_init_agents(Population* population)
             actor_table_insert(&population->actor, &agent);
             task_table_insert(&population->tasks, agent.actor_id);
             path_table_insert(&population->path, agent.actor_id);
+            inventory_table_insert(&population->inventory, agent.actor_id);
+            equipment_table_insert(&population->equipment, agent.actor_id);
 
             LOG_INFO(
                 "Generated %s agent, ID: %i, at (%.1f %.1f %.1f)",
@@ -129,25 +186,34 @@ population_init_agents(Population* population)
 
 // Documented in src/app/population.h.
 void
-population_init(Population* population)
+population_init(Population *population)
 {
     random_seed(&population->random, POPULATION_SEED);
 
     population->judge_id = TABLE_KEY_NONE;
 
-    population_init_judge(population);
+    population->judge_id = population_init_judge(
+        population,
+        POPULATION_PLAYER_NATION,
+        vec3_make(WORLD_CENTER_F32, WORLD_CENTER_F32 - 12.0f, (f32)ROOF_Z + 4.0f),
+        90.0f
+    );
+
     population_init_agents(population);
+    population_init_nation_judges(population);
 
     LOG_INFO("POPULATION INIT");
 }
 
 // Documented in src/app/population.h.
 void
-population_quit(Population* population)
+population_quit(Population *population)
 {
     actor_table_free(&population->actor);
     task_table_free(&population->tasks);
     path_table_free(&population->path);
+    inventory_table_free(&population->inventory);
+    equipment_table_free(&population->equipment);
     navigation_search_free(&population->search);
 
     population->judge_id = TABLE_KEY_NONE;

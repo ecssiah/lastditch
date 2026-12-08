@@ -19,7 +19,8 @@ struct Population;
 //          is a transform over tables: it receives the world and population
 //          databases and updates rows in place.
 // ----------------------------------------------------------------------------
-typedef void (*WorkFunction)(struct World* world, struct Population* population);
+typedef void (*WorkFunction)(struct World *world,
+                             struct Population *population);
 
 // ----------------------------------------------------------------------------
 // Record:  WorkRecord

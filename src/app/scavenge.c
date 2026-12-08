@@ -18,43 +18,44 @@
 // Purpose:   Tuning private to the behavior.
 // ----------------------------------------------------------------------------
 #define SCAVENGE_LINE_SAMPLE_STEP 0.25f     // Distance between the samples of a line of sight.
-#define SCAVENGE_GOAL_ATTEMPTS 8            // Random cells tried when choosing where to wander.
+// Shortest shot, along its longer axis, that gives an agent somewhere to walk.
+#define SCAVENGE_GOAL_DISTANCE_MIN 2
 #define STASH_BACK_DEPTH 84                 // Distance of the back row of stash spots from the world center.
 #define STASH_FIRST_ALONG (-11)             // Position of the first spot of each row along the temple.
 #define STASH_SPACING 2                     // Distance between stash spots; the lanes between them stay walkable.
 #define TEMPLE_ENTRANCE_DEPTH 69            // Distance from the world center of the cell an agent enters its temple through.
 
 // ----------------------------------------------------------------------------
-// Function: scavenge_get_floor
-// Purpose:  Finds the floor agents scavenge: for now the same fixed distance
-//           below the roof for everyone.
-// Params:   none
+// Function: scavenge_choose_floor
+// Purpose:  Chooses the floor an agent scavenges: the one it is on if that is among
+//           the floors within SCAVENGE_FLOOR_RANGE below the roof, or else a random
+//           one of them.
+// Params:   population  - population database
+//           actor_floor - floor the agent is on
 // Returns:  The floor number.
-// Reads:    nothing
-// Writes:   nothing
+// Reads:    arguments only
+// Writes:   population.random
 // ----------------------------------------------------------------------------
 static s32
-scavenge_get_floor(void)
+scavenge_choose_floor(Population *population,
+                      const s32 actor_floor)
 {
-    return ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
+    if (actor_floor >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE && actor_floor < ROOF_FLOOR_NUMBER)
+    {
+        return actor_floor;
+    }
+
+    return ROOF_FLOOR_NUMBER - random_uniform_s32(&population->random, 1, SCAVENGE_FLOOR_RANGE);
 }
 
-// ----------------------------------------------------------------------------
-// Function: scavenge_line_of_sight
-// Purpose:  Tests whether an agent can see a column on its floor: no block
-//           stands between them in the layer of cells it walks in.
-// Params:   world        - the world to look through
-//           floor_number - floor of the line
-//           from_x       - eye along X
-//           from_y       - eye along Y
-//           to_x         - column looked at along X
-//           to_y         - column looked at along Y
-// Returns:  true when the line reaches the column.
-// Reads:    world.cell.block_type
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static int
-scavenge_line_of_sight(const World* world, const s32 floor_number, const f32 from_x, const f32 from_y, const s32 to_x, const s32 to_y)
+// Documented in src/app/scavenge.h.
+int
+scavenge_line_of_sight(const World *world,
+                       const s32 floor_number,
+                       const f32 from_x,
+                       const f32 from_y,
+                       const s32 to_x,
+                       const s32 to_y)
 {
     const f32 target_x = (f32)to_x + 0.5f;
     const f32 target_y = (f32)to_y + 0.5f;
@@ -62,9 +63,8 @@ scavenge_line_of_sight(const World* world, const s32 floor_number, const f32 fro
     const f32 dy = target_y - from_y;
     const s32 sample_count = (s32)f32_ceil(f32_square_root(dx * dx + dy * dy) / SCAVENGE_LINE_SAMPLE_STEP);
     const s32 z = world_get_height(floor_number) + 1;
-    s32 sample;
 
-    for (sample = 1; sample < sample_count; ++sample)
+    for (s32 sample = 1; sample < sample_count; ++sample)
     {
         const f32 t = (f32)sample / (f32)sample_count;
         const s32 x = (s32)f32_floor(from_x + dx * t);
@@ -79,40 +79,77 @@ scavenge_line_of_sight(const World* world, const s32 floor_number, const f32 fro
     return true;
 }
 
+// Documented in src/app/scavenge.h.
+int
+scavenge_can_see(const World *world,
+                 const ActorTable *actor,
+                 const s32 actor_row,
+                 const s32 floor_number,
+                 const f32 x,
+                 const f32 y)
+{
+    const f32 actor_x = actor->position[AXIS_X][actor_row];
+    const f32 actor_y = actor->position[AXIS_Y][actor_row];
+    const f32 dx = x - actor_x;
+    const f32 dy = y - actor_y;
+    const f32 distance = f32_square_root(dx * dx + dy * dy);
+    const Vec2 forward = direction_from_angle(actor->movement_yaw[actor_row]);
+
+    if (distance > (f32)SCAVENGE_SIGHT_RADIUS)
+    {
+        return false;
+    }
+
+    // What the agent stands on or against is in view whichever way it faces.
+    if (distance > EPSILON && forward.x * dx + forward.y * dy < distance * f32_cos(f32_to_radians(VIEW_HALF_ANGLE)))
+    {
+        return false;
+    }
+
+    return scavenge_line_of_sight(world, floor_number, actor_x, actor_y, (s32)f32_floor(x), (s32)f32_floor(y));
+}
+
 // ----------------------------------------------------------------------------
 // Function: scavenge_find_visible_resource
-// Purpose:  Finds the nearest gatherable block an agent can see.
+// Purpose:  Finds the nearest gatherable block in an agent's view.
 // Params:   world        - the world to look through
+//           actor        - actor table to read
+//           actor_row    - row of the agent
 //           floor_number - floor the agent is on
-//           x            - position of the agent along X
-//           y            - position of the agent along Y
 //           found_x      - receives the block's column along X
 //           found_y      - receives the block's column along Y
-// Returns:  true when a resource is in sight.
-// Reads:    world.cell.block_type
+// Returns:  true when a resource is in view.
+// Reads:    world.cell.block_type, actor.position, actor.movement_yaw
 // Writes:   found_x, found_y
 // ----------------------------------------------------------------------------
 static int
-scavenge_find_visible_resource(const World* world, const s32 floor_number, const f32 x, const f32 y, s32* found_x, s32* found_y)
+scavenge_find_visible_resource(const World *world,
+                               const ActorTable *actor,
+                               const s32 actor_row,
+                               const s32 floor_number,
+                               s32 *found_x,
+                               s32 *found_y)
 {
+    const f32 x = actor->position[AXIS_X][actor_row];
+    const f32 y = actor->position[AXIS_Y][actor_row];
     const s32 center_x = (s32)f32_floor(x);
     const s32 center_y = (s32)f32_floor(y);
     const s32 z = world_get_height(floor_number) + 1;
     f32 best = f32_infinity();
-    s32 cell_x;
-    s32 cell_y;
 
-    for (cell_y = center_y - SCAVENGE_SIGHT_RADIUS; cell_y <= center_y + SCAVENGE_SIGHT_RADIUS; ++cell_y)
+    for (s32 cell_y = center_y - SCAVENGE_SIGHT_RADIUS; cell_y <= center_y + SCAVENGE_SIGHT_RADIUS; ++cell_y)
     {
-        for (cell_x = center_x - SCAVENGE_SIGHT_RADIUS; cell_x <= center_x + SCAVENGE_SIGHT_RADIUS; ++cell_x)
+        for (s32 cell_x = center_x - SCAVENGE_SIGHT_RADIUS; cell_x <= center_x + SCAVENGE_SIGHT_RADIUS; ++cell_x)
         {
             if (world_cell_coordinate_is_valid(cell_x, cell_y, z) && block_get_gather_cost(world_get_block_type(world, cell_x, cell_y, z)) > 0)
             {
-                const f32 dx = (f32)cell_x + 0.5f - x;
-                const f32 dy = (f32)cell_y + 0.5f - y;
+                const f32 target_x = (f32)cell_x + 0.5f;
+                const f32 target_y = (f32)cell_y + 0.5f;
+                const f32 dx = target_x - x;
+                const f32 dy = target_y - y;
                 const f32 distance = dx * dx + dy * dy;
 
-                if (distance < best && scavenge_line_of_sight(world, floor_number, x, y, cell_x, cell_y))
+                if (distance < best && scavenge_can_see(world, actor, actor_row, floor_number, target_x, target_y))
                 {
                     best = distance;
                     *found_x = cell_x;
@@ -137,12 +174,14 @@ scavenge_find_visible_resource(const World* world, const s32 floor_number, const
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static s32
-scavenge_find_top_resource(const World* world, const s32 x, const s32 y, const s32 floor_number)
+scavenge_find_top_resource(const World *world,
+                           const s32 x,
+                           const s32 y,
+                           const s32 floor_number)
 {
     const s32 floor_z = world_get_height(floor_number);
-    s32 z;
 
-    for (z = floor_z + FLOOR_SIZE_Z - 2; z > floor_z; --z)
+    for (s32 z = floor_z + FLOOR_SIZE_Z - 2; z > floor_z; --z)
     {
         if (block_get_gather_cost(world_get_block_type(world, x, y, z)) > 0)
         {
@@ -169,12 +208,18 @@ scavenge_find_top_resource(const World* world, const s32 x, const s32 y, const s
 // Writes:   found_x, found_y
 // ----------------------------------------------------------------------------
 static int
-scavenge_find_beside(const World* world, const ActorTable* actor, const s32 actor_row, const s32 x, const s32 y, const s32 floor_number, s32* found_x, s32* found_y)
+scavenge_find_beside(const World *world,
+                     const ActorTable *actor,
+                     const s32 actor_row,
+                     const s32 x,
+                     const s32 y,
+                     const s32 floor_number,
+                     s32 *found_x,
+                     s32 *found_y)
 {
     f32 best = f32_infinity();
-    s32 direction;
 
-    for (direction = 0; direction < DIRECTION_UP; ++direction)
+    for (s32 direction = 0; direction < DIRECTION_UP; ++direction)
     {
         const s32 cell_x = x + DIRECTION_NORMAL[direction][AXIS_X];
         const s32 cell_y = y + DIRECTION_NORMAL[direction][AXIS_Y];
@@ -209,11 +254,11 @@ scavenge_find_beside(const World* world, const ActorTable* actor, const s32 acto
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static s32
-scavenge_find_stash_height(const World* world, const s32 x, const s32 y)
+scavenge_find_stash_height(const World *world,
+                           const s32 x,
+                           const s32 y)
 {
-    s32 level;
-
-    for (level = 0; level < STASH_HEIGHT_MAX; ++level)
+    for (s32 level = 0; level < STASH_HEIGHT_MAX; ++level)
     {
         if (!world_is_solid(world, x, y, ROOF_Z + 1 + level))
         {
@@ -226,7 +271,10 @@ scavenge_find_stash_height(const World* world, const s32 x, const s32 y)
 
 // Documented in src/app/scavenge.h.
 int
-scavenge_get_stash_spot(const NationType nation_type, const s32 spot, s32* x, s32* y)
+scavenge_get_stash_spot(const NationType nation_type,
+                        const s32 spot,
+                        s32 *x,
+                        s32 *y)
 {
     const s32 row = spot / STASH_COLUMN_COUNT;
     const s32 column = spot % STASH_COLUMN_COUNT;
@@ -254,16 +302,16 @@ scavenge_get_stash_spot(const NationType nation_type, const s32 spot, s32* x, s3
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static int
-scavenge_spot_is_reserved(const Population* population, const s32 row, const s32 x, const s32 y)
+scavenge_spot_is_reserved(const Population *population,
+                          const s32 row,
+                          const s32 x,
+                          const s32 y)
 {
-    const TaskTable* tasks = &population->tasks;
-    s32 other;
+    const TaskTable *tasks = &population->tasks;
 
-    for (other = 0; other < tasks->row_count; ++other)
+    for (s32 other = 0; other < tasks->row_count; ++other)
     {
-        s32 index;
-
-        for (index = 0; other != row && index < tasks->task_count[other]; ++index)
+        for (s32 index = 0; other != row && index < tasks->task_count[other]; ++index)
         {
             const s32 offset = other * TASK_CAPACITY + index;
 
@@ -295,32 +343,32 @@ scavenge_spot_is_reserved(const Population* population, const s32 row, const s32
 // Writes:   found_x, found_y
 // ----------------------------------------------------------------------------
 static int
-scavenge_choose_stash(const World* world, const Population* population, const s32 row, const s32 actor_row, s32* found_x, s32* found_y)
+scavenge_choose_stash(const World *world,
+                      const Population *population,
+                      const s32 row,
+                      const s32 actor_row,
+                      s32 *found_x,
+                      s32 *found_y)
 {
-    const ActorTable* actor = &population->actor;
+    const ActorTable *actor = &population->actor;
     const NationType nation = actor->nation_type[actor_row];
     const BlockType held_block = actor->held_block[actor_row];
     const f32 actor_x = actor->position[AXIS_X][actor_row];
     const f32 actor_y = actor->position[AXIS_Y][actor_row];
-    s32 pass;
 
     // The first pass joins a pile; the second starts one.
-    for (pass = 0; pass < 2; ++pass)
+    for (s32 pass = 0; pass < 2; ++pass)
     {
-        s32 spot;
-
-        for (spot = 0; spot < STASH_ROW_COUNT * STASH_COLUMN_COUNT; ++spot)
+        for (s32 spot = 0; spot < STASH_ROW_COUNT * STASH_COLUMN_COUNT; ++spot)
         {
             s32 x;
             s32 y;
-            int is_empty;
-
             if (!scavenge_get_stash_spot(nation, spot, &x, &y))
             {
                 continue;
             }
 
-            is_empty = !world_is_solid(world, x, y, ROOF_Z + 1);
+            int is_empty = !world_is_solid(world, x, y, ROOF_Z + 1);
 
             if (pass == 0)
             {
@@ -349,7 +397,9 @@ scavenge_choose_stash(const World* world, const Population* population, const s3
 
 // Documented in src/app/scavenge.h.
 void
-scavenge_append_stash_tasks(Population* population, const s32 row, const s32 actor_row)
+scavenge_append_stash_tasks(Population *population,
+                            const s32 row,
+                            const s32 actor_row)
 {
     const IBounds2 entrance = nation_get_layout_bounds(
         population->actor.nation_type[actor_row],
@@ -365,9 +415,11 @@ scavenge_append_stash_tasks(Population* population, const s32 row, const s32 act
 
 // Documented in src/app/scavenge.h.
 void
-scavenge_plan(World* world, Population* population, const s32 row, const s32 actor_row)
+scavenge_plan(World *world,
+              Population *population,
+              const s32 row,
+              const s32 actor_row)
 {
-    const s32 floor_number = scavenge_get_floor();
     const s32 actor_floor = world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row]));
 
     (void)world;
@@ -378,6 +430,8 @@ scavenge_plan(World* world, Population* population, const s32 row, const s32 act
         return;
     }
 
+    s32 floor_number = scavenge_choose_floor(population, actor_floor);
+
     if (actor_floor != floor_number)
     {
         task_table_append(&population->tasks, row, TASK_TYPE_WALK, ELEVATOR_LINK_X, ELEVATOR_LINK_Y - 1, floor_number, 0);
@@ -387,64 +441,201 @@ scavenge_plan(World* world, Population* population, const s32 row, const s32 act
 }
 
 // ----------------------------------------------------------------------------
-// Function: scavenge_wander
-// Purpose:  Sends a searching agent to a random walkable cell of its floor.
-// Params:   world      - the world to read
-//           population - population database
-//           actor_id   - agent to route
-// Returns:  nothing
-// Reads:    world.area, world.area_floor_index, world.cell.block_type
-// Writes:   population.path, population.random
-// Notes:    If no attempt finds a walkable cell the agent tries again on its
-//           next step.
+// Function: scavenge_shoot
+// Purpose:  Shoots one line of sight along a heading and finds the last cell it
+//           reaches that an agent could walk to.
+// Params:   world        - the world to look through
+//           floor_number - floor of the shot
+//           x            - start of the shot along X
+//           y            - start of the shot along Y
+//           yaw          - heading of the shot, in degrees
+//           limit_x      - column along X the shot must stay near
+//           limit_y      - column along Y the shot must stay near
+//           limit        - farthest from there the shot may go along each axis, or
+//                          SCAVENGE_LIMIT_NONE
+//           found_x      - receives the cell along X
+//           found_y      - receives the cell along Y
+// Returns:  false when the shot stopped within SCAVENGE_GOAL_DISTANCE_MIN cells of
+//           where it started.
+// Reads:    world.cell.block_type, world.area, world.area_floor_index
+// Writes:   found_x, found_y
 // ----------------------------------------------------------------------------
-static void
-scavenge_wander(const World* world, Population* population, const s32 actor_id)
+static int
+scavenge_shoot(const World *world,
+               const s32 floor_number,
+               const f32 x,
+               const f32 y,
+               const f32 yaw,
+               const s32 limit_x,
+               const s32 limit_y,
+               const s32 limit,
+               s32 *found_x,
+               s32 *found_y)
 {
-    const s32 floor_number = scavenge_get_floor();
-    s32 area_count;
-    const s32* area_rows = area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &area_count);
-    s32 attempt;
+    const Vec2 direction = direction_from_angle(yaw);
+    const s32 start_x = (s32)f32_floor(x);
+    const s32 start_y = (s32)f32_floor(y);
+    const s32 sample_count = (s32)((f32)SCAVENGE_SIGHT_RADIUS / SCAVENGE_LINE_SAMPLE_STEP);
+    s32 last_x = start_x;
+    s32 last_y = start_y;
 
-    for (attempt = 0; attempt < SCAVENGE_GOAL_ATTEMPTS; ++attempt)
+    for (s32 sample = 1; sample <= sample_count; ++sample)
     {
-        const IBounds2 bounds = area_table_get_bounds(&world->area, area_rows[random_uniform_s32(&population->random, 0, area_count - 1)]);
-        const s32 x = random_uniform_s32(&population->random, bounds.min.x, bounds.max.x - 1);
-        const s32 y = random_uniform_s32(&population->random, bounds.min.y, bounds.max.y - 1);
+        const f32 distance = (f32)sample * SCAVENGE_LINE_SAMPLE_STEP;
+        const s32 cell_x = (s32)f32_floor(x + direction.x * distance);
+        const s32 cell_y = (s32)f32_floor(y + direction.y * distance);
 
-        if (world_is_standable(world, x, y, floor_number))
+        if (cell_x == last_x && cell_y == last_y)
         {
-            navigation_request(population, actor_id, x, y, floor_number);
-            return;
+            continue;
+        }
+
+        if (limit != SCAVENGE_LIMIT_NONE &&
+            (cell_x < limit_x - limit || cell_x > limit_x + limit || cell_y < limit_y - limit || cell_y > limit_y + limit))
+        {
+            break;
+        }
+
+        // A ladder holds an agent up, but it is nowhere to wander to.
+        if (!world_is_standable(world, cell_x, cell_y, floor_number) ||
+            world_is_ladder(world, cell_x, cell_y, world_get_height(floor_number) + 1) ||
+            world_find_area(world, cell_x, cell_y, floor_number) == TABLE_ROW_NONE)
+        {
+            break;
+        }
+
+        last_x = cell_x;
+        last_y = cell_y;
+    }
+
+    *found_x = last_x;
+    *found_y = last_y;
+
+    return last_x <= start_x - SCAVENGE_GOAL_DISTANCE_MIN || last_x >= start_x + SCAVENGE_GOAL_DISTANCE_MIN ||
+        last_y <= start_y - SCAVENGE_GOAL_DISTANCE_MIN || last_y >= start_y + SCAVENGE_GOAL_DISTANCE_MIN;
+}
+
+// Documented in src/app/scavenge.h.
+int
+scavenge_wander(const World *world,
+                Population *population,
+                const s32 actor_id,
+                const s32 actor_row,
+                const s32 floor_number,
+                const s32 limit_x,
+                const s32 limit_y,
+                const s32 limit)
+{
+    const ActorTable *actor = &population->actor;
+    s32 open_count = 0;
+    s32 goal_x = 0;
+    s32 goal_y = 0;
+
+    for (s32 shot = 0; shot < VIEW_SHOT_COUNT; ++shot)
+    {
+        const f32 yaw = actor->movement_yaw[actor_row] - VIEW_HALF_ANGLE + 2.0f * VIEW_HALF_ANGLE * (f32)shot / (f32)(VIEW_SHOT_COUNT - 1);
+
+        s32 x;
+        s32 y;
+        if (scavenge_shoot(world, floor_number, actor->position[AXIS_X][actor_row], actor->position[AXIS_Y][actor_row], yaw, limit_x, limit_y, limit, &x, &y))
+        {
+            ++open_count;
+
+            // Keeping the n-th open shot with probability 1/n gives them all an
+            // equal chance.
+            if (random_uniform_s32(&population->random, 1, open_count) == 1)
+            {
+                goal_x = x;
+                goal_y = y;
+            }
         }
     }
+
+    if (open_count == 0)
+    {
+        return false;
+    }
+
+    navigation_request(population, actor_id, goal_x, goal_y, floor_number);
+
+    return true;
+}
+
+// Documented in src/app/scavenge.h.
+int
+scavenge_search_move(const World *world,
+                     Population *population,
+                     const s32 row,
+                     const s32 actor_row,
+                     const s32 limit_x,
+                     const s32 limit_y,
+                     const s32 limit)
+{
+    TaskTable *tasks = &population->tasks;
+    ActorTable *actor = &population->actor;
+    const s32 offset = row * TASK_CAPACITY;
+    const s32 floor_number = tasks->floor_number[offset];
+
+    if (tasks->phase[offset] == SEARCH_PHASE_TURNING &&
+        f32_abs(angle_get_shortest_delta(actor->movement_yaw[actor_row], actor->rotation_target[AXIS_Z][actor_row])) > VIEW_TURN_TOLERANCE)
+    {
+        return false;
+    }
+
+    if (scavenge_wander(world, population, tasks->actor_id[row], actor_row, floor_number, limit_x, limit_y, limit))
+    {
+        tasks->phase[offset] = SEARCH_PHASE_LOOKING;
+
+        return true;
+    }
+
+    if (tasks->phase[offset] == SEARCH_PHASE_LOOKING)
+    {
+        const f32 yaw = actor->movement_yaw[actor_row] + 180.0f;
+
+        actor->rotation_target[AXIS_Z][actor_row] = yaw >= 360.0f ? yaw - 360.0f : yaw;
+        tasks->phase[offset] = SEARCH_PHASE_TURNING;
+    }
+    else
+    {
+        // Both ways have been checked: there is nowhere to go.
+        task_table_pop_front(tasks, row);
+        task_table_push_front(tasks, row, TASK_TYPE_IDLE, 0, 0, floor_number, 0);
+    }
+
+    return false;
 }
 
 // Documented in src/app/scavenge.h.
 TaskStatus
-scavenge_update_search(World* world, Population* population, const s32 row, const s32 actor_row)
+scavenge_update_search(World *world,
+                       Population *population,
+                       const s32 row,
+                       const s32 actor_row)
 {
-    TaskTable* tasks = &population->tasks;
-    const ActorTable* actor = &population->actor;
+    TaskTable *tasks = &population->tasks;
+    const ActorTable *actor = &population->actor;
     const s32 offset = row * TASK_CAPACITY;
     const s32 actor_id = tasks->actor_id[row];
     const s32 floor_number = tasks->floor_number[offset];
     const u8 status = population->path.status[path_table_find_row(&population->path, actor_id)];
+    const int needs_route = status == PATH_STATUS_IDLE || status == PATH_STATUS_UNREACHABLE;
 
     if (tasks->counter[offset] > 0)
     {
         --tasks->counter[offset];
     }
-    else if (!actor->is_kinematic[actor_row])
+
+    // An agent about to move on always looks first.
+    if ((tasks->counter[offset] == 0 || needs_route) && !actor->is_kinematic[actor_row])
     {
+        tasks->counter[offset] = SCAVENGE_SCAN_STEPS;
+
         s32 x;
         s32 y;
         s32 beside_x;
         s32 beside_y;
-
-        tasks->counter[offset] = SCAVENGE_SCAN_STEPS;
-
-        if (scavenge_find_visible_resource(world, floor_number, actor->position[AXIS_X][actor_row], actor->position[AXIS_Y][actor_row], &x, &y) &&
+        if (scavenge_find_visible_resource(world, actor, actor_row, floor_number, &x, &y) &&
             scavenge_find_beside(world, actor, actor_row, x, y, floor_number, &beside_x, &beside_y))
         {
             // The search is over: this task becomes the two that act on it.
@@ -456,9 +647,9 @@ scavenge_update_search(World* world, Population* population, const s32 row, cons
         }
     }
 
-    if (status == PATH_STATUS_IDLE || status == PATH_STATUS_UNREACHABLE)
+    if (needs_route)
     {
-        scavenge_wander(world, population, actor_id);
+        scavenge_search_move(world, population, row, actor_row, 0, 0, SCAVENGE_LIMIT_NONE);
     }
 
     return TASK_STATUS_RUNNING;
@@ -466,9 +657,12 @@ scavenge_update_search(World* world, Population* population, const s32 row, cons
 
 // Documented in src/app/scavenge.h.
 TaskStatus
-scavenge_update_gather(World* world, Population* population, const s32 row, const s32 actor_row)
+scavenge_update_gather(World *world,
+                       Population *population,
+                       const s32 row,
+                       const s32 actor_row)
 {
-    TaskTable* tasks = &population->tasks;
+    TaskTable *tasks = &population->tasks;
     const s32 offset = row * TASK_CAPACITY;
     const s32 x = tasks->x[offset];
     const s32 y = tasks->y[offset];
@@ -492,14 +686,14 @@ scavenge_update_gather(World* world, Population* population, const s32 row, cons
 
 // Documented in src/app/scavenge.h.
 TaskStatus
-scavenge_update_stash(World* world, Population* population, const s32 row, const s32 actor_row)
+scavenge_update_stash(World *world,
+                      Population *population,
+                      const s32 row,
+                      const s32 actor_row)
 {
-    TaskTable* tasks = &population->tasks;
-    ActorTable* actor = &population->actor;
+    TaskTable *tasks = &population->tasks;
+    ActorTable *actor = &population->actor;
     const s32 offset = row * TASK_CAPACITY;
-    s32 x;
-    s32 y;
-    s32 z;
 
     if (actor->held_block[actor_row] == BLOCK_TYPE_NONE)
     {
@@ -512,11 +706,12 @@ scavenge_update_stash(World* world, Population* population, const s32 row, const
         return TASK_STATUS_RUNNING;
     }
 
+    s32 x;
+    s32 y;
     if (tasks->phase[offset] == 0)
     {
         s32 beside_x;
         s32 beside_y;
-
         if (scavenge_choose_stash(world, population, row, actor_row, &x, &y) &&
             scavenge_find_beside(world, actor, actor_row, x, y, ROOF_FLOOR_NUMBER, &beside_x, &beside_y))
         {
@@ -536,7 +731,7 @@ scavenge_update_stash(World* world, Population* population, const s32 row, const
 
     x = tasks->x[offset];
     y = tasks->y[offset];
-    z = scavenge_find_stash_height(world, x, y);
+    s32 z = scavenge_find_stash_height(world, x, y);
 
     // The agent chooses again only if the spot really cannot take the block:
     // its pile filled up or a different block got there first.

@@ -16,6 +16,8 @@
 #include "app/data/cell.h"
 #include "app/data/constants.h"
 #include "app/data/direction.h"
+#include "app/data/item.h"
+#include "app/data/ladder.h"
 #include "core/geometry.h"
 #include "core/random.h"
 #include "core/types.h"
@@ -35,6 +37,10 @@ typedef struct World
     AreaFloorIndex area_floor_index;    // Areas grouped by floor; valid once world_init returns.
     AreaLinkIndex area_link_index;      // Links grouped by area; valid once world_init returns.
     AreaChangeSet area_change_set;      // Scratch batch used while editing the area table; empty between passes.
+    // Items lying in the world; empty until item_scatter.
+    ItemTable item;
+    // The ladders of the vertical links.
+    LadderTable ladder;
     u8 sector_dirty[WORLD_AREA_IN_SECTORS]; // Non-zero for each sector whose blocks changed since the renderer last meshed it.
 } World;
 
@@ -49,7 +55,7 @@ typedef struct World
 // Notes:    Deterministic: the result depends only on WORLD_SEED and the
 //           blueprint tables.
 // ----------------------------------------------------------------------------
-void world_init(World* world);
+void world_init(World *world);
 
 // ----------------------------------------------------------------------------
 // Function: world_quit
@@ -59,7 +65,7 @@ void world_init(World* world);
 // Reads:    world
 // Writes:   world
 // ----------------------------------------------------------------------------
-void world_quit(World* world);
+void world_quit(World *world);
 
 // ----------------------------------------------------------------------------
 // Function: world_cell_coordinate_is_valid
@@ -71,7 +77,9 @@ void world_quit(World* world);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int world_cell_coordinate_is_valid(s32 x, s32 y, s32 z);
+int world_cell_coordinate_is_valid(s32 x,
+                                   s32 y,
+                                   s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_sector_coordinate_is_valid
@@ -82,7 +90,8 @@ int world_cell_coordinate_is_valid(s32 x, s32 y, s32 z);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int world_sector_coordinate_is_valid(s32 x, s32 y);
+int world_sector_coordinate_is_valid(s32 x,
+                                     s32 y);
 
 // ----------------------------------------------------------------------------
 // Function: world_sector_coordinate_to_index
@@ -116,7 +125,9 @@ IVec2 world_sector_index_to_coordinate(s32 sector_index);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 world_cell_coordinate_to_index(s32 x, s32 y, s32 z);
+s32 world_cell_coordinate_to_index(s32 x,
+                                   s32 y,
+                                   s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_cell_index_to_coordinate
@@ -137,7 +148,8 @@ IVec3 world_cell_index_to_coordinate(s32 cell_index);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IVec2 world_cell_coordinate_to_sector_coordinate(s32 x, s32 y);
+IVec2 world_cell_coordinate_to_sector_coordinate(s32 x,
+                                                 s32 y);
 
 // ----------------------------------------------------------------------------
 // Function: world_cell_coordinate_to_sector_index
@@ -148,7 +160,8 @@ IVec2 world_cell_coordinate_to_sector_coordinate(s32 x, s32 y);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 world_cell_coordinate_to_sector_index(s32 x, s32 y);
+s32 world_cell_coordinate_to_sector_index(s32 x,
+                                          s32 y);
 
 // ----------------------------------------------------------------------------
 // Function: world_cell_coordinate_to_local_coordinate
@@ -160,7 +173,9 @@ s32 world_cell_coordinate_to_sector_index(s32 x, s32 y);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IVec3 world_cell_coordinate_to_local_coordinate(s32 x, s32 y, s32 z);
+IVec3 world_cell_coordinate_to_local_coordinate(s32 x,
+                                                s32 y,
+                                                s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_cell_coordinate_to_local_index
@@ -172,7 +187,9 @@ IVec3 world_cell_coordinate_to_local_coordinate(s32 x, s32 y, s32 z);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 world_cell_coordinate_to_local_index(s32 x, s32 y, s32 z);
+s32 world_cell_coordinate_to_local_index(s32 x,
+                                         s32 y,
+                                         s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_cell_coordinate_to_position
@@ -185,7 +202,9 @@ s32 world_cell_coordinate_to_local_index(s32 x, s32 y, s32 z);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 world_cell_coordinate_to_position(s32 x, s32 y, s32 z);
+Vec3 world_cell_coordinate_to_position(s32 x,
+                                       s32 y,
+                                       s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_position_to_cell_coordinate
@@ -197,7 +216,9 @@ Vec3 world_cell_coordinate_to_position(s32 x, s32 y, s32 z);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IVec3 world_position_to_cell_coordinate(f32 x, f32 y, f32 z);
+IVec3 world_position_to_cell_coordinate(f32 x,
+                                        f32 y,
+                                        f32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_get_floor
@@ -239,7 +260,7 @@ s32 world_get_content_level(s32 z);
 // Reads:    FACE_TYPE_NAME
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 world_face_type_index_from_string(const char* face_type_string);
+s32 world_face_type_index_from_string(const char *face_type_string);
 
 // ----------------------------------------------------------------------------
 // Function: world_get_block_type
@@ -252,7 +273,10 @@ s32 world_face_type_index_from_string(const char* face_type_string);
 // Reads:    world.cell.block_type
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-BlockType world_get_block_type(const World* world, s32 x, s32 y, s32 z);
+BlockType world_get_block_type(const World *world,
+                               s32 x,
+                               s32 y,
+                               s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_is_solid
@@ -266,7 +290,10 @@ BlockType world_get_block_type(const World* world, s32 x, s32 y, s32 z);
 // Reads:    world.cell.block_type
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int world_is_solid(const World* world, s32 x, s32 y, s32 z);
+int world_is_solid(const World *world,
+                   s32 x,
+                   s32 y,
+                   s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_is_clear
@@ -281,7 +308,11 @@ int world_is_solid(const World* world, s32 x, s32 y, s32 z);
 // Reads:    world.cell.block_type, DIRECTION_NORMAL
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int world_is_clear(const World* world, s32 x, s32 y, s32 z, u8 direction_mask);
+int world_is_clear(const World *world,
+                   s32 x,
+                   s32 y,
+                   s32 z,
+                   u8 direction_mask);
 
 // ----------------------------------------------------------------------------
 // Function: world_is_on_tower
@@ -297,24 +328,45 @@ int world_is_clear(const World* world, s32 x, s32 y, s32 z, u8 direction_mask);
 // Reads:    NATION_DIRECTION
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int world_is_on_tower(s32 x, s32 y, s32 floor_number);
+int world_is_on_tower(s32 x,
+                      s32 y,
+                      s32 floor_number);
+
+// ----------------------------------------------------------------------------
+// Function: world_is_ladder
+// Purpose:  Tests whether a cell is part of a ladder.
+// Params:   world - world to query
+//           x     - cell coordinate along X
+//           y     - cell coordinate along Y
+//           z     - cell coordinate along Z
+// Returns:  true when the cell is part of a ladder.
+// Reads:    world.ladder
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int world_is_ladder(const World *world,
+                    s32 x,
+                    s32 y,
+                    s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: world_is_standable
 // Purpose:  Tests whether an agent can stand in a cell column on a floor's
-//           level: the column is on the tower, the floor below it is solid
-//           and the cells above that are clear.
+//           level: the column is on the tower, the floor below it is solid or
+//           a ladder holds it there, and the cells above that are clear.
 // Params:   world        - world to query
 //           x            - cell coordinate along X
 //           y            - cell coordinate along Y
 //           floor_number - floor to test, 0 <= floor_number < FLOOR_COUNT
 // Returns:  true when the cell is walkable.
-// Reads:    world.cell.block_type, NATION_DIRECTION
+// Reads:    world.cell.block_type, world.ladder, NATION_DIRECTION
 // Writes:   nothing
 // Notes:    Agents only ever stand at the level of a floor, so this is the
 //           single definition of walkable ground used by every path query.
 // ----------------------------------------------------------------------------
-int world_is_standable(const World* world, s32 x, s32 y, s32 floor_number);
+int world_is_standable(const World *world,
+                       s32 x,
+                       s32 y,
+                       s32 floor_number);
 
 // ----------------------------------------------------------------------------
 // Function: world_crossing_is_walkable
@@ -330,7 +382,11 @@ int world_is_standable(const World* world, s32 x, s32 y, s32 floor_number);
 // Reads:    world.cell.block_type, NATION_DIRECTION
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int world_crossing_is_walkable(const World* world, s32 x, s32 y, s32 axis, s32 floor_number);
+int world_crossing_is_walkable(const World *world,
+                               s32 x,
+                               s32 y,
+                               s32 axis,
+                               s32 floor_number);
 
 // ----------------------------------------------------------------------------
 // Function: world_find_area
@@ -343,11 +399,16 @@ int world_crossing_is_walkable(const World* world, s32 x, s32 y, s32 axis, s32 f
 // Reads:    world.area, world.area_floor_index
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 world_find_area(const World* world, s32 x, s32 y, s32 floor_number);
+s32 world_find_area(const World *world,
+                    s32 x,
+                    s32 y,
+                    s32 floor_number);
 
 // ----------------------------------------------------------------------------
 // Function: world_add_vertical_link
-// Purpose:  Joins a floor directly to the one above it at one cell column.
+// Purpose:  Gives the link a ladder along its whole stretch, reaching far enough
+//           above the upper floor for an actor walking in there to touch it.
+//           Joins a floor directly to the one above it at one cell column.
 //           This is how every vertical access point enters the graph.
 // Params:   world       - world to edit
 //           x           - column of the link along X
@@ -355,11 +416,14 @@ s32 world_find_area(const World* world, s32 x, s32 y, s32 floor_number);
 //           lower_floor - the lower of the two floors joined
 // Returns:  nothing
 // Reads:    world.area, world.area_floor_index
-// Writes:   world.link
+// Writes:   world.link, world.ladder
 // Notes:    The column must lie in an area on both floors. Invalidates the
 //           area link index.
 // ----------------------------------------------------------------------------
-void world_add_vertical_link(World* world, s32 x, s32 y, s32 lower_floor);
+void world_add_vertical_link(World *world,
+                             s32 x,
+                             s32 y,
+                             s32 lower_floor);
 
 // ----------------------------------------------------------------------------
 // Function: world_link_is_walkable
@@ -372,7 +436,8 @@ void world_add_vertical_link(World* world, s32 x, s32 y, s32 lower_floor);
 // Reads:    world.link, world.area, world.cell.block_type
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int world_link_is_walkable(const World* world, s32 link_row);
+int world_link_is_walkable(const World *world,
+                           s32 link_row);
 
 // ----------------------------------------------------------------------------
 // Function: world_set_block
@@ -388,7 +453,11 @@ int world_link_is_walkable(const World* world, s32 link_row);
 // Notes:    Does not update direction_mask; world generation recomputes all
 //           masks in its final pass.
 // ----------------------------------------------------------------------------
-void world_set_block(World* world, s32 x, s32 y, s32 z, BlockType block_type);
+void world_set_block(World *world,
+                     s32 x,
+                     s32 y,
+                     s32 z,
+                     BlockType block_type);
 
 // ----------------------------------------------------------------------------
 // Function: world_edit_block
@@ -405,7 +474,11 @@ void world_set_block(World* world, s32 x, s32 y, s32 z, BlockType block_type);
 // Writes:   world.cell.block_type, world.cell.direction_mask,
 //           world.sector_dirty
 // ----------------------------------------------------------------------------
-void world_edit_block(World* world, s32 x, s32 y, s32 z, BlockType block_type);
+void world_edit_block(World *world,
+                      s32 x,
+                      s32 y,
+                      s32 z,
+                      BlockType block_type);
 
 // ----------------------------------------------------------------------------
 // Function: world_set_shape
@@ -421,7 +494,11 @@ void world_edit_block(World* world, s32 x, s32 y, s32 z, BlockType block_type);
 // Reads:    arguments only
 // Writes:   world.cell.block_type
 // ----------------------------------------------------------------------------
-void world_set_shape(World* world, StructureShape shape, IVec3 origin, IVec3 size, BlockType block_type);
+void world_set_shape(World *world,
+                     StructureShape shape,
+                     IVec3 origin,
+                     IVec3 size,
+                     BlockType block_type);
 
 // ----------------------------------------------------------------------------
 // Function: world_calculate_border
@@ -434,7 +511,8 @@ void world_set_shape(World* world, StructureShape shape, IVec3 origin, IVec3 siz
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Border world_calculate_border(const AreaRecord* area_left, const AreaRecord* area_right);
+Border world_calculate_border(const AreaRecord *area_left,
+                              const AreaRecord *area_right);
 
 // ----------------------------------------------------------------------------
 // Function: world_add_link
@@ -447,7 +525,8 @@ Border world_calculate_border(const AreaRecord* area_left, const AreaRecord* are
 // Reads:    world.area
 // Writes:   world.link
 // ----------------------------------------------------------------------------
-void world_add_link(World* world, const LinkRecord* record);
+void world_add_link(World *world,
+                    const LinkRecord *record);
 
 // ----------------------------------------------------------------------------
 // Function: world_place_area
@@ -463,7 +542,8 @@ void world_add_link(World* world, const LinkRecord* record);
 // Notes:    The remaining pieces keep the type of the area they came from
 //           and receive new keys. Invalidates both area indexes.
 // ----------------------------------------------------------------------------
-void world_place_area(World* world, const AreaRecord* record);
+void world_place_area(World *world,
+                      const AreaRecord *record);
 
 // ----------------------------------------------------------------------------
 // Function: world_place_content
@@ -479,7 +559,8 @@ void world_place_area(World* world, const AreaRecord* record);
 // Reads:    world.area, CONTENT_BLOCK_TABLE
 // Writes:   world.cell.block_type, world.random
 // ----------------------------------------------------------------------------
-void world_place_content(World* world, s32 floor_number);
+void world_place_content(World *world,
+                         s32 floor_number);
 
 // ----------------------------------------------------------------------------
 // Function: world_calculate_direction_masks
@@ -490,6 +571,6 @@ void world_place_content(World* world, s32 floor_number);
 // Reads:    world.cell.block_type, DIRECTION_NORMAL, DIRECTION_STRIDE
 // Writes:   world.cell.direction_mask
 // ----------------------------------------------------------------------------
-void world_calculate_direction_masks(World* world);
+void world_calculate_direction_masks(World *world);
 
 #endif

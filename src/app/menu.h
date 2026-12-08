@@ -32,8 +32,8 @@ typedef enum MenuPageType
 // ----------------------------------------------------------------------------
 typedef struct MenuPageRecord
 {
-    const char* name;               // Name shown on the page's tab.
-    const char* tab_text;           // Text of the page's tab, with its key.
+    const char *name;               // Name shown on the page's tab.
+    const char *tab_text;           // Text of the page's tab, with its key.
     ButtonType button;              // Button that selects the page while the menu is open.
 } MenuPageRecord;
 
@@ -55,7 +55,10 @@ typedef enum MenuAction
     MENU_ACTION_NONE,               // Nothing.
     MENU_ACTION_QUIT,               // Quit the application.
     MENU_ACTION_RULE_GATHER_HOME,   // Put the judge's nation under Gather Home.
-    MENU_ACTION_RULE_SCAVENGE       // Put the judge's nation under Scavenge Resources.
+    // Put the judge's nation under Scavenge Resources.
+    MENU_ACTION_RULE_SCAVENGE,
+    // Put the judge's nation under Collect Items.
+    MENU_ACTION_RULE_COLLECT_ITEMS
 } MenuAction;
 
 // ----------------------------------------------------------------------------
@@ -63,7 +66,8 @@ typedef enum MenuAction
 // Purpose:   Row counts of the menu reference tables whose size is not given
 //            by an enum.
 // ----------------------------------------------------------------------------
-#define MENU_BUTTON_COUNT 3         // Rows of MENU_BUTTON_TABLE.
+// Rows of MENU_BUTTON_TABLE.
+#define MENU_BUTTON_COUNT 4
 
 // ----------------------------------------------------------------------------
 // Record:  MenuButtonRecord
@@ -72,7 +76,7 @@ typedef enum MenuAction
 typedef struct MenuButtonRecord
 {
     MenuPageType page;              // Page the button is on.
-    const char* text;               // Text shown on the button.
+    const char *text;               // Text shown on the button.
     MenuAction action;              // What pressing the button does.
 } MenuButtonRecord;
 
@@ -132,7 +136,7 @@ typedef struct Menu
 // Reads:    nothing
 // Writes:   menu
 // ----------------------------------------------------------------------------
-void menu_init(Menu* menu);
+void menu_init(Menu *menu);
 
 // ----------------------------------------------------------------------------
 // Function: menu_update
@@ -148,7 +152,8 @@ void menu_init(Menu* menu);
 //           MENU_PAGE_TABLE, MENU_BUTTON_TABLE
 // Writes:   menu
 // ----------------------------------------------------------------------------
-void menu_update(Menu* menu, const Platform* platform);
+void menu_update(Menu *menu,
+                 const Platform *platform);
 
 // ----------------------------------------------------------------------------
 // Function: menu_get_layout
@@ -159,7 +164,8 @@ void menu_update(Menu* menu, const Platform* platform);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-MenuLayout menu_get_layout(f32 width, f32 height);
+MenuLayout menu_get_layout(f32 width,
+                           f32 height);
 
 // ----------------------------------------------------------------------------
 // Function: menu_get_button_rect
@@ -172,6 +178,8 @@ MenuLayout menu_get_layout(f32 width, f32 height);
 // Reads:    MENU_BUTTON_TABLE
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-MenuRect menu_get_button_rect(s32 button, f32 width, f32 height);
+MenuRect menu_get_button_rect(s32 button,
+                              f32 width,
+                              f32 height);
 
 #endif

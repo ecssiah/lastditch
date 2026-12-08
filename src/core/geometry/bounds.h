@@ -50,7 +50,10 @@ typedef struct IBounds2List
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IBounds2 ibounds2_make(s32 min_x, s32 min_y, s32 max_x, s32 max_y);
+IBounds2 ibounds2_make(s32 min_x,
+                       s32 min_y,
+                       s32 max_x,
+                       s32 max_y);
 
 // ----------------------------------------------------------------------------
 // Function: ibounds2_size
@@ -71,7 +74,8 @@ IVec2 ibounds2_size(IBounds2 bounds);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int ibounds2_overlaps(IBounds2 left, IBounds2 right);
+int ibounds2_overlaps(IBounds2 left,
+                      IBounds2 right);
 
 // ----------------------------------------------------------------------------
 // Function: ibounds2_intersection
@@ -83,7 +87,8 @@ int ibounds2_overlaps(IBounds2 left, IBounds2 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IBounds2 ibounds2_intersection(IBounds2 left, IBounds2 right);
+IBounds2 ibounds2_intersection(IBounds2 left,
+                               IBounds2 right);
 
 // ----------------------------------------------------------------------------
 // Function: ibounds2_subtract
@@ -98,6 +103,7 @@ IBounds2 ibounds2_intersection(IBounds2 left, IBounds2 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IBounds2List ibounds2_subtract(IBounds2 left, IBounds2 right);
+IBounds2List ibounds2_subtract(IBounds2 left,
+                               IBounds2 right);
 
 #endif

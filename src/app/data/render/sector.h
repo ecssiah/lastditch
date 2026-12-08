@@ -35,11 +35,11 @@ typedef struct SectorQuadTable
 {
     s32 row_count;                  // Number of rows stored.
     s32 row_capacity;               // Number of rows the columns can hold.
-    u8* local_x;                    // Cell X relative to the sector origin, 0 <= x < SECTOR_SIZE_IN_CELLS.
-    u8* local_y;                    // Cell Y relative to the sector origin, 0 <= y < SECTOR_SIZE_IN_CELLS.
-    u8* local_z;                    // Cell Z, 0 <= z < SECTOR_HEIGHT_IN_CELLS.
-    u8* direction;                  // Direction the face points in.
-    FaceType* face_type;            // [FK -> FACE_TYPE_NAME] Appearance of the face; never FACE_TYPE_NONE.
+    u8 *local_x;                    // Cell X relative to the sector origin, 0 <= x < SECTOR_SIZE_IN_CELLS.
+    u8 *local_y;                    // Cell Y relative to the sector origin, 0 <= y < SECTOR_SIZE_IN_CELLS.
+    u8 *local_z;                    // Cell Z, 0 <= z < SECTOR_HEIGHT_IN_CELLS.
+    u8 *direction;                  // Direction the face points in.
+    FaceType *face_type;            // [FK -> FACE_TYPE_NAME] Appearance of the face; never FACE_TYPE_NONE.
 } SectorQuadTable;
 
 // ----------------------------------------------------------------------------
@@ -55,7 +55,7 @@ typedef struct VoxelVertexTable
 {
     s32 row_count;                  // Number of vertices stored.
     s32 row_capacity;               // Number of vertices the column can hold.
-    VoxelVertex* vertex;            // Packed vertices, in GPU layout.
+    VoxelVertex *vertex;            // Packed vertices, in GPU layout.
 } VoxelVertexTable;
 
 // ----------------------------------------------------------------------------
@@ -71,7 +71,7 @@ typedef struct ModelVertexTable
 {
     s32 row_count;                  // Number of vertices stored.
     s32 row_capacity;               // Number of vertices the column can hold.
-    ModelVertex* vertex;            // Vertices, in GPU layout.
+    ModelVertex *vertex;            // Vertices, in GPU layout.
 } ModelVertexTable;
 
 #endif

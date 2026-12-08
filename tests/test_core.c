@@ -27,8 +27,6 @@ static void
 test_core_table(void)
 {
     static const s32 key_array[5] = { 2, 3, 7, 11, 40 };
-    Sequence sequence;
-    s32* column;
 
     TEST_CHECK_S32(table_grow_capacity(0, 0), TABLE_CAPACITY_MIN);
     TEST_CHECK_S32(table_grow_capacity(0, 1), TABLE_CAPACITY_MIN);
@@ -37,6 +35,7 @@ test_core_table(void)
     TEST_CHECK_S32(table_grow_capacity(16, 100), 128);
     TEST_CHECK_S32(table_grow_capacity(64, 3), 64);
 
+    Sequence sequence;
     sequence.next_value = 0;
 
     TEST_CHECK_S32(sequence_next(&sequence), 0);
@@ -56,7 +55,7 @@ test_core_table(void)
     TEST_CHECK_S32(key_column_find_insert_row(key_array, 5, 8), 3);
     TEST_CHECK_S32(key_column_find_insert_row(key_array, 5, 99), 5);
 
-    column = (s32*)column_resize(NULL, sizeof(s32), 8);
+    s32 *column = (s32 *)column_resize(NULL, sizeof(s32), 8);
 
     TEST_CHECK(column != NULL);
 
@@ -78,7 +77,7 @@ test_core_table(void)
     TEST_CHECK_S32(column[4], 40);
 
     // Growing keeps the rows already stored.
-    column = (s32*)column_resize(column, sizeof(s32), 1024);
+    column = (s32 *)column_resize(column, sizeof(s32), 1024);
 
     TEST_CHECK_S32(column[0], 3);
     TEST_CHECK_S32(column[4], 40);
@@ -100,9 +99,7 @@ test_core_random(void)
 {
     static Random random;
     static Random other;
-    s32 histogram[12];
     u32 value = 0;
-    s32 index;
 
     // With the default seed 5489 the first outputs and the 10000th output of
     // MT19937 are fixed by its specification.
@@ -112,7 +109,7 @@ test_core_random(void)
     TEST_CHECK(random_next_u32(&random) == 581869302u);
     TEST_CHECK(random_next_u32(&random) == 3890346734u);
 
-    for (index = 3; index < 10000; ++index)
+    for (s32 index = 3; index < 10000; ++index)
     {
         value = random_next_u32(&random);
     }
@@ -123,7 +120,7 @@ test_core_random(void)
     random_seed(&random, 1388u);
     random_seed(&other, 1388u);
 
-    for (index = 0; index < 1000; ++index)
+    for (s32 index = 0; index < 1000; ++index)
     {
         TEST_CHECK(random_uniform_s32(&random, -50, 50) == random_uniform_s32(&other, -50, 50));
     }
@@ -132,11 +129,12 @@ test_core_random(void)
 
     TEST_CHECK(random_next_u32(&random) != random_next_u32(&other));
 
+    s32 histogram[12];
     // Integer draws stay in range and reach every value of a small range.
     memset(histogram, 0, sizeof(histogram));
     random_seed(&random, 7u);
 
-    for (index = 0; index < 12000; ++index)
+    for (s32 index = 0; index < 12000; ++index)
     {
         const s32 draw = random_uniform_s32(&random, 3, 14);
 
@@ -148,7 +146,7 @@ test_core_random(void)
         }
     }
 
-    for (index = 0; index < 12; ++index)
+    for (s32 index = 0; index < 12; ++index)
     {
         TEST_CHECK(histogram[index] > 800 && histogram[index] < 1200);
     }
@@ -160,7 +158,7 @@ test_core_random(void)
     TEST_CHECK_S32(random_uniform_s32(&random, 5, 5), 5);
     TEST_CHECK(random_next_u32(&random) == random_next_u32(&other));
 
-    for (index = 0; index < 2000; ++index)
+    for (s32 index = 0; index < 2000; ++index)
     {
         const f32 draw = random_uniform_f32(&random, -120.0f, 120.0f);
 
@@ -241,9 +239,6 @@ test_core_vector(void)
         quaternion_make(5.0f, 6.0f, 7.0f, 8.0f)
     );
     const Vec3 general_forward = rotation_get_forward(vec3_make(30.0f, 0.0f, 60.0f));
-    Vec3 forward;
-    Vec3 right;
-    Vec3 up;
 
     TEST_CHECK_F32(sum.x, -3.0f, 0.0f);
     TEST_CHECK_F32(sum.y, 7.0f, 0.0f);
@@ -263,9 +258,9 @@ test_core_vector(void)
     TEST_CHECK_F32(vec3_from_ivec3(ivec3_make(1, -2, 3)).y, -2.0f, 0.0f);
 
     // The world is Z-up: unrotated, forward is +X, right is -Y, up is +Z.
-    forward = quaternion_get_forward(quaternion_identity());
-    right = quaternion_get_right(quaternion_identity());
-    up = quaternion_get_up(quaternion_identity());
+    Vec3 forward = quaternion_get_forward(quaternion_identity());
+    Vec3 right = quaternion_get_right(quaternion_identity());
+    Vec3 up = quaternion_get_up(quaternion_identity());
 
     TEST_CHECK_F32(forward.x, 1.0f, 0.0f);
     TEST_CHECK_F32(right.y, -1.0f, 0.0f);
@@ -349,14 +344,12 @@ test_core_matrix(void)
     const Mat4 view = mat4_view(vec3_make(5.0f, 6.0f, 7.0f), quaternion_identity());
     const Mat4 orthographic = mat4_orthographic(vec2_make(0.0f, 0.0f), vec2_make(800.0f, 600.0f), 0.0f, 1.0f);
     const Mat4 projection = mat4_projection(F32_PI / 3.0f, 1.5f, 0.1f, 1000.0f);
-    s32 column;
-    s32 row;
 
     TEST_CHECK(sizeof(Mat4) == 16 * sizeof(f32));
 
-    for (column = 0; column < 4; ++column)
+    for (s32 column = 0; column < 4; ++column)
     {
-        for (row = 0; row < 4; ++row)
+        for (s32 row = 0; row < 4; ++row)
         {
             TEST_CHECK_F32(identity.entry[column][row], column == row ? 1.0f : 0.0f, 0.0f);
             TEST_CHECK_F32(same.entry[column][row], translation.entry[column][row], 0.0f);
@@ -413,10 +406,6 @@ test_core_bounds(void)
     const IBounds2 corner = ibounds2_make(8, 8, 20, 20);
     const IBounds2 touching = ibounds2_make(10, 0, 20, 10);
     const IBounds2 cover = ibounds2_make(-1, -1, 11, 11);
-    IBounds2List list;
-    s32 area;
-    s32 index;
-    s32 other;
 
     TEST_CHECK(ibounds2_overlaps(outer, inner));
     TEST_CHECK(ibounds2_overlaps(outer, corner));
@@ -427,19 +416,19 @@ test_core_bounds(void)
     TEST_CHECK_S32(ibounds2_intersection(outer, corner).max.y, 10);
 
     // A hole in the middle leaves four pieces that tile the remainder.
-    list = ibounds2_subtract(outer, inner);
-    area = 0;
+    IBounds2List list = ibounds2_subtract(outer, inner);
+    s32 area = 0;
 
     TEST_CHECK_S32(list.count, 4);
 
-    for (index = 0; index < list.count; ++index)
+    for (s32 index = 0; index < list.count; ++index)
     {
         const IVec2 size = ibounds2_size(list.values[index]);
 
         TEST_CHECK(size.x > 0 && size.y > 0);
         TEST_CHECK(!ibounds2_overlaps(list.values[index], inner));
 
-        for (other = index + 1; other < list.count; ++other)
+        for (s32 other = index + 1; other < list.count; ++other)
         {
             TEST_CHECK(!ibounds2_overlaps(list.values[index], list.values[other]));
         }

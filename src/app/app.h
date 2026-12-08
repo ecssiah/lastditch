@@ -47,7 +47,7 @@ typedef struct App
 // Reads:    the asset files and reference tables, through the subsystems
 // Writes:   app
 // ----------------------------------------------------------------------------
-void app_init(App* app);
+void app_init(App *app);
 
 // ----------------------------------------------------------------------------
 // Function: app_update
@@ -59,7 +59,7 @@ void app_init(App* app);
 // Reads:    app
 // Writes:   app
 // ----------------------------------------------------------------------------
-void app_update(App* app);
+void app_update(App *app);
 
 // ----------------------------------------------------------------------------
 // Function: app_quit
@@ -69,7 +69,7 @@ void app_update(App* app);
 // Reads:    app
 // Writes:   app
 // ----------------------------------------------------------------------------
-void app_quit(App* app);
+void app_quit(App *app);
 
 // ----------------------------------------------------------------------------
 // Function: app_is_active
@@ -79,6 +79,6 @@ void app_quit(App* app);
 // Reads:    app.platform.active
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int app_is_active(const App* app);
+int app_is_active(const App *app);
 
 #endif

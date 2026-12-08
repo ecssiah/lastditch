@@ -1,0 +1,93 @@
+// ============================================================================
+// File:    src/app/data/ladder.h
+// Layer:   app
+// Purpose: The ladder table: the columns of cells actors climb between floors.
+//          Ladders are models, not blocks: they are not in the cell table and
+//          nothing collides with them.
+// ============================================================================
+
+#ifndef APP_DATA_LADDER_H
+#define APP_DATA_LADDER_H
+
+#include "core/table.h"
+#include "core/types.h"
+
+// ----------------------------------------------------------------------------
+// Table:    LadderTable
+// Purpose:  One row per ladder: a column of cells over a range of heights.
+//           Vertical links that join end to end in one column share a row.
+// Key:      row number
+// Order:    the order in which the ladders were added
+// Lifetime: filled by world_add_vertical_link; read-only afterwards; released by
+//           ladder_table_free
+// ----------------------------------------------------------------------------
+typedef struct LadderTable
+{
+    // Number of rows stored.
+    s32 row_count;
+    // Number of rows the columns can hold.
+    s32 row_capacity;
+    // Column of the ladder along X.
+    s32 *x;
+    // Column of the ladder along Y.
+    s32 *y;
+    // Lowest cell of the ladder along Z.
+    s32 *z_min;
+    // Cell above the highest cell of the ladder along Z.
+    s32 *z_max;
+} LadderTable;
+
+// ----------------------------------------------------------------------------
+// Function: ladder_table_add_span
+// Purpose:  Adds a range of heights to a column: a ladder of that column that
+//           the range touches or overlaps grows to cover it, and otherwise a new
+//           ladder starts.
+// Params:   table - table to edit
+//           x     - column along X
+//           y     - column along Y
+//           z_min - lowest cell of the range
+//           z_max - cell above the highest cell of the range
+// Returns:  The row of the ladder.
+// Reads:    table
+// Writes:   table
+// ----------------------------------------------------------------------------
+s32 ladder_table_add_span(LadderTable *table,
+                          s32 x,
+                          s32 y,
+                          s32 z_min,
+                          s32 z_max);
+
+// ----------------------------------------------------------------------------
+// Function: ladder_table_find_touching
+// Purpose:  Finds a ladder that a box overlaps.
+// Params:   table  - table to search
+//           x_min  - lower edge of the box along X
+//           x_max  - upper edge of the box along X
+//           y_min  - lower edge of the box along Y
+//           y_max  - upper edge of the box along Y
+//           z_min  - lower edge of the box along Z
+//           z_max  - upper edge of the box along Z
+// Returns:  The row of the ladder, or TABLE_ROW_NONE.
+// Reads:    table
+// Writes:   nothing
+// Notes:    A box that only touches a ladder's face does not overlap it.
+// ----------------------------------------------------------------------------
+s32 ladder_table_find_touching(const LadderTable *table,
+                               f32 x_min,
+                               f32 x_max,
+                               f32 y_min,
+                               f32 y_max,
+                               f32 z_min,
+                               f32 z_max);
+
+// ----------------------------------------------------------------------------
+// Function: ladder_table_free
+// Purpose:  Releases the storage of the table and resets it to empty.
+// Params:   table - table to release
+// Returns:  nothing
+// Reads:    table
+// Writes:   table
+// ----------------------------------------------------------------------------
+void ladder_table_free(LadderTable *table);
+
+#endif

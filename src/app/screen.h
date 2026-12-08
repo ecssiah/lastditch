@@ -70,18 +70,28 @@ typedef struct Screen
 // ----------------------------------------------------------------------------
 // Function: screen_update
 // Purpose:  Rebuilds the labels and panels for this frame: while the menu is
-//           open, its panels, tabs and current page; otherwise the camera
-//           position and the cell, sector and floor that contain it.
+//           open, its panels, tabs and current page; otherwise, if the debug
+//           text is shown, the camera position and the cell, sector and floor
+//           that contain it.
 // Params:   screen - screen state
 //           control - source of the camera position
 //           menu    - state of the primary menu
-//           population - source of the rule of the judge's nation
+//           population - source of the rule of the judge's nation, and of what
+//                        the judge wears and carries
 //           width   - width of the screen, in pixels
 //           height  - height of the screen, in pixels
+//           show_debug_info - whether the debug text is shown
 // Returns:  nothing
-// Reads:    control.position; menu; MENU_PAGE_TABLE; population.nation_rule
+// Reads:    control.position; menu; MENU_PAGE_TABLE; population.nation_rule,
+//           population.equipment, population.inventory
 // Writes:   screen.label, screen.panel
 // ----------------------------------------------------------------------------
-void screen_update(Screen* screen, const Control* control, const Menu* menu, const Population* population, f32 width, f32 height);
+void screen_update(Screen *screen,
+                   const Control *control,
+                   const Menu *menu,
+                   const Population *population,
+                   f32 width,
+                   f32 height,
+                   int show_debug_info);
 
 #endif

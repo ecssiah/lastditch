@@ -25,7 +25,8 @@
 // Constants: platform limits
 // Purpose:   Fixed sizes of the platform's reference tables.
 // ----------------------------------------------------------------------------
-#define PLATFORM_KEY_BINDING_COUNT 13        // Rows of PLATFORM_KEY_BINDING_TABLE.
+// Rows of PLATFORM_KEY_BINDING_TABLE.
+#define PLATFORM_KEY_BINDING_COUNT 14
 #define PLATFORM_MOUSE_BINDING_COUNT 3      // Rows of PLATFORM_MOUSE_BINDING_TABLE.
 
 // ----------------------------------------------------------------------------
@@ -53,6 +54,8 @@ typedef enum ButtonType
     BUTTON_TYPE_3,                  // Third page of the primary menu.
     BUTTON_TYPE_Q,                  // Fly down (free camera).
     BUTTON_TYPE_W,                  // Move forward.
+    // Show or hide the debug text and lines.
+    BUTTON_TYPE_GRAVE,
     BUTTON_TYPE_COUNT               // Number of buttons.
 } ButtonType;
 
@@ -113,8 +116,8 @@ typedef struct Platform
     s32 window_width;                           // Drawable width, in pixels.
     s32 window_height;                          // Drawable height, in pixels.
     f32 aspect_ratio;                           // Drawable width divided by height.
-    SDL_Window* window;                         // The application window; NULL before platform_init.
-    const char* base_path;                      // Directory of the executable, ending with a separator; owned by SDL.
+    SDL_Window *window;                         // The application window; NULL before platform_init.
+    const char *base_path;                      // Directory of the executable, ending with a separator; owned by SDL.
     u64 time_previous_ns;                       // Clock reading at the previous frame, in nanoseconds.
     int ignore_pointer_delta;                   // True to discard this frame's pointer motion (after a focus change).
     u8 button_current[BUTTON_TYPE_COUNT];       // Non-zero while the button is held, this frame; keyed by ButtonType.
@@ -130,7 +133,7 @@ typedef struct Platform
 // Reads:    nothing
 // Writes:   platform
 // ----------------------------------------------------------------------------
-void platform_init(Platform* platform);
+void platform_init(Platform *platform);
 
 // ----------------------------------------------------------------------------
 // Function: platform_quit
@@ -140,7 +143,7 @@ void platform_init(Platform* platform);
 // Reads:    platform.window
 // Writes:   platform.window
 // ----------------------------------------------------------------------------
-void platform_quit(Platform* platform);
+void platform_quit(Platform *platform);
 
 // ----------------------------------------------------------------------------
 // Function: platform_begin_frame
@@ -152,7 +155,7 @@ void platform_quit(Platform* platform);
 // Reads:    the SDL event queue, the SDL clock, the binding tables
 // Writes:   platform
 // ----------------------------------------------------------------------------
-void platform_begin_frame(Platform* platform);
+void platform_begin_frame(Platform *platform);
 
 // ----------------------------------------------------------------------------
 // Function: platform_set_pointer_captured
@@ -167,7 +170,8 @@ void platform_begin_frame(Platform* platform);
 // Notes:    Does nothing when the state does not change. The next frame's
 //           pointer motion is discarded, so the camera does not jump.
 // ----------------------------------------------------------------------------
-void platform_set_pointer_captured(Platform* platform, int captured);
+void platform_set_pointer_captured(Platform *platform,
+                                   int captured);
 
 // ----------------------------------------------------------------------------
 // Function: platform_request_quit
@@ -177,7 +181,7 @@ void platform_set_pointer_captured(Platform* platform, int captured);
 // Reads:    nothing
 // Writes:   platform.active
 // ----------------------------------------------------------------------------
-void platform_request_quit(Platform* platform);
+void platform_request_quit(Platform *platform);
 
 // ----------------------------------------------------------------------------
 // Function: platform_get_framebuffer_size
@@ -189,7 +193,9 @@ void platform_request_quit(Platform* platform);
 // Reads:    platform.window
 // Writes:   width, height
 // ----------------------------------------------------------------------------
-void platform_get_framebuffer_size(const Platform* platform, s32* width, s32* height);
+void platform_get_framebuffer_size(const Platform *platform,
+                                   s32 *width,
+                                   s32 *height);
 
 // ----------------------------------------------------------------------------
 // Function: platform_button_is_down
@@ -200,7 +206,8 @@ void platform_get_framebuffer_size(const Platform* platform, s32* width, s32* he
 // Reads:    platform.button_current
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int platform_button_is_down(const Platform* platform, ButtonType button);
+int platform_button_is_down(const Platform *platform,
+                            ButtonType button);
 
 // ----------------------------------------------------------------------------
 // Function: platform_button_is_pressed
@@ -211,7 +218,8 @@ int platform_button_is_down(const Platform* platform, ButtonType button);
 // Reads:    platform.button_current, platform.button_previous
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int platform_button_is_pressed(const Platform* platform, ButtonType button);
+int platform_button_is_pressed(const Platform *platform,
+                               ButtonType button);
 
 // ----------------------------------------------------------------------------
 // Function: platform_button_is_released
@@ -222,7 +230,8 @@ int platform_button_is_pressed(const Platform* platform, ButtonType button);
 // Reads:    platform.button_current, platform.button_previous
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int platform_button_is_released(const Platform* platform, ButtonType button);
+int platform_button_is_released(const Platform *platform,
+                                ButtonType button);
 
 // ----------------------------------------------------------------------------
 // Function: platform_resolve_path
@@ -238,6 +247,9 @@ int platform_button_is_released(const Platform* platform, ButtonType button);
 // Reads:    platform.base_path
 // Writes:   path
 // ----------------------------------------------------------------------------
-int platform_resolve_path(const Platform* platform, const char* relative_path, char* path, size_t path_capacity);
+int platform_resolve_path(const Platform *platform,
+                          const char *relative_path,
+                          char *path,
+                          size_t path_capacity);
 
 #endif

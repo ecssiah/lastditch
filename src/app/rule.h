@@ -26,6 +26,8 @@ typedef enum RuleType
 {
     RULE_GATHER_HOME,               // Stay close to home.
     RULE_SCAVENGE,                  // Search the map for resources and bring them home.
+    // For testing: search the roof for items until the inventory is full.
+    RULE_COLLECT_ITEMS,
     RULE_COUNT                      // Number of rules.
 } RuleType;
 
@@ -33,7 +35,10 @@ typedef enum RuleType
 // Type:    RulePlanFunction
 // Purpose: Gives an agent with no tasks the next ones its rule asks of it.
 // ----------------------------------------------------------------------------
-typedef void (*RulePlanFunction)(struct World* world, struct Population* population, s32 row, s32 actor_row);
+typedef void (*RulePlanFunction)(struct World *world,
+                                 struct Population *population,
+                                 s32 row,
+                                 s32 actor_row);
 
 // ----------------------------------------------------------------------------
 // Record:  RuleRecord
@@ -41,7 +46,7 @@ typedef void (*RulePlanFunction)(struct World* world, struct Population* populat
 // ----------------------------------------------------------------------------
 typedef struct RuleRecord
 {
-    const char* name;               // Name shown to the player.
+    const char *name;               // Name shown to the player.
     RulePlanFunction plan;          // The tasks an agent with none takes up under the rule.
 } RuleRecord;
 
@@ -66,7 +71,10 @@ extern const RuleRecord RULE_TABLE[RULE_COUNT];
 // Reads:    population.tasks, actor.nation_type
 // Writes:   population.nation_rule; see task_interrupt
 // ----------------------------------------------------------------------------
-void rule_set_nation_rule(struct World* world, struct Population* population, NationType nation, RuleType rule);
+void rule_set_nation_rule(struct World *world,
+                          struct Population *population,
+                          NationType nation,
+                          RuleType rule);
 
 // ----------------------------------------------------------------------------
 // Function: rule_get_judge_rule
@@ -76,7 +84,7 @@ void rule_set_nation_rule(struct World* world, struct Population* population, Na
 // Reads:    population.judge_id, actor.nation_type, population.nation_rule
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-RuleType rule_get_judge_rule(const struct Population* population);
+RuleType rule_get_judge_rule(const struct Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: rule_set_judge_rule
@@ -88,6 +96,8 @@ RuleType rule_get_judge_rule(const struct Population* population);
 // Reads:    population.judge_id, actor.nation_type
 // Writes:   see rule_set_nation_rule
 // ----------------------------------------------------------------------------
-void rule_set_judge_rule(struct World* world, struct Population* population, RuleType rule);
+void rule_set_judge_rule(struct World *world,
+                         struct Population *population,
+                         RuleType rule);
 
 #endif

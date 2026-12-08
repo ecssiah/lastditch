@@ -31,7 +31,12 @@ struct World;
 // Reads:    actor.held_block, world.cell.block_type
 // Writes:   actor.held_block; the world through world_edit_block
 // ----------------------------------------------------------------------------
-int held_block_pick_up(struct World* world, ActorTable* actor, s32 row, s32 x, s32 y, s32 z);
+int held_block_pick_up(struct World *world,
+                       ActorTable *actor,
+                       s32 row,
+                       s32 x,
+                       s32 y,
+                       s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: held_block_place
@@ -48,7 +53,12 @@ int held_block_pick_up(struct World* world, ActorTable* actor, s32 row, s32 x, s
 //           world.cell.block_type
 // Writes:   actor.held_block; the world through world_edit_block
 // ----------------------------------------------------------------------------
-int held_block_place(struct World* world, ActorTable* actor, s32 row, s32 x, s32 y, s32 z);
+int held_block_place(struct World *world,
+                     ActorTable *actor,
+                     s32 row,
+                     s32 x,
+                     s32 y,
+                     s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: held_block_cell_is_occupied
@@ -61,7 +71,10 @@ int held_block_place(struct World* world, ActorTable* actor, s32 row, s32 x, s32
 // Reads:    actor.position, actor.collider_radius
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-int held_block_cell_is_occupied(const ActorTable* actor, s32 x, s32 y, s32 z);
+int held_block_cell_is_occupied(const ActorTable *actor,
+                                s32 x,
+                                s32 y,
+                                s32 z);
 
 // ----------------------------------------------------------------------------
 // Function: held_block_get_center
@@ -73,6 +86,7 @@ int held_block_cell_is_occupied(const ActorTable* actor, s32 x, s32 y, s32 z);
 // Reads:    actor.position, actor.movement_yaw, actor.collider_radius
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 held_block_get_center(const ActorTable* actor, s32 row);
+Vec3 held_block_get_center(const ActorTable *actor,
+                           s32 row);
 
 #endif

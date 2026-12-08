@@ -11,6 +11,7 @@
 #include "app/data/actor.h"
 #include "app/data/task.h"
 #include "app/data/constants.h"
+#include "app/data/item.h"
 #include "app/data/nation.h"
 #include "app/data/path.h"
 #include "core/random.h"
@@ -24,27 +25,33 @@
 typedef struct Population
 {
     Random random;                  // Random stream of the population, seeded with POPULATION_SEED.
-    s32 judge_id;                   // [FK -> ActorTable.actor_id] The judge; TABLE_KEY_NONE before population_init.
+    // [FK -> ActorTable.actor_id] The judge the player embodies; TABLE_KEY_NONE
+    // before population_init.
+    s32 judge_id;
     ActorTable actor;               // Every actor.
     TaskTable tasks;                // What each actor that steers itself is doing and means to do.
     PathTable path;                 // The route of each actor that steers itself.
+    // The items each agent carries.
+    InventoryTable inventory;
+    // The items each actor wears.
+    EquipmentTable equipment;
     NavigationSearch search;        // Scratch storage of the path searches.
     u8 nation_rule[NATION_TYPE_COUNT];  // RuleType each nation is under, keyed by NationType.
 } Population;
 
 // ----------------------------------------------------------------------------
 // Function: population_init
-// Purpose:  Spawns the initial population: the judge, then
+// Purpose:  Spawns the initial population: the player's judge, then
 //           INITIAL_POPULATION_SIZE agents around each nation's home, in
 //           NATION_SPAWN_ORDER order.
 // Params:   population - population to fill; must be zero-initialised
 // Returns:  nothing
 // Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, NATION_TYPE_NAME
-// Writes:   population: actor, tasks, path, judge_id,
+// Writes:   population: actor, tasks, path, inventory, equipment, judge_id,
 //           random
 // Notes:    Deterministic: the result depends only on POPULATION_SEED.
 // ----------------------------------------------------------------------------
-void population_init(Population* population);
+void population_init(Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: population_quit
@@ -54,6 +61,6 @@ void population_init(Population* population);
 // Reads:    population
 // Writes:   population
 // ----------------------------------------------------------------------------
-void population_quit(Population* population);
+void population_quit(Population *population);
 
 #endif

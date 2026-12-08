@@ -46,7 +46,9 @@ typedef struct Sequence
 // Reads:    the rows already stored in column
 // Writes:   nothing beyond the returned storage
 // ----------------------------------------------------------------------------
-void* column_resize(void* column, size_t element_size, s32 row_capacity);
+void *column_resize(void *column,
+                    size_t element_size,
+                    s32 row_capacity);
 
 // ----------------------------------------------------------------------------
 // Function: column_free
@@ -56,7 +58,7 @@ void* column_resize(void* column, size_t element_size, s32 row_capacity);
 // Reads:    nothing
 // Writes:   nothing; the storage is returned to the allocator
 // ----------------------------------------------------------------------------
-void column_free(void* column);
+void column_free(void *column);
 
 // ----------------------------------------------------------------------------
 // Function: table_grow_capacity
@@ -70,7 +72,8 @@ void column_free(void* column);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 table_grow_capacity(s32 row_capacity, s32 row_required);
+s32 table_grow_capacity(s32 row_capacity,
+                        s32 row_required);
 
 // ----------------------------------------------------------------------------
 // Function: sequence_next
@@ -80,7 +83,7 @@ s32 table_grow_capacity(s32 row_capacity, s32 row_required);
 // Reads:    sequence
 // Writes:   sequence
 // ----------------------------------------------------------------------------
-s32 sequence_next(Sequence* sequence);
+s32 sequence_next(Sequence *sequence);
 
 // ----------------------------------------------------------------------------
 // Function: key_column_find_row
@@ -94,7 +97,9 @@ s32 sequence_next(Sequence* sequence);
 // Writes:   nothing
 // Notes:    Binary search, O(log row_count).
 // ----------------------------------------------------------------------------
-s32 key_column_find_row(const s32* key_column, s32 row_count, s32 key);
+s32 key_column_find_row(const s32 *key_column,
+                        s32 row_count,
+                        s32 key);
 
 // ----------------------------------------------------------------------------
 // Function: key_column_find_insert_row
@@ -108,7 +113,9 @@ s32 key_column_find_row(const s32* key_column, s32 row_count, s32 key);
 // Writes:   nothing
 // Notes:    Binary search, O(log row_count).
 // ----------------------------------------------------------------------------
-s32 key_column_find_insert_row(const s32* key_column, s32 row_count, s32 key);
+s32 key_column_find_insert_row(const s32 *key_column,
+                               s32 row_count,
+                               s32 key);
 
 // ----------------------------------------------------------------------------
 // Function: column_open_row
@@ -124,7 +131,10 @@ s32 key_column_find_insert_row(const s32* key_column, s32 row_count, s32 key);
 // Writes:   column rows (row, row_count]
 // Notes:    The column must already have capacity for row_count + 1 rows.
 // ----------------------------------------------------------------------------
-void column_open_row(void* column, size_t element_size, s32 row_count, s32 row);
+void column_open_row(void *column,
+                     size_t element_size,
+                     s32 row_count,
+                     s32 row);
 
 // ----------------------------------------------------------------------------
 // Function: column_close_row
@@ -139,6 +149,9 @@ void column_open_row(void* column, size_t element_size, s32 row_count, s32 row);
 // Reads:    column rows (row, row_count)
 // Writes:   column rows [row, row_count - 1)
 // ----------------------------------------------------------------------------
-void column_close_row(void* column, size_t element_size, s32 row_count, s32 row);
+void column_close_row(void *column,
+                      size_t element_size,
+                      s32 row_count,
+                      s32 row);
 
 #endif

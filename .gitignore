@@ -93,6 +93,7 @@ DerivedData/
 
 *.o
 *.obj
+!/assets/model/*.obj
 *.a
 *.lib
 *.so

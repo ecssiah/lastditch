@@ -33,7 +33,10 @@ typedef struct Quaternion
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Quaternion quaternion_make(f32 x, f32 y, f32 z, f32 w);
+Quaternion quaternion_make(f32 x,
+                           f32 y,
+                           f32 z,
+                           f32 w);
 
 // ----------------------------------------------------------------------------
 // Function: quaternion_identity
@@ -66,7 +69,8 @@ Quaternion quaternion_normalize(Quaternion value);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-f32 quaternion_dot(Quaternion left, Quaternion right);
+f32 quaternion_dot(Quaternion left,
+                   Quaternion right);
 
 // ----------------------------------------------------------------------------
 // Function: quaternion_negate
@@ -88,7 +92,8 @@ Quaternion quaternion_negate(Quaternion value);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Quaternion quaternion_multiply(Quaternion left, Quaternion right);
+Quaternion quaternion_multiply(Quaternion left,
+                               Quaternion right);
 
 // ----------------------------------------------------------------------------
 // Function: quaternion_from_euler_radians
@@ -102,7 +107,9 @@ Quaternion quaternion_multiply(Quaternion left, Quaternion right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Quaternion quaternion_from_euler_radians(f32 pitch, f32 roll, f32 yaw);
+Quaternion quaternion_from_euler_radians(f32 pitch,
+                                         f32 roll,
+                                         f32 yaw);
 
 // ----------------------------------------------------------------------------
 // Function: quaternion_from_euler_degrees
@@ -115,6 +122,8 @@ Quaternion quaternion_from_euler_radians(f32 pitch, f32 roll, f32 yaw);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Quaternion quaternion_from_euler_degrees(f32 pitch, f32 roll, f32 yaw);
+Quaternion quaternion_from_euler_degrees(f32 pitch,
+                                         f32 roll,
+                                         f32 yaw);
 
 #endif

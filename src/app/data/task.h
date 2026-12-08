@@ -29,6 +29,14 @@ typedef enum TaskType
     TASK_TYPE_SEARCH_RESOURCE,      // Wander the floor being scavenged until a resource comes into sight.
     TASK_TYPE_GATHER_BLOCK,         // Work on a resource until its top block can be picked up.
     TASK_TYPE_STASH_BLOCK,          // Choose a spot at home and place the held block there.
+    // Look ahead and walk somewhere in view, staying near a place.
+    TASK_TYPE_WANDER,
+    // Wander a floor until an item comes into sight.
+    TASK_TYPE_SEARCH_ITEM,
+    // Walk to an item and take it, unless someone else takes it first.
+    TASK_TYPE_PICK_UP_ITEM,
+    // Stand still: there is nowhere to go and nothing to pick up. Lasts until a new rule.
+    TASK_TYPE_IDLE,
     TASK_TYPE_COUNT                 // Number of task types.
 } TaskType;
 
@@ -49,14 +57,16 @@ typedef struct TaskTable
 {
     s32 row_count;                  // Number of rows stored.
     s32 row_capacity;               // Number of rows the columns can hold.
-    s32* actor_id;                  // [PK] [FK -> ActorTable.actor_id] Agent the tasks belong to.
-    s32* task_count;                // Number of tasks the agent has.
-    u8* type;                       // TaskType of each task.
-    u8* phase;                      // How far along each task is; 0 means it has not started.
-    s32* x;                         // Column each task is about along X, when it has one.
-    s32* y;                         // Column each task is about along Y, when it has one.
-    s32* floor_number;              // Floor each task is about, when it has one.
-    s32* counter;                   // Work done or simulation steps left on each task.
+    s32 *actor_id;                  // [PK] [FK -> ActorTable.actor_id] Agent the tasks belong to.
+    s32 *task_count;                // Number of tasks the agent has.
+    u8 *type;                       // TaskType of each task.
+    u8 *phase;                      // How far along each task is; 0 means it has not started.
+    s32 *x;                         // Column each task is about along X, when it has one.
+    s32 *y;                         // Column each task is about along Y, when it has one.
+    s32 *floor_number;              // Floor each task is about, when it has one.
+    s32 *counter;                   // Work done or simulation steps left on each task.
+    // [FK -> ItemTable.item_id] Item each task is about, or TABLE_KEY_NONE.
+    s32 *item_id;
 } TaskTable;
 
 // ----------------------------------------------------------------------------
@@ -69,7 +79,8 @@ typedef struct TaskTable
 // Reads:    arguments only
 // Writes:   table: every column, row_count
 // ----------------------------------------------------------------------------
-s32 task_table_insert(TaskTable* table, s32 actor_id);
+s32 task_table_insert(TaskTable *table,
+                      s32 actor_id);
 
 // ----------------------------------------------------------------------------
 // Function: task_table_find_row
@@ -80,7 +91,8 @@ s32 task_table_insert(TaskTable* table, s32 actor_id);
 // Reads:    table.actor_id
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 task_table_find_row(const TaskTable* table, s32 actor_id);
+s32 task_table_find_row(const TaskTable *table,
+                        s32 actor_id);
 
 // ----------------------------------------------------------------------------
 // Function: task_table_append
@@ -96,7 +108,13 @@ s32 task_table_find_row(const TaskTable* table, s32 actor_id);
 // Reads:    table.task_count
 // Writes:   the agent's task columns, table.task_count
 // ----------------------------------------------------------------------------
-void task_table_append(TaskTable* table, s32 row, TaskType type, s32 x, s32 y, s32 floor_number, s32 counter);
+void task_table_append(TaskTable *table,
+                       s32 row,
+                       TaskType type,
+                       s32 x,
+                       s32 y,
+                       s32 floor_number,
+                       s32 counter);
 
 // ----------------------------------------------------------------------------
 // Function: task_table_push_front
@@ -113,7 +131,13 @@ void task_table_append(TaskTable* table, s32 row, TaskType type, s32 x, s32 y, s
 // Reads:    the agent's task columns
 // Writes:   the agent's task columns, table.task_count
 // ----------------------------------------------------------------------------
-void task_table_push_front(TaskTable* table, s32 row, TaskType type, s32 x, s32 y, s32 floor_number, s32 counter);
+void task_table_push_front(TaskTable *table,
+                           s32 row,
+                           TaskType type,
+                           s32 x,
+                           s32 y,
+                           s32 floor_number,
+                           s32 counter);
 
 // ----------------------------------------------------------------------------
 // Function: task_table_pop_front
@@ -124,7 +148,8 @@ void task_table_push_front(TaskTable* table, s32 row, TaskType type, s32 x, s32 
 // Reads:    the agent's task columns
 // Writes:   the agent's task columns, table.task_count
 // ----------------------------------------------------------------------------
-void task_table_pop_front(TaskTable* table, s32 row);
+void task_table_pop_front(TaskTable *table,
+                          s32 row);
 
 // ----------------------------------------------------------------------------
 // Function: task_table_free
@@ -134,6 +159,6 @@ void task_table_pop_front(TaskTable* table, s32 row);
 // Reads:    table
 // Writes:   table
 // ----------------------------------------------------------------------------
-void task_table_free(TaskTable* table);
+void task_table_free(TaskTable *table);
 
 #endif

@@ -20,7 +20,8 @@
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-f32 angle_get_shortest_delta(f32 current, f32 target);
+f32 angle_get_shortest_delta(f32 current,
+                             f32 target);
 
 // ----------------------------------------------------------------------------
 // Function: angle_interpolate_to
@@ -34,7 +35,10 @@ f32 angle_get_shortest_delta(f32 current, f32 target);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-f32 angle_interpolate_to(f32 current_angle, f32 target_angle, f32 rate, f32 delta_time);
+f32 angle_interpolate_to(f32 current_angle,
+                         f32 target_angle,
+                         f32 rate,
+                         f32 delta_time);
 
 // ----------------------------------------------------------------------------
 // Function: quaternion_spherical_interpolation_to
@@ -48,6 +52,8 @@ f32 angle_interpolate_to(f32 current_angle, f32 target_angle, f32 rate, f32 delt
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Quaternion quaternion_spherical_interpolation_to(Quaternion current, Quaternion target, f32 amount);
+Quaternion quaternion_spherical_interpolation_to(Quaternion current,
+                                                 Quaternion target,
+                                                 f32 amount);
 
 #endif

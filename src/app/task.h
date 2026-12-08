@@ -32,7 +32,10 @@ typedef enum TaskStatus
 // Type:    TaskUpdateFunction
 // Purpose: One simulation step of work on an agent's current task.
 // ----------------------------------------------------------------------------
-typedef TaskStatus (*TaskUpdateFunction)(struct World* world, struct Population* population, s32 row, s32 actor_row);
+typedef TaskStatus (*TaskUpdateFunction)(struct World *world,
+                                         struct Population *population,
+                                         s32 row,
+                                         s32 actor_row);
 
 // ----------------------------------------------------------------------------
 // Record:  TaskRecord
@@ -40,7 +43,7 @@ typedef TaskStatus (*TaskUpdateFunction)(struct World* world, struct Population*
 // ----------------------------------------------------------------------------
 typedef struct TaskRecord
 {
-    const char* name;               // Name of the task.
+    const char *name;               // Name of the task.
     TaskUpdateFunction update;      // One step of work on the task.
     int finishes_when_interrupted;  // Whether a new rule lets this task, and those before it, finish.
 } TaskRecord;
@@ -65,7 +68,8 @@ extern const TaskRecord TASK_TABLE[TASK_TYPE_COUNT];
 // Reads:    population.tasks, population.nation_rule, TASK_TABLE, RULE_TABLE
 // Writes:   population.tasks, and whatever the tasks and plans write
 // ----------------------------------------------------------------------------
-void task_update(struct World* world, struct Population* population);
+void task_update(struct World *world,
+                 struct Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: task_interrupt
@@ -81,6 +85,8 @@ void task_update(struct World* world, struct Population* population);
 // Writes:   population.tasks, and whatever the new rule's plan and its first
 //           task write
 // ----------------------------------------------------------------------------
-void task_interrupt(struct World* world, struct Population* population, s32 row);
+void task_interrupt(struct World *world,
+                    struct Population *population,
+                    s32 row);
 
 #endif

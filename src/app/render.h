@@ -50,7 +50,7 @@ typedef enum RenderPipelineType
 // ----------------------------------------------------------------------------
 typedef struct RenderPipelineRecord
 {
-    const char* shader_name;                    // Base name of the shader pair: <name>.vert and <name>.frag.
+    const char *shader_name;                    // Base name of the shader pair: <name>.vert and <name>.frag.
     SDL_GPUPrimitiveType primitive_type;        // How vertices are assembled into primitives.
     u32 vertex_pitch;                           // Size of one vertex, in bytes.
     int depth_enabled;                          // Whether the pipeline tests and writes depth.
@@ -106,15 +106,15 @@ typedef struct Render
     Debug debug;                                                // The debug overlay's geometry.
     Screen screen;                                              // The heads-up display's labels.
     Color clear_color;                                          // Color the frame is cleared to: the sky.
-    SDL_Window* window;                                         // Window drawn into; owned by Platform.
-    SDL_GPUDevice* device;                                      // The GPU device; NULL before render_init.
-    SDL_GPUTexture* depth_texture;                              // Depth buffer matching the drawable size.
+    SDL_Window *window;                                         // Window drawn into; owned by Platform.
+    SDL_GPUDevice *device;                                      // The GPU device; NULL before render_init.
+    SDL_GPUTexture *depth_texture;                              // Depth buffer matching the drawable size.
     SDL_GPUTextureFormat depth_format;                          // Format of the depth buffer.
     SDL_GPUShaderFormat shader_format;                          // Shader formats the device accepts.
     u32 drawable_width;                                         // Width the depth buffer was created for, in pixels.
     u32 drawable_height;                                        // Height the depth buffer was created for, in pixels.
-    SDL_GPUGraphicsPipeline* pipeline[RENDER_PIPELINE_COUNT];   // Graphics pipeline; keyed by RenderPipelineType.
-    SDL_GPUSampler* sampler[RENDER_PIPELINE_COUNT];             // Sampler of the pipeline, or NULL; keyed by RenderPipelineType.
+    SDL_GPUGraphicsPipeline *pipeline[RENDER_PIPELINE_COUNT];   // Graphics pipeline; keyed by RenderPipelineType.
+    SDL_GPUSampler *sampler[RENDER_PIPELINE_COUNT];             // Sampler of the pipeline, or NULL; keyed by RenderPipelineType.
     DebugContext debug_context;                                 // GPU resources of the debug overlay.
     VoxelContext voxel_context;                                 // GPU resources of the voxel world.
     ModelContext model_context;                                 // GPU resources of the actor models.
@@ -137,7 +137,10 @@ typedef struct Render
 //           FACE_TYPE_NAME, NATION_TEXTURE_NAME, BLOCK_FACE_TYPE
 // Writes:   render
 // ----------------------------------------------------------------------------
-void render_init(Render* render, const Platform* platform, const Control* control, const World* world);
+void render_init(Render *render,
+                 const Platform *platform,
+                 const Control *control,
+                 const World *world);
 
 // ----------------------------------------------------------------------------
 // Function: render_update
@@ -152,10 +155,14 @@ void render_init(Render* render, const Platform* platform, const Control* contro
 // Returns:  nothing
 // Reads:    control.view_matrix, control.projection_matrix,
 //           control.position; actor.nation_type, actor.position,
-//           actor.movement_yaw
+//           world.item; actor.movement_yaw
 // Writes:   render: screen, staging tables, dynamic buffers
 // ----------------------------------------------------------------------------
-void render_update(Render* render, const Control* control, const Menu* menu, World* world, const Population* population);
+void render_update(Render *render,
+                   const Control *control,
+                   const Menu *menu,
+                   World *world,
+                   const Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: render_quit
@@ -165,6 +172,6 @@ void render_update(Render* render, const Control* control, const Menu* menu, Wor
 // Reads:    render
 // Writes:   render
 // ----------------------------------------------------------------------------
-void render_quit(Render* render);
+void render_quit(Render *render);
 
 #endif

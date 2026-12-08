@@ -14,16 +14,15 @@
 #include "core/log.h"
 
 // Documented in src/core/table.h.
-void*
-column_resize(void* column, const size_t element_size, const s32 row_capacity)
+void *
+column_resize(void *column,
+              const size_t element_size,
+              const s32 row_capacity)
 {
-    void* resized;
-    size_t byte_count;
-
     assert(element_size > 0);
     assert(row_capacity >= 0);
 
-    byte_count = element_size * (size_t)row_capacity;
+    size_t byte_count = element_size * (size_t)row_capacity;
 
     if (byte_count == 0)
     {
@@ -32,7 +31,7 @@ column_resize(void* column, const size_t element_size, const s32 row_capacity)
         byte_count = 1;
     }
 
-    resized = realloc(column, byte_count);
+    void *resized = realloc(column, byte_count);
 
     if (resized == NULL)
     {
@@ -44,23 +43,22 @@ column_resize(void* column, const size_t element_size, const s32 row_capacity)
 
 // Documented in src/core/table.h.
 void
-column_free(void* column)
+column_free(void *column)
 {
     free(column);
 }
 
 // Documented in src/core/table.h.
 s32
-table_grow_capacity(const s32 row_capacity, const s32 row_required)
+table_grow_capacity(const s32 row_capacity,
+                    const s32 row_required)
 {
-    s32 capacity;
-
     if (row_capacity >= row_required && row_capacity >= TABLE_CAPACITY_MIN)
     {
         return row_capacity;
     }
 
-    capacity = row_capacity < TABLE_CAPACITY_MIN ? TABLE_CAPACITY_MIN : row_capacity;
+    s32 capacity = row_capacity < TABLE_CAPACITY_MIN ? TABLE_CAPACITY_MIN : row_capacity;
 
     while (capacity < row_required)
     {
@@ -72,20 +70,19 @@ table_grow_capacity(const s32 row_capacity, const s32 row_required)
 
 // Documented in src/core/table.h.
 s32
-sequence_next(Sequence* sequence)
+sequence_next(Sequence *sequence)
 {
     return sequence->next_value++;
 }
 
 // Documented in src/core/table.h.
 s32
-key_column_find_insert_row(const s32* key_column, const s32 row_count, const s32 key)
+key_column_find_insert_row(const s32 *key_column,
+                           const s32 row_count,
+                           const s32 key)
 {
-    s32 low;
-    s32 high;
-
-    low = 0;
-    high = row_count;
+    s32 low = 0;
+    s32 high = row_count;
 
     while (low < high)
     {
@@ -106,7 +103,9 @@ key_column_find_insert_row(const s32* key_column, const s32 row_count, const s32
 
 // Documented in src/core/table.h.
 s32
-key_column_find_row(const s32* key_column, const s32 row_count, const s32 key)
+key_column_find_row(const s32 *key_column,
+                    const s32 row_count,
+                    const s32 key)
 {
     const s32 row = key_column_find_insert_row(key_column, row_count, key);
 
@@ -120,13 +119,14 @@ key_column_find_row(const s32* key_column, const s32 row_count, const s32 key)
 
 // Documented in src/core/table.h.
 void
-column_open_row(void* column, const size_t element_size, const s32 row_count, const s32 row)
+column_open_row(void *column,
+                const size_t element_size,
+                const s32 row_count,
+                const s32 row)
 {
-    u8* bytes;
-
     assert(row >= 0 && row <= row_count);
 
-    bytes = (u8*)column;
+    u8 *bytes = (u8 *)column;
 
     memmove(
         bytes + (size_t)(row + 1) * element_size,
@@ -137,13 +137,14 @@ column_open_row(void* column, const size_t element_size, const s32 row_count, co
 
 // Documented in src/core/table.h.
 void
-column_close_row(void* column, const size_t element_size, const s32 row_count, const s32 row)
+column_close_row(void *column,
+                 const size_t element_size,
+                 const s32 row_count,
+                 const s32 row)
 {
-    u8* bytes;
-
     assert(row >= 0 && row < row_count);
 
-    bytes = (u8*)column;
+    u8 *bytes = (u8 *)column;
 
     memmove(
         bytes + (size_t)row * element_size,

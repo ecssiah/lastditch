@@ -19,7 +19,6 @@ SDL_LDLIBS := $(shell $(PKG_CONFIG) --libs $(SDL_PACKAGES) 2>/dev/null)
 WARNINGS := -Wall \
 	-Wextra \
 	-Wno-missing-braces \
-	-Wdeclaration-after-statement \
 	-Wstrict-prototypes \
 	-Wold-style-definition \
 	-Wmissing-prototypes \
@@ -45,14 +44,18 @@ SIMULATION_SOURCES := src/core/table.c \
 	src/app/data/area.c \
 	src/app/data/path.c \
 	src/app/data/task.c \
+	src/app/data/item.c \
+	src/app/data/ladder.c \
 	src/app/data/blueprint.c \
 	src/app/data/nation.c \
 	src/app/data/actor.c \
 	src/app/world.c \
 	src/app/population.c \
 	src/app/held_block.c \
+	src/app/item.c \
 	src/app/rule.c \
 	src/app/scavenge.c \
+	src/app/collect.c \
 	src/app/task.c \
 	src/app/physics.c \
 	src/app/navigation.c \
@@ -123,7 +126,7 @@ check-sdl:
 
 $(BUILD_DIR)/obj/%.o: %.c $(BUILD_RULES) | check-sdl
 	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(SDL_CPPFLAGS) -Isrc -Itests -Idata $(CFLAGS) -std=gnu90 $(WARNINGS) -MMD -MP -c "$<" -o "$@"
+	$(CC) $(CPPFLAGS) $(SDL_CPPFLAGS) -Isrc -Itests -Idata $(CFLAGS) -std=c99 $(WARNINGS) -MMD -MP -c "$<" -o "$@"
 
 $(GAME): $(GAME_OBJECTS) | $(STAGED_FILES) shaders
 	$(CC) $(LDFLAGS) -o "$@" $^ $(SDL_LDLIBS) $(PLATFORM_LDLIBS) $(LDLIBS)

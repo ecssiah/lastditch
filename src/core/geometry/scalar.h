@@ -1,8 +1,7 @@
 // ============================================================================
 // File:    src/core/geometry/scalar.h
 // Layer:   core
-// Purpose: Scalar arithmetic helpers. ANSI C89 only provides the double
-//          precision math library, so every single precision operation the
+// Purpose: Scalar arithmetic helpers. Every single precision operation the
 //          application needs is wrapped here; the wrappers compute in double
 //          and round the result to f32.
 // ============================================================================
@@ -121,7 +120,8 @@ f32 f32_acos(f32 value);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-f32 f32_atan2(f32 y, f32 x);
+f32 f32_atan2(f32 y,
+              f32 x);
 
 // ----------------------------------------------------------------------------
 // Function: f32_exp
@@ -172,7 +172,8 @@ f32 f32_abs(f32 value);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-f32 f32_min(f32 left, f32 right);
+f32 f32_min(f32 left,
+            f32 right);
 
 // ----------------------------------------------------------------------------
 // Function: f32_max
@@ -183,7 +184,8 @@ f32 f32_min(f32 left, f32 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-f32 f32_max(f32 left, f32 right);
+f32 f32_max(f32 left,
+            f32 right);
 
 // ----------------------------------------------------------------------------
 // Function: f32_clamp
@@ -195,11 +197,13 @@ f32 f32_max(f32 left, f32 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-f32 f32_clamp(f32 value, f32 minimum, f32 maximum);
+f32 f32_clamp(f32 value,
+              f32 minimum,
+              f32 maximum);
 
 // ----------------------------------------------------------------------------
 // Function: f32_infinity
-// Purpose:  Produces positive infinity, for which C89 has no f32 constant.
+// Purpose:  Produces positive infinity.
 // Params:   none
 // Returns:  Positive infinity.
 // Reads:    nothing
@@ -216,7 +220,8 @@ f32 f32_infinity(void);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 s32_min(s32 left, s32 right);
+s32 s32_min(s32 left,
+            s32 right);
 
 // ----------------------------------------------------------------------------
 // Function: s32_max
@@ -227,6 +232,7 @@ s32 s32_min(s32 left, s32 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 s32_max(s32 left, s32 right);
+s32 s32_max(s32 left,
+            s32 right);
 
 #endif

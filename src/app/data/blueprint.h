@@ -25,10 +25,10 @@
 // Purpose:   Row counts of the blueprint reference tables whose size is not
 //            given by an enum.
 // ----------------------------------------------------------------------------
-#define AREA_STRUCTURE_COUNT 19     // Rows of AREA_STRUCTURE_TABLE.
+// Rows of AREA_STRUCTURE_TABLE.
+#define AREA_STRUCTURE_COUNT 15
 #define TERRITORY_COUNT 4           // Rows of TERRITORY_TABLE.
 #define PLATFORM_STAMP_COUNT 4      // Rows of PLATFORM_STAMP_TABLE.
-#define TEST_AREA_COUNT 2           // Rows of TEST_AREA_TABLE.
 #define TEST_BLOCK_COUNT 9          // Rows of TEST_BLOCK_TABLE.
 #define CONTENT_BLOCK_COUNT 13      // Rows of CONTENT_BLOCK_TABLE.
 
@@ -207,16 +207,6 @@ extern const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT];
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
 extern const PlatformStampRecord PLATFORM_STAMP_TABLE[PLATFORM_STAMP_COUNT];
-
-// ----------------------------------------------------------------------------
-// Reference: TEST_AREA_TABLE
-// Purpose:   Bounds of the wireframe areas laid out on the roof to exercise
-//            area placement: the second lies inside the first.
-// Key:       row number
-// Order:     placement order
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
-extern const IBounds2 TEST_AREA_TABLE[TEST_AREA_COUNT];
 
 // ----------------------------------------------------------------------------
 // Reference: TEST_BLOCK_TABLE

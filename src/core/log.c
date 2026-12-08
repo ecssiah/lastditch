@@ -37,16 +37,12 @@
 
 // ----------------------------------------------------------------------------
 // State:   LogState
-// Purpose: Everything the log remembers between calls: the open files and
-//          the call site recorded by log_begin for the message in flight.
+// Purpose: Everything the log remembers between calls: the open files.
 // ----------------------------------------------------------------------------
 typedef struct LogState
 {
-    FILE* file;                     // Log file under the working directory, or NULL.
-    FILE* repository_file;          // Log file under the repository root, or NULL.
-    LogLevel pending_level;         // Severity recorded by the last log_begin.
-    const char* pending_file;       // Source file recorded by the last log_begin.
-    int pending_line;               // Source line recorded by the last log_begin.
+    FILE *file;                     // Log file under the working directory, or NULL.
+    FILE *repository_file;          // Log file under the repository root, or NULL.
 } LogState;
 
 // ----------------------------------------------------------------------------
@@ -64,7 +60,7 @@ static LogState log_state;
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-static const char*
+static const char *
 log_level_to_string(const LogLevel level)
 {
     switch (level)
@@ -87,7 +83,7 @@ log_level_to_string(const LogLevel level)
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static int
-log_path_exists(const char* path)
+log_path_exists(const char *path)
 {
     if (path[0] == '\0')
     {
@@ -121,11 +117,9 @@ log_path_is_separator(const char character)
 // Writes:   directory
 // ----------------------------------------------------------------------------
 static int
-log_path_to_parent(char* directory)
+log_path_to_parent(char *directory)
 {
-    size_t length;
-
-    length = strlen(directory);
+    size_t length = strlen(directory);
 
     // Skip the trailing separator of the directory itself.
     if (length > 0 && log_path_is_separator(directory[length - 1]))
@@ -162,23 +156,21 @@ log_path_to_parent(char* directory)
 // Writes:   root, is_working_directory
 // ----------------------------------------------------------------------------
 static void
-log_find_repository_root(char* root, const size_t root_capacity, int* is_working_directory)
+log_find_repository_root(char *root,
+                         const size_t root_capacity,
+                         int *is_working_directory)
 {
-    char candidate[LOG_PATH_CAPACITY];
-    char marker[LOG_PATH_CAPACITY];
-    char* working_directory;
-    int is_first;
-
     root[0] = '\0';
     *is_working_directory = false;
 
-    working_directory = SDL_GetCurrentDirectory();
+    char *working_directory = SDL_GetCurrentDirectory();
 
     if (working_directory == NULL)
     {
         return;
     }
 
+    char candidate[LOG_PATH_CAPACITY];
     if (strlen(working_directory) >= sizeof(candidate) - 8)
     {
         SDL_free(working_directory);
@@ -188,8 +180,9 @@ log_find_repository_root(char* root, const size_t root_capacity, int* is_working
     strcpy(candidate, working_directory);
     SDL_free(working_directory);
 
-    is_first = true;
+    int is_first = true;
 
+    char marker[LOG_PATH_CAPACITY];
     for (;;)
     {
         strcpy(marker, candidate);
@@ -228,16 +221,18 @@ log_find_repository_root(char* root, const size_t root_capacity, int* is_working
 // Notes:    path must hold LOG_PATH_CAPACITY bytes.
 // ----------------------------------------------------------------------------
 static void
-log_format_path(char* path, const char* directory, const char* prefix, const u32 sequence)
+log_format_path(char *path,
+                const char *directory,
+                const char *prefix,
+                const u32 sequence)
 {
-    int length;
-
     if (directory[0] == '\0')
     {
         path[0] = '\0';
         return;
     }
 
+    int length;
     if (sequence == 0)
     {
         length = SDL_snprintf(path, LOG_PATH_CAPACITY, "%s%s.log", directory, prefix);
@@ -259,22 +254,12 @@ log_init(void)
 {
     static const char log_directory[] = "logs/";
 
-    char session_timestamp[LOG_TIMESTAMP_CAPACITY];
-    char filename_prefix[LOG_TIMESTAMP_CAPACITY + 8];
-    char path[LOG_PATH_CAPACITY];
-    char repository_root[LOG_PATH_CAPACITY];
-    char repository_log_directory[LOG_PATH_CAPACITY];
-    char repository_path[LOG_PATH_CAPACITY];
-    int root_is_working_directory;
-    time_t now;
-    const struct tm* time_info;
-    u32 sequence;
-
     SDL_CreateDirectory(log_directory);
 
-    now = time(NULL);
-    time_info = localtime(&now);
+    time_t now = time(NULL);
+    const struct tm *time_info = localtime(&now);
 
+    char session_timestamp[LOG_TIMESTAMP_CAPACITY];
     session_timestamp[0] = '\0';
 
     if (time_info != NULL)
@@ -282,11 +267,15 @@ log_init(void)
         strftime(session_timestamp, sizeof(session_timestamp), "%Y_%m_%d_%H_%M_%S", time_info);
     }
 
+    char filename_prefix[LOG_TIMESTAMP_CAPACITY + 8];
     strcpy(filename_prefix, "engine_");
     strcat(filename_prefix, session_timestamp);
 
+    char repository_log_directory[LOG_PATH_CAPACITY];
     repository_log_directory[0] = '\0';
 
+    char repository_root[LOG_PATH_CAPACITY];
+    int root_is_working_directory;
     log_find_repository_root(repository_root, sizeof(repository_root) - 8, &root_is_working_directory);
 
     if (repository_root[0] != '\0')
@@ -303,10 +292,12 @@ log_init(void)
         }
     }
 
+    char path[LOG_PATH_CAPACITY];
     log_format_path(path, log_directory, filename_prefix, 0);
+    char repository_path[LOG_PATH_CAPACITY];
     log_format_path(repository_path, repository_log_directory, filename_prefix, 0);
 
-    for (sequence = 2; log_path_exists(path) || log_path_exists(repository_path); ++sequence)
+    for (u32 sequence = 2; log_path_exists(path) || log_path_exists(repository_path); ++sequence)
     {
         log_format_path(path, log_directory, filename_prefix, sequence);
         log_format_path(repository_path, repository_log_directory, filename_prefix, sequence);
@@ -319,35 +310,17 @@ log_init(void)
 }
 
 // Documented in src/core/log.h.
-LogWriter
-log_begin(const LogLevel level, const char* file, const int line)
-{
-    log_state.pending_level = level;
-    log_state.pending_file = file;
-    log_state.pending_line = line;
-
-    return log_write;
-}
-
-// Documented in src/core/log.h.
 void
-log_write(const char* format, ...)
+log_write(const LogLevel level,
+          const char *file,
+          const int line,
+          const char *format,
+          ...)
 {
+    time_t now = time(NULL);
+    const struct tm *time_info = localtime(&now);
+
     char timestamp[LOG_TIMESTAMP_CAPACITY];
-    char message[LOG_MESSAGE_CAPACITY];
-    const LogLevel level = log_state.pending_level;
-    const char* level_string;
-    const char* filename;
-    const char* last_slash;
-    const struct tm* time_info;
-    FILE* stream_array[3];
-    time_t now;
-    va_list arguments;
-    s32 stream_index;
-
-    now = time(NULL);
-    time_info = localtime(&now);
-
     timestamp[0] = '\0';
 
     if (time_info != NULL)
@@ -355,36 +328,39 @@ log_write(const char* format, ...)
         strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", time_info);
     }
 
-    filename = log_state.pending_file != NULL ? log_state.pending_file : "";
-    last_slash = strrchr(filename, '/');
+    const char *filename = file != NULL ? file : "";
+    const char *last_slash = strrchr(filename, '/');
 
     if (last_slash != NULL)
     {
         filename = last_slash + 1;
     }
 
-    // ANSI C89 has no va_copy, so the message is formatted once into a buffer
-    // and the buffer is then written to every destination.
+    va_list arguments;
+    // The message is formatted once into a buffer, and the buffer is then written
+    // to every destination.
     va_start(arguments, format);
+    char message[LOG_MESSAGE_CAPACITY];
     SDL_vsnprintf(message, sizeof(message), format, arguments);
     va_end(arguments);
 
-    level_string = log_level_to_string(level);
+    const char *level_string = log_level_to_string(level);
 
+    FILE *stream_array[3];
     stream_array[0] = level >= LOG_LEVEL_WARN ? stderr : stdout;
     stream_array[1] = log_state.file;
     stream_array[2] = log_state.repository_file;
 
-    for (stream_index = 0; stream_index < ARRAY_COUNT(stream_array); ++stream_index)
+    for (s32 stream_index = 0; stream_index < ARRAY_COUNT(stream_array); ++stream_index)
     {
-        FILE* stream = stream_array[stream_index];
+        FILE *stream = stream_array[stream_index];
 
         if (stream == NULL)
         {
             continue;
         }
 
-        fprintf(stream, "[%s] [%s] (%s:%d) ", timestamp, level_string, filename, log_state.pending_line);
+        fprintf(stream, "[%s] [%s] (%s:%d) ", timestamp, level_string, filename, line);
         fputs(message, stream);
         fputs("\n", stream);
 

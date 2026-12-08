@@ -59,7 +59,6 @@ const SectionRecord SECTION_TABLE[SECTION_TYPE_COUNT] =
 // ----------------------------------------------------------------------------
 #define CUBE STRUCTURE_SHAPE_CUBE                   // Solid region.
 #define BOX STRUCTURE_SHAPE_BOX                     // Shell of the region.
-#define WIRE STRUCTURE_SHAPE_WIREFRAME              // Edges of the region.
 #define FLOOR_TOP (FLOOR_SIZE_Z - 1)                // Offset of a floor's topmost layer.
 #define SHAFT_Z (FLOOR_SIZE_Z - 4)                  // Height of an elevator door opening.
 
@@ -72,28 +71,22 @@ const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT] =
 
     // Elevator segments are metal shells with a door opening on each side.
     // The top segment is open at the bottom, the base is open at the top
-    // and a middle segment is open at both ends. Every level has one ladder
-    // block in its floor layer, where its vertical links stand.
+    // and a middle segment is open at both ends.
     { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
     { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_TOP, CUBE,  ELEVATOR_SIZE / 2, ELEVATOR_SHAFT_INSET, 0, 0, 0, 1, 1, 1, BLOCK_TYPE_LADDER },
 
     { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
     { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, FLOOR_TOP,   1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_MID, CUBE,  ELEVATOR_SIZE / 2, ELEVATOR_SHAFT_INSET, 0, 0, 0, 1, 1, 1, BLOCK_TYPE_LADDER },
 
     { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
     { AREA_TYPE_ELEVATOR_BASE,  BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
     { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_BASE,  BOX,   3,  3, FLOOR_TOP,   1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_BASE, CUBE,  ELEVATOR_SIZE / 2, ELEVATOR_SHAFT_INSET, 0, 0, 0, 1, 1, 1, BLOCK_TYPE_LADDER },
-
-    { AREA_TYPE_WIREFRAME,      WIRE,  0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_CAUTION1 }
+    { AREA_TYPE_ELEVATOR_BASE,  BOX,   3,  3, FLOOR_TOP,   1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE }
 };
 
 const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT] =
@@ -113,19 +106,6 @@ const PlatformStampRecord PLATFORM_STAMP_TABLE[PLATFORM_STAMP_COUNT] =
     { -1, 0, 1,   PLATFORM_SIZE_Y + 1, PLATFORM_SIZE_X, 1,   BLOCK_TYPE_NONE },
     {  2, 2, 1,   2,                   2,               2,   BLOCK_TYPE_SERVER1 },
     {  6, 2, 1,   2,                   2,               2,   BLOCK_TYPE_SERVER2 }
-};
-
-// ----------------------------------------------------------------------------
-// Constants: test area row shorthands
-// Purpose:   Lower corner of the outer test area, north-west of the center.
-// ----------------------------------------------------------------------------
-#define TEST_X (WORLD_CENTER_S32 - 20)              // Lower X of the outer test area.
-#define TEST_Y (WORLD_CENTER_S32 + 20)              // Lower Y of the outer test area.
-
-const IBounds2 TEST_AREA_TABLE[TEST_AREA_COUNT] =
-{
-    { { TEST_X,      TEST_Y      }, { TEST_X + 40,      TEST_Y + 40      } },
-    { { TEST_X + 10, TEST_Y + 10 }, { TEST_X + 10 + 20, TEST_Y + 10 + 20 } }
 };
 
 const TestBlockRecord TEST_BLOCK_TABLE[TEST_BLOCK_COUNT] =
@@ -174,8 +154,5 @@ const ContentBlockRecord CONTENT_BLOCK_TABLE[CONTENT_BLOCK_COUNT] =
 #undef HALL
 #undef CUBE
 #undef BOX
-#undef WIRE
 #undef FLOOR_TOP
 #undef SHAFT_Z
-#undef TEST_X
-#undef TEST_Y

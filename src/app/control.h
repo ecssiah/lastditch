@@ -41,7 +41,8 @@ typedef struct Control
 // Reads:    population.judge_id
 // Writes:   control
 // ----------------------------------------------------------------------------
-void control_init(Control* control, const Population* population);
+void control_init(Control *control,
+                  const Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: control_update
@@ -61,6 +62,9 @@ void control_init(Control* control, const Population* population);
 // Writes:   control; the possessed actor's velocity, rotation_target and
 //           move_speed
 // ----------------------------------------------------------------------------
-void control_update(Control* control, const Platform* platform, Population* population, int input_enabled);
+void control_update(Control *control,
+                    const Platform *platform,
+                    Population *population,
+                    int input_enabled);
 
 #endif

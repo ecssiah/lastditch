@@ -24,7 +24,13 @@
 // Writes:   the task columns at offset
 // ----------------------------------------------------------------------------
 static void
-task_table_write(TaskTable* table, const s32 offset, const TaskType type, const s32 x, const s32 y, const s32 floor_number, const s32 counter)
+task_table_write(TaskTable *table,
+                 const s32 offset,
+                 const TaskType type,
+                 const s32 x,
+                 const s32 y,
+                 const s32 floor_number,
+                 const s32 counter)
 {
     table->type[offset] = (u8)type;
     table->phase[offset] = 0;
@@ -32,6 +38,7 @@ task_table_write(TaskTable* table, const s32 offset, const TaskType type, const 
     table->y[offset] = y;
     table->floor_number[offset] = floor_number;
     table->counter[offset] = counter;
+    table->item_id[offset] = TABLE_KEY_NONE;
 }
 
 // ----------------------------------------------------------------------------
@@ -45,7 +52,9 @@ task_table_write(TaskTable* table, const s32 offset, const TaskType type, const 
 // Writes:   the task columns at to
 // ----------------------------------------------------------------------------
 static void
-task_table_copy(TaskTable* table, const s32 to, const s32 from)
+task_table_copy(TaskTable *table,
+                const s32 to,
+                const s32 from)
 {
     table->type[to] = table->type[from];
     table->phase[to] = table->phase[from];
@@ -53,11 +62,13 @@ task_table_copy(TaskTable* table, const s32 to, const s32 from)
     table->y[to] = table->y[from];
     table->floor_number[to] = table->floor_number[from];
     table->counter[to] = table->counter[from];
+    table->item_id[to] = table->item_id[from];
 }
 
 // Documented in src/app/data/task.h.
 s32
-task_table_insert(TaskTable* table, const s32 actor_id)
+task_table_insert(TaskTable *table,
+                  const s32 actor_id)
 {
     const s32 row = table->row_count;
     const s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
@@ -66,14 +77,15 @@ task_table_insert(TaskTable* table, const s32 actor_id)
 
     if (capacity != table->row_capacity)
     {
-        table->actor_id = (s32*)column_resize(table->actor_id, sizeof(s32), capacity);
-        table->task_count = (s32*)column_resize(table->task_count, sizeof(s32), capacity);
-        table->type = (u8*)column_resize(table->type, sizeof(u8) * TASK_CAPACITY, capacity);
-        table->phase = (u8*)column_resize(table->phase, sizeof(u8) * TASK_CAPACITY, capacity);
-        table->x = (s32*)column_resize(table->x, sizeof(s32) * TASK_CAPACITY, capacity);
-        table->y = (s32*)column_resize(table->y, sizeof(s32) * TASK_CAPACITY, capacity);
-        table->floor_number = (s32*)column_resize(table->floor_number, sizeof(s32) * TASK_CAPACITY, capacity);
-        table->counter = (s32*)column_resize(table->counter, sizeof(s32) * TASK_CAPACITY, capacity);
+        table->actor_id = (s32 *)column_resize(table->actor_id, sizeof(s32), capacity);
+        table->task_count = (s32 *)column_resize(table->task_count, sizeof(s32), capacity);
+        table->type = (u8 *)column_resize(table->type, sizeof(u8) * TASK_CAPACITY, capacity);
+        table->phase = (u8 *)column_resize(table->phase, sizeof(u8) * TASK_CAPACITY, capacity);
+        table->x = (s32 *)column_resize(table->x, sizeof(s32) * TASK_CAPACITY, capacity);
+        table->y = (s32 *)column_resize(table->y, sizeof(s32) * TASK_CAPACITY, capacity);
+        table->floor_number = (s32 *)column_resize(table->floor_number, sizeof(s32) * TASK_CAPACITY, capacity);
+        table->counter = (s32 *)column_resize(table->counter, sizeof(s32) * TASK_CAPACITY, capacity);
+        table->item_id = (s32 *)column_resize(table->item_id, sizeof(s32) * TASK_CAPACITY, capacity);
         table->row_capacity = capacity;
     }
 
@@ -87,14 +99,21 @@ task_table_insert(TaskTable* table, const s32 actor_id)
 
 // Documented in src/app/data/task.h.
 s32
-task_table_find_row(const TaskTable* table, const s32 actor_id)
+task_table_find_row(const TaskTable *table,
+                    const s32 actor_id)
 {
     return key_column_find_row(table->actor_id, table->row_count, actor_id);
 }
 
 // Documented in src/app/data/task.h.
 void
-task_table_append(TaskTable* table, const s32 row, const TaskType type, const s32 x, const s32 y, const s32 floor_number, const s32 counter)
+task_table_append(TaskTable *table,
+                  const s32 row,
+                  const TaskType type,
+                  const s32 x,
+                  const s32 y,
+                  const s32 floor_number,
+                  const s32 counter)
 {
     assert(table->task_count[row] < TASK_CAPACITY);
 
@@ -105,14 +124,19 @@ task_table_append(TaskTable* table, const s32 row, const TaskType type, const s3
 
 // Documented in src/app/data/task.h.
 void
-task_table_push_front(TaskTable* table, const s32 row, const TaskType type, const s32 x, const s32 y, const s32 floor_number, const s32 counter)
+task_table_push_front(TaskTable *table,
+                      const s32 row,
+                      const TaskType type,
+                      const s32 x,
+                      const s32 y,
+                      const s32 floor_number,
+                      const s32 counter)
 {
     const s32 base = row * TASK_CAPACITY;
-    s32 index;
 
     assert(table->task_count[row] < TASK_CAPACITY);
 
-    for (index = table->task_count[row]; index > 0; --index)
+    for (s32 index = table->task_count[row]; index > 0; --index)
     {
         task_table_copy(table, base + index, base + index - 1);
     }
@@ -124,14 +148,14 @@ task_table_push_front(TaskTable* table, const s32 row, const TaskType type, cons
 
 // Documented in src/app/data/task.h.
 void
-task_table_pop_front(TaskTable* table, const s32 row)
+task_table_pop_front(TaskTable *table,
+                     const s32 row)
 {
     const s32 base = row * TASK_CAPACITY;
-    s32 index;
 
     assert(table->task_count[row] > 0);
 
-    for (index = 1; index < table->task_count[row]; ++index)
+    for (s32 index = 1; index < table->task_count[row]; ++index)
     {
         task_table_copy(table, base + index - 1, base + index);
     }
@@ -141,7 +165,7 @@ task_table_pop_front(TaskTable* table, const s32 row)
 
 // Documented in src/app/data/task.h.
 void
-task_table_free(TaskTable* table)
+task_table_free(TaskTable *table)
 {
     column_free(table->actor_id);
     column_free(table->task_count);
@@ -151,6 +175,7 @@ task_table_free(TaskTable* table)
     column_free(table->y);
     column_free(table->floor_number);
     column_free(table->counter);
+    column_free(table->item_id);
 
     memset(table, 0, sizeof(*table));
 }

@@ -78,7 +78,8 @@ typedef struct IVec3
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec2 vec2_make(f32 x, f32 y);
+Vec2 vec2_make(f32 x,
+               f32 y);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_make
@@ -90,7 +91,9 @@ Vec2 vec2_make(f32 x, f32 y);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 vec3_make(f32 x, f32 y, f32 z);
+Vec3 vec3_make(f32 x,
+               f32 y,
+               f32 z);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_from_ivec3
@@ -111,7 +114,8 @@ Vec3 vec3_from_ivec3(IVec3 vector);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 vec3_add(Vec3 left, Vec3 right);
+Vec3 vec3_add(Vec3 left,
+              Vec3 right);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_subtract
@@ -122,7 +126,8 @@ Vec3 vec3_add(Vec3 left, Vec3 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 vec3_subtract(Vec3 left, Vec3 right);
+Vec3 vec3_subtract(Vec3 left,
+                   Vec3 right);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_scale
@@ -133,7 +138,8 @@ Vec3 vec3_subtract(Vec3 left, Vec3 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 vec3_scale(f32 scalar, Vec3 vector);
+Vec3 vec3_scale(f32 scalar,
+                Vec3 vector);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_min
@@ -144,7 +150,8 @@ Vec3 vec3_scale(f32 scalar, Vec3 vector);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 vec3_min(Vec3 left, Vec3 right);
+Vec3 vec3_min(Vec3 left,
+              Vec3 right);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_max
@@ -155,7 +162,8 @@ Vec3 vec3_min(Vec3 left, Vec3 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 vec3_max(Vec3 left, Vec3 right);
+Vec3 vec3_max(Vec3 left,
+              Vec3 right);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_dot
@@ -166,7 +174,8 @@ Vec3 vec3_max(Vec3 left, Vec3 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-f32 vec3_dot(Vec3 left, Vec3 right);
+f32 vec3_dot(Vec3 left,
+             Vec3 right);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_cross
@@ -177,7 +186,8 @@ f32 vec3_dot(Vec3 left, Vec3 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Vec3 vec3_cross(Vec3 left, Vec3 right);
+Vec3 vec3_cross(Vec3 left,
+                Vec3 right);
 
 // ----------------------------------------------------------------------------
 // Function: vec3_length_squared
@@ -219,7 +229,8 @@ Vec3 vec3_normalize(Vec3 vector);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IVec2 ivec2_make(s32 x, s32 y);
+IVec2 ivec2_make(s32 x,
+                 s32 y);
 
 // ----------------------------------------------------------------------------
 // Function: ivec2_add
@@ -230,7 +241,8 @@ IVec2 ivec2_make(s32 x, s32 y);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IVec2 ivec2_add(IVec2 left, IVec2 right);
+IVec2 ivec2_add(IVec2 left,
+                IVec2 right);
 
 // ----------------------------------------------------------------------------
 // Function: ivec2_subtract
@@ -241,7 +253,8 @@ IVec2 ivec2_add(IVec2 left, IVec2 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IVec2 ivec2_subtract(IVec2 left, IVec2 right);
+IVec2 ivec2_subtract(IVec2 left,
+                     IVec2 right);
 
 // ----------------------------------------------------------------------------
 // Function: ivec3_make
@@ -253,6 +266,8 @@ IVec2 ivec2_subtract(IVec2 left, IVec2 right);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IVec3 ivec3_make(s32 x, s32 y, s32 z);
+IVec3 ivec3_make(s32 x,
+                 s32 y,
+                 s32 z);
 
 #endif

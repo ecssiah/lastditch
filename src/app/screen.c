@@ -9,6 +9,7 @@
 #include <assert.h>
 
 #include "app/data/constants.h"
+#include "app/population.h"
 #include "app/rule.h"
 #include "app/world.h"
 
@@ -20,6 +21,14 @@
 #define SCREEN_MENU_TEXT_INSET 18.0f        // Distance of text from the top edge of a tab or button.
 #define SCREEN_MENU_PADDING 28.0f           // Distance of text from the left edge of its panel.
 #define SCREEN_MENU_RULE_TEXT_X 180.0f      // Distance of the current rule's text from the left edge of the page.
+// Distance of the Judge page's first line from the top edge of the page.
+#define SCREEN_MENU_JUDGE_TOP 84.0f
+// Distance between the lines of the Judge page.
+#define SCREEN_MENU_JUDGE_LINE 28.0f
+// Extra distance between the sections of the Judge page.
+#define SCREEN_MENU_JUDGE_SECTION_GAP 20.0f
+// Distance of a section's lines from the left edge of its heading.
+#define SCREEN_MENU_JUDGE_INDENT 20.0f
 
 // ----------------------------------------------------------------------------
 // Reference: menu colors
@@ -48,9 +57,12 @@ static const Color SCREEN_COLOR_MENU_BUTTON_PRESSED = { 0.14f, 0.17f, 0.21f, 1.0
 // Notes:    A label beyond SCREEN_LABEL_CAPACITY is dropped.
 // ----------------------------------------------------------------------------
 static void
-screen_draw_text(Screen* screen, const char* text, const f32 x, const f32 y)
+screen_draw_text(Screen *screen,
+                 const char *text,
+                 const f32 x,
+                 const f32 y)
 {
-    ScreenLabelTable* label = &screen->label;
+    ScreenLabelTable *label = &screen->label;
     const s32 row = label->row_count;
 
     assert(row < SCREEN_LABEL_CAPACITY);
@@ -78,9 +90,9 @@ screen_draw_text(Screen* screen, const char* text, const f32 x, const f32 y)
 // Writes:   screen.label
 // ----------------------------------------------------------------------------
 static void
-screen_draw_debug_info(Screen* screen, const Control* control)
+screen_draw_debug_info(Screen *screen,
+                       const Control *control)
 {
-    char position_text[SCREEN_LABEL_TEXT_CAPACITY];
     char cell_coordinate_text[SCREEN_LABEL_TEXT_CAPACITY] = "Cell - - -";
     char sector_coordinate_text[SCREEN_LABEL_TEXT_CAPACITY] = "Sector - -";
     char floor_text[SCREEN_LABEL_TEXT_CAPACITY] = "Floor -";
@@ -96,6 +108,7 @@ screen_draw_debug_info(Screen* screen, const Control* control)
         cell_coordinate.y
     );
 
+    char position_text[SCREEN_LABEL_TEXT_CAPACITY];
     SDL_snprintf(
         position_text, sizeof(position_text),
         "Position %.1f %.1f %.1f",
@@ -155,9 +168,14 @@ screen_draw_debug_info(Screen* screen, const Control* control)
 // Notes:    A panel beyond SCREEN_PANEL_CAPACITY is dropped.
 // ----------------------------------------------------------------------------
 static void
-screen_draw_panel(Screen* screen, const f32 x, const f32 y, const f32 width, const f32 height, const Color color)
+screen_draw_panel(Screen *screen,
+                  const f32 x,
+                  const f32 y,
+                  const f32 width,
+                  const f32 height,
+                  const Color color)
 {
-    ScreenPanelTable* panel = &screen->panel;
+    ScreenPanelTable *panel = &screen->panel;
     const s32 row = panel->row_count;
 
     assert(row < SCREEN_PANEL_CAPACITY);
@@ -177,28 +195,101 @@ screen_draw_panel(Screen* screen, const f32 x, const f32 y, const f32 width, con
 }
 
 // ----------------------------------------------------------------------------
+// Function: screen_draw_judge_page
+// Purpose:  Adds what the player's judge wears, slot by slot, and what it carries,
+//           entry by entry, showing the empty ones.
+// Params:   screen     - screen state
+//           layout     - where the page lies
+//           population - source of the judge's equipment and inventory
+// Returns:  nothing
+// Reads:    population.judge_id, population.equipment, population.inventory,
+//           EQUIPMENT_SLOT_NAME
+// Writes:   screen.label
+// ----------------------------------------------------------------------------
+static void
+screen_draw_judge_page(Screen *screen,
+                       const MenuLayout *layout,
+                       const Population *population)
+{
+    const InventoryTable *inventory = &population->inventory;
+    const EquipmentTable *equipment = &population->equipment;
+    const s32 inventory_row = inventory_table_find_row(inventory, population->judge_id);
+    const s32 equipment_row = equipment_table_find_row(equipment, population->judge_id);
+    const f32 x = layout->page.x + SCREEN_MENU_PADDING;
+    f32 y = layout->page.y + SCREEN_MENU_JUDGE_TOP;
+
+    assert(inventory_row != TABLE_ROW_NONE && equipment_row != TABLE_ROW_NONE);
+
+    screen_draw_text(screen, "Equipment", x, y);
+    y += SCREEN_MENU_JUDGE_LINE;
+
+    char text[SCREEN_LABEL_TEXT_CAPACITY];
+    for (s32 index = 0; index < EQUIPMENT_SLOT_COUNT; ++index)
+    {
+        const Item *worn = equipment_table_get_worn(equipment, equipment_row, (EquipmentSlot)index);
+
+        SDL_snprintf(text, sizeof(text), "%s: %s", EQUIPMENT_SLOT_NAME[index], worn != NULL ? worn->name : "Empty");
+
+        screen_draw_text(screen, text, x + SCREEN_MENU_JUDGE_INDENT, y);
+        y += SCREEN_MENU_JUDGE_LINE;
+    }
+
+    y += SCREEN_MENU_JUDGE_SECTION_GAP;
+
+    SDL_snprintf(text, sizeof(text), "Inventory (%i/%i)", (int)inventory->item_count[inventory_row], INVENTORY_CAPACITY);
+
+    screen_draw_text(screen, text, x, y);
+    y += SCREEN_MENU_JUDGE_LINE;
+
+    for (s32 index = 0; index < INVENTORY_CAPACITY; ++index)
+    {
+        if (index < inventory->item_count[inventory_row])
+        {
+            const Item *item = &inventory->item[inventory_row * INVENTORY_CAPACITY + index];
+
+            SDL_snprintf(
+                text, sizeof(text), "%i: %s, amount %.2f, quality %.2f",
+                (int)index + 1, item->name, (double)item->amount, (double)item->quality
+            );
+        }
+        else
+        {
+            SDL_snprintf(text, sizeof(text), "%i: Empty", (int)index + 1);
+        }
+
+        screen_draw_text(screen, text, x + SCREEN_MENU_JUDGE_INDENT, y);
+        y += SCREEN_MENU_JUDGE_LINE;
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: screen_draw_menu
 // Purpose:  Adds the primary menu: a frame centered on the screen, a row of
 //           tabs with the current page's tab highlighted and joined to the page
 //           below it, the page itself and its buttons.
 // Params:   screen - screen state
 //           menu   - state of the primary menu
-//           population - source of the rule of the judge's nation
+//           population - source of the rule of the judge's nation, and of what
+//                        the judge wears and carries
 //           width  - width of the screen, in pixels
 //           height - height of the screen, in pixels
 // Returns:  nothing
-// Reads:    menu, MENU_PAGE_TABLE, MENU_BUTTON_TABLE, population.nation_rule
+// Reads:    menu, MENU_PAGE_TABLE, MENU_BUTTON_TABLE, population.nation_rule,
+//           population.equipment, population.inventory
 // Writes:   screen.label, screen.panel
 // ----------------------------------------------------------------------------
 static void
-screen_draw_menu(Screen* screen, const Menu* menu, const Population* population, const f32 width, const f32 height)
+screen_draw_menu(Screen *screen,
+                 const Menu *menu,
+                 const Population *population,
+                 const f32 width,
+                 const f32 height)
 {
     const MenuLayout layout = menu_get_layout(width, height);
     const f32 tab_width = layout.tabs.width / (f32)MENU_PAGE_COUNT;
-    s32 page;
-    s32 button;
 
     screen_draw_panel(screen, layout.frame.x, layout.frame.y, layout.frame.width, layout.frame.height, SCREEN_COLOR_MENU_FRAME);
+    s32 page;
     screen_draw_panel(screen, layout.page.x, layout.page.y, layout.page.width, layout.page.height, SCREEN_COLOR_MENU_PAGE);
 
     for (page = 0; page < MENU_PAGE_COUNT; ++page)
@@ -221,6 +312,11 @@ screen_draw_menu(Screen* screen, const Menu* menu, const Population* population,
     screen_draw_text(screen, MENU_PAGE_TABLE[menu->page].name, layout.page.x + SCREEN_MENU_PADDING, layout.page.y + SCREEN_MENU_PADDING);
     screen_draw_text(screen, "1 2 3  change page     Tab  close", layout.page.x + SCREEN_MENU_PADDING, layout.page.y + layout.page.height - layout.tabs.height);
 
+    if (menu->page == MENU_PAGE_JUDGE)
+    {
+        screen_draw_judge_page(screen, &layout, population);
+    }
+
     if (menu->page == MENU_PAGE_RULE)
     {
         char rule_text[SCREEN_LABEL_TEXT_CAPACITY];
@@ -230,7 +326,7 @@ screen_draw_menu(Screen* screen, const Menu* menu, const Population* population,
         screen_draw_text(screen, rule_text, layout.page.x + SCREEN_MENU_RULE_TEXT_X, layout.page.y + SCREEN_MENU_PADDING);
     }
 
-    for (button = 0; button < MENU_BUTTON_COUNT; ++button)
+    for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
     {
         if (MENU_BUTTON_TABLE[button].page == menu->page)
         {
@@ -251,7 +347,13 @@ screen_draw_menu(Screen* screen, const Menu* menu, const Population* population,
 
 // Documented in src/app/screen.h.
 void
-screen_update(Screen* screen, const Control* control, const Menu* menu, const Population* population, const f32 width, const f32 height)
+screen_update(Screen *screen,
+              const Control *control,
+              const Menu *menu,
+              const Population *population,
+              const f32 width,
+              const f32 height,
+              const int show_debug_info)
 {
     screen->label.row_count = 0;
     screen->panel.row_count = 0;
@@ -260,7 +362,7 @@ screen_update(Screen* screen, const Control* control, const Menu* menu, const Po
     {
         screen_draw_menu(screen, menu, population, width, height);
     }
-    else
+    else if (show_debug_info)
     {
         screen_draw_debug_info(screen, control);
     }

@@ -72,7 +72,7 @@ extern const s32 DIRECTION_STRIDE[DIRECTION_COUNT];
 // Order:     rows in Direction order
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const char* const DIRECTION_NAME[DIRECTION_COUNT];
+extern const char *const DIRECTION_NAME[DIRECTION_COUNT];
 
 // ----------------------------------------------------------------------------
 // Function: direction_from_mask
@@ -108,6 +108,8 @@ Vec2 direction_from_angle(f32 rotation_degrees);
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IVec2 direction_rotate_point(IVec2 point, IVec2 pivot, Direction direction);
+IVec2 direction_rotate_point(IVec2 point,
+                             IVec2 pivot,
+                             Direction direction);
 
 #endif

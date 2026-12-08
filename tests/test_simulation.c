@@ -19,7 +19,11 @@
 // Constants: simulation test sizes
 // Purpose:   Row counts and run lengths used by the simulation checks.
 // ----------------------------------------------------------------------------
-#define TEST_SPAWN_COUNT 33                 // Rows of TEST_SPAWN_TABLE: the judge and 8 agents per nation.
+// Rows of TEST_SPAWN_TABLE: the player's judge, 8 agents per nation and the
+// other nations' judges.
+#define TEST_SPAWN_COUNT 36
+// First row of TEST_SPAWN_TABLE that holds another nation's judge.
+#define TEST_SPAWN_NATION_JUDGE_ROW 33
 #define TEST_SIMULATION_STEP_COUNT 900      // Simulation steps run by the whole-population check: 30 seconds.
 
 // ----------------------------------------------------------------------------
@@ -41,7 +45,8 @@ typedef struct TestSpawnRecord
 //            build of the application (logs/engine_2026_11_24_17_39_46.log).
 //            population_init must reproduce it exactly, which pins down the
 //            random number generator, the integer distribution and the
-//            order in which the nations are spawned.
+//            order in which the nations are spawned. The other nations' judges
+//            came later and draw no random numbers: they stand at their homes.
 // Key:       actor_id
 // Order:     rows in actor_id order
 // Lifetime:  compiled in, read-only
@@ -80,7 +85,10 @@ static const TestSpawnRecord TEST_SPAWN_TABLE[TEST_SPAWN_COUNT] =
     { 29, NATION_TYPE_BEAR, 124, 212, 103 },
     { 30, NATION_TYPE_BEAR, 128, 212, 103 },
     { 31, NATION_TYPE_BEAR, 130, 209, 103 },
-    { 32, NATION_TYPE_BEAR, 130, 202, 103 }
+    { 32, NATION_TYPE_BEAR, 130, 202, 103 },
+    { 33, NATION_TYPE_WOLF, 208, 128, 100 },
+    { 34, NATION_TYPE_EAGLE,  48, 128, 100 },
+    { 35, NATION_TYPE_BEAR, 128, 208, 100 }
 };
 
 // ----------------------------------------------------------------------------
@@ -93,20 +101,19 @@ static const TestSpawnRecord TEST_SPAWN_TABLE[TEST_SPAWN_COUNT] =
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
 static void
-test_simulation_population(const Population* population)
+test_simulation_population(const Population *population)
 {
-    const ActorTable* actor = &population->actor;
-    s32 row;
+    const ActorTable *actor = &population->actor;
 
     TEST_CHECK_S32(actor->row_count, TEST_SPAWN_COUNT);
-    TEST_CHECK_S32(actor->row_count, 1 + NATION_TYPE_COUNT * INITIAL_POPULATION_SIZE);
-    TEST_CHECK_S32(population->tasks.row_count, actor->row_count - 1);
+    TEST_CHECK_S32(actor->row_count, NATION_TYPE_COUNT + NATION_TYPE_COUNT * INITIAL_POPULATION_SIZE);
+    TEST_CHECK_S32(population->tasks.row_count, actor->row_count - NATION_TYPE_COUNT);
     TEST_CHECK_S32(population->judge_id, 0);
 
-    for (row = 0; row < actor->row_count && row < TEST_SPAWN_COUNT; ++row)
+    for (s32 row = 0; row < actor->row_count && row < TEST_SPAWN_COUNT; ++row)
     {
-        const TestSpawnRecord* spawn = &TEST_SPAWN_TABLE[row];
-        const int is_judge = actor->actor_id[row] == population->judge_id;
+        const TestSpawnRecord *spawn = &TEST_SPAWN_TABLE[row];
+        const int is_judge = actor->actor_id[row] == population->judge_id || row >= TEST_SPAWN_NATION_JUDGE_ROW;
         const Vec3 forward = quaternion_get_forward(actor->orientation[row]);
         const Vec2 heading = direction_from_angle(actor->movement_yaw[row]);
 
@@ -129,8 +136,44 @@ test_simulation_population(const Population* population)
         TEST_CHECK_F32(forward.z, 0.0f, 1e-5f);
     }
 
+    // Every actor has a body to dress. Each judge wears the hat of its nation, and
+    // nobody else wears anything.
+    TEST_CHECK_S32(population->equipment.row_count, actor->row_count);
+
+    s32 judge_count[NATION_TYPE_COUNT];
+    memset(judge_count, 0, sizeof(judge_count));
+
+    for (s32 row = 0; row < actor->row_count; ++row)
+    {
+        const s32 equipment_row = equipment_table_find_row(&population->equipment, actor->actor_id[row]);
+        const Item *worn = equipment_table_get_worn(&population->equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
+
+        if (actor->actor_type[row] == ACTOR_TYPE_JUDGE)
+        {
+            ++judge_count[actor->nation_type[row]];
+
+            TEST_CHECK(worn != NULL);
+
+            if (worn != NULL)
+            {
+                TEST_CHECK_S32(worn->type, ITEM_TYPE_JUDGE_HAT);
+                TEST_CHECK_S32(worn->nation_type, actor->nation_type[row]);
+            }
+        }
+        else
+        {
+            TEST_CHECK(worn == NULL);
+        }
+    }
+
+    // Every nation has exactly one judge.
+    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+    {
+        TEST_CHECK_S32(judge_count[row], 1);
+    }
+
     // Exactly the agents steer themselves.
-    for (row = 0; row < population->tasks.row_count; ++row)
+    for (s32 row = 0; row < population->tasks.row_count; ++row)
     {
         const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
 
@@ -156,7 +199,8 @@ test_simulation_population(const Population* population)
 // Writes:   actor
 // ----------------------------------------------------------------------------
 static s32
-test_simulation_add_actor(ActorTable* actor, const Vec3 position)
+test_simulation_add_actor(ActorTable *actor,
+                          const Vec3 position)
 {
     ActorRecord record;
 
@@ -189,16 +233,9 @@ static void
 test_simulation_physics(void)
 {
     static World world;
-    ActorTable actor;
-    s32 faller;
-    s32 walker;
-    s32 jumper;
-    s32 diver;
-    s32 ghost;
-    s32 glider;
-    s32 step;
 
     memset(&world, 0, sizeof(world));
+    ActorTable actor;
     memset(&actor, 0, sizeof(actor));
     cell_table_init(&world.cell);
 
@@ -208,11 +245,11 @@ test_simulation_physics(void)
     world_set_shape(&world, STRUCTURE_SHAPE_CUBE, ivec3_make(60, 40, 11), ivec3_make(1, 40, 6), BLOCK_TYPE_SMOOTH2);
     world_set_shape(&world, STRUCTURE_SHAPE_CUBE, ivec3_make(40, 40, 15), ivec3_make(10, 10, 1), BLOCK_TYPE_SMOOTH3);
 
-    faller = test_simulation_add_actor(&actor, vec3_make(55.5f, 70.5f, 14.0f));
-    walker = test_simulation_add_actor(&actor, vec3_make(55.5f, 60.5f, 11.9f));
-    jumper = test_simulation_add_actor(&actor, vec3_make(45.5f, 45.5f, 11.9f));
-    diver = test_simulation_add_actor(&actor, vec3_make(50.5f, 70.5f, 200.0f));
-    ghost = test_simulation_add_actor(&actor, vec3_make(70.5f, 70.5f, 14.0f));
+    s32 faller = test_simulation_add_actor(&actor, vec3_make(55.5f, 70.5f, 14.0f));
+    s32 walker = test_simulation_add_actor(&actor, vec3_make(55.5f, 60.5f, 11.9f));
+    s32 jumper = test_simulation_add_actor(&actor, vec3_make(45.5f, 45.5f, 11.9f));
+    s32 diver = test_simulation_add_actor(&actor, vec3_make(50.5f, 70.5f, 200.0f));
+    s32 ghost = test_simulation_add_actor(&actor, vec3_make(70.5f, 70.5f, 14.0f));
 
     actor.velocity[AXIS_X][walker] = 6.0f;
     actor.velocity[AXIS_Z][jumper] = ACTOR_DEFAULT_JUMP_SPEED;
@@ -226,7 +263,7 @@ test_simulation_physics(void)
     TEST_CHECK(actor.position[AXIS_Z][faller] < 14.0f);
     TEST_CHECK_S32(actor.is_grounded[faller], 0);
 
-    for (step = 0; step < 120; ++step)
+    for (s32 step = 0; step < 120; ++step)
     {
         physics_update_actor(&world, &actor, faller);
         physics_update_actor(&world, &actor, walker);
@@ -277,7 +314,7 @@ test_simulation_physics(void)
     // reaches it, so it must be stopped by the wall's side.
     world_set_shape(&world, STRUCTURE_SHAPE_CUBE, ivec3_make(30, 0, 11), ivec3_make(1, 40, 2), BLOCK_TYPE_SMOOTH4);
 
-    glider = test_simulation_add_actor(&actor, vec3_make(28.0f, 20.5f, 13.2f + 0.90f));
+    s32 glider = test_simulation_add_actor(&actor, vec3_make(28.0f, 20.5f, 13.2f + 0.90f));
 
     actor.velocity[AXIS_X][glider] = 90.0f;
     actor.velocity[AXIS_Z][glider] = -60.0f;
@@ -293,6 +330,154 @@ test_simulation_physics(void)
 }
 
 // ----------------------------------------------------------------------------
+// Function: test_simulation_ladder
+// Purpose:  Checks actors on the elevator's ladder in the real world: nothing
+//           collides with it, walking in holds an actor at the height it came in
+//           at, climbing moves it only as climb_direction says and stops level
+//           with the roof at the top, and it can walk off at the top. Walking off
+//           over the open shaft lets it fall.
+// Params:   world - the generated world
+// Returns:  nothing
+// Reads:    world.ladder, world.cell.block_type
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_simulation_ladder(const World *world)
+{
+    const f32 center_x = (f32)ELEVATOR_LINK_X + 0.5f;
+    const f32 center_y = (f32)ELEVATOR_LINK_Y + 0.5f;
+    const f32 radius_z = 0.90f;
+    const f32 roof_height = (f32)(ROOF_Z + 1) + radius_z;
+    const f32 mid_height = (f32)(world_get_height(3) + 1) + radius_z;
+    const f32 base_height = (f32)(world_get_height(0) + 1) + radius_z;
+
+    ActorTable actor;
+    memset(&actor, 0, sizeof(actor));
+
+    s32 row = test_simulation_add_actor(&actor, vec3_make(center_x, center_y - 3.0f, roof_height));
+
+    // On the roof's rim it stands on the floor, and it walks straight into the
+    // ladder at the height it is at: no collision, and no falling down the shaft.
+    for (s32 step = 0; step < 30; ++step)
+    {
+        actor.velocity[AXIS_X][row] = 0.0f;
+        actor.velocity[AXIS_Y][row] = 3.0f;
+
+        physics_update_actor(world, &actor, row);
+
+        TEST_CHECK_F32(actor.position[AXIS_Z][row], roof_height, 0.05f);
+    }
+
+    TEST_CHECK_F32(actor.position[AXIS_Y][row], center_y, 1e-3f);
+    TEST_CHECK(actor.is_grounded[row]);
+
+    // Inside it, it is held there for as long as it likes.
+    actor.velocity[AXIS_Y][row] = 0.0f;
+
+    for (s32 step = 0; step < 120; ++step)
+    {
+        physics_update_actor(world, &actor, row);
+
+        TEST_CHECK_F32(actor.position[AXIS_Z][row], roof_height, 0.05f);
+        TEST_CHECK(actor.is_grounded[row]);
+    }
+
+    // Climbing up from the top goes nowhere: the feet stay level with the roof.
+    actor.climb_direction[row] = 1.0f;
+
+    for (s32 step = 0; step < 60; ++step)
+    {
+        physics_update_actor(world, &actor, row);
+    }
+
+    TEST_CHECK_F32(actor.position[AXIS_Z][row], roof_height, 1e-3f);
+
+    // Climbing down moves it at the climbing speed, through the floors.
+    actor.climb_direction[row] = -1.0f;
+    physics_update_actor(world, &actor, row);
+    TEST_CHECK_F32(actor.position[AXIS_Z][row], roof_height - LADDER_CLIMB_SPEED * FIXED_FRAME_TIME_32, 1e-3f);
+
+    for (s32 step = 0; step < 2000 && actor.position[AXIS_Z][row] > mid_height; ++step)
+    {
+        physics_update_actor(world, &actor, row);
+    }
+
+    TEST_CHECK(actor.position[AXIS_Z][row] <= mid_height);
+
+    // Letting go of the key holds it at this height, between floors or not.
+    {
+        const f32 held = actor.position[AXIS_Z][row];
+
+        actor.climb_direction[row] = 0.0f;
+
+        for (s32 step = 0; step < 60; ++step)
+        {
+            physics_update_actor(world, &actor, row);
+        }
+
+        TEST_CHECK_F32(actor.position[AXIS_Z][row], held, 1e-3f);
+    }
+
+    // At the bottom the floor stops it.
+    actor.climb_direction[row] = -1.0f;
+
+    for (s32 step = 0; step < 2000; ++step)
+    {
+        physics_update_actor(world, &actor, row);
+    }
+
+    TEST_CHECK_F32(actor.position[AXIS_Z][row], base_height, 1e-3f);
+
+    // Back up to the top, stopping level with the roof.
+    actor.climb_direction[row] = 1.0f;
+
+    for (s32 step = 0; step < 2000; ++step)
+    {
+        physics_update_actor(world, &actor, row);
+    }
+
+    TEST_CHECK_F32(actor.position[AXIS_Z][row], roof_height, 1e-3f);
+    TEST_CHECK_F32(actor.position[AXIS_X][row], center_x, 1e-3f);
+
+    // It walks off onto the rim and is held up by the floor there, not the ladder:
+    // climbing does nothing any more.
+    for (s32 step = 0; step < 30; ++step)
+    {
+        actor.velocity[AXIS_Y][row] = -3.0f;
+
+        physics_update_actor(world, &actor, row);
+    }
+
+    TEST_CHECK(actor.position[AXIS_Y][row] + 0.30f < (f32)ELEVATOR_LINK_Y);
+    TEST_CHECK_F32(actor.position[AXIS_Z][row], roof_height, 0.05f);
+
+    actor.velocity[AXIS_Y][row] = 0.0f;
+
+    for (s32 step = 0; step < 30; ++step)
+    {
+        physics_update_actor(world, &actor, row);
+    }
+
+    TEST_CHECK_F32(actor.position[AXIS_Z][row], roof_height, 0.05f);
+
+    // Walking off the other way, over the open shaft, it falls.
+    actor.climb_direction[row] = 0.0f;
+    actor.position[AXIS_Y][row] = center_y;
+
+    for (s32 step = 0; step < 30; ++step)
+    {
+        actor.velocity[AXIS_Y][row] = 3.0f;
+
+        physics_update_actor(world, &actor, row);
+    }
+
+    TEST_CHECK(actor.position[AXIS_Y][row] - 0.30f > (f32)(ELEVATOR_LINK_Y + 1));
+    TEST_CHECK(actor.position[AXIS_Z][row] < roof_height - 1.0f);
+
+    actor_table_free(&actor);
+}
+
+// ----------------------------------------------------------------------------
 // Function: test_simulation_unsteered
 // Purpose:  Checks that an actor with no task row is left alone by the schedule:
 //           it keeps the velocity it was given and moves along it, while it
@@ -303,20 +488,17 @@ test_simulation_physics(void)
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
 static void
-test_simulation_unsteered(World* world)
+test_simulation_unsteered(World *world)
 {
     static Population population;
     static Action action;
-    ActorTable* actor = &population.actor;
-    s32 bystander;
-    s32 turner;
-    s32 step;
+    ActorTable *actor = &population.actor;
 
     memset(&population, 0, sizeof(population));
     random_seed(&population.random, POPULATION_SEED);
 
-    bystander = test_simulation_add_actor(actor, vec3_make(100.5f, 100.5f, (f32)ROOF_Z + 1.9f));
-    turner = test_simulation_add_actor(actor, vec3_make(110.5f, 100.5f, (f32)ROOF_Z + 1.9f));
+    s32 bystander = test_simulation_add_actor(actor, vec3_make(100.5f, 100.5f, (f32)ROOF_Z + 1.9f));
+    s32 turner = test_simulation_add_actor(actor, vec3_make(110.5f, 100.5f, (f32)ROOF_Z + 1.9f));
 
     population.judge_id = actor->actor_id[bystander];
 
@@ -325,7 +507,7 @@ test_simulation_unsteered(World* world)
 
     action_init(&action);
 
-    for (step = 0; step < 12; ++step)
+    for (s32 step = 0; step < 12; ++step)
     {
         action_update(&action, world, &population);
     }
@@ -335,7 +517,7 @@ test_simulation_unsteered(World* world)
     TEST_CHECK(actor->movement_yaw[turner] > 60.0f && actor->movement_yaw[turner] < 90.0f);
     TEST_CHECK_F32(actor->movement_yaw[bystander], 0.0f, 0.0f);
 
-    for (step = 12; step < 16; ++step)
+    for (s32 step = 12; step < 16; ++step)
     {
         action_update(&action, world, &population);
     }
@@ -361,23 +543,21 @@ test_simulation_unsteered(World* world)
 // Writes:   population; the check counters
 // ----------------------------------------------------------------------------
 static void
-test_simulation_schedule(World* world, Population* population)
+test_simulation_schedule(World *world,
+                         Population *population)
 {
     static Action action;
-    const ActorTable* actor = &population->actor;
+    const ActorTable *actor = &population->actor;
     const size_t cell_byte_count = (size_t)WORLD_VOLUME_IN_CELLS * sizeof(BlockType);
     const u64 block_hash_before = test_hash_bytes(test_hash_begin(), world->cell.block_type, cell_byte_count);
     const u32 area_revision_before = world->area.revision;
-    WorkRecord work;
     s32 moved_count = 0;
-    s32 judge_row;
-    s32 step;
-    s32 row;
 
     action_init(&action);
 
     TEST_CHECK(action.tick_count == 0);
 
+    WorkRecord work;
     work.frequency = 4;
     work.phase = 0;
     work.work_function = NULL;
@@ -395,7 +575,7 @@ test_simulation_schedule(World* world, Population* population)
 
     action.tick_count = 0;
 
-    for (step = 0; step < TEST_SIMULATION_STEP_COUNT; ++step)
+    for (s32 step = 0; step < TEST_SIMULATION_STEP_COUNT; ++step)
     {
         action_update(&action, world, population);
     }
@@ -409,17 +589,17 @@ test_simulation_schedule(World* world, Population* population)
     // The judge has no task row: it only fell straight down and stands
     // where it was spawned. Its fall uses only sums and products, so the
     // resting height is exact on every platform.
-    judge_row = actor_table_find_row(actor, population->judge_id);
+    s32 judge_row = actor_table_find_row(actor, population->judge_id);
 
     TEST_CHECK_F32(actor->position[AXIS_X][judge_row], WORLD_CENTER_F32, 0.0f);
     TEST_CHECK_F32(actor->position[AXIS_Y][judge_row], WORLD_CENTER_F32 - 12.0f, 0.0f);
     TEST_CHECK_F32(actor->position[AXIS_Z][judge_row], (f32)ROOF_Z + 1.0f + 0.90f, 0.0f);
     TEST_CHECK_F32(actor->movement_yaw[judge_row], 90.0f, 0.0f);
 
-    for (row = 0; row < actor->row_count; ++row)
+    for (s32 row = 0; row < actor->row_count; ++row)
     {
         const Vec3 position = actor_table_get_position(actor, row);
-        const TestSpawnRecord* spawn = &TEST_SPAWN_TABLE[row];
+        const TestSpawnRecord *spawn = &TEST_SPAWN_TABLE[row];
         const IVec3 feet = world_position_to_cell_coordinate(position.x, position.y, position.z - actor->collider_radius[AXIS_Z][row] - 0.5f);
         const IVec3 body = world_position_to_cell_coordinate(position.x, position.y, position.z);
 
@@ -437,18 +617,24 @@ test_simulation_schedule(World* world, Population* population)
             const s32 min_y = (s32)f32_floor(position.y - actor->collider_radius[AXIS_Y][row]);
             const s32 max_y = (s32)f32_floor(position.y + actor->collider_radius[AXIS_Y][row]);
             int is_supported = false;
-            s32 x;
-            s32 y;
 
-            for (y = min_y; y <= max_y; ++y)
+            for (s32 y = min_y; y <= max_y; ++y)
             {
-                for (x = min_x; x <= max_x; ++x)
+                for (s32 x = min_x; x <= max_x; ++x)
                 {
                     is_supported = is_supported || world_is_solid(world, x, y, feet.z);
                 }
             }
 
             TEST_CHECK(is_supported);
+        }
+
+        // The other nations' judges have no tasks, so they stay where they landed.
+        if (row >= TEST_SPAWN_NATION_JUDGE_ROW)
+        {
+            TEST_CHECK_F32(position.x, (f32)spawn->x, 0.0f);
+            TEST_CHECK_F32(position.y, (f32)spawn->y, 0.0f);
+            continue;
         }
 
         moved_count +=
@@ -459,7 +645,7 @@ test_simulation_schedule(World* world, Population* population)
     // Agents wander: in thirty seconds most of them have left their spawn
     // cell. (The exact paths depend on the platform's math library, so
     // only the tendency is checked.)
-    TEST_CHECK(moved_count > (TEST_SPAWN_COUNT - 1) / 2);
+    TEST_CHECK(moved_count > (TEST_SPAWN_NATION_JUDGE_ROW - 1) / 2);
 }
 
 // ----------------------------------------------------------------------------
@@ -475,7 +661,9 @@ test_simulation_schedule(World* world, Population* population)
 //           platform.pointer_delta_x, platform.pointer_delta_y
 // ----------------------------------------------------------------------------
 static void
-test_simulation_press(Platform* platform, const ButtonType button_a, const ButtonType button_b)
+test_simulation_press(Platform *platform,
+                      const ButtonType button_a,
+                      const ButtonType button_b)
 {
     memcpy(platform->button_previous, platform->button_current, sizeof(platform->button_previous));
     memset(platform->button_current, 0, sizeof(platform->button_current));
@@ -499,13 +687,12 @@ test_simulation_press(Platform* platform, const ButtonType button_a, const Butto
 // Writes:   population; the check counters
 // ----------------------------------------------------------------------------
 static void
-test_simulation_control(Population* population)
+test_simulation_control(Population *population)
 {
     static Platform platform;
     static Control control;
-    ActorTable* actor = &population->actor;
+    ActorTable *actor = &population->actor;
     const s32 judge_row = actor_table_find_row(actor, population->judge_id);
-    Vec3 before;
 
     memset(&platform, 0, sizeof(platform));
     platform.aspect_ratio = 2.0f;
@@ -604,7 +791,7 @@ test_simulation_control(Population* population)
     TEST_CHECK_F32(actor->rotation_target[AXIS_X][judge_row], -CAMERA_PITCH_LIMIT, 0.0f);
 
     // Pointer motion below the dead zone is ignored.
-    before = actor_table_get_rotation_target(actor, judge_row);
+    Vec3 before = actor_table_get_rotation_target(actor, judge_row);
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 0.000001;
     control_update(&control, &platform, population, true);
@@ -684,6 +871,36 @@ test_simulation_control(Population* population)
     TEST_CHECK_S32(control.actor_id, population->judge_id);
     TEST_CHECK_F32(actor->move_speed[judge_row], JUDGE_DEFAULT_MOVE_SPEED, 0.0f);
     TEST_CHECK_F32(control.position.z, actor->position[AXIS_Z][judge_row] + 0.7f, 0.0f);
+
+    // Driving the judge, E and Q say which way it climbs, for as long as they are
+    // held, unless the menu holds the player's input.
+    test_simulation_press(&platform, BUTTON_TYPE_E, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, true);
+    TEST_CHECK_F32(actor->climb_direction[judge_row], 1.0f, 0.0f);
+
+    test_simulation_press(&platform, BUTTON_TYPE_Q, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, true);
+    TEST_CHECK_F32(actor->climb_direction[judge_row], -1.0f, 0.0f);
+
+    test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, true);
+    TEST_CHECK_F32(actor->climb_direction[judge_row], 0.0f, 0.0f);
+
+    test_simulation_press(&platform, BUTTON_TYPE_E, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, false);
+    TEST_CHECK_F32(actor->climb_direction[judge_row], 0.0f, 0.0f);
+
+    // Releasing the judge in the middle of a climb leaves it holding still.
+    control_update(&control, &platform, population, true);
+    TEST_CHECK_F32(actor->climb_direction[judge_row], 1.0f, 0.0f);
+
+    test_simulation_press(&platform, BUTTON_TYPE_F, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, true);
+    test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
+    control_update(&control, &platform, population, true);
+
+    TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
+    TEST_CHECK_F32(actor->climb_direction[judge_row], 0.0f, 0.0f);
 }
 
 // Documented in tests/test.h.
@@ -691,13 +908,14 @@ void
 test_simulation_run(void)
 {
     static Population population;
-    World* world = test_get_world();
+    World *world = test_get_world();
 
     memset(&population, 0, sizeof(population));
     population_init(&population);
 
     test_simulation_population(&population);
     test_simulation_physics();
+    test_simulation_ladder(world);
     test_simulation_unsteered(world);
     test_simulation_schedule(world, &population);
 

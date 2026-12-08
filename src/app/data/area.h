@@ -34,7 +34,6 @@ typedef enum AreaType
     AREA_TYPE_ELEVATOR_MID,         // Elevator shaft segment with segments above and below.
     AREA_TYPE_ELEVATOR_BASE,        // Lowest segment of the elevator shaft.
     AREA_TYPE_TEMPLE,               // Reserved for temples; nothing is built.
-    AREA_TYPE_WIREFRAME,            // Outline of a box, used by the test area.
     AREA_TYPE_PLATFORM,             // Platform attached to the outside of the roof.
     AREA_TYPE_COUNT                 // Number of area types.
 } AreaType;
@@ -69,11 +68,11 @@ typedef struct AreaTable
     s32 row_capacity;                   // Number of rows the columns can hold.
     u32 revision;                       // Incremented by every insert and delete; lets indexes detect staleness.
     Sequence id_sequence;               // Issues area_id values.
-    s32* area_id;                       // [PK] Key of the area.
-    u8* area_type;                      // AreaType of the area.
-    s32* floor_number;                  // Floor the area lies on, 0 <= floor_number < FLOOR_COUNT.
-    s32* bounds_min[AREA_AXIS_COUNT];   // Inclusive lower corner, one column per axis.
-    s32* bounds_max[AREA_AXIS_COUNT];   // Exclusive upper corner, one column per axis.
+    s32 *area_id;                       // [PK] Key of the area.
+    u8 *area_type;                      // AreaType of the area.
+    s32 *floor_number;                  // Floor the area lies on, 0 <= floor_number < FLOOR_COUNT.
+    s32 *bounds_min[AREA_AXIS_COUNT];   // Inclusive lower corner, one column per axis.
+    s32 *bounds_max[AREA_AXIS_COUNT];   // Exclusive upper corner, one column per axis.
 } AreaTable;
 
 // ----------------------------------------------------------------------------
@@ -120,12 +119,12 @@ typedef struct LinkTable
     s32 row_capacity;                   // Number of rows the columns can hold.
     u32 revision;                       // Incremented by every insert and delete; lets indexes detect staleness.
     Sequence id_sequence;               // Issues link_id values.
-    s32* link_id;                       // [PK] Key of the link.
-    s32* area_1_id;                     // [FK -> AreaTable.area_id] First area joined.
-    s32* area_2_id;                     // [FK -> AreaTable.area_id] Second area joined.
-    u8* link_type;                      // LinkType of the link.
-    u8* axis;                           // Axis along which the shared border runs; AXIS_Z for a vertical link.
-    s32* position[AREA_AXIS_COUNT];     // Lower cell across the border's crossing, or the vertical link's column, one column per axis.
+    s32 *link_id;                       // [PK] Key of the link.
+    s32 *area_1_id;                     // [FK -> AreaTable.area_id] First area joined.
+    s32 *area_2_id;                     // [FK -> AreaTable.area_id] Second area joined.
+    u8 *link_type;                      // LinkType of the link.
+    u8 *axis;                           // Axis along which the shared border runs; AXIS_Z for a vertical link.
+    s32 *position[AREA_AXIS_COUNT];     // Lower cell across the border's crossing, or the vertical link's column, one column per axis.
 } LinkTable;
 
 // ----------------------------------------------------------------------------
@@ -157,7 +156,7 @@ typedef struct AreaFloorIndex
     u32 area_revision;              // AreaTable.revision the index was built from.
     s32 row_capacity;               // Number of entries area_row can hold.
     s32 offset[FLOOR_COUNT + 1];    // Floor F owns entries [offset[F], offset[F + 1]) of area_row.
-    s32* area_row;                  // [FK -> AreaTable row] Area rows grouped by floor.
+    s32 *area_row;                  // [FK -> AreaTable row] Area rows grouped by floor.
 } AreaFloorIndex;
 
 // ----------------------------------------------------------------------------
@@ -176,8 +175,8 @@ typedef struct AreaLinkIndex
     u32 link_revision;              // LinkTable.revision the index was built from.
     s32 offset_capacity;            // Number of entries offset can hold.
     s32 row_capacity;               // Number of entries link_row can hold.
-    s32* offset;                    // Area row R owns entries [offset[R], offset[R + 1]) of link_row.
-    s32* link_row;                  // [FK -> LinkTable row] Link rows grouped by area.
+    s32 *offset;                    // Area row R owns entries [offset[R], offset[R + 1]) of link_row.
+    s32 *link_row;                  // [FK -> LinkTable row] Link rows grouped by area.
 } AreaLinkIndex;
 
 // ----------------------------------------------------------------------------
@@ -197,7 +196,7 @@ typedef struct AreaChangeSet
     AreaTable insert;               // Rows waiting to be inserted.
     s32 delete_count;               // Number of keys waiting to be deleted.
     s32 delete_capacity;            // Number of keys delete_area_id can hold.
-    s32* delete_area_id;            // [FK -> AreaTable.area_id] Keys of rows waiting to be deleted.
+    s32 *delete_area_id;            // [FK -> AreaTable.area_id] Keys of rows waiting to be deleted.
 } AreaChangeSet;
 
 // ----------------------------------------------------------------------------
@@ -210,7 +209,8 @@ typedef struct AreaChangeSet
 // Writes:   table: every column, row_count, revision
 // Notes:    O(row_count) when the key is not the largest in the table.
 // ----------------------------------------------------------------------------
-s32 area_table_insert(AreaTable* table, const AreaRecord* record);
+s32 area_table_insert(AreaTable *table,
+                      const AreaRecord *record);
 
 // ----------------------------------------------------------------------------
 // Function: area_table_delete
@@ -223,7 +223,8 @@ s32 area_table_insert(AreaTable* table, const AreaRecord* record);
 // Notes:    Links are not cascaded; the caller must not leave links that
 //           refer to the deleted area.
 // ----------------------------------------------------------------------------
-void area_table_delete(AreaTable* table, s32 area_id);
+void area_table_delete(AreaTable *table,
+                       s32 area_id);
 
 // ----------------------------------------------------------------------------
 // Function: area_table_find_row
@@ -234,7 +235,8 @@ void area_table_delete(AreaTable* table, s32 area_id);
 // Reads:    table.area_id
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 area_table_find_row(const AreaTable* table, s32 area_id);
+s32 area_table_find_row(const AreaTable *table,
+                        s32 area_id);
 
 // ----------------------------------------------------------------------------
 // Function: area_table_get_record
@@ -245,7 +247,8 @@ s32 area_table_find_row(const AreaTable* table, s32 area_id);
 // Reads:    table: every column
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-AreaRecord area_table_get_record(const AreaTable* table, s32 row);
+AreaRecord area_table_get_record(const AreaTable *table,
+                                 s32 row);
 
 // ----------------------------------------------------------------------------
 // Function: area_table_get_bounds
@@ -256,7 +259,8 @@ AreaRecord area_table_get_record(const AreaTable* table, s32 row);
 // Reads:    table.bounds_min, table.bounds_max
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-IBounds2 area_table_get_bounds(const AreaTable* table, s32 row);
+IBounds2 area_table_get_bounds(const AreaTable *table,
+                               s32 row);
 
 // ----------------------------------------------------------------------------
 // Function: area_table_clear
@@ -266,7 +270,7 @@ IBounds2 area_table_get_bounds(const AreaTable* table, s32 row);
 // Reads:    nothing
 // Writes:   table.row_count, table.revision
 // ----------------------------------------------------------------------------
-void area_table_clear(AreaTable* table);
+void area_table_clear(AreaTable *table);
 
 // ----------------------------------------------------------------------------
 // Function: area_table_free
@@ -276,7 +280,7 @@ void area_table_clear(AreaTable* table);
 // Reads:    table
 // Writes:   table
 // ----------------------------------------------------------------------------
-void area_table_free(AreaTable* table);
+void area_table_free(AreaTable *table);
 
 // ----------------------------------------------------------------------------
 // Function: link_table_insert
@@ -289,7 +293,8 @@ void area_table_free(AreaTable* table);
 // Notes:    The caller guarantees that both areas exist and differ and that
 //           their floors suit the link type; world_add_link checks this.
 // ----------------------------------------------------------------------------
-s32 link_table_insert(LinkTable* table, const LinkRecord* record);
+s32 link_table_insert(LinkTable *table,
+                      const LinkRecord *record);
 
 // ----------------------------------------------------------------------------
 // Function: link_table_delete
@@ -300,7 +305,8 @@ s32 link_table_insert(LinkTable* table, const LinkRecord* record);
 // Reads:    table
 // Writes:   table: every column, row_count, revision
 // ----------------------------------------------------------------------------
-void link_table_delete(LinkTable* table, s32 link_id);
+void link_table_delete(LinkTable *table,
+                       s32 link_id);
 
 // ----------------------------------------------------------------------------
 // Function: link_table_find_row
@@ -311,7 +317,8 @@ void link_table_delete(LinkTable* table, s32 link_id);
 // Reads:    table.link_id
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 link_table_find_row(const LinkTable* table, s32 link_id);
+s32 link_table_find_row(const LinkTable *table,
+                        s32 link_id);
 
 // ----------------------------------------------------------------------------
 // Function: link_table_get_record
@@ -322,7 +329,8 @@ s32 link_table_find_row(const LinkTable* table, s32 link_id);
 // Reads:    table: every column
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-LinkRecord link_table_get_record(const LinkTable* table, s32 row);
+LinkRecord link_table_get_record(const LinkTable *table,
+                                 s32 row);
 
 // ----------------------------------------------------------------------------
 // Function: link_table_free
@@ -332,7 +340,7 @@ LinkRecord link_table_get_record(const LinkTable* table, s32 row);
 // Reads:    table
 // Writes:   table
 // ----------------------------------------------------------------------------
-void link_table_free(LinkTable* table);
+void link_table_free(LinkTable *table);
 
 // ----------------------------------------------------------------------------
 // Function: area_floor_index_build
@@ -345,7 +353,8 @@ void link_table_free(LinkTable* table);
 // Writes:   index
 // Notes:    Counting sort, O(row_count + FLOOR_COUNT).
 // ----------------------------------------------------------------------------
-void area_floor_index_build(AreaFloorIndex* index, const AreaTable* table);
+void area_floor_index_build(AreaFloorIndex *index,
+                            const AreaTable *table);
 
 // ----------------------------------------------------------------------------
 // Function: area_floor_index_get_rows
@@ -358,7 +367,10 @@ void area_floor_index_build(AreaFloorIndex* index, const AreaTable* table);
 // Reads:    index
 // Writes:   row_count
 // ----------------------------------------------------------------------------
-const s32* area_floor_index_get_rows(const AreaFloorIndex* index, const AreaTable* table, s32 floor_number, s32* row_count);
+const s32 *area_floor_index_get_rows(const AreaFloorIndex *index,
+                                     const AreaTable *table,
+                                     s32 floor_number,
+                                     s32 *row_count);
 
 // ----------------------------------------------------------------------------
 // Function: area_floor_index_free
@@ -368,7 +380,7 @@ const s32* area_floor_index_get_rows(const AreaFloorIndex* index, const AreaTabl
 // Reads:    index
 // Writes:   index
 // ----------------------------------------------------------------------------
-void area_floor_index_free(AreaFloorIndex* index);
+void area_floor_index_free(AreaFloorIndex *index);
 
 // ----------------------------------------------------------------------------
 // Function: area_link_index_build
@@ -382,7 +394,9 @@ void area_floor_index_free(AreaFloorIndex* index);
 // Writes:   index
 // Notes:    O(link rows * log(area rows)).
 // ----------------------------------------------------------------------------
-void area_link_index_build(AreaLinkIndex* index, const AreaTable* area_table, const LinkTable* link_table);
+void area_link_index_build(AreaLinkIndex *index,
+                           const AreaTable *area_table,
+                           const LinkTable *link_table);
 
 // ----------------------------------------------------------------------------
 // Function: area_link_index_get_rows
@@ -396,7 +410,11 @@ void area_link_index_build(AreaLinkIndex* index, const AreaTable* area_table, co
 // Reads:    index
 // Writes:   row_count
 // ----------------------------------------------------------------------------
-const s32* area_link_index_get_rows(const AreaLinkIndex* index, const AreaTable* area_table, const LinkTable* link_table, s32 area_row, s32* row_count);
+const s32 *area_link_index_get_rows(const AreaLinkIndex *index,
+                                    const AreaTable *area_table,
+                                    const LinkTable *link_table,
+                                    s32 area_row,
+                                    s32 *row_count);
 
 // ----------------------------------------------------------------------------
 // Function: area_link_index_free
@@ -406,7 +424,7 @@ const s32* area_link_index_get_rows(const AreaLinkIndex* index, const AreaTable*
 // Reads:    index
 // Writes:   index
 // ----------------------------------------------------------------------------
-void area_link_index_free(AreaLinkIndex* index);
+void area_link_index_free(AreaLinkIndex *index);
 
 // ----------------------------------------------------------------------------
 // Function: area_change_set_stage_insert
@@ -417,7 +435,8 @@ void area_link_index_free(AreaLinkIndex* index);
 // Reads:    record
 // Writes:   change_set.insert
 // ----------------------------------------------------------------------------
-void area_change_set_stage_insert(AreaChangeSet* change_set, const AreaRecord* record);
+void area_change_set_stage_insert(AreaChangeSet *change_set,
+                                  const AreaRecord *record);
 
 // ----------------------------------------------------------------------------
 // Function: area_change_set_stage_delete
@@ -428,7 +447,8 @@ void area_change_set_stage_insert(AreaChangeSet* change_set, const AreaRecord* r
 // Reads:    arguments only
 // Writes:   change_set.delete_area_id, change_set.delete_count
 // ----------------------------------------------------------------------------
-void area_change_set_stage_delete(AreaChangeSet* change_set, s32 area_id);
+void area_change_set_stage_delete(AreaChangeSet *change_set,
+                                  s32 area_id);
 
 // ----------------------------------------------------------------------------
 // Function: area_change_set_apply
@@ -440,7 +460,8 @@ void area_change_set_stage_delete(AreaChangeSet* change_set, s32 area_id);
 // Reads:    change_set
 // Writes:   table, change_set
 // ----------------------------------------------------------------------------
-void area_change_set_apply(AreaChangeSet* change_set, AreaTable* table);
+void area_change_set_apply(AreaChangeSet *change_set,
+                           AreaTable *table);
 
 // ----------------------------------------------------------------------------
 // Function: area_change_set_free
@@ -450,6 +471,6 @@ void area_change_set_apply(AreaChangeSet* change_set, AreaTable* table);
 // Reads:    change_set
 // Writes:   change_set
 // ----------------------------------------------------------------------------
-void area_change_set_free(AreaChangeSet* change_set);
+void area_change_set_free(AreaChangeSet *change_set);
 
 #endif
