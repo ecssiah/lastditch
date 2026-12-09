@@ -229,7 +229,8 @@ control_sync_to_actor(Control *control,
 
 // ----------------------------------------------------------------------------
 // Function: control_toggle_possession
-// Purpose:  Switches between driving the judge and flying the free camera.
+// Purpose:  Switches between driving the judge and flying the free camera, a debug
+//           tool.
 //           Releasing the judge stops it where it stands; taking it back
 //           restores its walking speed.
 // Params:   control    - control state
@@ -292,7 +293,8 @@ void
 control_update(Control *control,
                const Platform *platform,
                Population *population,
-               const int input_enabled)
+               const int input_enabled,
+               const int is_flying)
 {
     control->projection_matrix = mat4_projection(
         f32_to_radians(CONTROL_FIELD_OF_VIEW),
@@ -301,7 +303,11 @@ control_update(Control *control,
         CONTROL_FAR_PLANE
     );
 
-    if (input_enabled && platform_button_is_released(platform, BUTTON_TYPE_F))
+    // The free camera is a debug tool: without DEBUG_TOOLS_ENABLED the player
+    // always sees through the judge's eyes.
+    const int wants_flying = DEBUG_TOOLS_ENABLED && is_flying;
+
+    if (wants_flying != (control->actor_id == TABLE_KEY_NONE))
     {
         control_toggle_possession(control, population);
     }

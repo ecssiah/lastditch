@@ -402,7 +402,7 @@ test_data_item_tables(void)
     memset(&item, 0, sizeof(item));
 
     TEST_CHECK_S32(INVENTORY_CAPACITY, 4);
-    TEST_CHECK_S32(ITEM_TYPE_COUNT, 4);
+    TEST_CHECK_S32(ITEM_TYPE_COUNT, 7);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_RATION], "ration") == 0);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_WATER], "water") == 0);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_FUEL], "fuel") == 0);
@@ -523,9 +523,10 @@ test_data_item_tables(void)
 
 // ----------------------------------------------------------------------------
 // Function: test_data_equipment
-// Purpose:  Checks equipment: which items are equipment, the color of a judge hat,
-//           a slot holding one item at a time, and an item moving from an inventory
-//           onto the body, which frees its inventory entry.
+// Purpose:  Checks equipment: which items are equipment, the color of a judge's
+//           crown, a slot holding one item at a time, taking an item off, and an
+//           item moving from an inventory onto the body, which frees its inventory
+//           entry.
 // Params:   none
 // Returns:  nothing
 // Reads:    ITEM_CATEGORY, ITEM_EQUIPMENT_SLOT, ITEM_TEXTURE_NAME
@@ -539,19 +540,35 @@ test_data_equipment(void)
     EquipmentTable equipment;
     memset(&equipment, 0, sizeof(equipment));
 
-    // A type is equipment exactly when it has a slot, and only the hat is.
+    // A type is equipment exactly when it has a slot, and only the headwear is.
     for (s32 row = 0; row < ITEM_TYPE_COUNT; ++row)
     {
         TEST_CHECK_S32(ITEM_CATEGORY[row], row < ITEM_USABLE_TYPE_COUNT ? ITEM_CATEGORY_USABLE : ITEM_CATEGORY_EQUIPMENT);
         TEST_CHECK_S32(ITEM_CATEGORY[row] == ITEM_CATEGORY_EQUIPMENT, ITEM_EQUIPMENT_SLOT[row] != EQUIPMENT_SLOT_NONE);
     }
 
-    TEST_CHECK_S32(ITEM_EQUIPMENT_SLOT[ITEM_TYPE_JUDGE_HAT], EQUIPMENT_SLOT_HEAD);
-    TEST_CHECK(strcmp(ITEM_DISPLAY_NAME[ITEM_TYPE_JUDGE_HAT], "Judge Hat") == 0);
+    TEST_CHECK_S32(ITEM_EQUIPMENT_SLOT[ITEM_TYPE_JUDGE_CROWN], EQUIPMENT_SLOT_HEAD);
+    TEST_CHECK(strcmp(ITEM_DISPLAY_NAME[ITEM_TYPE_JUDGE_CROWN], "Judge's Crown") == 0);
+
+    // Each class has a hat of its own, worn on the head.
+    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+    {
+        TEST_CHECK_S32(ITEM_EQUIPMENT_SLOT[SPECIALIZATION_HAT[kind]], EQUIPMENT_SLOT_HEAD);
+        TEST_CHECK(SPECIALIZATION_HAT[kind] != ITEM_TYPE_JUDGE_CROWN);
+
+        for (s32 other = kind + 1; other < SPECIALIZATION_COUNT; ++other)
+        {
+            TEST_CHECK(SPECIALIZATION_HAT[kind] != SPECIALIZATION_HAT[other]);
+        }
+    }
+
+    TEST_CHECK_S32(SPECIALIZATION_HAT[SPECIALIZATION_MILITARY], ITEM_TYPE_MILITARY_CAP);
+    TEST_CHECK_S32(SPECIALIZATION_HAT[SPECIALIZATION_RELIGIOUS], ITEM_TYPE_HEAD_WRAP);
+    TEST_CHECK_S32(SPECIALIZATION_HAT[SPECIALIZATION_ECONOMIC], ITEM_TYPE_MERCHANT_CAP);
 
     Item hat;
-    // Other items keep the layer of their type, and each nation's hat has its own.
-    for (s32 row = 0; row < ITEM_USABLE_TYPE_COUNT; ++row)
+    // Other items keep the layer of their type, and each nation's crown has its own.
+    for (s32 row = 0; row < ITEM_TYPE_JUDGE_CROWN; ++row)
     {
         hat = item_make((ItemType)row, 1.0f, 1.0f);
 
@@ -561,14 +578,14 @@ test_data_equipment(void)
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        hat = item_make_judge_hat((NationType)nation);
+        hat = item_make_judge_crown((NationType)nation);
 
-        TEST_CHECK_S32(hat.type, ITEM_TYPE_JUDGE_HAT);
+        TEST_CHECK_S32(hat.type, ITEM_TYPE_JUDGE_CROWN);
         TEST_CHECK_S32(hat.nation_type, nation);
-        TEST_CHECK_S32(item_get_texture_layer(&hat), ITEM_USABLE_TYPE_COUNT + nation);
+        TEST_CHECK_S32(item_get_texture_layer(&hat), ITEM_TYPE_JUDGE_CROWN + nation);
 
         char name[32];
-        snprintf(name, sizeof(name), "judge_hat_%s", NATION_TYPE_NAME[nation]);
+        snprintf(name, sizeof(name), "judge_crown_%s", NATION_TYPE_NAME[nation]);
 
         TEST_CHECK(strcmp(ITEM_TEXTURE_NAME[item_get_texture_layer(&hat)], name) == 0);
     }
@@ -586,9 +603,9 @@ test_data_equipment(void)
     TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
 
     TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make(ITEM_TYPE_RATION, 0.1f, 1.0f)));
-    TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make_judge_hat(NATION_TYPE_WOLF)));
+    TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make_judge_crown(NATION_TYPE_WOLF)));
     TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make(ITEM_TYPE_FUEL, 0.3f, 1.0f)));
-    TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make_judge_hat(NATION_TYPE_BEAR)));
+    TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make_judge_crown(NATION_TYPE_BEAR)));
 
     TEST_CHECK(!item_equip(&inventory, inventory_row, 0, &equipment, equipment_row));
     TEST_CHECK_S32(inventory.item_count[inventory_row], 4);
@@ -598,7 +615,7 @@ test_data_equipment(void)
     TEST_CHECK_S32(inventory.item_count[inventory_row], 3);
     TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY].type, ITEM_TYPE_RATION);
     TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY + 1].type, ITEM_TYPE_FUEL);
-    TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY + 2].type, ITEM_TYPE_JUDGE_HAT);
+    TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY + 2].type, ITEM_TYPE_JUDGE_CROWN);
 
     const Item *worn = equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
 
@@ -606,7 +623,7 @@ test_data_equipment(void)
 
     if (worn != NULL)
     {
-        TEST_CHECK_S32(worn->type, ITEM_TYPE_JUDGE_HAT);
+        TEST_CHECK_S32(worn->type, ITEM_TYPE_JUDGE_CROWN);
         TEST_CHECK_S32(worn->nation_type, NATION_TYPE_WOLF);
     }
 
@@ -617,6 +634,12 @@ test_data_equipment(void)
 
     // The neighbouring actor wears nothing.
     TEST_CHECK(equipment_table_get_worn(&equipment, other_row, EQUIPMENT_SLOT_HEAD) == NULL);
+
+    // Taking it off empties the slot, so another can go on.
+    equipment_table_take_off(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
+    TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
+    TEST_CHECK(equipment_table_wear(&equipment, equipment_row, item_make(ITEM_TYPE_HEAD_WRAP, 1.0f, 1.0f)));
+    TEST_CHECK_S32(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD)->type, ITEM_TYPE_HEAD_WRAP);
 
     inventory_table_free(&inventory);
     equipment_table_free(&equipment);

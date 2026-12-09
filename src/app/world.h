@@ -296,6 +296,26 @@ int world_is_solid(const World *world,
                    s32 z);
 
 // ----------------------------------------------------------------------------
+// Function: world_cast_ray
+// Purpose:  Finds how far a ray runs before it meets a block, walking the cells it
+//           passes through one by one.
+// Params:   world        - world to look through
+//           origin       - start of the ray, in world space
+//           direction    - unit vector the ray runs along
+//           max_distance - farthest to look, in cells
+// Returns:  The distance to the face of the first solid cell the ray enters, 0.0
+//           when origin is in a solid cell, or max_distance when it meets none that
+//           near.
+// Reads:    world.cell.block_type
+// Writes:   nothing
+// Notes:    Cells outside the world are empty, as for world_is_solid.
+// ----------------------------------------------------------------------------
+f32 world_cast_ray(const World *world,
+                   Vec3 origin,
+                   Vec3 direction,
+                   f32 max_distance);
+
+// ----------------------------------------------------------------------------
 // Function: world_is_clear
 // Purpose:  Tests whether the neighbours of a cell in a set of directions
 //           are all free of blocks.

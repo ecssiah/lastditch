@@ -7,10 +7,10 @@
 #include "app/screen.h"
 
 #include <assert.h>
+#include <string.h>
 
 #include "app/data/constants.h"
 #include "app/population.h"
-#include "app/judge.h"
 #include "app/rule.h"
 #include "app/trade.h"
 #include "app/world.h"
@@ -36,9 +36,6 @@
 // Distance of the Rule page's status from the top edge of the page: below its four
 // rows of paired buttons.
 #define SCREEN_MENU_STATUS_TOP 380.0f
-// Distance of the other judges' lines from the top edge of the page: level with the
-// status, clear of the paired buttons beside the first column.
-#define SCREEN_MENU_JUDGES_TOP 380.0f
 // Distance of a button pair's label from the pair's right edge.
 #define SCREEN_MENU_PAIR_LABEL_GAP 16.0f
 // Distance between the lines of the Rule page's status.
@@ -54,6 +51,25 @@
 #define SCREEN_MESSAGE_MARGIN_Y 48.0f
 // Distance between the lines of the messages.
 #define SCREEN_MESSAGE_LINE 28.0f
+
+// ----------------------------------------------------------------------------
+// Constants: text panels
+// Purpose:   How the dialog and debug mode's command line sit around their text, in
+//            screen pixels unless a name says otherwise. Both panels are sized from
+//            the measured text, so that the text always lies inside them.
+// ----------------------------------------------------------------------------
+// Gap between a text panel and the edges of the screen.
+#define SCREEN_TEXT_PANEL_MARGIN 16.0f
+// Gap between a text panel's edges and the text inside it.
+#define SCREEN_TEXT_PANEL_PADDING 14.0f
+// Gap between two lines of a text panel.
+#define SCREEN_TEXT_PANEL_LINE_GAP 4.0f
+// Narrowest the dialog's panel gets.
+#define SCREEN_DIALOG_WIDTH_MIN 360.0f
+// Top edge of the dialog's panel, as a fraction of the screen height.
+#define SCREEN_DIALOG_TOP 0.62f
+// Narrowest the command line's panel gets.
+#define SCREEN_DEBUG_WIDTH_MIN 420.0f
 
 // ----------------------------------------------------------------------------
 // Reference: menu colors
@@ -220,6 +236,133 @@ screen_draw_panel(Screen *screen,
     panel->row_count = row + 1;
 }
 
+// Documented in src/app/screen.h.
+void
+screen_measure_text(const Screen *screen,
+                    const char *text,
+                    f32 *width,
+                    f32 *height)
+{
+    if (screen->measure_text != NULL)
+    {
+        screen->measure_text(screen->measure_context, text, width, height);
+
+        return;
+    }
+
+    *width = (f32)SDL_strlen(text) * SCREEN_TEXT_ESTIMATE_WIDTH;
+    *height = SCREEN_TEXT_ESTIMATE_HEIGHT;
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_fit_text
+// Purpose:  Shortens a text, a byte at a time, until it is drawn no wider than a
+//           width: from its start, so that the end stays, or from its end.
+// Params:   screen    - screen state, for measuring
+//           text      - the text; shortened in place
+//           width     - widest the text may be drawn, in screen pixels
+//           keeps_end - true to drop bytes from the start
+// Returns:  nothing
+// Reads:    text
+// Writes:   text
+// ----------------------------------------------------------------------------
+static void
+screen_fit_text(const Screen *screen,
+                char *text,
+                const f32 width,
+                const int keeps_end)
+{
+    f32 text_width = 0.0f;
+    f32 text_height = 0.0f;
+    size_t length = SDL_strlen(text);
+
+    screen_measure_text(screen, text, &text_width, &text_height);
+
+    while (length > 0 && text_width > width)
+    {
+        if (keeps_end)
+        {
+            memmove(text, text + 1, length);
+        }
+        else
+        {
+            text[length - 1] = '\0';
+        }
+
+        --length;
+
+        screen_measure_text(screen, text, &text_width, &text_height);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_text_panel
+// Purpose:  Adds a panel with lines of text stacked in it, sized to hold them: as
+//           wide as the widest line, within the bounds given, and as tall as the
+//           lines. Lines too wide for the widest panel are shortened to fit.
+// Params:   screen     - screen state
+//           line       - the lines, top first; shortened in place to fit
+//           line_count - number of lines
+//           keeps_end  - for each line, true to shorten it from its start
+//           x          - left edge of the panel, in screen pixels, or below zero
+//                        to center the panel across the screen
+//           y          - top edge of the panel, or below zero to put its bottom
+//                        edge SCREEN_TEXT_PANEL_MARGIN above the bottom of the screen
+//           width_min  - narrowest the panel may be
+//           screen_width  - width of the screen, in pixels
+//           screen_height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    the lines
+// Writes:   screen.label, screen.panel, the lines
+// ----------------------------------------------------------------------------
+static void
+screen_draw_text_panel(Screen *screen,
+                       char line[][SCREEN_LABEL_TEXT_CAPACITY],
+                       const s32 line_count,
+                       const int *keeps_end,
+                       const f32 x,
+                       const f32 y,
+                       const f32 width_min,
+                       const f32 screen_width,
+                       const f32 screen_height)
+{
+    const f32 width_max = screen_width - 2.0f * SCREEN_TEXT_PANEL_MARGIN;
+    const f32 text_width_max = width_max - 2.0f * SCREEN_TEXT_PANEL_PADDING;
+    f32 panel_width = width_min;
+    f32 line_height = 0.0f;
+
+    for (s32 row = 0; row < line_count; ++row)
+    {
+        f32 text_width = 0.0f;
+        f32 text_height = 0.0f;
+
+        screen_fit_text(screen, line[row], text_width_max, keeps_end[row]);
+        screen_measure_text(screen, line[row], &text_width, &text_height);
+
+        panel_width = f32_max(panel_width, text_width + 2.0f * SCREEN_TEXT_PANEL_PADDING);
+        line_height = f32_max(line_height, text_height);
+    }
+
+    panel_width = f32_min(panel_width, width_max);
+
+    const f32 panel_height = 2.0f * SCREEN_TEXT_PANEL_PADDING +
+        (f32)line_count * line_height + (f32)(line_count - 1) * SCREEN_TEXT_PANEL_LINE_GAP;
+    const f32 panel_x = x < 0.0f ? (screen_width - panel_width) / 2.0f : x;
+    const f32 panel_y = y < 0.0f ? screen_height - SCREEN_TEXT_PANEL_MARGIN - panel_height : y;
+
+    screen_draw_panel(screen, panel_x, panel_y, panel_width, panel_height, SCREEN_COLOR_MENU_FRAME);
+
+    for (s32 row = 0; row < line_count; ++row)
+    {
+        screen_draw_text(
+            screen,
+            line[row],
+            panel_x + SCREEN_TEXT_PANEL_PADDING,
+            panel_y + SCREEN_TEXT_PANEL_PADDING + (f32)row * (line_height + SCREEN_TEXT_PANEL_LINE_GAP)
+        );
+    }
+}
+
 // ----------------------------------------------------------------------------
 // Function: screen_draw_judge_page
 // Purpose:  Adds what the player's judge wears, slot by slot, and what it carries,
@@ -320,16 +463,18 @@ screen_draw_pair_label(Screen *screen,
 
 // ----------------------------------------------------------------------------
 // Function: screen_draw_rule_status
-// Purpose:  Adds what a judge needs in order to rule: the lowest floor of the Scavenge
-//           rule and the split of its agents beside the buttons that change them, its
-//           nation's stores, needs and ship, and how the other judges are ruling.
+// Purpose:  Adds what a judge knows of its own nation in order to rule: the lowest
+//           floor of the Scavenge rule and the split of its agents beside the buttons
+//           that change them, and its nation's stores and ship. Nothing here is
+//           about another nation, and how its agents are doing is for them to say
+//           (app/interact.h).
 // Params:   screen     - screen state
 //           layout     - where the page lies
 //           population - source of the figures
 //           width      - width of the screen, in pixels
 //           height     - height of the screen, in pixels
 // Returns:  nothing
-// Reads:    population.nation_*, population.need, population.ship, RULE_TABLE,
+// Reads:    the judge's nation's population.nation_* columns and ship,
 //           actor.specialization
 // Writes:   screen.label
 // ----------------------------------------------------------------------------
@@ -348,7 +493,6 @@ screen_draw_rule_status(Screen *screen,
     };
 
     const NationType nation = rule_get_judge_nation(population);
-    const JudgeNationView view = judge_view_nation(population, nation);
     const ShipTable *ship = &population->ship;
     const f32 x = layout->page.x + SCREEN_MENU_STATUS_X;
     f32 y = layout->page.y + SCREEN_MENU_STATUS_TOP;
@@ -385,13 +529,6 @@ screen_draw_rule_status(Screen *screen,
     screen_draw_text(screen, text, x, y);
     y += SCREEN_MENU_STATUS_LINE;
 
-    SDL_snprintf(
-        text, sizeof(text), "Agents: food %d%%, water %d%%, rest %d%%",
-        (int)(view.food * 100.0f), (int)(view.water * 100.0f), (int)(view.energy * 100.0f)
-    );
-    screen_draw_text(screen, text, x, y);
-    y += SCREEN_MENU_STATUS_LINE;
-
     if (ship->row_count > 0)
     {
         const s32 until_open = trade_steps_until_open(population, nation);
@@ -412,24 +549,6 @@ screen_draw_rule_status(Screen *screen,
         }
 
         screen_draw_text(screen, text, x, y);
-    }
-
-    // The other judges, short enough to fit in the first column.
-    f32 other_y = layout->page.y + SCREEN_MENU_JUDGES_TOP;
-
-    for (s32 other = 0; other < NATION_TYPE_COUNT; ++other)
-    {
-        if (other != nation)
-        {
-            SDL_snprintf(
-                text, sizeof(text), "%s: %s T-%d R%d W%d",
-                NATION_TYPE_NAME[other], RULE_TABLE[population->nation_rule[other]].name,
-                (int)population->nation_scavenge_floor[other],
-                (int)population->nation_rations[other], (int)population->nation_water[other]
-            );
-            screen_draw_text(screen, text, layout->page.x + SCREEN_MENU_PADDING, other_y);
-            other_y += SCREEN_MENU_STATUS_LINE;
-        }
     }
 }
 
@@ -553,6 +672,85 @@ screen_draw_messages(Screen *screen,
     }
 }
 
+// ----------------------------------------------------------------------------
+// Function: screen_draw_dialog
+// Purpose:  Adds the dialog, if it is open: a panel low in the middle of the screen
+//           with who is speaking above what they said, sized to hold them.
+// Params:   screen - screen state
+//           dialog - what to show
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    dialog
+// Writes:   screen.label, screen.panel
+// ----------------------------------------------------------------------------
+static void
+screen_draw_dialog(Screen *screen,
+                   const Dialog *dialog,
+                   const f32 width,
+                   const f32 height)
+{
+    if (!dialog->is_open)
+    {
+        return;
+    }
+
+    char line[2][SCREEN_LABEL_TEXT_CAPACITY];
+    static const int keeps_end[2] = { false, false };
+
+    SDL_strlcpy(line[0], dialog->speaker, SCREEN_LABEL_TEXT_CAPACITY);
+    SDL_strlcpy(line[1], dialog->text, SCREEN_LABEL_TEXT_CAPACITY);
+
+    screen_draw_text_panel(screen, line, 2, keeps_end, -1.0f, height * SCREEN_DIALOG_TOP, SCREEN_DIALOG_WIDTH_MIN, width, height);
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_debug_command_line
+// Purpose:  Adds debug mode's command line at the bottom left of the screen: the
+//           last answer, if there is one, above the command being typed, or above
+//           how to start typing one, on a panel sized to hold them.
+// Params:   screen - screen state
+//           debug  - debug mode
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    debug.is_typing, debug.command, debug.reply
+// Writes:   screen.label, screen.panel
+// ----------------------------------------------------------------------------
+static void
+screen_draw_debug_command_line(Screen *screen,
+                               const Debug *debug,
+                               const f32 width,
+                               const f32 height)
+{
+    char line[2][SCREEN_LABEL_TEXT_CAPACITY];
+    // The command keeps its end, where the typing is; the answer keeps its start.
+    static const int keeps_end[2] = { false, true };
+    s32 line_count = 0;
+
+    if (debug->reply[0] != '\0')
+    {
+        SDL_strlcpy(line[line_count], debug->reply, SCREEN_LABEL_TEXT_CAPACITY);
+        ++line_count;
+    }
+
+    if (debug->is_typing)
+    {
+        SDL_snprintf(line[line_count], SCREEN_LABEL_TEXT_CAPACITY, "> %s_", debug->command);
+    }
+    else
+    {
+        SDL_strlcpy(line[line_count], "Enter  type a debug command     ~  leave debug mode", SCREEN_LABEL_TEXT_CAPACITY);
+    }
+
+    ++line_count;
+
+    screen_draw_text_panel(
+        screen, line, line_count, line_count == 2 ? keeps_end : keeps_end + 1,
+        SCREEN_TEXT_PANEL_MARGIN, -1.0f, SCREEN_DEBUG_WIDTH_MIN, width, height
+    );
+}
+
 // Documented in src/app/screen.h.
 void
 screen_update(Screen *screen,
@@ -561,7 +759,7 @@ screen_update(Screen *screen,
               const Population *population,
               const f32 width,
               const f32 height,
-              const int show_debug_info)
+              const Debug *debug)
 {
     screen->label.row_count = 0;
     screen->panel.row_count = 0;
@@ -570,9 +768,22 @@ screen_update(Screen *screen,
     {
         screen_draw_menu(screen, menu, population, width, height);
     }
-    else if (show_debug_info)
+    else
     {
-        screen_draw_debug_info(screen, control);
+        screen_draw_dialog(screen, &population->dialog, width, height);
+
+        // Debug only: the camera's whereabouts, which no one in the world reports.
+        if (debug != NULL && debug_option_is_active(debug, DEBUG_OPTION_INFO))
+        {
+            screen_draw_debug_info(screen, control);
+        }
+    }
+
+    // The menu leaves too little room below it, so the command line waits for it
+    // to close; a command being typed keeps it open.
+    if (debug != NULL && DEBUG_TOOLS_ENABLED && debug->is_visible && (!menu->is_open || debug->is_typing))
+    {
+        screen_draw_debug_command_line(screen, debug, width, height);
     }
 
     screen_draw_messages(screen, &population->message, width, height);

@@ -454,6 +454,41 @@ test_core_bounds(void)
     TEST_CHECK_S32(list.count, 0);
 }
 
+// ----------------------------------------------------------------------------
+// Function: test_core_ray
+// Purpose:  Checks where rays enter boxes: head on, at an angle, from inside,
+//           running alongside, pointing away and passing by.
+// Params:   none
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_core_ray(void)
+{
+    const Vec3 center = vec3_make(5.0f, 0.0f, 0.0f);
+    const Vec3 radius = vec3_make(1.0f, 0.5f, 2.0f);
+
+    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius), 4.0f, 1e-5f);
+    TEST_CHECK_F32(ray_hit_box(vec3_make(10.0f, 0.0f, 0.0f), vec3_make(-1.0f, 0.0f, 0.0f), center, radius), 4.0f, 1e-5f);
+    TEST_CHECK_F32(ray_hit_box(vec3_make(5.0f, 0.2f, 1.0f), vec3_make(0.0f, 0.0f, 1.0f), center, radius), 0.0f, 0.0f);
+    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.4f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius), 4.0f, 1e-5f);
+    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.6f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius), RAY_MISS, 0.0f);
+    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(-1.0f, 0.0f, 0.0f), center, radius), RAY_MISS, 0.0f);
+    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.0f, 1.0f, 0.0f), center, radius), RAY_MISS, 0.0f);
+
+    // At 45 degrees in the XY plane the ray enters through the near X face.
+    {
+        const Vec3 diagonal = vec3_normalize(vec3_make(1.0f, 1.0f, 0.0f));
+        const f32 distance = ray_hit_box(vec3_make(0.0f, -4.0f, 0.0f), diagonal, center, radius);
+
+        TEST_CHECK_F32(distance, 4.0f * f32_square_root(2.0f), 1e-4f);
+    }
+
+    // Aimed at the box but far enough off to the side, it passes by.
+    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, -4.0f, 0.0f), vec3_normalize(vec3_make(1.0f, 0.5f, 0.0f)), center, radius), RAY_MISS, 0.0f);
+}
+
 // Documented in tests/test.h.
 void
 test_core_run(void)
@@ -467,4 +502,5 @@ test_core_run(void)
     test_core_vector();
     test_core_matrix();
     test_core_bounds();
+    test_core_ray();
 }

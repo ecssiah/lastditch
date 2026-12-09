@@ -128,7 +128,8 @@ const RuleRecord RULE_TABLE[RULE_COUNT] =
 //           to         - specialization to give, or SPECIALIZATION_NONE
 // Returns:  false, changing nothing, when no agent has the one to take.
 // Reads:    population.tasks, actor.nation_type, actor.specialization
-// Writes:   actor.specialization; see task_interrupt
+// Writes:   actor.specialization and the agent's hat (population_set_specialization);
+//           see task_interrupt
 // ----------------------------------------------------------------------------
 static int
 rule_change_specialization(World *world,
@@ -145,7 +146,7 @@ rule_change_specialization(World *world,
 
         if (actor->nation_type[actor_row] == nation && actor->specialization[actor_row] == (u8)from)
         {
-            actor->specialization[actor_row] = (u8)to;
+            population_set_specialization(population, actor_row, to);
 
             if (population->nation_rule[nation] == RULE_TRADE)
             {

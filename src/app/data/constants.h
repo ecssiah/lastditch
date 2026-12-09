@@ -42,12 +42,17 @@
 
 // ----------------------------------------------------------------------------
 // Constants: debug view
-// Purpose:   Settings of the debug overlay and of the free-flying camera.
+// Purpose:   Settings of the debug overlay and of the free-flying camera. These
+//            are tools for development, not part of the game: they show the player
+//            what nobody in the world has seen. Every one of them is reached only
+//            through DEBUG_TOOLS_ENABLED, so setting it to zero leaves the game
+//            exactly as a player should get it.
 // ----------------------------------------------------------------------------
-// Non-zero shows the debug text and lines when the game starts; the ~ key toggles them.
+// Non-zero lets the ~ key enter and leave debug mode (app/debug.h). Which debug
+// options are on when the game starts is in DEBUG_OPTION_TABLE.
+#define DEBUG_TOOLS_ENABLED 1
+// Non-zero starts the game in debug mode.
 #define DEBUG_VISIBLE_AT_START 0
-#define DEBUG_SHOW_AREAS 1                      // Non-zero draws area and link outlines.
-#define DEBUG_SHOW_ROUTES 1                     // Non-zero draws the routes agents are walking.
 #define DEBUG_CONTROL_SPEED 10.0f               // Free camera speed, in cells per second.
 
 // ----------------------------------------------------------------------------
@@ -130,6 +135,21 @@
 #define NEED_RATION_FOOD 0.50f
 // Water one water gives.
 #define NEED_WATER_DRINK 0.50f
+
+// ----------------------------------------------------------------------------
+// Constants: interaction
+// Purpose:   How far the judge's line of sight reaches for something to interact
+//            with, and how far it may walk off before a conversation ends.
+// ----------------------------------------------------------------------------
+// Length of the ray cast from the judge's eyes along its view, in cells: the
+// farthest a thing it looks at can be for it to interact with it.
+#define INTERACT_RANGE 2.5f
+// Distance from the judge's eyes, in cells, at which a conversation ends.
+#define INTERACT_CLOSE_RANGE 4.0f
+// Need below which an agent says it is badly off: it is weakening.
+#define INTERACT_NEED_BAD_BELOW NEED_WEAK_BELOW
+// Need below which an agent says it is desperate.
+#define INTERACT_NEED_DESPERATE_BELOW 0.10f
 
 // ----------------------------------------------------------------------------
 // Constants: nation stores

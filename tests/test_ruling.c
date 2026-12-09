@@ -586,6 +586,45 @@ test_ruling_line(void)
 }
 
 // ----------------------------------------------------------------------------
+// Function: test_ruling_check_hats
+// Purpose:  Checks that what every actor wears on its head shows what it is: each
+//           judge its nation's crown, each agent the hat of its class, and an agent
+//           with no class nothing.
+// Params:   population - population database
+// Returns:  The number of agents with no class.
+// Reads:    population.actor, population.equipment, SPECIALIZATION_HAT
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static s32
+test_ruling_check_hats(const Population *population)
+{
+    const ActorTable *actor = &population->actor;
+    s32 bare_count = 0;
+
+    for (s32 row = 0; row < actor->row_count; ++row)
+    {
+        const s32 equipment_row = equipment_table_find_row(&population->equipment, actor->actor_id[row]);
+        const Item *worn = equipment_table_get_worn(&population->equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
+
+        if (actor->actor_type[row] == ACTOR_TYPE_JUDGE)
+        {
+            TEST_CHECK(worn != NULL && worn->type == ITEM_TYPE_JUDGE_CROWN);
+        }
+        else if (actor->specialization[row] < SPECIALIZATION_COUNT)
+        {
+            TEST_CHECK(worn != NULL && worn->type == SPECIALIZATION_HAT[actor->specialization[row]]);
+        }
+        else
+        {
+            TEST_CHECK(worn == NULL);
+            ++bare_count;
+        }
+    }
+
+    return bare_count;
+}
+
+// ----------------------------------------------------------------------------
 // Function: test_ruling_specializations
 // Purpose:  Checks the split of a nation's agents: it starts as the judge's temperament
 //           says, and can be changed one agent at a time, with no agent lost. Under
@@ -634,6 +673,9 @@ test_ruling_specializations(void)
 
     TEST_CHECK_S32(actor->specialization[actor_table_find_row(actor, population.judge_id)], SPECIALIZATION_NONE);
 
+    // Each starts in the hat of its class.
+    TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
+
     const NationType nation = rule_get_judge_nation(&population);
     const s32 economic_start = rule_count_specialization(&population, nation, SPECIALIZATION_ECONOMIC);
     const s32 military_start = rule_count_specialization(&population, nation, SPECIALIZATION_MILITARY);
@@ -642,13 +684,46 @@ test_ruling_specializations(void)
     TEST_CHECK(!rule_add_specialization(&world, &population, nation, SPECIALIZATION_MILITARY));
     TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_MILITARY), military_start);
 
+    // A change of class changes the hat: the merchant's cap comes off the agent
+    // made unassigned, and a military cap goes on it once it is given that class.
     TEST_CHECK(rule_remove_specialization(&world, &population, nation, SPECIALIZATION_ECONOMIC));
     TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_ECONOMIC), economic_start - 1);
     TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_NONE), 1);
+    TEST_CHECK_S32(test_ruling_check_hats(&population), 1);
 
     TEST_CHECK(rule_add_specialization(&world, &population, nation, SPECIALIZATION_MILITARY));
     TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_MILITARY), military_start + 1);
     TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_NONE), 0);
+    TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
+
+    // Setting a class directly does the same, and taking a judge's class away
+    // leaves its crown on.
+    {
+        const s32 judge_row = actor_table_find_row(actor, population.judge_id);
+        s32 agent_row = TABLE_ROW_NONE;
+
+        for (s32 row = 0; row < actor->row_count && agent_row == TABLE_ROW_NONE; ++row)
+        {
+            agent_row = actor->actor_type[row] == ACTOR_TYPE_AGENT ? row : TABLE_ROW_NONE;
+        }
+
+        const SpecializationType kept = (SpecializationType)actor->specialization[agent_row];
+
+        for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+        {
+            population_set_specialization(&population, agent_row, (SpecializationType)kind);
+            TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
+        }
+
+        population_set_specialization(&population, agent_row, SPECIALIZATION_NONE);
+        population_set_specialization(&population, agent_row, SPECIALIZATION_NONE);
+        TEST_CHECK_S32(test_ruling_check_hats(&population), 1);
+
+        population_set_specialization(&population, agent_row, kept);
+
+        population_set_specialization(&population, judge_row, SPECIALIZATION_NONE);
+        TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
+    }
 
     // None can be taken from a specialization nobody has.
     while (rule_remove_specialization(&world, &population, nation, SPECIALIZATION_RELIGIOUS))
@@ -657,6 +732,7 @@ test_ruling_specializations(void)
 
     TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_RELIGIOUS), 0);
     TEST_CHECK(!rule_remove_specialization(&world, &population, nation, SPECIALIZATION_RELIGIOUS));
+    TEST_CHECK_S32(test_ruling_check_hats(&population), rule_count_specialization(&population, nation, SPECIALIZATION_NONE));
 
     // Under Trade, only the economic agents ever touch a block or join the line, and the
     // rest stay near home and recover.

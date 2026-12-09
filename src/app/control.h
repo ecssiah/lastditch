@@ -46,15 +46,18 @@ void control_init(Control *control,
 
 // ----------------------------------------------------------------------------
 // Function: control_update
-// Purpose:  Runs one frame of player control: handles the possession
-//           toggle, decodes input, steers the possessed actor or the free
-//           camera and recomputes the camera matrices.
+// Purpose:  Runs one frame of player control: lets go of the judge for the
+//           free camera or takes it back as is_flying says, decodes input,
+//           steers the possessed actor or the free camera and recomputes the
+//           camera matrices.
 // Params:   control       - control state
 //           platform      - source of button and pointer input
 //           population    - population that holds the possessed actor
 //           input_enabled - false while the menu holds the player's input: the
-//                           player steers nothing and the toggle is ignored,
-//                           but the camera still follows the possessed actor
+//                           player steers nothing, but the camera still
+//                           follows the possessed actor
+//           is_flying     - true for the free camera, a debug tool that goes with
+//                           the debug view; ignored without DEBUG_TOOLS_ENABLED
 // Returns:  nothing
 // Reads:    platform: buttons, pointer deltas, aspect_ratio; the possessed
 //           actor's movement_yaw, move_speed, is_grounded, position,
@@ -65,6 +68,7 @@ void control_init(Control *control,
 void control_update(Control *control,
                     const Platform *platform,
                     Population *population,
-                    int input_enabled);
+                    int input_enabled,
+                    int is_flying);
 
 #endif

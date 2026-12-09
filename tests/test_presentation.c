@@ -12,8 +12,10 @@
 
 #include "app/control.h"
 #include "app/debug.h"
+#include "app/interact.h"
 #include "app/mesh.h"
 #include "app/menu.h"
+#include "app/rule.h"
 #include "app/screen.h"
 
 // ----------------------------------------------------------------------------
@@ -139,9 +141,9 @@ test_presentation_menu(void)
     TEST_CHECK(!menu.is_open);
     TEST_CHECK_S32(menu.page, MENU_PAGE_JUDGE);
 
-    screen_update(&screen, &control, &menu, &population, width, height, true);
+    screen_update(&screen, &control, &menu, &population, width, height, NULL);
     TEST_CHECK_S32(screen.panel.row_count, 0);
-    TEST_CHECK_S32(screen.label.row_count, 4);
+    TEST_CHECK_S32(screen.label.row_count, 0);
 
     test_presentation_press(&platform, BUTTON_TYPE_2);
     menu_update(&menu, &platform);
@@ -175,14 +177,34 @@ test_presentation_menu(void)
                 button_count += (s32)MENU_BUTTON_TABLE[other].page == page;
             }
 
-            screen_update(&screen, &control, &menu, &population, width, height, true);
+            screen_update(&screen, &control, &menu, &population, width, height, NULL);
             TEST_CHECK_S32(screen.panel.row_count, 2 + MENU_PAGE_COUNT + button_count);
             TEST_CHECK_S32(
                 screen.label.row_count,
                 MENU_PAGE_COUNT + 2 + button_count +
-                (page == MENU_PAGE_RULE ? 1 + 1 + SPECIALIZATION_COUNT + 5 + NATION_TYPE_COUNT - 1 : 0) +
+                (page == MENU_PAGE_RULE ? 1 + 1 + SPECIALIZATION_COUNT + 4 : 0) +
                 (page == MENU_PAGE_JUDGE ? 2 + EQUIPMENT_SLOT_COUNT + INVENTORY_CAPACITY : 0)
             );
+        }
+
+        // The menu reports nothing of another nation, nor how the judge's own agents
+        // are doing: the player learns those in the world.
+        {
+            const NationType nation = rule_get_judge_nation(&population);
+
+            for (s32 row = 0; row < screen.label.row_count; ++row)
+            {
+                for (s32 other = 0; other < NATION_TYPE_COUNT; ++other)
+                {
+                    if (other != (s32)nation)
+                    {
+                        TEST_CHECK(SDL_strcasestr(screen.label.text[row], NATION_TYPE_NAME[other]) == NULL);
+                    }
+                }
+
+                TEST_CHECK(SDL_strcasestr(screen.label.text[row], "food") == NULL);
+                TEST_CHECK(SDL_strcasestr(screen.label.text[row], "rest ") == NULL);
+            }
         }
 
         for (s32 other = 0; other < MENU_PAGE_COUNT; ++other)
@@ -222,9 +244,9 @@ test_presentation_menu(void)
     menu_update(&menu, &platform);
     TEST_CHECK(!menu.is_open);
 
-    screen_update(&screen, &control, &menu, &population, width, height, true);
+    screen_update(&screen, &control, &menu, &population, width, height, NULL);
     TEST_CHECK_S32(screen.panel.row_count, 0);
-    TEST_CHECK_S32(screen.label.row_count, 4);
+    TEST_CHECK_S32(screen.label.row_count, 0);
 
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
     menu_update(&menu, &platform);
@@ -271,13 +293,13 @@ test_presentation_menu(void)
     }
 
     menu.page = MENU_PAGE_RULE;
-    screen_update(&screen, &control, &menu, &population, width, height, true);
+    screen_update(&screen, &control, &menu, &population, width, height, NULL);
     TEST_CHECK(strcmp(screen.label.text[MENU_PAGE_COUNT + 2], "Current rule: Rest") == 0);
 
     // Messages sit at the bottom right whatever else is on screen, newest lowest, after
     // everything else.
     {
-        const s32 labels_before = (screen_update(&screen, &control, &menu, &population, width, height, true), screen.label.row_count);
+        const s32 labels_before = (screen_update(&screen, &control, &menu, &population, width, height, NULL), screen.label.row_count);
 
         message_table_send(&population.message, "older");
 
@@ -293,7 +315,7 @@ test_presentation_menu(void)
             message_table_update(&population.message);
         }
 
-        screen_update(&screen, &control, &menu, &population, width, height, true);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL);
 
         TEST_CHECK_S32(screen.label.row_count, labels_before + 2);
 
@@ -318,10 +340,10 @@ test_presentation_menu(void)
         const s32 judge_row = inventory_table_find_row(&population.inventory, population.judge_id);
 
         menu.page = MENU_PAGE_JUDGE;
-        screen_update(&screen, &control, &menu, &population, width, height, true);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL);
 
         TEST_CHECK(strcmp(screen.label.text[first], "Equipment") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 1], "Head: Judge Hat") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 1], "Head: Judge's Crown") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 2], "Inventory (0/4)") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 3], "1: Empty") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 6], "4: Empty") == 0);
@@ -342,7 +364,7 @@ test_presentation_menu(void)
 
         population.equipment.is_worn[equipment_table_find_row(&population.equipment, population.judge_id) * EQUIPMENT_SLOT_COUNT + EQUIPMENT_SLOT_HEAD] = 0;
 
-        screen_update(&screen, &control, &menu, &population, width, height, true);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL);
 
         TEST_CHECK(strcmp(screen.label.text[first + 1], "Head: Empty") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 2], "Inventory (2/4)") == 0);
@@ -378,7 +400,7 @@ test_presentation_menu(void)
         menu_update(&menu, &platform);
         TEST_CHECK_S32(menu.hover_button, TABLE_ROW_NONE);
 
-        screen_update(&screen, &control, &menu, &population, width, height, true);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL);
         Color idle_color = screen.panel.color[screen.panel.row_count - 1];
 
         // Over it, it lights up; held, it changes again; neither fires it.
@@ -388,7 +410,7 @@ test_presentation_menu(void)
         TEST_CHECK_S32(menu.hover_button, 0);
         TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
 
-        screen_update(&screen, &control, &menu, &population, width, height, true);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL);
         TEST_CHECK(screen.panel.color[screen.panel.row_count - 1].r != idle_color.r);
 
         test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
@@ -464,17 +486,24 @@ test_presentation_screen(void)
     static Screen screen;
     static Control control;
     static Population population;
+    static Debug debug;
 
     memset(&screen, 0, sizeof(screen));
+    memset(&debug, 0, sizeof(debug));
+
+    // In debug mode with the info option on; the command line, one line while
+    // nothing has been answered, follows the info.
+    debug.is_visible = true;
+    debug.option[DEBUG_OPTION_INFO] = true;
     memset(&control, 0, sizeof(control));
     memset(&population, 0, sizeof(population));
     Menu menu;
     menu_init(&menu);
 
     control.position = vec3_make(128.0f, 116.0f, 98.6f);
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, true);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
 
-    TEST_CHECK_S32(screen.label.row_count, 4);
+    TEST_CHECK_S32(screen.label.row_count, 4 + 1);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 128.0 116.0 98.6") == 0);
     TEST_CHECK(strcmp(screen.label.text[1], "Cell 128 116 98") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 4 3") == 0);
@@ -486,9 +515,9 @@ test_presentation_screen(void)
     TEST_CHECK_F32(screen.label.y[3], 86.0f, 0.0f);
 
     control.position = vec3_make(40.25f, 200.75f, 50.0f);
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, true);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
 
-    TEST_CHECK_S32(screen.label.row_count, 4);
+    TEST_CHECK_S32(screen.label.row_count, 4 + 1);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 40.2 200.8 50.0") == 0 || strcmp(screen.label.text[0], "Position 40.3 200.8 50.0") == 0);
     TEST_CHECK(strcmp(screen.label.text[1], "Cell 40 200 50") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 1 6") == 0);
@@ -496,14 +525,14 @@ test_presentation_screen(void)
 
     // Outside the world the labels fall back to placeholders.
     control.position = vec3_make(-5.0f, 300.0f, -1.0f);
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, true);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
 
     TEST_CHECK(strcmp(screen.label.text[1], "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[3], "Floor -") == 0);
 
     control.position = vec3_make(10.0f, 10.0f, 300.0f);
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, true);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
 
     TEST_CHECK(strcmp(screen.label.text[1], "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 0 0") == 0);
@@ -1052,13 +1081,40 @@ test_presentation_model(void)
 }
 
 // ----------------------------------------------------------------------------
+// Function: test_presentation_debug_type
+// Purpose:  Advances a fake platform by one frame with one button held and some
+//           text typed.
+// Params:   platform        - platform state to advance
+//           button          - button held this frame, or BUTTON_TYPE_NONE
+//           text            - text typed this frame
+//           backspace_count - times Backspace went down this frame
+// Returns:  nothing
+// Reads:    arguments only
+// Writes:   platform: buttons, text, text_backspace_count
+// ----------------------------------------------------------------------------
+static void
+test_presentation_debug_type(Platform *platform,
+                             const ButtonType button,
+                             const char *text,
+                             const s32 backspace_count)
+{
+    test_presentation_press(platform, button);
+
+    SDL_strlcpy(platform->text, text, PLATFORM_TEXT_CAPACITY);
+    platform->text_backspace_count = backspace_count;
+}
+
+// ----------------------------------------------------------------------------
 // Function: test_presentation_debug_toggle
-// Purpose:  Checks the ~ key: it is bound, one press changes whether the debug
-//           text and lines are shown however long it is held, they start hidden,
-//           and hiding the text leaves the menu as it was.
+// Purpose:  Checks debug mode: the ~ key is bound and one press enters or leaves
+//           it however long it is held; it starts left with the options as
+//           DEBUG_OPTION_TABLE says, which act only in it; Enter starts typing a
+//           command, which takes text and backspaces without ~ or `, runs on Enter
+//           and is dropped on Escape or on leaving debug mode; and the screen shows
+//           the command line in debug mode and the info only with its option on.
 // Params:   none
 // Returns:  nothing
-// Reads:    PLATFORM_KEY_BINDING_TABLE
+// Reads:    PLATFORM_KEY_BINDING_TABLE, DEBUG_OPTION_TABLE
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
 static void
@@ -1081,65 +1137,661 @@ test_presentation_debug_toggle(void)
     for (s32 row = 0; row < PLATFORM_KEY_BINDING_COUNT; ++row)
     {
         bound_count += PLATFORM_KEY_BINDING_TABLE[row].scancode == SDL_SCANCODE_GRAVE && PLATFORM_KEY_BINDING_TABLE[row].button == BUTTON_TYPE_GRAVE;
+        bound_count += PLATFORM_KEY_BINDING_TABLE[row].scancode == SDL_SCANCODE_RETURN && PLATFORM_KEY_BINDING_TABLE[row].button == BUTTON_TYPE_RETURN;
     }
 
-    TEST_CHECK_S32(bound_count, 1);
+    TEST_CHECK_S32(bound_count, 2);
 
     debug_init(&debug, test_get_world());
 
     TEST_CHECK(!debug.is_visible);
+    TEST_CHECK(!debug.is_typing);
     TEST_CHECK(debug.line.row_count > 0);
 
-    debug_update_visibility(&debug, &platform);
-    TEST_CHECK(!debug.is_visible);
+    for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
+    {
+        TEST_CHECK_S32(debug.option[option], DEBUG_OPTION_TABLE[option].is_on_at_start);
 
-    // A press shows them; holding the key does not hide them again.
+        // Out of debug mode no option acts, whatever its setting.
+        TEST_CHECK(!debug_option_is_active(&debug, (DebugOption)option));
+    }
+
+    // The free camera is off at the start: entering debug mode keeps the judge.
+    TEST_CHECK(!debug.option[DEBUG_OPTION_FLYING]);
+
+    // Out of debug mode Enter does nothing.
+    test_presentation_press(&platform, BUTTON_TYPE_RETURN);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(!debug.is_typing);
+
+    // A press enters debug mode; holding the key does not leave it again.
     test_presentation_press(&platform, BUTTON_TYPE_GRAVE);
-    debug_update_visibility(&debug, &platform);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(debug.is_visible);
+    TEST_CHECK(!debug.is_typing);
+    TEST_CHECK(debug_option_is_active(&debug, DEBUG_OPTION_INFO));
+    TEST_CHECK(!debug_option_is_active(&debug, DEBUG_OPTION_FLYING));
+
+    test_presentation_press(&platform, BUTTON_TYPE_GRAVE);
+    debug_update_input(&debug, &platform, true);
     TEST_CHECK(debug.is_visible);
 
-    test_presentation_press(&platform, BUTTON_TYPE_GRAVE);
-    debug_update_visibility(&debug, &platform);
+    // Other keys leave it alone.
+    test_presentation_press(&platform, BUTTON_TYPE_E);
+    debug_update_input(&debug, &platform, true);
     TEST_CHECK(debug.is_visible);
 
-    // Letting go changes nothing; the next press hides them.
+    // Enter starts typing; text and backspaces build the command, leaving out the
+    // key of debug mode; Enter runs it.
+    test_presentation_press(&platform, BUTTON_TYPE_RETURN);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(debug.is_typing);
+    TEST_CHECK(strcmp(debug.command, "") == 0);
+
+    test_presentation_debug_type(&platform, BUTTON_TYPE_NONE, "set fly`~x", 0);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(strcmp(debug.command, "set flyx") == 0);
+
+    test_presentation_debug_type(&platform, BUTTON_TYPE_NONE, "ing 1", 1);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(strcmp(debug.command, "set flying 1") == 0);
+    TEST_CHECK(!debug.option[DEBUG_OPTION_FLYING]);
+
+    test_presentation_debug_type(&platform, BUTTON_TYPE_RETURN, "", 0);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(!debug.is_typing);
+    TEST_CHECK(strcmp(debug.command, "") == 0);
+    TEST_CHECK(strcmp(debug.reply, "flying 1") == 0);
+    TEST_CHECK(debug_option_is_active(&debug, DEBUG_OPTION_FLYING));
+
+    // Backspacing past the start leaves the command empty.
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
-    debug_update_visibility(&debug, &platform);
-    TEST_CHECK(debug.is_visible);
+    test_presentation_press(&platform, BUTTON_TYPE_RETURN);
+    debug_update_input(&debug, &platform, true);
+    test_presentation_debug_type(&platform, BUTTON_TYPE_NONE, "ab", 0);
+    debug_update_input(&debug, &platform, true);
+    test_presentation_debug_type(&platform, BUTTON_TYPE_NONE, "", 5);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(strcmp(debug.command, "") == 0);
 
+    // Escape drops the command without running it.
+    test_presentation_debug_type(&platform, BUTTON_TYPE_NONE, "set flying 0", 0);
+    debug_update_input(&debug, &platform, true);
+    test_presentation_debug_type(&platform, BUTTON_TYPE_ESCAPE, "", 0);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(!debug.is_typing);
+    TEST_CHECK(debug.option[DEBUG_OPTION_FLYING]);
+
+    // Leaving debug mode while typing drops the command; the options keep their
+    // settings but stop acting, and act again on coming back.
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_RETURN);
+    debug_update_input(&debug, &platform, true);
+    test_presentation_debug_type(&platform, BUTTON_TYPE_NONE, "set info 0", 0);
+    debug_update_input(&debug, &platform, true);
+    test_presentation_debug_type(&platform, BUTTON_TYPE_GRAVE, "", 0);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(!debug.is_visible);
+    TEST_CHECK(!debug.is_typing);
+    TEST_CHECK(strcmp(debug.command, "") == 0);
+    TEST_CHECK(debug.option[DEBUG_OPTION_INFO]);
+    TEST_CHECK(debug.option[DEBUG_OPTION_FLYING]);
+    TEST_CHECK(!debug_option_is_active(&debug, DEBUG_OPTION_FLYING));
+
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
     test_presentation_press(&platform, BUTTON_TYPE_GRAVE);
-    debug_update_visibility(&debug, &platform);
-    TEST_CHECK(!debug.is_visible);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(debug_option_is_active(&debug, DEBUG_OPTION_FLYING));
 
-    // Other keys leave them alone.
-    test_presentation_press(&platform, BUTTON_TYPE_F);
-    debug_update_visibility(&debug, &platform);
-    TEST_CHECK(!debug.is_visible);
+    // The commands and their answers.
+    debug_run_command(&debug, "  SET   Flying   0 ");
+    TEST_CHECK(strcmp(debug.reply, "flying 0") == 0);
+    TEST_CHECK(!debug.option[DEBUG_OPTION_FLYING]);
 
-    debug_quit(&debug);
+    debug_run_command(&debug, "set routes 0");
+    TEST_CHECK(!debug.option[DEBUG_OPTION_ROUTES]);
 
-    // The text follows the flag, and the menu shows whatever the flag says.
+    debug_run_command(&debug, "list");
+    TEST_CHECK(strcmp(debug.reply, "flying 0  areas 1  routes 0  info 1") == 0);
+
+    debug_run_command(&debug, "set speed 1");
+    TEST_CHECK(strcmp(debug.reply, "Unknown option: speed") == 0);
+
+    debug_run_command(&debug, "set areas 2");
+    TEST_CHECK(strcmp(debug.reply, "Use 0 or 1: set areas 1") == 0);
+    TEST_CHECK(debug.option[DEBUG_OPTION_AREAS]);
+
+    debug_run_command(&debug, "set areas");
+    TEST_CHECK(strcmp(debug.reply, "Usage: set <option> 0|1") == 0);
+
+    debug_run_command(&debug, "set areas 0 now");
+    TEST_CHECK(strcmp(debug.reply, "Usage: set <option> 0|1") == 0);
+
+    debug_run_command(&debug, "fly");
+    TEST_CHECK(strcmp(debug.reply, "Unknown command: fly") == 0);
+
+    debug_run_command(&debug, "help");
+    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, help") == 0);
+
+    // An empty command leaves the last answer.
+    debug_run_command(&debug, "   ");
+    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, help") == 0);
+
+    // The lines of the areas are drawn only with their option on.
+    TEST_CHECK_S32(debug_get_first_line_row(&debug), 0);
+
+    debug_run_command(&debug, "set areas 0");
+    TEST_CHECK_S32(debug_get_first_line_row(&debug), debug.static_row_count);
+
+    debug_run_command(&debug, "set areas 1");
+
+    // The routes are drawn only with their option on.
+    debug_run_command(&debug, "set routes 0");
+    debug_update(&debug, &population);
+    TEST_CHECK_S32(debug.line.row_count, debug.static_row_count);
+
+    // The screen: in debug mode a panel with the last answer above how to start
+    // typing, after the info; the info goes with its option; and nothing of debug
+    // mode out of it.
     menu_init(&menu);
     control.position = vec3_make(1.0f, 2.0f, 3.0f);
 
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, false);
-    TEST_CHECK_S32(screen.label.row_count, 0);
-    TEST_CHECK_S32(screen.panel.row_count, 0);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    TEST_CHECK_S32(screen.panel.row_count, 1);
+    TEST_CHECK_S32(screen.label.row_count, 4 + 2);
+    TEST_CHECK(strcmp(screen.label.text[4], debug.reply) == 0);
+    TEST_CHECK(strncmp(screen.label.text[5], "Enter", 5) == 0);
+    TEST_CHECK(screen.panel.x[0] >= 0.0f && screen.panel.x[0] + screen.panel.width[0] <= 1000.0f);
+    TEST_CHECK(screen.panel.y[0] >= 0.0f && screen.panel.y[0] + screen.panel.height[0] <= 800.0f);
 
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, true);
-    TEST_CHECK(screen.label.row_count > 0);
+    debug.is_typing = true;
+    SDL_strlcpy(debug.command, "set info", sizeof(debug.command));
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    TEST_CHECK(strcmp(screen.label.text[5], "> set info_") == 0);
+    debug.is_typing = false;
 
+    debug_run_command(&debug, "set info 0");
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    TEST_CHECK_S32(screen.label.row_count, 2);
+
+    // With the menu open the command line is hidden, and Enter does not start a
+    // command, but one already being typed stays shown.
     menu.is_open = true;
     menu.page = MENU_PAGE_SYSTEM;
 
     {
-        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, false);
-        s32 hidden_labels = screen.label.row_count;
+        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL);
+        const s32 menu_labels = screen.label.row_count;
+        const s32 menu_panels = screen.panel.row_count;
 
-        TEST_CHECK(hidden_labels > 0);
+        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+        TEST_CHECK_S32(screen.label.row_count, menu_labels);
+        TEST_CHECK_S32(screen.panel.row_count, menu_panels);
 
-        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, true);
-        TEST_CHECK_S32(screen.label.row_count, hidden_labels);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        test_presentation_press(&platform, BUTTON_TYPE_RETURN);
+        debug_update_input(&debug, &platform, false);
+        TEST_CHECK(!debug.is_typing);
+
+        debug.is_typing = true;
+        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+        TEST_CHECK_S32(screen.label.row_count, menu_labels + 2);
+        debug.is_typing = false;
+    }
+
+    menu.is_open = false;
+    debug_run_command(&debug, "set info 1");
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_GRAVE);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(!debug.is_visible);
+
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    TEST_CHECK_S32(screen.label.row_count, 0);
+    TEST_CHECK_S32(screen.panel.row_count, 0);
+
+    debug_quit(&debug);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_interact_needs
+// Purpose:  Checks what an agent says of its needs: that it is well while every
+//           need is high, else its lowest need, worse the lower it is, with ties
+//           going to the need named first.
+// Params:   none
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_interact_needs(void)
+{
+    TEST_CHECK(strcmp(interact_describe_needs(1.0f, 1.0f, 1.0f), "I'm well, judge, and nothing troubles me.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(NEED_CONSUME_BELOW, 0.9f, 0.9f), "I'm well, judge, and nothing troubles me.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.5f, 0.9f, 0.9f), "I could do with a ration soon.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.9f, 0.2f, 0.5f), "I'm thirsty, judge, and I need water.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.5f, 0.5f, 0.05f), "I can hardly stand and need rest now.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.3f, 0.3f, 0.3f), "I'm hungry, judge, and I need a ration.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.9f, 0.0f, 0.9f), "I'm parched and won't last without water.") == 0);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_interact_place
+// Purpose:  Puts an actor a distance straight along where the camera looks, level
+//           with the camera, and every other agent far out of reach.
+// Params:   population - population database
+//           control    - the camera
+//           row        - row of the actor to place
+//           distance   - how far ahead to put it
+// Returns:  nothing
+// Reads:    control.position, control.orientation
+// Writes:   actor.position
+// ----------------------------------------------------------------------------
+static void
+test_presentation_interact_place(Population *population,
+                                 const Control *control,
+                                 const s32 row,
+                                 const f32 distance)
+{
+    ActorTable *actor = &population->actor;
+    const Vec3 forward = quaternion_get_forward(control->orientation);
+    const Vec3 position = vec3_add(control->position, vec3_scale(distance, forward));
+
+    for (s32 other = 0; other < actor->row_count; ++other)
+    {
+        if (actor->actor_type[other] == ACTOR_TYPE_AGENT)
+        {
+            actor->position[AXIS_Z][other] = control->position.z + 50.0f;
+        }
+    }
+
+    actor->position[AXIS_X][row] = position.x;
+    actor->position[AXIS_Y][row] = position.y;
+    actor->position[AXIS_Z][row] = position.z;
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_interact
+// Purpose:  Checks talking to agents: the interact key opens the dialog with what
+//           the agent ahead says and the screen shows it; the key again closes it,
+//           and so does walking off; nobody behind the judge, behind a wall or out
+//           of reach answers; an agent of another nation refuses; and nothing
+//           happens with the free camera or while the menu is open.
+// Params:   world - the generated world
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_interact(const World *world)
+{
+    static Population population;
+    static Platform platform;
+    static Control control;
+    static Screen screen;
+    Menu menu;
+
+    memset(&population, 0, sizeof(population));
+    memset(&platform, 0, sizeof(platform));
+    memset(&control, 0, sizeof(control));
+    memset(&screen, 0, sizeof(screen));
+    menu_init(&menu);
+    population_init(&population);
+
+    ActorTable *actor = &population.actor;
+    NeedTable *need = &population.need;
+    const s32 judge_row = actor_table_find_row(actor, population.judge_id);
+    const NationType nation = actor->nation_type[judge_row];
+    s32 friend_row = TABLE_ROW_NONE;
+    s32 stranger_row = TABLE_ROW_NONE;
+
+    for (s32 row = 0; row < actor->row_count; ++row)
+    {
+        if (actor->actor_type[row] == ACTOR_TYPE_AGENT)
+        {
+            if (actor->nation_type[row] == nation && friend_row == TABLE_ROW_NONE)
+            {
+                friend_row = row;
+            }
+
+            if (actor->nation_type[row] != nation && stranger_row == TABLE_ROW_NONE)
+            {
+                stranger_row = row;
+            }
+        }
+    }
+
+    TEST_CHECK(friend_row != TABLE_ROW_NONE && stranger_row != TABLE_ROW_NONE);
+
+    // The judge's eyes, a little above its center, looking out level.
+    control.actor_id = population.judge_id;
+    control.position = vec3_add(actor_table_get_position(actor, judge_row), vec3_make(0.0f, 0.0f, 0.7f));
+    control.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, 0.0f);
+
+    const s32 need_row = need_table_find_row(need, actor->actor_id[friend_row]);
+    need->food[need_row] = 0.9f;
+    need->water[need_row] = 0.2f;
+    need->energy[need_row] = 0.8f;
+
+    // Nobody near: the key does nothing.
+    test_presentation_interact_place(&population, &control, friend_row, INTERACT_RANGE + 1.0f);
+    test_presentation_press(&platform, BUTTON_TYPE_F);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(!population.dialog.is_open);
+
+    // An agent right ahead answers with what it needs most.
+    test_presentation_interact_place(&population, &control, friend_row, 1.5f);
+    TEST_CHECK_S32(interact_find_target(world, &population, control.position, quaternion_get_forward(control.orientation)), friend_row);
+
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_F);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(population.dialog.is_open);
+    TEST_CHECK_S32(population.dialog.speaker_id, actor->actor_id[friend_row]);
+    TEST_CHECK(strcmp(population.dialog.text, "I'm thirsty, judge, and I need water.") == 0);
+    TEST_CHECK(SDL_strcasestr(population.dialog.speaker, NATION_TYPE_NAME[nation]) == population.dialog.speaker);
+    TEST_CHECK(population.dialog.speaker[0] >= 'A' && population.dialog.speaker[0] <= 'Z');
+
+    // What it said stays as it was said, however it fares after.
+    need->water[need_row] = 1.0f;
+    test_presentation_press(&platform, BUTTON_TYPE_F);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(strcmp(population.dialog.text, "I'm thirsty, judge, and I need water.") == 0);
+
+    // The screen shows the speaker and the line on one panel, and the menu hides it.
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL);
+    TEST_CHECK_S32(screen.panel.row_count, 1);
+    TEST_CHECK_S32(screen.label.row_count, 2);
+    TEST_CHECK(strcmp(screen.label.text[0], population.dialog.speaker) == 0);
+    TEST_CHECK(strcmp(screen.label.text[1], population.dialog.text) == 0);
+    TEST_CHECK(screen.panel.x[0] >= 0.0f && screen.panel.x[0] + screen.panel.width[0] <= 1000.0f);
+    TEST_CHECK(screen.panel.y[0] >= 0.0f && screen.panel.y[0] + screen.panel.height[0] <= 800.0f);
+
+    screen_update(&screen, &control, &menu, &population, 300.0f, 800.0f, NULL);
+    TEST_CHECK(screen.panel.x[0] >= 0.0f && screen.panel.x[0] + screen.panel.width[0] <= 300.0f);
+
+    menu.is_open = true;
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL);
+
+    for (s32 row = 0; row < screen.label.row_count; ++row)
+    {
+        TEST_CHECK(strcmp(screen.label.text[row], population.dialog.text) != 0);
+    }
+
+    menu.is_open = false;
+
+    // The key again ends the conversation.
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_F);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(!population.dialog.is_open);
+
+    // Walking off ends it too, but not before the speaker is out of earshot.
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_F);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(population.dialog.is_open);
+    TEST_CHECK(strcmp(population.dialog.text, "I'm well, judge, and nothing troubles me.") == 0);
+
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_interact_place(&population, &control, friend_row, INTERACT_CLOSE_RANGE - 0.5f);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(population.dialog.is_open);
+
+    test_presentation_interact_place(&population, &control, friend_row, INTERACT_CLOSE_RANGE + 0.5f);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(!population.dialog.is_open);
+
+    // Only what the line of sight meets counts, not what is merely near: an agent
+    // behind the judge, or close but beside where it looks, is not the one it looks
+    // at, while one the ray still passes through, off center, is.
+    {
+        const Vec3 forward = quaternion_get_forward(control.orientation);
+        const Vec3 right = quaternion_get_right(control.orientation);
+        const f32 radius = actor->collider_radius[AXIS_Y][friend_row];
+
+        test_presentation_interact_place(&population, &control, friend_row, -1.5f);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), TABLE_ROW_NONE);
+
+        test_presentation_interact_place(&population, &control, friend_row, 1.0f);
+        actor->position[AXIS_X][friend_row] += (radius + 0.1f) * right.x;
+        actor->position[AXIS_Y][friend_row] += (radius + 0.1f) * right.y;
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), TABLE_ROW_NONE);
+
+        test_presentation_interact_place(&population, &control, friend_row, 1.0f);
+        actor->position[AXIS_X][friend_row] += (radius - 0.1f) * right.x;
+        actor->position[AXIS_Y][friend_row] += (radius - 0.1f) * right.y;
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), friend_row);
+
+        // Looking down past an agent's feet misses it.
+        test_presentation_interact_place(&population, &control, friend_row, 1.5f);
+        TEST_CHECK_S32(
+            interact_find_target(world, &population, control.position, vec3_normalize(vec3_add(forward, vec3_make(0.0f, 0.0f, -3.0f)))),
+            TABLE_ROW_NONE
+        );
+
+        // The ray reaches an agent whose near side is in range though its center is
+        // not, but not one wholly out of range.
+        test_presentation_interact_place(&population, &control, friend_row, INTERACT_RANGE + radius - 0.1f);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), friend_row);
+
+        test_presentation_interact_place(&population, &control, friend_row, INTERACT_RANGE + radius + 0.1f);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), TABLE_ROW_NONE);
+
+        // Of two agents in line, the nearer one hides the farther.
+        test_presentation_interact_place(&population, &control, friend_row, 2.2f);
+        actor->position[AXIS_X][stranger_row] = control.position.x + 1.0f * forward.x;
+        actor->position[AXIS_Y][stranger_row] = control.position.y + 1.0f * forward.y;
+        actor->position[AXIS_Z][stranger_row] = control.position.z;
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), stranger_row);
+    }
+
+    // An agent of another nation will not tell another judge how it is.
+    test_presentation_interact_place(&population, &control, stranger_row, 1.5f);
+    test_presentation_press(&platform, BUTTON_TYPE_F);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(population.dialog.is_open);
+    TEST_CHECK(strcmp(population.dialog.text, "You are not my judge.") == 0);
+
+    // The free camera is nobody in the world: the conversation ends and none starts.
+    control.actor_id = TABLE_KEY_NONE;
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(!population.dialog.is_open);
+
+    test_presentation_press(&platform, BUTTON_TYPE_F);
+    interact_update(world, &population, &control, &platform, true);
+    TEST_CHECK(!population.dialog.is_open);
+
+    // While the menu holds the input, the key does nothing.
+    control.actor_id = population.judge_id;
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_F);
+    interact_update(world, &population, &control, &platform, false);
+    TEST_CHECK(!population.dialog.is_open);
+
+    // A wall in between hides an agent: find a block at the judge's eye level with
+    // open cells on both sides of it, stand on one side and put the agent on the
+    // other.
+    {
+        s32 found = 0;
+
+        for (s32 x = 2; x < WORLD_SIZE_IN_CELLS - 2 && !found; ++x)
+        {
+            for (s32 y = 2; y < WORLD_SIZE_IN_CELLS - 2 && !found; ++y)
+            {
+                const s32 z = (s32)f32_floor(control.position.z);
+
+                if (world_is_solid(world, x, y, z) &&
+                    !world_is_solid(world, x - 1, y, z) && !world_is_solid(world, x + 1, y, z))
+                {
+                    control.position = vec3_make((f32)x - 0.5f, (f32)y + 0.5f, (f32)z + 0.5f);
+                    control.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, 0.0f);
+                    test_presentation_interact_place(&population, &control, friend_row, 2.0f);
+                    found = 1;
+                }
+            }
+        }
+
+        TEST_CHECK(found);
+        TEST_CHECK_F32(world_cast_ray(world, control.position, quaternion_get_forward(control.orientation), INTERACT_RANGE), 0.5f, 1e-4f);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, quaternion_get_forward(control.orientation)), TABLE_ROW_NONE);
+
+        // Turned away from the block, the ray runs its full length.
+        TEST_CHECK_F32(world_cast_ray(world, control.position, vec3_make(-1.0f, 0.0f, 0.0f), 0.9f), 0.9f, 1e-4f);
+
+        // Inside a block, the ray stops at once.
+        TEST_CHECK_F32(world_cast_ray(world, vec3_add(control.position, vec3_make(1.0f, 0.0f, 0.0f)), vec3_make(1.0f, 0.0f, 0.0f), INTERACT_RANGE), 0.0f, 0.0f);
+    }
+
+    population_quit(&population);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_measure_text
+// Purpose:  Stands in for the renderer's font: a fixed width per byte and a fixed
+//           line height, both larger than the estimate's, so that a panel that
+//           only fit the estimate would be caught.
+// Params:   context - not used
+//           text    - the label text
+//           width   - receives the width, in pixels
+//           height  - receives the height of a line, in pixels
+// Returns:  nothing
+// Reads:    text
+// Writes:   width, height
+// ----------------------------------------------------------------------------
+static void
+test_presentation_measure_text(const void *context,
+                               const char *text,
+                               f32 *width,
+                               f32 *height)
+{
+    (void)context;
+
+    *width = (f32)strlen(text) * 17.0f;
+    *height = 41.0f;
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_check_text_panel
+// Purpose:  Checks that a panel holds a run of labels: every label, as measured,
+//           lies inside the panel and below the one before it, and the panel lies
+//           inside the screen.
+// Params:   screen      - screen state, after screen_update
+//           panel_row   - row of the panel
+//           first_label - row of the panel's first label
+//           label_count - number of the panel's labels
+//           width       - width of the screen, in pixels
+//           height      - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    screen
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_check_text_panel(const Screen *screen,
+                                   const s32 panel_row,
+                                   const s32 first_label,
+                                   const s32 label_count,
+                                   const f32 width,
+                                   const f32 height)
+{
+    const ScreenPanelTable *panel = &screen->panel;
+    const ScreenLabelTable *label = &screen->label;
+    const f32 left = panel->x[panel_row];
+    const f32 top = panel->y[panel_row];
+    const f32 right = left + panel->width[panel_row];
+    const f32 bottom = top + panel->height[panel_row];
+    f32 previous_bottom = top;
+
+    TEST_CHECK(left >= 0.0f && right <= width);
+    TEST_CHECK(top >= 0.0f && bottom <= height);
+
+    for (s32 row = first_label; row < first_label + label_count; ++row)
+    {
+        f32 text_width = 0.0f;
+        f32 text_height = 0.0f;
+
+        screen_measure_text(screen, label->text[row], &text_width, &text_height);
+
+        TEST_CHECK(label->x[row] > left && label->x[row] + text_width < right);
+        TEST_CHECK(label->y[row] > previous_bottom || (row == first_label && label->y[row] > top));
+        TEST_CHECK(label->y[row] + text_height < bottom);
+
+        previous_bottom = label->y[row] + text_height;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_text_panels
+// Purpose:  Checks that the panels of debug mode's command line and of the dialog
+//           hold their text however long it is and however narrow the screen,
+//           shortening the command from its start so the end being typed stays,
+//           and that the command line sits at the bottom left.
+// Params:   none
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_text_panels(void)
+{
+    static Screen screen;
+    static Control control;
+    static Population population;
+    static Debug debug;
+    static const f32 widths[3] = { 1024.0f, 600.0f, 320.0f };
+    Menu menu;
+
+    memset(&screen, 0, sizeof(screen));
+    memset(&control, 0, sizeof(control));
+    memset(&population, 0, sizeof(population));
+    memset(&debug, 0, sizeof(debug));
+    menu_init(&menu);
+
+    screen.measure_text = test_presentation_measure_text;
+    debug.is_visible = true;
+
+    for (s32 index = 0; index < 3; ++index)
+    {
+        const f32 width = widths[index];
+        const f32 height = 768.0f;
+
+        // How to start typing, with no answer yet.
+        debug.reply[0] = '\0';
+        debug.is_typing = false;
+        screen_update(&screen, &control, &menu, &population, width, height, &debug);
+        TEST_CHECK_S32(screen.panel.row_count, 1);
+        TEST_CHECK_S32(screen.label.row_count, 1);
+        test_presentation_check_text_panel(&screen, 0, 0, 1, width, height);
+        TEST_CHECK_F32(screen.panel.y[0] + screen.panel.height[0], height - 16.0f, 1e-3f);
+        TEST_CHECK_F32(screen.panel.x[0], 16.0f, 0.0f);
+
+        // A long answer above a long command.
+        debug_run_command(&debug, "list");
+        debug.is_typing = true;
+        SDL_strlcpy(debug.command, "set routes 0 and then a great deal more typed past the edge", sizeof(debug.command));
+        screen_update(&screen, &control, &menu, &population, width, height, &debug);
+        TEST_CHECK_S32(screen.label.row_count, 2);
+        test_presentation_check_text_panel(&screen, 0, 0, 2, width, height);
+
+        {
+            const char *text = screen.label.text[1];
+            const size_t length = strlen(text);
+
+            TEST_CHECK(length >= 2 && strcmp(text + length - 2, "e_") == 0);
+        }
+
+        // The dialog, with the longest line an agent says.
+        dialog_open(&population.dialog, 1, "Eagle agent, Religious", "I'm parched and won't last without water.");
+        debug.is_visible = false;
+        screen_update(&screen, &control, &menu, &population, width, height, &debug);
+        TEST_CHECK_S32(screen.panel.row_count, 1);
+        TEST_CHECK_S32(screen.label.row_count, 2);
+        test_presentation_check_text_panel(&screen, 0, 0, 2, width, height);
+        TEST_CHECK_F32(screen.panel.x[0] + screen.panel.width[0] / 2.0f, width / 2.0f, 1e-3f);
+
+        dialog_close(&population.dialog);
+        debug.is_visible = true;
     }
 }
 
@@ -1152,6 +1804,9 @@ test_presentation_run(void)
     test_presentation_screen();
     test_presentation_menu();
     test_presentation_debug_toggle();
+    test_presentation_text_panels();
+    test_presentation_interact_needs();
+    test_presentation_interact(world);
     test_presentation_block_mesh();
     test_presentation_debug(world);
     test_presentation_mesh_block();

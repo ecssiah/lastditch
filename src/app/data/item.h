@@ -33,8 +33,15 @@ typedef enum ItemType
     ITEM_TYPE_WATER,
     // Fuel.
     ITEM_TYPE_FUEL,
-    // The hat that marks a judge. It takes the color of the item's nation.
-    ITEM_TYPE_JUDGE_HAT,
+    // The cap that marks a military agent.
+    ITEM_TYPE_MILITARY_CAP,
+    // The cap that marks an economic agent.
+    ITEM_TYPE_MERCHANT_CAP,
+    // The wrap that marks a religious agent.
+    ITEM_TYPE_HEAD_WRAP,
+    // The golden band that marks a judge. Its stone takes the color of the item's
+    // nation.
+    ITEM_TYPE_JUDGE_CROWN,
     // Number of item types.
     ITEM_TYPE_COUNT
 } ItemType;
@@ -47,8 +54,8 @@ typedef enum ItemType
 // Number of usable item types.
 #define ITEM_USABLE_TYPE_COUNT (ITEM_TYPE_FUEL + 1)
 // Layers of the item texture array: one per item type, and one more per nation
-// beyond the first for the judge hat, which is the last type.
-#define ITEM_TEXTURE_LAYER_COUNT (ITEM_TYPE_JUDGE_HAT + NATION_TYPE_COUNT)
+// beyond the first for the judge's crown, which is the last type.
+#define ITEM_TEXTURE_LAYER_COUNT (ITEM_TYPE_JUDGE_CROWN + NATION_TYPE_COUNT)
 
 // ----------------------------------------------------------------------------
 // Enum:    ItemCategory
@@ -97,7 +104,7 @@ typedef struct Item
     f32 amount;
     // How good it is, from 0.0 to 1.0.
     f32 quality;
-    // Nation the item belongs to, which sets its color. Only a judge hat has one.
+    // Nation the item belongs to, which sets its color. Only a judge's crown has one.
     NationType nation_type;
 } Item;
 
@@ -124,7 +131,7 @@ extern const EquipmentSlot ITEM_EQUIPMENT_SLOT[ITEM_TYPE_COUNT];
 // Purpose:   Base name of the image of each layer of the item texture array,
 //            assets/textures/item/<name>.png.
 // Key:       layer, as item_get_texture_layer returns it
-// Order:     one row per item type, the judge hat's row followed by the rest of
+// Order:     one row per item type, the judge's crown's row followed by the rest of
 //            its nations
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
@@ -210,7 +217,8 @@ typedef struct InventoryTable
 //           takes up no inventory entry.
 // Key:      actor_id
 // Order:    clustered on actor_id, ascending; rows are only ever appended
-// Lifetime: filled by population_init; updated by equipment_table_wear; released
+// Lifetime: filled by population_init; updated by equipment_table_wear and
+//           equipment_table_take_off, as when an agent's class changes; released
 //           by equipment_table_free
 // Notes:    The is_worn and item columns hold EQUIPMENT_SLOT_COUNT entries per row,
 //           starting at row * EQUIPMENT_SLOT_COUNT, in EquipmentSlot order. Every
@@ -245,21 +253,21 @@ Item item_make(ItemType type,
                f32 quality);
 
 // ----------------------------------------------------------------------------
-// Function: item_make_judge_hat
-// Purpose:  Makes the judge hat of a nation.
+// Function: item_make_judge_crown
+// Purpose:  Makes the crown of a nation's judge.
 // Params:   nation_type - nation of the judge who will wear it
 // Returns:  The item.
 // Reads:    ITEM_DISPLAY_NAME, ITEM_DESCRIPTION
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-Item item_make_judge_hat(NationType nation_type);
+Item item_make_judge_crown(NationType nation_type);
 
 // ----------------------------------------------------------------------------
 // Function: item_get_texture_layer
 // Purpose:  Finds the layer of the item texture array an item is drawn with.
 // Params:   item - the item
-// Returns:  The layer, which is the item's type, offset by its nation for a judge
-//           hat.
+// Returns:  The layer, which is the item's type, offset by its nation for a
+//           judge's crown.
 // Reads:    item.type, item.nation_type
 // Writes:   nothing
 // ----------------------------------------------------------------------------
@@ -428,6 +436,20 @@ s32 equipment_table_find_row(const EquipmentTable *table,
 int equipment_table_wear(EquipmentTable *table,
                          s32 row,
                          Item item);
+
+// ----------------------------------------------------------------------------
+// Function: equipment_table_take_off
+// Purpose:  Empties a slot, discarding what was worn in it.
+// Params:   table - table to edit
+//           row   - row of the actor
+//           slot  - slot to empty
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   the actor's entry for the slot
+// ----------------------------------------------------------------------------
+void equipment_table_take_off(EquipmentTable *table,
+                              s32 row,
+                              EquipmentSlot slot);
 
 // ----------------------------------------------------------------------------
 // Function: equipment_table_get_worn

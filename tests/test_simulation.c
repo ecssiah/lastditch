@@ -136,8 +136,8 @@ test_simulation_population(const Population *population)
         TEST_CHECK_F32(forward.z, 0.0f, 1e-5f);
     }
 
-    // Every actor has a body to dress. Each judge wears the hat of its nation, and
-    // nobody else wears anything.
+    // Every actor has a body to dress. Each judge wears the crown of its nation, and
+    // each agent the hat of its class, or nothing while it has none.
     TEST_CHECK_S32(population->equipment.row_count, actor->row_count);
 
     s32 judge_count[NATION_TYPE_COUNT];
@@ -156,9 +156,13 @@ test_simulation_population(const Population *population)
 
             if (worn != NULL)
             {
-                TEST_CHECK_S32(worn->type, ITEM_TYPE_JUDGE_HAT);
+                TEST_CHECK_S32(worn->type, ITEM_TYPE_JUDGE_CROWN);
                 TEST_CHECK_S32(worn->nation_type, actor->nation_type[row]);
             }
+        }
+        else if (actor->specialization[row] < SPECIALIZATION_COUNT)
+        {
+            TEST_CHECK(worn != NULL && worn->type == SPECIALIZATION_HAT[actor->specialization[row]]);
         }
         else
         {
@@ -693,6 +697,8 @@ test_simulation_control(Population *population)
     static Control control;
     ActorTable *actor = &population->actor;
     const s32 judge_row = actor_table_find_row(actor, population->judge_id);
+    // Whether the debug view, and with it the free camera, is on.
+    int is_flying = false;
 
     memset(&platform, 0, sizeof(platform));
     platform.aspect_ratio = 2.0f;
@@ -721,7 +727,7 @@ test_simulation_control(Population *population)
 
     // With nothing pressed the camera sits at the judge's eyes and the
     // projection follows the platform's aspect ratio.
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(control.position.x, actor->position[AXIS_X][judge_row], 0.0f);
     TEST_CHECK_F32(control.position.z, actor->position[AXIS_Z][judge_row] + 0.7f, 0.0f);
@@ -729,35 +735,29 @@ test_simulation_control(Population *population)
     TEST_CHECK_F32(actor->velocity[AXIS_X][judge_row], 0.0f, 0.0f);
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], 0.0f, 0.0f);
 
-    // While the menu holds the input, the judge takes no orders and the camera
-    // toggle does nothing, whatever is pressed.
+    // While the menu holds the input, the judge takes no orders, whatever is pressed.
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_SPACE);
-    control_update(&control, &platform, population, false);
+    control_update(&control, &platform, population, false, is_flying);
     TEST_CHECK_F32(actor->velocity[AXIS_X][judge_row], 0.0f, 0.0f);
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], 0.0f, 0.0f);
-
-    test_simulation_press(&platform, BUTTON_TYPE_F, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, false);
-    test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, false);
     TEST_CHECK_S32(control.actor_id, population->judge_id);
 
     // The judge faces +Y (yaw 90): forward is +Y, strafing right is +X,
     // and a diagonal is no faster than a straight line.
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->velocity[AXIS_X][judge_row], 0.0f, 1e-5f);
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], JUDGE_DEFAULT_MOVE_SPEED, 1e-5f);
 
     test_simulation_press(&platform, BUTTON_TYPE_D, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->velocity[AXIS_X][judge_row], JUDGE_DEFAULT_MOVE_SPEED, 1e-5f);
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], 0.0f, 1e-5f);
 
     test_simulation_press(&platform, BUTTON_TYPE_S, BUTTON_TYPE_A);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK(actor->velocity[AXIS_X][judge_row] < 0.0f && actor->velocity[AXIS_Y][judge_row] < 0.0f);
     TEST_CHECK_F32(
@@ -770,7 +770,7 @@ test_simulation_control(Population *population)
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 100.0;
     platform.pointer_delta_y = -50.0;
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->velocity[AXIS_Y][judge_row], JUDGE_DEFAULT_MOVE_SPEED, 1e-5f);
     TEST_CHECK_F32(actor->rotation_target[AXIS_Z][judge_row], 90.0f - 100.0f * CAMERA_SENSITIVITY_X, 1e-4f);
@@ -780,13 +780,13 @@ test_simulation_control(Population *population)
     // Pitch is limited.
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_y = -10000.0;
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->rotation_target[AXIS_X][judge_row], CAMERA_PITCH_LIMIT, 0.0f);
 
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_y = 30000.0;
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->rotation_target[AXIS_X][judge_row], -CAMERA_PITCH_LIMIT, 0.0f);
 
@@ -794,39 +794,35 @@ test_simulation_control(Population *population)
     Vec3 before = actor_table_get_rotation_target(actor, judge_row);
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 0.000001;
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->rotation_target[AXIS_Z][judge_row], before.z, 0.0f);
 
     // A jump needs the actor to be grounded and fires on the press only.
     actor->is_grounded[judge_row] = 0;
     test_simulation_press(&platform, BUTTON_TYPE_SPACE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->velocity[AXIS_Z][judge_row], 0.0f, 0.0f);
 
     actor->is_grounded[judge_row] = 1;
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
     test_simulation_press(&platform, BUTTON_TYPE_SPACE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->velocity[AXIS_Z][judge_row], ACTOR_DEFAULT_JUMP_SPEED, 0.0f);
 
     actor->velocity[AXIS_Z][judge_row] = 1.0f;
     test_simulation_press(&platform, BUTTON_TYPE_SPACE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(actor->velocity[AXIS_Z][judge_row], 1.0f, 0.0f);
 
-    // Releasing Tab lets go of the judge, which stops where it stands.
-    test_simulation_press(&platform, BUTTON_TYPE_F, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
-
-    TEST_CHECK_S32(control.actor_id, population->judge_id);
-
+    // Asking for the free camera lets go of the judge, which stops where it stands.
+    is_flying = true;
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
     TEST_CHECK_F32(actor->move_speed[judge_row], 0.0f, 0.0f);
@@ -836,14 +832,14 @@ test_simulation_control(Population *population)
     // direction, and the judge is no longer driven.
     before = control.position;
     test_simulation_press(&platform, BUTTON_TYPE_E, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(control.position.z - before.z, DEBUG_CONTROL_SPEED * FIXED_FRAME_TIME_32, 1e-5f);
     TEST_CHECK_F32(control.position.x, before.x, 1e-5f);
 
     before = control.position;
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(
         vec3_length(vec3_subtract(control.position, before)),
@@ -858,15 +854,14 @@ test_simulation_control(Population *population)
     test_simulation_press(&platform, BUTTON_TYPE_Q, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 10.0;
     before = control.rotation;
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_F32(control.rotation.z, before.z - 10.0f * CAMERA_SENSITIVITY_X, 1e-4f);
 
-    // Tab again takes the judge back and restores its speed.
-    test_simulation_press(&platform, BUTTON_TYPE_F, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    // Leaving it takes the judge back and restores its speed.
+    is_flying = false;
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_S32(control.actor_id, population->judge_id);
     TEST_CHECK_F32(actor->move_speed[judge_row], JUDGE_DEFAULT_MOVE_SPEED, 0.0f);
@@ -875,32 +870,40 @@ test_simulation_control(Population *population)
     // Driving the judge, E and Q say which way it climbs, for as long as they are
     // held, unless the menu holds the player's input.
     test_simulation_press(&platform, BUTTON_TYPE_E, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
     TEST_CHECK_F32(actor->climb_direction[judge_row], 1.0f, 0.0f);
 
     test_simulation_press(&platform, BUTTON_TYPE_Q, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
     TEST_CHECK_F32(actor->climb_direction[judge_row], -1.0f, 0.0f);
 
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
     TEST_CHECK_F32(actor->climb_direction[judge_row], 0.0f, 0.0f);
 
     test_simulation_press(&platform, BUTTON_TYPE_E, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, false);
+    control_update(&control, &platform, population, false, is_flying);
     TEST_CHECK_F32(actor->climb_direction[judge_row], 0.0f, 0.0f);
 
     // Releasing the judge in the middle of a climb leaves it holding still.
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
     TEST_CHECK_F32(actor->climb_direction[judge_row], 1.0f, 0.0f);
 
-    test_simulation_press(&platform, BUTTON_TYPE_F, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    is_flying = true;
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
-    control_update(&control, &platform, population, true);
+    control_update(&control, &platform, population, true, is_flying);
 
     TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
     TEST_CHECK_F32(actor->climb_direction[judge_row], 0.0f, 0.0f);
+
+    // The free camera does not wait for the menu to let go of the input.
+    is_flying = false;
+    control_update(&control, &platform, population, false, is_flying);
+    TEST_CHECK_S32(control.actor_id, population->judge_id);
+
+    is_flying = true;
+    control_update(&control, &platform, population, false, is_flying);
+    TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
 }
 
 // Documented in tests/test.h.

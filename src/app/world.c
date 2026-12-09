@@ -9,6 +9,7 @@
 #include "app/world.h"
 
 #include <assert.h>
+#include <float.h>
 #include <string.h>
 
 #include "app/data/nation.h"
@@ -225,6 +226,82 @@ world_is_solid(const World *world,
     }
 
     return world->cell.block_type[world_cell_coordinate_to_index(x, y, z)] != BLOCK_TYPE_NONE;
+}
+
+// Documented in src/app/world.h.
+f32
+world_cast_ray(const World *world,
+               const Vec3 origin,
+               const Vec3 direction,
+               const f32 max_distance)
+{
+    const f32 start[3] = { origin.x, origin.y, origin.z };
+    const f32 heading[3] = { direction.x, direction.y, direction.z };
+    s32 cell[3];
+    s32 step[3];
+    // Distance along the ray at which it next crosses into a new cell on each axis.
+    f32 next[3];
+    // Distance along the ray between two crossings on each axis.
+    f32 span[3];
+
+    for (s32 axis = 0; axis < 3; ++axis)
+    {
+        cell[axis] = (s32)f32_floor(start[axis]);
+
+        if (heading[axis] > 0.0f)
+        {
+            step[axis] = 1;
+            span[axis] = 1.0f / heading[axis];
+            next[axis] = ((f32)cell[axis] + 1.0f - start[axis]) * span[axis];
+        }
+        else if (heading[axis] < 0.0f)
+        {
+            step[axis] = -1;
+            span[axis] = -1.0f / heading[axis];
+            next[axis] = (start[axis] - (f32)cell[axis]) * span[axis];
+        }
+        else
+        {
+            step[axis] = 0;
+            span[axis] = FLT_MAX;
+            next[axis] = FLT_MAX;
+        }
+    }
+
+    if (world_is_solid(world, cell[0], cell[1], cell[2]))
+    {
+        return 0.0f;
+    }
+
+    for (;;)
+    {
+        s32 axis = 0;
+
+        if (next[1] < next[axis])
+        {
+            axis = 1;
+        }
+
+        if (next[2] < next[axis])
+        {
+            axis = 2;
+        }
+
+        const f32 distance = next[axis];
+
+        if (distance > max_distance)
+        {
+            return max_distance;
+        }
+
+        cell[axis] += step[axis];
+        next[axis] += span[axis];
+
+        if (world_is_solid(world, cell[0], cell[1], cell[2]))
+        {
+            return distance;
+        }
+    }
 }
 
 // Documented in src/app/world.h.

@@ -1,8 +1,13 @@
 // ============================================================================
 // File:    src/app/debug.h
 // Layer:   app
-// Purpose: The debug overlay: line geometry that visualises the area and
-//          link tables on top of the world.
+// Purpose: Debug mode: a control scheme for development, kept apart from the
+//          game. The ~ key enters and leaves it. In it the player still drives the
+//          judge, so its actions can be watched up close, and a command line
+//          turns debug options on and off ("set flying 1"): the free camera, the
+//          overlay lines of the areas and links and of the routes, and the text
+//          that says where the camera is. Nothing here is reached without
+//          DEBUG_TOOLS_ENABLED.
 // ============================================================================
 
 #ifndef APP_DEBUG_H
@@ -36,49 +41,157 @@ typedef struct DebugVertexTable
 } DebugVertexTable;
 
 // ----------------------------------------------------------------------------
+// Constants: debug command line
+// Purpose:   Longest texts of the command line.
+// ----------------------------------------------------------------------------
+// Longest command, with terminator.
+#define DEBUG_COMMAND_CAPACITY 64
+// Longest answer to a command, with terminator.
+#define DEBUG_REPLY_CAPACITY 96
+
+// ----------------------------------------------------------------------------
+// Enum:    DebugOption
+// Purpose: The options of debug mode. Key of DEBUG_OPTION_TABLE and Debug.option.
+// ----------------------------------------------------------------------------
+typedef enum DebugOption
+{
+    // Let go of the judge and fly the camera freely.
+    DEBUG_OPTION_FLYING,
+    // Draw the outlines of the areas and links.
+    DEBUG_OPTION_AREAS,
+    // Draw the routes agents are walking.
+    DEBUG_OPTION_ROUTES,
+    // Show where the camera is, at the top left of the screen.
+    DEBUG_OPTION_INFO,
+    // Number of options.
+    DEBUG_OPTION_COUNT
+} DebugOption;
+
+// ----------------------------------------------------------------------------
+// Record:  DebugOptionRecord
+// Purpose: Row type of DEBUG_OPTION_TABLE.
+// ----------------------------------------------------------------------------
+typedef struct DebugOptionRecord
+{
+    // Name the command line knows the option by.
+    const char *name;
+    // Non-zero when the option is on when the game starts.
+    u8 is_on_at_start;
+} DebugOptionRecord;
+
+// ----------------------------------------------------------------------------
+// Reference: DEBUG_OPTION_TABLE
+// Purpose:   The options of debug mode. Adding an option is adding a row.
+// Key:       DebugOption
+// Order:     rows in DebugOption order, which is the order "list" reports them in
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+extern const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT];
+
+// ----------------------------------------------------------------------------
 // State:   Debug
-// Purpose: State of the debug overlay.
+// Purpose: State of debug mode and of its overlay.
 // ----------------------------------------------------------------------------
 typedef struct Debug
 {
     DebugVertexTable line;          // The lines of the overlay.
     s32 static_row_count;           // Rows of line that debug_init filled and debug_update keeps.
-    // Non-zero while the debug text and lines are shown.
+    // Non-zero while in debug mode.
     int is_visible;
+    // Non-zero for each option that is on, keyed by DebugOption. Options keep
+    // their setting while debug mode is left, but act only in it.
+    u8 option[DEBUG_OPTION_COUNT];
+    // Non-zero while a command is being typed; the player's other input waits.
+    int is_typing;
+    // The command typed so far, null-terminated UTF-8.
+    char command[DEBUG_COMMAND_CAPACITY];
+    // What the last command answered, null-terminated UTF-8.
+    char reply[DEBUG_REPLY_CAPACITY];
 } Debug;
 
 // ----------------------------------------------------------------------------
 // Function: debug_init
-// Purpose:  Builds the overlay: when DEBUG_SHOW_AREAS is set, a red box
-//           around every area of the floors listed in DEBUG_FLOOR_TABLE and
-//           a cyan box at every link that touches such an area.
+// Purpose:  Starts debug mode left, with every option as DEBUG_OPTION_TABLE
+//           says, and builds the overlay of the areas: a red box around every
+//           area of the floors listed in DEBUG_FLOOR_TABLE and a cyan box at every
+//           link that touches such an area.
 // Params:   debug - debug state to fill
 //           world - world whose areas and links are visualised
 // Returns:  nothing
 // Reads:    world.area, world.link, world.area_floor_index,
 //           world.area_link_index
-// Writes:   debug.line, debug.is_visible
+// Writes:   debug
 // ----------------------------------------------------------------------------
 void debug_init(Debug *debug,
                 const World *world);
 
 // ----------------------------------------------------------------------------
-// Function: debug_update_visibility
-// Purpose:  Shows or hides the debug text and lines when the ~ key is pressed.
-//           Holding the key changes them only once.
-// Params:   debug    - debug state
-//           platform - source of the button state
+// Function: debug_update_input
+// Purpose:  Runs one frame of debug mode's own input. The ~ key enters or leaves
+//           debug mode, and leaving stops any typing. In debug mode Enter starts
+//           typing a command, unless can_start_typing is false; while typing, the frame's text is added (without ~
+//           or `), Backspace deletes, Enter runs the command and stops typing, and
+//           Escape stops typing without running it. Does nothing without
+//           DEBUG_TOOLS_ENABLED.
+// Params:   debug            - debug state
+//           platform         - source of the buttons and the typed text
+//           can_start_typing - false while the command line is not shown, as
+//                              when the menu is open
 // Returns:  nothing
-// Reads:    platform: BUTTON_TYPE_GRAVE
-// Writes:   debug.is_visible
+// Reads:    platform: BUTTON_TYPE_GRAVE, BUTTON_TYPE_RETURN, BUTTON_TYPE_ESCAPE,
+//           text, text_backspace_count
+// Writes:   debug.is_visible, debug.is_typing, debug.command, debug.option,
+//           debug.reply
+// Notes:    Typed text arrives a frame after typing starts, once the caller has
+//           turned the platform's text input on (platform_set_text_input).
 // ----------------------------------------------------------------------------
-void debug_update_visibility(Debug *debug,
-                             const Platform *platform);
+void debug_update_input(Debug *debug,
+                        const Platform *platform,
+                        int can_start_typing);
+
+// ----------------------------------------------------------------------------
+// Function: debug_run_command
+// Purpose:  Carries out one command and answers it in debug.reply:
+//           "set <option> 0|1" turns an option off or on, "list" reports every
+//           option, "help" names the commands. Words are separated by spaces and
+//           are not case sensitive; an empty command does nothing.
+// Params:   debug   - debug state
+//           command - the command
+// Returns:  nothing
+// Reads:    DEBUG_OPTION_TABLE
+// Writes:   debug.option, debug.reply
+// ----------------------------------------------------------------------------
+void debug_run_command(Debug *debug,
+                       const char *command);
+
+// ----------------------------------------------------------------------------
+// Function: debug_option_is_active
+// Purpose:  Tests whether an option acts now: in debug mode, with it turned on.
+// Params:   debug  - debug state
+//           option - option to test
+// Returns:  true when it acts.
+// Reads:    debug.is_visible, debug.option
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int debug_option_is_active(const Debug *debug,
+                           DebugOption option);
+
+// ----------------------------------------------------------------------------
+// Function: debug_get_first_line_row
+// Purpose:  Finds where the lines to draw start: at the first row while the areas
+//           option acts, else after the lines of the areas.
+// Params:   debug - debug state
+// Returns:  The first row of debug.line to draw; rows from it to row_count are
+//           drawn.
+// Reads:    debug.static_row_count, debug.is_visible, debug.option
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 debug_get_first_line_row(const Debug *debug);
 
 // ----------------------------------------------------------------------------
 // Function: debug_update
-// Purpose:  Rebuilds the route lines for this frame. When DEBUG_SHOW_ROUTES is
-//           set, every route in progress is drawn through the waypoints its
+// Purpose:  Rebuilds the route lines for this frame. While the routes option acts,
+//           every route in progress is drawn through the waypoints its
 //           actor really follows: yellow straight lines for walking, green for
 //           floor changes, and a magenta box at its goal.
 // Params:   debug      - debug state

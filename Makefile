@@ -35,6 +35,7 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/core/geometry/matrix.c			\
 	src/core/geometry/bounds.c			\
 	src/core/geometry/interpolation.c	\
+	src/core/geometry/ray.c				\
 	src/app/data/actor_reference.c		\
 	src/app/data/block_reference.c		\
 	src/app/data/direction.c			\
@@ -46,6 +47,7 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/data/need.c					\
 	src/app/data/ship.c					\
 	src/app/data/message.c				\
+	src/app/data/dialog.c				\
 	src/app/data/ladder.c				\
 	src/app/data/blueprint.c			\
 	src/app/data/nation.c				\
@@ -65,6 +67,7 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/action.c					\
 	src/platform/platform.c				\
 	src/app/control.c					\
+	src/app/interact.c					\
 	src/app/menu.c						\
 	src/app/screen.c					\
 	src/app/debug.c						\

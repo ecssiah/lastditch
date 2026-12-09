@@ -11,6 +11,7 @@
 #include "app/data/actor.h"
 #include "app/data/task.h"
 #include "app/data/constants.h"
+#include "app/data/dialog.h"
 #include "app/data/item.h"
 #include "app/data/message.h"
 #include "app/data/nation.h"
@@ -46,6 +47,8 @@ typedef struct Population
     ShipTable ship;
     // What the game has told the player lately.
     MessageTable message;
+    // What an actor last said to the player's judge, while the conversation lasts.
+    Dialog dialog;
     // Parameter of the Scavenge rule: the lowest floor each nation's agents go to.
     s32 nation_scavenge_floor[NATION_TYPE_COUNT];
     // Rations in each nation's storage block.
@@ -65,11 +68,42 @@ typedef struct Population
 } Population;
 
 // ----------------------------------------------------------------------------
+// Reference: SPECIALIZATION_HAT
+// Purpose:   What an agent of each class wears on its head, so that its class can
+//            be seen: a cap for a soldier, a merchant's cap for a dealer, a wrap for
+//            one of the faith.
+// Key:       SpecializationType
+// Order:     rows in SpecializationType order
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+extern const ItemType SPECIALIZATION_HAT[SPECIALIZATION_COUNT];
+
+// ----------------------------------------------------------------------------
+// Function: population_set_specialization
+// Purpose:  Gives an agent a class, or takes its class away, and changes its hat to
+//           match: the hat of its old class comes off, and that of its new one, if
+//           it has one, goes on. Every change of class goes through here, so an
+//           agent always wears the hat of its class.
+// Params:   population     - population database
+//           actor_row      - row of the agent in the actor table
+//           specialization - its new class, or SPECIALIZATION_NONE
+// Returns:  nothing
+// Reads:    SPECIALIZATION_HAT, actor.actor_id
+// Writes:   actor.specialization, population.equipment
+// Notes:    Only what is worn on the head as a class hat is taken off, so a judge's
+//           crown is never lost this way.
+// ----------------------------------------------------------------------------
+void population_set_specialization(Population *population,
+                                   s32 actor_row,
+                                   SpecializationType specialization);
+
+// ----------------------------------------------------------------------------
 // Function: population_init
 // Purpose:  Spawns the initial population: the player's judge, then
 //           INITIAL_POPULATION_SIZE agents around each nation's home, in
 //           NATION_SPAWN_ORDER order, then the other nations' judges. Sets up each
-//           nation's ship, its agents' split, its store and its lowest floor.
+//           nation's ship, its agents' split, each with the hat of its class, its
+//           store and its lowest floor.
 // Params:   population - population to fill; must be zero-initialised
 // Returns:  nothing
 // Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, NATION_TYPE_NAME,

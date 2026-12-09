@@ -459,6 +459,10 @@ test_navigation_waypoints(const World *world)
 
     memset(&population, 0, sizeof(population));
     memset(&debug, 0, sizeof(debug));
+
+    // Routes are drawn only in debug mode with their option on.
+    debug.is_visible = true;
+    debug.option[DEBUG_OPTION_ROUTES] = true;
     random_seed(&population.random, POPULATION_SEED);
 
     // A long open line across the roof, through several areas.
@@ -758,6 +762,10 @@ test_navigation_wander(World *world)
 
     memset(&population, 0, sizeof(population));
     memset(&debug, 0, sizeof(debug));
+
+    // Routes are drawn only in debug mode with their option on.
+    debug.is_visible = true;
+    debug.option[DEBUG_OPTION_ROUTES] = true;
     population_init(&population);
     // These checks follow one nation; the other judges keep theirs at home.
     memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));

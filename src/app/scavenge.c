@@ -18,13 +18,18 @@
 // Constants: scavenging
 // Purpose:   Tuning private to the behavior.
 // ----------------------------------------------------------------------------
-#define SCAVENGE_LINE_SAMPLE_STEP 0.25f     // Distance between the samples of a line of sight.
+// Distance between the samples of a line of sight.
+#define SCAVENGE_LINE_SAMPLE_STEP 0.25f
 // Shortest shot, along its longer axis, that gives an agent somewhere to walk.
 #define SCAVENGE_GOAL_DISTANCE_MIN 2
-#define STASH_BACK_DEPTH 84                 // Distance of the back row of stash spots from the world center.
-#define STASH_FIRST_ALONG (-11)             // Position of the first spot of each row along the temple.
-#define STASH_SPACING 2                     // Distance between stash spots; the lanes between them stay walkable.
-#define TEMPLE_ENTRANCE_DEPTH 69            // Distance from the world center of the cell an agent enters its temple through.
+// Distance of the back row of stash spots from the world center.
+#define STASH_BACK_DEPTH 84
+// Position of the first spot of each row along the temple.
+#define STASH_FIRST_ALONG (-11)
+// Distance between stash spots; the lanes between them stay walkable.
+#define STASH_SPACING 2
+// Distance from the world center of the cell an agent enters its temple through.
+#define TEMPLE_ENTRANCE_DEPTH 69
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_choose_floor

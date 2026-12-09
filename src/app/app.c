@@ -8,6 +8,7 @@
 #include "app/app.h"
 
 #include "app/data/constants.h"
+#include "app/interact.h"
 #include "app/rule.h"
 #include "core/log.h"
 
@@ -47,7 +48,23 @@ app_update(App *app)
         app->simulation_time -= FIXED_FRAME_TIME_64;
     }
 
-    menu_update(&app->menu, &app->platform);
+    Debug *debug = &app->render.debug;
+
+    // Debug mode's own keys come first: while a command is being typed, the
+    // menu, the judge and interaction take none of the keys.
+    debug_update_input(debug, &app->platform, !app->menu.is_open);
+    platform_set_text_input(&app->platform, debug->is_typing);
+
+    if (debug->is_typing)
+    {
+        app->menu.action = MENU_ACTION_NONE;
+    }
+    else
+    {
+        menu_update(&app->menu, &app->platform);
+    }
+
+    const int input_enabled = !app->menu.is_open && !debug->is_typing;
 
     // The cursor is free exactly while the menu is open.
     platform_set_pointer_captured(&app->platform, !app->menu.is_open);
@@ -108,9 +125,9 @@ app_update(App *app)
             break;
     }
 
-    debug_update_visibility(&app->render.debug, &app->platform);
-
-    control_update(&app->control, &app->platform, &app->population, !app->menu.is_open);
+    // The free camera is a debug option: debug mode alone keeps the judge in hand.
+    control_update(&app->control, &app->platform, &app->population, input_enabled, debug_option_is_active(debug, DEBUG_OPTION_FLYING));
+    interact_update(&app->world, &app->population, &app->control, &app->platform, input_enabled);
     render_update(&app->render, &app->control, &app->menu, &app->world, &app->population);
 }
 

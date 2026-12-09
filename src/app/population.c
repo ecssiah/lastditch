@@ -22,9 +22,50 @@
 // Height above a nation's home at which its judge starts falling.
 #define POPULATION_JUDGE_DROP 1
 
+const ItemType SPECIALIZATION_HAT[SPECIALIZATION_COUNT] =
+{
+    ITEM_TYPE_MILITARY_CAP,
+    ITEM_TYPE_HEAD_WRAP,
+    ITEM_TYPE_MERCHANT_CAP
+};
+
+// Documented in src/app/population.h.
+void
+population_set_specialization(Population *population,
+                              const s32 actor_row,
+                              const SpecializationType specialization)
+{
+    ActorTable *actor = &population->actor;
+    EquipmentTable *equipment = &population->equipment;
+    const s32 equipment_row = equipment_table_find_row(equipment, actor->actor_id[actor_row]);
+
+    actor->specialization[actor_row] = (u8)specialization;
+
+    if (equipment_row == TABLE_ROW_NONE)
+    {
+        return;
+    }
+
+    const Item *worn = equipment_table_get_worn(equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
+
+    for (s32 kind = 0; kind < SPECIALIZATION_COUNT && worn != NULL; ++kind)
+    {
+        if (worn->type == SPECIALIZATION_HAT[kind])
+        {
+            equipment_table_take_off(equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
+            worn = NULL;
+        }
+    }
+
+    if (specialization < SPECIALIZATION_COUNT)
+    {
+        equipment_table_wear(equipment, equipment_row, item_make(SPECIALIZATION_HAT[specialization], 1.0f, 1.0f));
+    }
+}
+
 // ----------------------------------------------------------------------------
 // Function: population_init_judge
-// Purpose:  Inserts a judge above the roof, wearing the judge hat of its nation.
+// Purpose:  Inserts a judge above the roof, wearing the crown of its nation.
 // Params:   population  - population to extend
 //           nation_type - nation the judge rules
 //           position    - where the judge starts
@@ -60,7 +101,7 @@ population_init_judge(Population *population,
     inventory_table_insert(&population->inventory, judge.actor_id);
 
     s32 equipment_row = equipment_table_insert(&population->equipment, judge.actor_id);
-    equipment_table_wear(&population->equipment, equipment_row, item_make_judge_hat(judge.nation_type));
+    equipment_table_wear(&population->equipment, equipment_row, item_make_judge_crown(judge.nation_type));
 
     LOG_INFO(
         "Generated %s judge, ID: %i, at (%.1f %.1f %.1f)",
@@ -123,7 +164,7 @@ population_init_nation_judges(Population *population)
 // Params:   population - population to edit; its agents are already in place
 // Returns:  nothing
 // Reads:    JUDGE_TEMPERAMENT_TABLE, actor.actor_type, actor.nation_type
-// Writes:   actor.specialization
+// Writes:   actor.specialization, population.equipment: each agent's hat
 // ----------------------------------------------------------------------------
 static void
 population_init_specializations(Population *population)
@@ -147,7 +188,7 @@ population_init_specializations(Population *population)
 
             if (first < count)
             {
-                actor->specialization[row] = (u8)kind;
+                population_set_specialization(population, row, (SpecializationType)kind);
                 break;
             }
 

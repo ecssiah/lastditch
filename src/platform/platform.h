@@ -26,7 +26,9 @@
 // Purpose:   Fixed sizes of the platform's reference tables.
 // ----------------------------------------------------------------------------
 // Rows of PLATFORM_KEY_BINDING_TABLE.
-#define PLATFORM_KEY_BINDING_COUNT 14
+#define PLATFORM_KEY_BINDING_COUNT 16
+// Longest text typed in one frame, with terminator.
+#define PLATFORM_TEXT_CAPACITY 64
 #define PLATFORM_MOUSE_BINDING_COUNT 3      // Rows of PLATFORM_MOUSE_BINDING_TABLE.
 
 // ----------------------------------------------------------------------------
@@ -40,22 +42,28 @@ typedef enum ButtonType
     BUTTON_TYPE_NONE,               // No button; physical inputs without a binding map here.
     BUTTON_TYPE_A,                  // Strafe left.
     BUTTON_TYPE_D,                  // Strafe right.
-    BUTTON_TYPE_E,                  // Fly up (free camera).
-    BUTTON_TYPE_ESCAPE,             // Quit.
+    // Climb up a ladder; fly up with the free camera.
+    BUTTON_TYPE_E,
+    // Quit, or stop typing while text is being typed.
+    BUTTON_TYPE_ESCAPE,
     BUTTON_TYPE_MOUSE_1,            // Left mouse button.
     BUTTON_TYPE_MOUSE_2,            // Right mouse button.
     BUTTON_TYPE_MOUSE_3,            // Middle mouse button.
     BUTTON_TYPE_S,                  // Move backward.
     BUTTON_TYPE_SPACE,              // Jump.
     BUTTON_TYPE_TAB,                // Open or close the primary menu.
-    BUTTON_TYPE_F,                  // Toggle between the judge and the free camera.
+    // Interact with what the judge is looking at.
+    BUTTON_TYPE_F,
     BUTTON_TYPE_1,                  // First page of the primary menu.
     BUTTON_TYPE_2,                  // Second page of the primary menu.
     BUTTON_TYPE_3,                  // Third page of the primary menu.
-    BUTTON_TYPE_Q,                  // Fly down (free camera).
+    // Climb down a ladder; fly down with the free camera.
+    BUTTON_TYPE_Q,
     BUTTON_TYPE_W,                  // Move forward.
-    // Show or hide the debug text and lines.
+    // Debug only: enter or leave debug mode.
     BUTTON_TYPE_GRAVE,
+    // Start typing a debug command, or run the one typed. Both Enter keys.
+    BUTTON_TYPE_RETURN,
     BUTTON_TYPE_COUNT               // Number of buttons.
 } ButtonType;
 
@@ -122,6 +130,13 @@ typedef struct Platform
     int ignore_pointer_delta;                   // True to discard this frame's pointer motion (after a focus change).
     u8 button_current[BUTTON_TYPE_COUNT];       // Non-zero while the button is held, this frame; keyed by ButtonType.
     u8 button_previous[BUTTON_TYPE_COUNT];      // The same state as of the previous frame; keyed by ButtonType.
+    // Non-zero while the window takes typed text, set by platform_set_text_input.
+    int is_text_input;
+    // Text typed this frame while is_text_input is set, null-terminated UTF-8.
+    char text[PLATFORM_TEXT_CAPACITY];
+    // Times Backspace went down this frame while is_text_input is set, counting
+    // the repeats of a held key.
+    s32 text_backspace_count;
 } Platform;
 
 // ----------------------------------------------------------------------------
@@ -172,6 +187,21 @@ void platform_begin_frame(Platform *platform);
 // ----------------------------------------------------------------------------
 void platform_set_pointer_captured(Platform *platform,
                                    int captured);
+
+// ----------------------------------------------------------------------------
+// Function: platform_set_text_input
+// Purpose:  Starts or stops taking typed text. While it is taken, each frame's
+//           text and backspaces are kept in platform.text and
+//           platform.text_backspace_count, and Escape no longer quits.
+// Params:   platform - platform state
+//           is_on    - true to take typed text
+// Returns:  nothing
+// Reads:    platform.is_text_input, platform.window
+// Writes:   platform.is_text_input; the window's text input
+// Notes:    Does nothing when the state does not change.
+// ----------------------------------------------------------------------------
+void platform_set_text_input(Platform *platform,
+                             int is_on);
 
 // ----------------------------------------------------------------------------
 // Function: platform_request_quit

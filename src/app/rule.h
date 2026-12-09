@@ -125,7 +125,7 @@ s32 rule_count_specialization(const struct Population *population,
 //           specialization - specialization to give
 // Returns:  false, changing nothing, when no agent is unassigned.
 // Reads:    population.tasks, actor.nation_type, actor.specialization
-// Writes:   actor.specialization; see task_interrupt
+// Writes:   actor.specialization and the agent's hat; see task_interrupt
 // ----------------------------------------------------------------------------
 int rule_add_specialization(struct World *world,
                             struct Population *population,
@@ -142,7 +142,7 @@ int rule_add_specialization(struct World *world,
 //           specialization - specialization to take
 // Returns:  false, changing nothing, when no agent has it.
 // Reads:    population.tasks, actor.nation_type, actor.specialization
-// Writes:   actor.specialization; see task_interrupt
+// Writes:   actor.specialization and the agent's hat; see task_interrupt
 // ----------------------------------------------------------------------------
 int rule_remove_specialization(struct World *world,
                                struct Population *population,

@@ -10,6 +10,7 @@
 #define APP_SCREEN_H
 
 #include "app/control.h"
+#include "app/debug.h"
 #include "app/menu.h"
 #include "core/color.h"
 #include "core/types.h"
@@ -60,6 +61,29 @@ typedef struct ScreenPanelTable
 } ScreenPanelTable;
 
 // ----------------------------------------------------------------------------
+// Constants: text estimate
+// Purpose:   How big text is taken to be when the screen has no way to measure it,
+//            as in the tests: generous, so that panels sized by it hold their text.
+// ----------------------------------------------------------------------------
+// Width of each byte of a label, in screen pixels.
+#define SCREEN_TEXT_ESTIMATE_WIDTH 14.0f
+// Height of a line of text, in screen pixels.
+#define SCREEN_TEXT_ESTIMATE_HEIGHT 34.0f
+
+// ----------------------------------------------------------------------------
+// Type:    ScreenMeasureTextFunction
+// Purpose: Signature of the function that finds how big a label is drawn.
+// Params:  context - what the function was given along with it (the font)
+//          text    - the label text
+//          width   - receives the width, in screen pixels
+//          height  - receives the height of a line, in screen pixels
+// ----------------------------------------------------------------------------
+typedef void (*ScreenMeasureTextFunction)(const void *context,
+                                          const char *text,
+                                          f32 *width,
+                                          f32 *height);
+
+// ----------------------------------------------------------------------------
 // State:   Screen
 // Purpose: State of the heads-up display.
 // ----------------------------------------------------------------------------
@@ -67,26 +91,51 @@ typedef struct Screen
 {
     ScreenLabelTable label;         // The labels to draw this frame.
     ScreenPanelTable panel;         // The panels to draw this frame.
+    // Finds how big a label is drawn, so that panels fit what they hold; set by the
+    // renderer to measure with its font. NULL measures with the text estimate.
+    ScreenMeasureTextFunction measure_text;
+    // Passed to measure_text.
+    const void *measure_context;
 } Screen;
+
+// ----------------------------------------------------------------------------
+// Function: screen_measure_text
+// Purpose:  Finds how big a label is drawn.
+// Params:   screen - screen state
+//           text   - the label text
+//           width  - receives the width, in screen pixels
+//           height - receives the height of a line, in screen pixels
+// Returns:  nothing
+// Reads:    screen.measure_text, screen.measure_context
+// Writes:   width, height
+// ----------------------------------------------------------------------------
+void screen_measure_text(const Screen *screen,
+                         const char *text,
+                         f32 *width,
+                         f32 *height);
 
 // ----------------------------------------------------------------------------
 // Function: screen_update
 // Purpose:  Rebuilds the labels and panels for this frame: while the menu is
-//           open, its panels, tabs and current page; otherwise, if the debug
-//           text is shown, the camera position and the cell, sector and floor
-//           that contain it. The player's messages are always shown, at the bottom
+//           open, its panels, tabs and current page; otherwise the dialog, if
+//           the judge is in a conversation, and, if the debug text is shown, the
+//           camera position and the cell, sector and floor that contain it.
+//           In debug mode the command line is shown at the bottom left, unless
+//           the menu is open and no command is being typed. The player's messages are always shown, at the bottom
 //           right of the screen, newest lowest.
 // Params:   screen - screen state
 //           control - source of the camera position
 //           menu    - state of the primary menu
-//           population - source of the rule of the judge's nation, and of what
-//                        the judge wears and carries
+//           population - source of the rule of the judge's nation, of what
+//                        the judge wears and carries, and of the dialog
 //           width   - width of the screen, in pixels
 //           height  - height of the screen, in pixels
-//           show_debug_info - whether the debug text is shown
+//           debug   - debug mode, for its command line and the info option;
+//                     NULL draws nothing of it
 // Returns:  nothing
 // Reads:    control.position; menu; MENU_PAGE_TABLE; population.nation_rule,
-//           population.equipment, population.inventory, population.message
+//           population.equipment, population.inventory, population.message,
+//           population.dialog; debug
 // Writes:   screen.label, screen.panel
 // ----------------------------------------------------------------------------
 void screen_update(Screen *screen,
@@ -95,6 +144,6 @@ void screen_update(Screen *screen,
                    const Population *population,
                    f32 width,
                    f32 height,
-                   int show_debug_info);
+                   const Debug *debug);
 
 #endif

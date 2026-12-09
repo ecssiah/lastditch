@@ -8,8 +8,25 @@
 
 #include <string.h>
 
+#include <SDL3/SDL_stdinc.h>
+
 #include "app/data/constants.h"
 #include "core/table.h"
+
+// ----------------------------------------------------------------------------
+// Constants: debug command words
+// Purpose:   Most words a command is split into.
+// ----------------------------------------------------------------------------
+#define DEBUG_COMMAND_WORD_MAX 4
+
+const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
+{
+    // name      on at start
+    { "flying",  0 },
+    { "areas",   1 },
+    { "routes",  1 },
+    { "info",    1 }
+};
 
 // ----------------------------------------------------------------------------
 // Constants: debug overlay size
@@ -123,11 +140,14 @@ debug_init(Debug *debug,
     const AreaTable *area = &world->area;
     const LinkTable *link = &world->link;
 
-    debug->is_visible = DEBUG_VISIBLE_AT_START;
+    debug->is_visible = DEBUG_TOOLS_ENABLED && DEBUG_VISIBLE_AT_START;
+    debug->is_typing = false;
+    debug->command[0] = '\0';
+    debug->reply[0] = '\0';
 
-    if (!DEBUG_SHOW_AREAS)
+    for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
     {
-        return;
+        debug->option[option] = DEBUG_OPTION_TABLE[option].is_on_at_start;
     }
 
     for (s32 floor_row = 0; floor_row < DEBUG_FLOOR_COUNT; ++floor_row)
@@ -258,15 +278,252 @@ debug_add_route(Debug *debug,
     );
 }
 
+// ----------------------------------------------------------------------------
+// Function: debug_split_command
+// Purpose:  Splits a command into the words between its spaces.
+// Params:   text       - copy of the command; spaces in it are overwritten
+//           word       - receives the start of each word, inside text
+// Returns:  The number of words, at most DEBUG_COMMAND_WORD_MAX; words past that
+//           are left in the last.
+// Reads:    text
+// Writes:   text, word
+// ----------------------------------------------------------------------------
+static s32
+debug_split_command(char *text,
+                    char *word[DEBUG_COMMAND_WORD_MAX])
+{
+    s32 count = 0;
+    char *cursor = text;
+
+    while (*cursor != '\0' && count < DEBUG_COMMAND_WORD_MAX)
+    {
+        while (*cursor == ' ')
+        {
+            ++cursor;
+        }
+
+        if (*cursor == '\0')
+        {
+            break;
+        }
+
+        word[count] = cursor;
+        ++count;
+
+        while (*cursor != '\0' && *cursor != ' ')
+        {
+            ++cursor;
+        }
+
+        if (*cursor == ' ' && count < DEBUG_COMMAND_WORD_MAX)
+        {
+            *cursor = '\0';
+            ++cursor;
+        }
+    }
+
+    return count;
+}
+
+// ----------------------------------------------------------------------------
+// Function: debug_find_option
+// Purpose:  Looks an option up by name.
+// Params:   name - name of the option, in any case
+// Returns:  The option, or DEBUG_OPTION_COUNT when there is none by that name.
+// Reads:    DEBUG_OPTION_TABLE
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static DebugOption
+debug_find_option(const char *name)
+{
+    for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
+    {
+        if (SDL_strcasecmp(name, DEBUG_OPTION_TABLE[option].name) == 0)
+        {
+            return (DebugOption)option;
+        }
+    }
+
+    return DEBUG_OPTION_COUNT;
+}
+
 // Documented in src/app/debug.h.
 void
-debug_update_visibility(Debug *debug,
-                        const Platform *platform)
+debug_run_command(Debug *debug,
+                  const char *command)
 {
+    char text[DEBUG_COMMAND_CAPACITY];
+    char *word[DEBUG_COMMAND_WORD_MAX];
+
+    SDL_strlcpy(text, command, sizeof(text));
+
+    const s32 word_count = debug_split_command(text, word);
+
+    if (word_count == 0)
+    {
+        return;
+    }
+
+    if (SDL_strcasecmp(word[0], "set") == 0)
+    {
+        if (word_count != 3)
+        {
+            SDL_strlcpy(debug->reply, "Usage: set <option> 0|1", sizeof(debug->reply));
+
+            return;
+        }
+
+        const DebugOption option = debug_find_option(word[1]);
+
+        if (option == DEBUG_OPTION_COUNT)
+        {
+            SDL_snprintf(debug->reply, sizeof(debug->reply), "Unknown option: %s", word[1]);
+
+            return;
+        }
+
+        if (SDL_strcmp(word[2], "0") != 0 && SDL_strcmp(word[2], "1") != 0)
+        {
+            SDL_snprintf(debug->reply, sizeof(debug->reply), "Use 0 or 1: set %s 1", DEBUG_OPTION_TABLE[option].name);
+
+            return;
+        }
+
+        debug->option[option] = word[2][0] == '1';
+
+        SDL_snprintf(debug->reply, sizeof(debug->reply), "%s %d", DEBUG_OPTION_TABLE[option].name, (int)debug->option[option]);
+
+        return;
+    }
+
+    if (SDL_strcasecmp(word[0], "list") == 0 && word_count == 1)
+    {
+        debug->reply[0] = '\0';
+
+        for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
+        {
+            char entry[DEBUG_REPLY_CAPACITY];
+
+            SDL_snprintf(entry, sizeof(entry), "%s%s %d", option > 0 ? "  " : "", DEBUG_OPTION_TABLE[option].name, (int)debug->option[option]);
+            SDL_strlcat(debug->reply, entry, sizeof(debug->reply));
+        }
+
+        return;
+    }
+
+    if (SDL_strcasecmp(word[0], "help") == 0 && word_count == 1)
+    {
+        SDL_strlcpy(debug->reply, "Commands: set <option> 0|1, list, help", sizeof(debug->reply));
+
+        return;
+    }
+
+    SDL_snprintf(debug->reply, sizeof(debug->reply), "Unknown command: %s", word[0]);
+}
+
+// ----------------------------------------------------------------------------
+// Function: debug_type
+// Purpose:  Adds a frame's typing to the command: deletes a character for each
+//           backspace, then appends the text, leaving out ~ and `, the key that
+//           leaves debug mode.
+// Params:   debug    - debug state
+//           platform - source of the typed text
+// Returns:  nothing
+// Reads:    platform.text, platform.text_backspace_count
+// Writes:   debug.command
+// Notes:    A backspace deletes one byte, so the command is best typed in ASCII.
+// ----------------------------------------------------------------------------
+static void
+debug_type(Debug *debug,
+           const Platform *platform)
+{
+    size_t length = SDL_strlen(debug->command);
+
+    for (s32 count = 0; count < platform->text_backspace_count && length > 0; ++count)
+    {
+        --length;
+    }
+
+    for (const char *cursor = platform->text; *cursor != '\0' && length + 1 < DEBUG_COMMAND_CAPACITY; ++cursor)
+    {
+        if (*cursor != '~' && *cursor != '`')
+        {
+            debug->command[length] = *cursor;
+            ++length;
+        }
+    }
+
+    debug->command[length] = '\0';
+}
+
+// Documented in src/app/debug.h.
+void
+debug_update_input(Debug *debug,
+                   const Platform *platform,
+                   const int can_start_typing)
+{
+    if (!DEBUG_TOOLS_ENABLED)
+    {
+        return;
+    }
+
     if (platform_button_is_pressed(platform, BUTTON_TYPE_GRAVE))
     {
         debug->is_visible = !debug->is_visible;
+        debug->is_typing = false;
+        debug->command[0] = '\0';
+
+        return;
     }
+
+    if (!debug->is_visible)
+    {
+        return;
+    }
+
+    if (!debug->is_typing)
+    {
+        if (can_start_typing && platform_button_is_pressed(platform, BUTTON_TYPE_RETURN))
+        {
+            debug->is_typing = true;
+            debug->command[0] = '\0';
+        }
+
+        return;
+    }
+
+    if (platform_button_is_pressed(platform, BUTTON_TYPE_ESCAPE))
+    {
+        debug->is_typing = false;
+        debug->command[0] = '\0';
+
+        return;
+    }
+
+    debug_type(debug, platform);
+
+    if (platform_button_is_pressed(platform, BUTTON_TYPE_RETURN))
+    {
+        debug_run_command(debug, debug->command);
+
+        debug->is_typing = false;
+        debug->command[0] = '\0';
+    }
+}
+
+// Documented in src/app/debug.h.
+int
+debug_option_is_active(const Debug *debug,
+                       const DebugOption option)
+{
+    return DEBUG_TOOLS_ENABLED && debug->is_visible && debug->option[option];
+}
+
+// Documented in src/app/debug.h.
+s32
+debug_get_first_line_row(const Debug *debug)
+{
+    return debug_option_is_active(debug, DEBUG_OPTION_AREAS) ? 0 : debug->static_row_count;
 }
 
 // Documented in src/app/debug.h.
@@ -278,7 +535,7 @@ debug_update(Debug *debug,
 
     debug->line.row_count = debug->static_row_count;
 
-    if (!DEBUG_SHOW_ROUTES)
+    if (!debug_option_is_active(debug, DEBUG_OPTION_ROUTES))
     {
         return;
     }

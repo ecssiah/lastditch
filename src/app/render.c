@@ -1114,6 +1114,37 @@ render_init_model_render(Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_measure_text
+// Purpose:  Finds how big a label is drawn in the heads-up display font: the
+//           screen's ScreenMeasureTextFunction.
+// Params:   context - the font
+//           text    - the label text
+//           width   - receives the width, in pixels
+//           height  - receives the height of a line, in pixels
+// Returns:  nothing
+// Reads:    the font
+// Writes:   width, height
+// ----------------------------------------------------------------------------
+static void
+render_measure_text(const void *context,
+                    const char *text,
+                    f32 *width,
+                    f32 *height)
+{
+    TTF_Font *font = (TTF_Font *)context;
+    int text_width = 0;
+    int text_height = 0;
+
+    if (text[0] != '\0' && !TTF_GetStringSize(font, text, 0, &text_width, &text_height))
+    {
+        LOG_ERROR("Failed to measure SDL_ttf text: %s", SDL_GetError());
+    }
+
+    *width = (f32)text_width;
+    *height = (f32)TTF_GetFontHeight(font);
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_init_text_render
 // Purpose:  Starts SDL_ttf, opens the heads-up display font and creates
 //           the GPU text engine.
@@ -2079,6 +2110,10 @@ render_init(Render *render,
     render_init_model_render(render, platform);
     render_init_text_render(render, platform);
 
+    // Panels around text are sized by the font the text is drawn in.
+    render->screen.measure_text = render_measure_text;
+    render->screen.measure_context = render->text_context.font;
+
     debug_init(&render->debug, world);
 
     LOG_INFO("RENDER INIT");
@@ -2096,7 +2131,7 @@ render_update(Render *render,
     Uint32 width = 0;
     Uint32 height = 0;
 
-    screen_update(&render->screen, control, menu, population, (f32)render->drawable_width, (f32)render->drawable_height, render->debug.is_visible);
+    screen_update(&render->screen, control, menu, population, (f32)render->drawable_width, (f32)render->drawable_height, &render->debug);
 
     if (render->debug.is_visible)
     {
@@ -2133,15 +2168,20 @@ render_update(Render *render,
     }
 
     // Nothing is drawn while no vertices are counted, so hidden lines cost no upload.
-    render->debug_context.vertex_count = render->debug.is_visible ? (u32)render->debug.line.row_count : 0;
+    // Lines before the first row to draw (the areas, with that option off) are
+    // left out.
+    const s32 debug_first_row = debug_get_first_line_row(&render->debug);
+    const s32 debug_row_count = render->debug.is_visible ? render->debug.line.row_count - debug_first_row : 0;
 
-    if (render->debug.is_visible)
+    render->debug_context.vertex_count = (u32)debug_row_count;
+
+    if (debug_row_count > 0)
     {
         render_upload_dynamic_buffer(
             render,
             &render->debug_context.vertex_buffer,
-            render->debug.line.vertex,
-            (size_t)render->debug.line.row_count * sizeof(DebugVertex),
+            render->debug.line.vertex + debug_first_row,
+            (size_t)debug_row_count * sizeof(DebugVertex),
             SDL_GPU_BUFFERUSAGE_VERTEX,
             commands
         );

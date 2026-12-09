@@ -19,6 +19,8 @@ const KeyBindingRecord PLATFORM_KEY_BINDING_TABLE[PLATFORM_KEY_BINDING_COUNT] =
     { SDL_SCANCODE_D,      BUTTON_TYPE_D },
     { SDL_SCANCODE_E,      BUTTON_TYPE_E },
     { SDL_SCANCODE_ESCAPE, BUTTON_TYPE_ESCAPE },
+    { SDL_SCANCODE_RETURN, BUTTON_TYPE_RETURN },
+    { SDL_SCANCODE_KP_ENTER, BUTTON_TYPE_RETURN },
     { SDL_SCANCODE_F,      BUTTON_TYPE_F },
     { SDL_SCANCODE_GRAVE,  BUTTON_TYPE_GRAVE },
     { SDL_SCANCODE_1,      BUTTON_TYPE_1 },
@@ -170,8 +172,21 @@ platform_handle_event(Platform *platform,
             platform->active = false;
             break;
 
+        case SDL_EVENT_TEXT_INPUT:
+            if (platform->is_text_input)
+            {
+                SDL_strlcat(platform->text, event->text.text, PLATFORM_TEXT_CAPACITY);
+            }
+            break;
+
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
+            // Typed text deletes on every repeat of a held Backspace.
+            if (platform->is_text_input && event->key.down && event->key.scancode == SDL_SCANCODE_BACKSPACE)
+            {
+                ++platform->text_backspace_count;
+            }
+
             if (!event->key.repeat)
             {
                 platform_set_button(platform, platform_button_from_scancode(event->key.scancode), event->key.down);
@@ -279,6 +294,8 @@ platform_begin_frame(Platform *platform)
 
     platform->pointer_delta_x = 0.0;
     platform->pointer_delta_y = 0.0;
+    platform->text[0] = '\0';
+    platform->text_backspace_count = 0;
 
     SDL_Event event;
     while (SDL_PollEvent(&event))
@@ -304,7 +321,8 @@ platform_begin_frame(Platform *platform)
         platform->ignore_pointer_delta = false;
     }
 
-    if (platform_button_is_pressed(platform, BUTTON_TYPE_ESCAPE))
+    // While text is typed, Escape stops the typing instead.
+    if (!platform->is_text_input && platform_button_is_pressed(platform, BUTTON_TYPE_ESCAPE))
     {
         platform->active = false;
     }
@@ -327,6 +345,28 @@ platform_set_pointer_captured(Platform *platform,
 
     platform->pointer_captured = captured;
     platform->ignore_pointer_delta = true;
+}
+
+// Documented in src/platform/platform.h.
+void
+platform_set_text_input(Platform *platform,
+                        const int is_on)
+{
+    if ((is_on != 0) == (platform->is_text_input != 0))
+    {
+        return;
+    }
+
+    if (is_on)
+    {
+        SDL_StartTextInput(platform->window);
+    }
+    else
+    {
+        SDL_StopTextInput(platform->window);
+    }
+
+    platform->is_text_input = is_on != 0;
 }
 
 // Documented in src/platform/platform.h.
