@@ -12,9 +12,7 @@
 #include <string.h>
 
 #include <SDL3/SDL.h>
-#if !SDL_VERSION_ATLEAST(3, 4, 0)
 #include <SDL3_image/SDL_image.h>
-#endif
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include "app/data/actor.h"
@@ -498,11 +496,7 @@ render_create_texture_array(const Render *render,
         char path[RENDER_PATH_CAPACITY];
         platform_resolve_path(platform, relative_path, path, sizeof(path));
 
-#if SDL_VERSION_ATLEAST(3, 4, 0)
-        SDL_Surface *loaded = SDL_LoadPNG(path);
-#else
-        loaded = IMG_Load(path);
-#endif
+        SDL_Surface *loaded = IMG_Load(path);
 
         if (loaded == NULL)
         {

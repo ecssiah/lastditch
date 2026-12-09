@@ -12,7 +12,9 @@ make check
 ```
 
 The Make build uses GNU Make 4.3 or newer. It links against the installed
-SDL3 and SDL3_ttf, plus SDL3_image for PNG support on SDL 3.2. It compiles
+SDL3, SDL3_ttf and SDL3_image. The minimum versions are the ones Debian 13
+ships: SDL3 3.2.10, SDL3_ttf 3.2.2 and SDL3_image 3.2.4. Newer SDL 3
+releases also work. It compiles
 the C files separately in C99 mode and puts the game, assets, data and
 Vulkan shaders in `build/`. The default target updates runtime files
 independently of linking.
@@ -26,15 +28,14 @@ and run on the Mac:
 
 ```sh
 xcode-select --install
-brew install make pkgconf sdl3 sdl3_ttf glslang spirv-cross
+brew install make pkgconf sdl3 sdl3_ttf sdl3_image glslang spirv-cross
 gmake -j build
 gmake check
 ./build/lastditch
 ```
 
 Run the first command only if the Command Line Tools are missing. Homebrew
-installs GNU Make as `gmake`. If building against SDL 3.2, also install
-`sdl3_image`.
+installs GNU Make as `gmake`.
 
 The build detects macOS automatically and produces a native executable for
 the installed toolchain. It converts the HLSL shaders to Metal Shading

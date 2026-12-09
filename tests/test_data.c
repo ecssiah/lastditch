@@ -7,6 +7,7 @@
 
 #include "test.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "app/action.h"
@@ -567,7 +568,7 @@ test_data_equipment(void)
         TEST_CHECK_S32(item_get_texture_layer(&hat), ITEM_USABLE_TYPE_COUNT + nation);
 
         char name[32];
-        sprintf(name, "judge_hat_%s", NATION_TYPE_NAME[nation]);
+        snprintf(name, sizeof(name), "judge_hat_%s", NATION_TYPE_NAME[nation]);
 
         TEST_CHECK(strcmp(ITEM_TEXTURE_NAME[item_get_texture_layer(&hat)], name) == 0);
     }

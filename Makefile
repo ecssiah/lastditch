@@ -6,83 +6,81 @@ BUILD_DIR ?= build
 PKG_CONFIG ?= pkg-config
 PLATFORM ?= $(shell uname -s)
 
-SDL_PACKAGES := sdl3-ttf sdl3
-
-# SDL 3.2 uses SDL3_image to load PNG textures.
-ifeq ($(shell $(PKG_CONFIG) --exists 'sdl3 < 3.4.0' 2>/dev/null && echo yes),yes)
-SDL_PACKAGES := sdl3-image $(SDL_PACKAGES)
-endif
+# The minimum SDL versions are the ones Debian 13 (trixie) ships. Newer
+# SDL 3 releases stay compatible with them.
+SDL_PACKAGES := sdl3-image sdl3-ttf sdl3
+SDL_REQUIREMENTS := sdl3 >= 3.2.10, sdl3-ttf >= 3.2.2, sdl3-image >= 3.2.4
 
 SDL_CPPFLAGS := $(shell $(PKG_CONFIG) --cflags $(SDL_PACKAGES) 2>/dev/null)
 SDL_LDLIBS := $(shell $(PKG_CONFIG) --libs $(SDL_PACKAGES) 2>/dev/null)
 
-WARNINGS := -Wall \
-	-Wextra \
-	-Wno-missing-braces \
-	-Wstrict-prototypes \
-	-Wold-style-definition \
-	-Wmissing-prototypes \
+WARNINGS := -Wall			\
+	-Wextra					\
+	-Wno-missing-braces		\
+	-Wstrict-prototypes		\
+	-Wold-style-definition	\
+	-Wmissing-prototypes	\
 	-Wvla
 
 CFLAGS ?= -g
 
-SIMULATION_SOURCES := src/core/table.c \
-	src/core/log.c \
-	src/core/random.c \
-	src/core/color.c \
-	src/core/geometry/scalar.c \
-	src/core/geometry/vector.c \
-	src/core/geometry/quaternion.c \
-	src/core/geometry/orientation.c \
-	src/core/geometry/matrix.c \
-	src/core/geometry/bounds.c \
-	src/core/geometry/interpolation.c \
-	src/app/data/actor_reference.c \
-	src/app/data/block_reference.c \
-	src/app/data/direction.c \
-	src/app/data/cell.c \
-	src/app/data/area.c \
-	src/app/data/path.c \
-	src/app/data/task.c \
-	src/app/data/item.c \
-	src/app/data/need.c \
-	src/app/data/ship.c \
-	src/app/data/message.c \
-	src/app/data/ladder.c \
-	src/app/data/blueprint.c \
-	src/app/data/nation.c \
-	src/app/data/actor.c \
-	src/app/world.c \
-	src/app/population.c \
-	src/app/held_block.c \
-	src/app/item.c \
-	src/app/rule.c \
-	src/app/need.c \
-	src/app/trade.c \
-	src/app/judge.c \
-	src/app/scavenge.c \
-	src/app/task.c \
-	src/app/physics.c \
-	src/app/navigation.c \
-	src/app/action.c \
-	src/platform/platform.c \
-	src/app/control.c \
-	src/app/menu.c \
-	src/app/screen.c \
-	src/app/debug.c \
+SIMULATION_SOURCES := src/core/table.c	\
+	src/core/log.c						\
+	src/core/random.c					\
+	src/core/color.c					\
+	src/core/geometry/scalar.c			\
+	src/core/geometry/vector.c			\
+	src/core/geometry/quaternion.c		\
+	src/core/geometry/orientation.c		\
+	src/core/geometry/matrix.c			\
+	src/core/geometry/bounds.c			\
+	src/core/geometry/interpolation.c	\
+	src/app/data/actor_reference.c		\
+	src/app/data/block_reference.c		\
+	src/app/data/direction.c			\
+	src/app/data/cell.c					\
+	src/app/data/area.c					\
+	src/app/data/path.c					\
+	src/app/data/task.c					\
+	src/app/data/item.c					\
+	src/app/data/need.c					\
+	src/app/data/ship.c					\
+	src/app/data/message.c				\
+	src/app/data/ladder.c				\
+	src/app/data/blueprint.c			\
+	src/app/data/nation.c				\
+	src/app/data/actor.c				\
+	src/app/world.c						\
+	src/app/population.c				\
+	src/app/held_block.c				\
+	src/app/item.c						\
+	src/app/rule.c						\
+	src/app/need.c						\
+	src/app/trade.c						\
+	src/app/judge.c						\
+	src/app/scavenge.c					\
+	src/app/task.c						\
+	src/app/physics.c					\
+	src/app/navigation.c				\
+	src/app/action.c					\
+	src/platform/platform.c				\
+	src/app/control.c					\
+	src/app/menu.c						\
+	src/app/screen.c					\
+	src/app/debug.c						\
 	src/app/mesh.c
 
-GAME_SOURCES := src/app/render.c \
-	src/app/app.c \
+GAME_SOURCES := src/app/render.c	\
+	src/app/app.c					\
 	src/lastditch.c
 
-TEST_SOURCES := tests/test_main.c \
-	tests/test_core.c \
-	tests/test_data.c \
-	tests/test_world.c \
-	tests/test_simulation.c \
-	tests/test_navigation.c \
-	tests/test_ruling.c \
+TEST_SOURCES := tests/test_main.c	\
+	tests/test_core.c				\
+	tests/test_data.c				\
+	tests/test_world.c				\
+	tests/test_simulation.c			\
+	tests/test_navigation.c			\
+	tests/test_ruling.c				\
 	tests/test_presentation.c
 
 COMMON_OBJECTS := $(addprefix $(BUILD_DIR)/obj/,$(SIMULATION_SOURCES:.c=.o))
@@ -111,10 +109,23 @@ include make/macos.mk
 else
 $(error Make build supports Linux and macOS; detected $(PLATFORM))
 endif
+
 include make/spirv.mk
 
-.PHONY: all build run shaders check check-sdl
-all: $(GAME)
+COMPILE_FLAGS = $(CPPFLAGS) $(SDL_CPPFLAGS) -Isrc -Itests -Idata $(CFLAGS) -std=c99 $(WARNINGS)
+
+# clangd reads compile_commands.json for each file's flags. Make writes it
+# from the source lists, so it covers every file without a rebuild.
+COMPILE_DATABASE := compile_commands.json
+COMPILE_DATABASE_SOURCES := $(sort $(SIMULATION_SOURCES) $(GAME_SOURCES) $(TEST_SOURCES))
+comma := ,
+empty :=
+space := $(empty) $(empty)
+compile_database_arguments = $(subst "$(space)","$(comma)$(space)",$(patsubst %,"%",$(CC) $(COMPILE_FLAGS) -c $(1)))
+compile_database_entry = {"directory": "$(CURDIR)", "file": "$(CURDIR)/$(1)", "arguments": [$(call compile_database_arguments,$(1))]}
+
+.PHONY: all build run shaders check check-sdl compile-database
+all: $(GAME) $(COMPILE_DATABASE)
 
 build: all
 
@@ -123,16 +134,24 @@ run: all
 
 shaders: $(SHADER_OUTPUTS)
 
-check: $(TEST)
+check: $(TEST) $(COMPILE_DATABASE)
 	$(TEST) "$(CURDIR)/assets"
 
+compile-database: $(COMPILE_DATABASE)
+
+$(COMPILE_DATABASE): $(BUILD_RULES)
+	$(file >$@,[)
+	$(foreach source,$(COMPILE_DATABASE_SOURCES),$(file >>$@,  $(call compile_database_entry,$(source))$(if $(filter-out $(source),$(lastword $(COMPILE_DATABASE_SOURCES))),$(comma))))
+	$(file >>$@,])
+	@echo "Wrote $@ ($(words $(COMPILE_DATABASE_SOURCES)) files)"
+
 check-sdl:
-	@$(PKG_CONFIG) --print-errors --exists $(SDL_PACKAGES) || { \
+	@$(PKG_CONFIG) --print-errors --exists '$(SDL_REQUIREMENTS)' || { \
 	    echo "SDL development packages are required. See build.md." >&2; exit 1; }
 
 $(BUILD_DIR)/obj/%.o: %.c $(BUILD_RULES) | check-sdl
 	@mkdir -p "$(@D)"
-	$(CC) $(CPPFLAGS) $(SDL_CPPFLAGS) -Isrc -Itests -Idata $(CFLAGS) -std=c99 $(WARNINGS) -MMD -MP -c "$<" -o "$@"
+	$(CC) $(COMPILE_FLAGS) -MMD -MP -c "$<" -o "$@"
 
 $(GAME): $(GAME_OBJECTS) | $(STAGED_FILES) shaders
 	$(CC) $(LDFLAGS) -o "$@" $^ $(SDL_LDLIBS) $(PLATFORM_LDLIBS) $(LDLIBS)
