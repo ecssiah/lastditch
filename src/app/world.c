@@ -1283,12 +1283,13 @@ world_place_test_blocks(World *world)
 // Function: world_layout_territory
 // Purpose:  Lays out one nation's territory on the roof, facing the nation's
 //           direction: places the temple area and builds the temple (floor,
-//           ceiling and four pillars), then places the platform area and
-//           builds the platform.
+//           ceiling and four pillars), its storage block and the totems in front
+//           of it, then places the platform area and builds the platform.
 // Params:   world     - world to edit
 //           territory - row of TERRITORY_TABLE to lay out
 // Returns:  nothing
-// Reads:    territory, NATION_DIRECTION, PLATFORM_STAMP_TABLE, world.area
+// Reads:    territory, NATION_DIRECTION, PLATFORM_STAMP_TABLE, world.area;
+//           the totem cells of nation_get_totem_cell
 // Writes:   world.area, world.area_change_set, world.cell.block_type
 // ----------------------------------------------------------------------------
 static void
@@ -1352,6 +1353,16 @@ world_layout_territory(World *world,
     const IVec3 storage = nation_get_storage_cell(territory->nation_type);
 
     world_set_cube(world, storage.x, storage.y, storage.z, 1, 1, 1, BLOCK_TYPE_STORAGE);
+
+    // Two totems before the temple's front: a stone shaft, and on top the block
+    // whose four sides show the nation's insignia.
+    for (s32 totem = 0; totem < TOTEM_COUNT; ++totem)
+    {
+        const IVec3 base = nation_get_totem_cell(territory->nation_type, totem);
+
+        world_set_cube(world, base.x, base.y, base.z, 1, 1, TOTEM_HEIGHT - 1, territory->stone_block_type);
+        world_set_cube(world, base.x, base.y, base.z + TOTEM_HEIGHT - 1, 1, 1, 1, territory->insignia_block_type);
+    }
 
     record.area_id = sequence_next(&world->area.id_sequence);
     record.area_type = AREA_TYPE_PLATFORM;

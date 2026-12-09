@@ -46,6 +46,15 @@
 #endif
 
 // ----------------------------------------------------------------------------
+// Reference: RENDER_EDITOR_BACKDROP
+// Purpose:   Color the frame is cleared to while the design editor is open.
+// Key:       the constant's name
+// Order:     not applicable; a single row
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+static const Color RENDER_EDITOR_BACKDROP = { 0.08f, 0.09f, 0.11f, 1.0f };
+
+// ----------------------------------------------------------------------------
 // Record:  CameraUniform
 // Purpose: Contents of vertex uniform slot 0 of the 3D pipelines. The
 //          layout must match the Camera buffer of the shaders.
@@ -601,6 +610,123 @@ render_create_texture_array(const Render *render,
     SDL_ReleaseGPUTransferBuffer(render->device, transfer);
 
     return texture;
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_create_blank_texture
+// Purpose:  Creates an RGBA texture to be filled later by
+//           render_upload_texture_layer.
+// Params:   render      - render state
+//           type        - SDL_GPU_TEXTURETYPE_2D or SDL_GPU_TEXTURETYPE_2D_ARRAY
+//           width       - width, in texels
+//           height      - height, in texels
+//           layer_count - number of layers; 1 for a 2D texture
+// Returns:  The texture; render_quit releases it.
+// Reads:    render.device
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static SDL_GPUTexture *
+render_create_blank_texture(const Render *render,
+                            const SDL_GPUTextureType type,
+                            const u32 width,
+                            const u32 height,
+                            const u32 layer_count)
+{
+    SDL_GPUTextureCreateInfo texture_info;
+    SDL_zero(texture_info);
+    texture_info.type = type;
+    texture_info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    texture_info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    texture_info.width = width;
+    texture_info.height = height;
+    texture_info.layer_count_or_depth = layer_count;
+    texture_info.num_levels = 1;
+    texture_info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+
+    SDL_GPUTexture *texture = SDL_CreateGPUTexture(render->device, &texture_info);
+
+    assert(texture != NULL);
+
+    return texture;
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_upload_texture_layer
+// Purpose:  Replaces the texels of one layer of a texture, in a command buffer of
+//           its own.
+// Params:   render        - render state
+//           texture       - texture to fill
+//           layer         - layer to replace
+//           width         - width of the texture, in texels
+//           height        - height of the texture, in texels
+//           pixels        - width by height texels of red, green, blue and
+//                           opacity, the top row first
+//           flip_vertical - true to store the rows bottom first, as the image
+//                           files of render_create_texture_array are stored
+// Returns:  nothing
+// Reads:    pixels; render.device
+// Writes:   the layer of texture
+// ----------------------------------------------------------------------------
+static void
+render_upload_texture_layer(const Render *render,
+                            SDL_GPUTexture *texture,
+                            const u32 layer,
+                            const u32 width,
+                            const u32 height,
+                            const u8 *pixels,
+                            const int flip_vertical)
+{
+    const size_t row_size = (size_t)width * RENDER_BYTES_PER_PIXEL;
+
+    SDL_GPUTransferBufferCreateInfo transfer_info;
+    SDL_zero(transfer_info);
+    transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    transfer_info.size = (u32)(row_size * height);
+
+    SDL_GPUTransferBuffer *transfer = SDL_CreateGPUTransferBuffer(render->device, &transfer_info);
+
+    assert(transfer != NULL);
+
+    u8 *mapped = (u8 *)SDL_MapGPUTransferBuffer(render->device, transfer, false);
+
+    assert(mapped != NULL);
+
+    for (u32 row = 0; row < height; ++row)
+    {
+        const u32 source_row = flip_vertical ? height - 1 - row : row;
+
+        memcpy(mapped + row * row_size, pixels + source_row * row_size, row_size);
+    }
+
+    SDL_UnmapGPUTransferBuffer(render->device, transfer);
+
+    SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(render->device);
+    SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(commands);
+
+    SDL_GPUTextureTransferInfo source;
+    SDL_zero(source);
+    source.transfer_buffer = transfer;
+    source.pixels_per_row = width;
+    source.rows_per_layer = height;
+
+    SDL_GPUTextureRegion destination;
+    SDL_zero(destination);
+    destination.texture = texture;
+    destination.layer = layer;
+    destination.w = width;
+    destination.h = height;
+    destination.d = 1;
+
+    SDL_UploadToGPUTexture(copy, &source, &destination, false);
+    SDL_EndGPUCopyPass(copy);
+
+    if (!SDL_SubmitGPUCommandBuffer(commands))
+    {
+        LOG_ERROR("GPU texture upload submission failed: %s", SDL_GetError());
+        assert(0 && "GPU texture upload submission failed");
+    }
+
+    SDL_ReleaseGPUTransferBuffer(render->device, transfer);
 }
 
 // ----------------------------------------------------------------------------
@@ -1194,14 +1320,18 @@ render_init_text_render(Render *render,
 // Function: render_prepare_text_geometry
 // Purpose:  Turns this frame's screen labels into GPU geometry: keeps one
 //           SDL_ttf text object per label, re-lays out the labels whose
-//           text changed and collects their glyph quads and draw batches.
+//           text changed and collects their glyph quads and draw batches. The
+//           canvas of a pattern being painted, when there is one, is drawn by the
+//           same pipeline: it is the first batch, a quad of the canvas texture.
 // Params:   render - render state
+//           canvas - where the canvas lies on the screen, or NULL for none
 // Returns:  nothing
-// Reads:    render.screen.label
+// Reads:    render.screen.label, render.design_context.canvas_texture
 // Writes:   render.text_context: cache, vertex, index, batch
 // ----------------------------------------------------------------------------
 static void
-render_prepare_text_geometry(Render *render)
+render_prepare_text_geometry(Render *render,
+                             const MenuRect *canvas)
 {
     const ScreenLabelTable *label = &render->screen.label;
     TextContext *context = &render->text_context;
@@ -1237,6 +1367,50 @@ render_prepare_text_geometry(Render *render)
     vertex->row_count = 0;
     index->row_count = 0;
     batch->row_count = 0;
+
+    if (canvas != NULL)
+    {
+        static const f32 corner_u[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+        static const f32 corner_v[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+        static const u32 corner_index[6] = { 0, 1, 2, 0, 2, 3 };
+
+        vertex->row_capacity = table_grow_capacity(vertex->row_capacity, 4);
+        vertex->vertex = (TextVertex *)column_resize(vertex->vertex, sizeof(TextVertex), vertex->row_capacity);
+        index->row_capacity = table_grow_capacity(index->row_capacity, 6);
+        index->index = (u32 *)column_resize(index->index, sizeof(u32), index->row_capacity);
+
+        const s32 capacity = table_grow_capacity(batch->row_capacity, 1);
+
+        if (capacity != batch->row_capacity)
+        {
+            batch->index_count = (u32 *)column_resize(batch->index_count, sizeof(u32), capacity);
+            batch->first_index = (u32 *)column_resize(batch->first_index, sizeof(u32), capacity);
+            batch->vertex_offset = (s32 *)column_resize(batch->vertex_offset, sizeof(s32), capacity);
+            batch->texture = (SDL_GPUTexture **)column_resize(batch->texture, sizeof(SDL_GPUTexture *), capacity);
+            batch->row_capacity = capacity;
+        }
+
+        for (s32 corner = 0; corner < 4; ++corner)
+        {
+            TextVertex *text_vertex = &vertex->vertex[vertex->row_count++];
+
+            text_vertex->position[0] = canvas->x + corner_u[corner] * canvas->width;
+            text_vertex->position[1] = canvas->y + corner_v[corner] * canvas->height;
+            text_vertex->uv[0] = corner_u[corner];
+            text_vertex->uv[1] = corner_v[corner];
+        }
+
+        for (s32 element = 0; element < 6; ++element)
+        {
+            index->index[index->row_count++] = corner_index[element];
+        }
+
+        batch->index_count[0] = 6;
+        batch->first_index[0] = 0;
+        batch->vertex_offset[0] = 0;
+        batch->texture[0] = render->design_context.canvas_texture;
+        batch->row_count = 1;
+    }
 
     for (s32 label_row = 0; label_row < label->row_count; ++label_row)
     {
@@ -1341,10 +1515,10 @@ render_prepare_text_geometry(Render *render)
 // ----------------------------------------------------------------------------
 // Function: render_prepare_panel_geometry
 // Purpose:  Turns this frame's screen panels into GPU geometry: two triangles
-//           per panel.
+//           per panel, each corner in its own color.
 // Params:   render - render state
 // Returns:  nothing
-// Reads:    render.screen.panel
+// Reads:    render.screen.panel: x, y, width, height, corner
 // Writes:   render.ui_context.vertex
 // ----------------------------------------------------------------------------
 static void
@@ -1370,6 +1544,9 @@ render_prepare_panel_geometry(Render *render)
         const f32 bottom = top + panel->height[row];
         const f32 corner_x[6] = { left, right, right, left, right, left };
         const f32 corner_y[6] = { top, top, bottom, top, bottom, bottom };
+        // The panel's corner each vertex is: top left, top right, bottom right,
+        // bottom left.
+        const s32 corner_of[6] = { 0, 1, 2, 0, 2, 3 };
 
         for (s32 corner = 0; corner < 6; ++corner)
         {
@@ -1377,10 +1554,12 @@ render_prepare_panel_geometry(Render *render)
 
             ui_vertex->position[0] = corner_x[corner];
             ui_vertex->position[1] = corner_y[corner];
-            ui_vertex->color[0] = panel->color[row].r;
-            ui_vertex->color[1] = panel->color[row].g;
-            ui_vertex->color[2] = panel->color[row].b;
-            ui_vertex->color[3] = panel->color[row].a;
+            const Color color = panel->corner[row][corner_of[corner]];
+
+            ui_vertex->color[0] = color.r;
+            ui_vertex->color[1] = color.g;
+            ui_vertex->color[2] = color.b;
+            ui_vertex->color[3] = color.a;
         }
     }
 }
@@ -1691,7 +1870,10 @@ render_draw_items(const Render *render,
 // ----------------------------------------------------------------------------
 // Function: render_draw_equipment
 // Purpose:  Draws what each actor wears, on its body and turned to match the
-//           heading of its model. The actor the camera looks out of is skipped,
+//           heading of its model. A crown or class hat is the one the wearer's own
+//           nation has designed (app/culture.h), so one tribe's designs are never
+//           worn by another's; everything else has the model of its type.
+//           The actor the camera looks out of is skipped,
 //           since what it wears would hang in front of its own eyes.
 // Params:   render     - render state
 //           pass       - render pass of the frame
@@ -1700,7 +1882,8 @@ render_draw_items(const Render *render,
 //           population - actors and equipment to read
 // Returns:  nothing
 // Reads:    population.equipment, EQUIPMENT_SLOT_HEIGHT, actor.position,
-//           actor.movement_yaw, control.actor_id; render.model_context,
+//           actor.movement_yaw, actor.nation_type, control.actor_id;
+//           DESIGN_TARGET_TABLE; render.model_context, render.design_context,
 //           render.pipeline, render.sampler
 // Writes:   nothing
 // ----------------------------------------------------------------------------
@@ -1715,16 +1898,15 @@ render_draw_equipment(const Render *render,
     const EquipmentTable *equipment = &population->equipment;
     const ActorTable *actor = &population->actor;
 
+    const DesignContext *design = &render->design_context;
+
     render_push_camera(commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
 
     SDL_GPUTextureSamplerBinding texture;
     SDL_zero(texture);
-    texture.texture = render->model_context.item_texture;
     texture.sampler = render->sampler[RENDER_PIPELINE_MODEL];
-
-    SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
 
     for (s32 row = 0; row < equipment->row_count; ++row)
     {
@@ -1751,19 +1933,38 @@ render_draw_equipment(const Render *render,
             );
             object.model = mat4_rotate(object.model, f32_to_radians(actor->movement_yaw[actor_row]), vec3_make(0.0f, 0.0f, 1.0f));
 
+            // What a tribe designed is worn only by its own: the wearer's nation picks
+            // the design.
+            const DesignTarget target = design_get_item_target(item->type);
+            const int is_designed = target != DESIGN_TARGET_COUNT;
+            const s32 design_slot = is_designed ? DESIGN_TARGET_TABLE[target].slot : 0;
+            const NationType nation = actor->nation_type[actor_row];
+            SDL_GPUBuffer *buffer = is_designed ? design->voxel.buffer[design_slot][nation] : item_model->buffer[item->type];
+            const u32 vertex_count = is_designed ? design->voxel.vertex_count[design_slot][nation] : item_model->vertex_count[item->type];
+
+            // A design with no voxels leaves its wearer bare.
+            if (buffer == NULL)
+            {
+                continue;
+            }
+
+            texture.texture = is_designed ? design->texture : render->model_context.item_texture;
+
+            SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+
             LayerUniform layer;
             SDL_zero(layer);
-            layer.layer = item_get_texture_layer(item);
+            layer.layer = is_designed ? design_slot * NATION_TYPE_COUNT + (s32)nation : item_get_texture_layer(item);
 
             SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
             SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
 
             SDL_GPUBufferBinding binding;
             SDL_zero(binding);
-            binding.buffer = item_model->buffer[item->type];
+            binding.buffer = buffer;
 
             SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-            SDL_DrawGPUPrimitives(pass, item_model->vertex_count[item->type], 1, 0, 0);
+            SDL_DrawGPUPrimitives(pass, vertex_count, 1, 0, 0);
         }
     }
 }
@@ -2046,6 +2247,409 @@ render_draw_text(const Render *render,
     }
 }
 
+// ----------------------------------------------------------------------------
+// Function: render_upload_voxel_design
+// Purpose:  Meshes a voxel design and uploads it, with its colors, in place of a
+//           buffer and a layer of the design texture array.
+// Params:   render       - render state
+//           design       - design to upload
+//           layer        - layer of the design texture array for its colors
+//           buffer       - the design's vertex buffer; released and replaced, NULL
+//                          for a design with no voxels
+//           vertex_count - receives the number of vertices in the buffer
+// Returns:  nothing
+// Reads:    design; render.device
+// Writes:   buffer, vertex_count, render.model_context.vertex, the layer of
+//           render.design_context.texture
+// ----------------------------------------------------------------------------
+static void
+render_upload_voxel_design(Render *render,
+                           const VoxelDesign *design,
+                           const u32 layer,
+                           SDL_GPUBuffer **buffer,
+                           u32 *vertex_count)
+{
+    static u8 texels[MESH_DESIGN_TEXTURE_WIDTH * MESH_DESIGN_TEXTURE_HEIGHT * RENDER_BYTES_PER_PIXEL];
+    ModelVertexTable *vertex = &render->model_context.vertex;
+
+    mesh_build_voxel_design(design, vertex);
+    mesh_build_voxel_design_texels(design, texels);
+
+    // The device keeps a released buffer alive until frames using it end.
+    if (*buffer != NULL)
+    {
+        SDL_ReleaseGPUBuffer(render->device, *buffer);
+        *buffer = NULL;
+    }
+
+    *vertex_count = (u32)vertex->row_count;
+
+    if (vertex->row_count > 0)
+    {
+        *buffer = render_create_static_buffer(render, vertex->vertex, (size_t)vertex->row_count * sizeof(ModelVertex));
+    }
+
+    render_upload_texture_layer(
+        render, render->design_context.texture, layer,
+        MESH_DESIGN_TEXTURE_WIDTH, MESH_DESIGN_TEXTURE_HEIGHT, texels, false
+    );
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_update_designs
+// Purpose:  Uploads every design that changed since it was last shown: each
+//           nation's own crown, class hats and insignia, and the editor's copy of a voxel design or
+//           its canvas, on which a pattern shows the pixel pointed at in the color
+//           in hand.
+// Params:   render  - render state
+//           culture - the designs each nation wears and shows
+//           editor  - the design editor
+// Returns:  nothing
+// Reads:    culture, editor
+// Writes:   render.design_context, the insignia layers of
+//           render.voxel_context.texture
+// ----------------------------------------------------------------------------
+static void
+render_update_designs(Render *render,
+                      const Culture *culture,
+                      const Editor *editor)
+{
+    DesignContext *context = &render->design_context;
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
+        {
+            const s32 slot = DESIGN_TARGET_TABLE[target].slot;
+
+            if (DESIGN_TARGET_TABLE[target].kind != DESIGN_KIND_VOXEL ||
+                context->revision[target][nation] == culture->revision[target][nation])
+            {
+                continue;
+            }
+
+            context->revision[target][nation] = culture->revision[target][nation];
+
+            render_upload_voxel_design(
+                render, &culture->voxel[slot][nation], (u32)(slot * NATION_TYPE_COUNT + nation),
+                &context->voxel.buffer[slot][nation], &context->voxel.vertex_count[slot][nation]
+            );
+        }
+
+        if (context->revision[DESIGN_TARGET_INSIGNIA][nation] != culture->revision[DESIGN_TARGET_INSIGNIA][nation])
+        {
+            const FaceType face_type = culture_get_insignia_face_type((NationType)nation);
+
+            context->revision[DESIGN_TARGET_INSIGNIA][nation] = culture->revision[DESIGN_TARGET_INSIGNIA][nation];
+
+            // The block textures are stored bottom row first, like the files.
+            render_upload_texture_layer(
+                render, render->voxel_context.texture, mesh_encode_face_texture_index(face_type) - 1u,
+                PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, culture->pattern[DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].slot][nation].pixel, true
+            );
+        }
+    }
+
+    if (!editor->is_open)
+    {
+        return;
+    }
+
+    if (editor_get_kind(editor) == DESIGN_KIND_VOXEL && context->editor_revision != editor->revision)
+    {
+        context->editor_revision = editor->revision;
+
+        render_upload_voxel_design(
+            render, &editor->voxel, DESIGN_EDITOR_TEXTURE_LAYER,
+            &context->editor_buffer, &context->editor_vertex_count
+        );
+    }
+
+    if (editor_get_kind(editor) == DESIGN_KIND_PATTERN && context->canvas_revision != editor->view_revision)
+    {
+        static PatternDesign canvas;
+
+        context->canvas_revision = editor->view_revision;
+
+        memcpy(&canvas, &editor->pattern, sizeof(canvas));
+
+        if (editor->has_hover && editor->tool == EDITOR_TOOL_PAINT)
+        {
+            pattern_design_paint(&canvas, editor->hover[AXIS_X], editor->hover[AXIS_Y], editor->color);
+        }
+
+        render_upload_texture_layer(
+            render, context->canvas_texture, 0,
+            PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, canvas.pixel, false
+        );
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_push_box_lines
+// Purpose:  Adds the twelve edges of a box to the editor view's guide lines.
+// Params:   render - render state
+//           low    - lowest corner, in cells
+//           high   - highest corner, in cells
+//           color  - color of the lines
+// Returns:  nothing
+// Reads:    arguments only
+// Writes:   render.design_context.line_vertex, line_vertex_count
+// Notes:    A box that does not fit in the staging is dropped.
+// ----------------------------------------------------------------------------
+static void
+render_push_box_lines(Render *render,
+                      const Vec3 low,
+                      const Vec3 high,
+                      const Color color)
+{
+    DesignContext *context = &render->design_context;
+    const f32 corner_x[2] = { low.x, high.x };
+    const f32 corner_y[2] = { low.y, high.y };
+    const f32 corner_z[2] = { low.z, high.z };
+
+    if (context->line_vertex_count + 24 > DESIGN_LINE_VERTEX_CAPACITY)
+    {
+        return;
+    }
+
+    // Each edge joins two corners whose numbers differ in one bit: x, y or z.
+    for (s32 corner = 0; corner < 8; ++corner)
+    {
+        for (s32 bit = 1; bit < 8; bit <<= 1)
+        {
+            if ((corner & bit) != 0)
+            {
+                continue;
+            }
+
+            const s32 ends[2] = { corner, corner | bit };
+
+            for (s32 end = 0; end < 2; ++end)
+            {
+                DebugVertex *vertex = &context->line_vertex[context->line_vertex_count++];
+
+                vertex->position[0] = corner_x[(ends[end] >> 0) & 1];
+                vertex->position[1] = corner_y[(ends[end] >> 1) & 1];
+                vertex->position[2] = corner_z[(ends[end] >> 2) & 1];
+                vertex->color[0] = color.r;
+                vertex->color[1] = color.g;
+                vertex->color[2] = color.b;
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_prepare_editor_guides
+// Purpose:  Builds the editor view's guides: the edge of the volume a voxel design
+//           can fill, and the side of the voxel (or of the head) the pointer is on,
+//           lifted a little off it so that it shows over it. The side is pale while
+//           a left click would put a new voxel against it, and red while a right
+//           click held on it is about to erase its voxel. With Pick or Fill in hand
+//           only the side of a filled voxel is shown: the voxel they start from.
+// Params:   render - render state
+//           editor - the design editor
+// Returns:  nothing
+// Reads:    editor.has_face, editor.face_cell, editor.face_direction,
+//           editor.has_erase_hover, editor.is_erasing, editor.tool
+// Writes:   render.design_context: line_vertex, line_vertex_count, face_vertex,
+//           face_vertex_count
+// ----------------------------------------------------------------------------
+static void
+render_prepare_editor_guides(Render *render,
+                            const Editor *editor)
+{
+    // Pixels the highlight stands off the side it marks.
+    const f32 lift = 0.2f;
+    const f32 pixel = 1.0f / (f32)CELL_SIZE_IN_PIXELS;
+    DesignContext *context = &render->design_context;
+
+    context->line_vertex_count = 0;
+    context->face_vertex_count = 0;
+
+    render_push_box_lines(
+        render,
+        vec3_scale(pixel, vec3_make((f32)VOXEL_DESIGN_MIN_X, (f32)VOXEL_DESIGN_MIN_Y, (f32)VOXEL_DESIGN_MIN_Z)),
+        vec3_scale(
+            pixel,
+            vec3_make(
+                (f32)(VOXEL_DESIGN_MIN_X + VOXEL_DESIGN_SIZE_X),
+                (f32)(VOXEL_DESIGN_MIN_Y + VOXEL_DESIGN_SIZE_Y),
+                (f32)(VOXEL_DESIGN_MIN_Z + VOXEL_DESIGN_SIZE_Z)
+            )
+        ),
+        color_make(0.35f, 0.40f, 0.46f, 1.0f)
+    );
+
+    if (!editor->has_face || (editor->tool != EDITOR_TOOL_PAINT && !editor->has_erase_hover))
+    {
+        return;
+    }
+
+    mesh_build_design_face(
+        editor->face_cell[AXIS_X], editor->face_cell[AXIS_Y], editor->face_cell[AXIS_Z],
+        editor->face_direction, lift,
+        MESH_DESIGN_HIGHLIGHT_COLUMN, editor->is_erasing ? MESH_DESIGN_HIGHLIGHT_ERASE : MESH_DESIGN_HIGHLIGHT_PLACE,
+        context->face_vertex
+    );
+
+    context->face_vertex_count = DESIGN_FACE_VERTEX_COUNT;
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_draw_editor_view
+// Purpose:  Draws the editor's view of a voxel design into the work area: a figure
+//           of the player's nation, with the design on its head at its slot, the
+//           highlighted side the pointer is on and the guide lines, through the
+//           editor's camera.
+// Params:   render   - render state
+//           pass     - render pass of the frame
+//           commands - command buffer of the frame
+//           editor   - the design editor
+//           width    - drawable width in pixels
+//           height   - drawable height in pixels
+// Returns:  nothing
+// Reads:    editor; EQUIPMENT_SLOT_HEIGHT; render.model_context,
+//           render.design_context, render.pipeline, render.sampler
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_editor_view(const Render *render,
+                        SDL_GPURenderPass *pass,
+                        SDL_GPUCommandBuffer *commands,
+                        const Editor *editor,
+                        const u32 width,
+                        const u32 height)
+{
+    const DesignContext *context = &render->design_context;
+    const ModelGpuTable *model = &render->model_context.model;
+    const EditorLayout layout = editor_get_layout((f32)width, (f32)height);
+
+    SDL_GPUViewport viewport;
+    SDL_zero(viewport);
+    viewport.x = layout.work.x;
+    viewport.y = layout.work.y;
+    viewport.w = layout.work.width;
+    viewport.h = layout.work.height;
+    viewport.max_depth = 1.0f;
+
+    SDL_SetGPUViewport(pass, &viewport);
+
+    CameraUniform camera;
+    camera.projection = editor->projection_matrix;
+    camera.view = editor->view_matrix;
+
+    SDL_PushGPUVertexUniformData(commands, 0, &camera, sizeof(camera));
+    SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
+
+    // The figure stands so that its head slot is where the design stands.
+    {
+        SDL_GPUTextureSamplerBinding texture;
+        SDL_zero(texture);
+        texture.texture = render->model_context.texture;
+        texture.sampler = render->sampler[RENDER_PIPELINE_MODEL];
+
+        SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+
+        ObjectUniform object;
+        object.model = mat4_translate(mat4_diagonal(1.0f), vec3_make(0.0f, 0.0f, -EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_HEAD]));
+
+        LayerUniform layer;
+        SDL_zero(layer);
+        layer.layer = model->texture_layer[editor->nation_type];
+
+        SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+        SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
+
+        SDL_GPUBufferBinding binding;
+        SDL_zero(binding);
+        binding.buffer = model->buffer[editor->nation_type];
+
+        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+        SDL_DrawGPUPrimitives(pass, model->vertex_count[editor->nation_type], 1, 0, 0);
+    }
+
+    if (context->editor_buffer != NULL)
+    {
+        SDL_GPUTextureSamplerBinding texture;
+        SDL_zero(texture);
+        texture.texture = context->texture;
+        texture.sampler = render->sampler[RENDER_PIPELINE_MODEL];
+
+        SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+
+        ObjectUniform object;
+        object.model = mat4_diagonal(1.0f);
+
+        LayerUniform layer;
+        SDL_zero(layer);
+        layer.layer = DESIGN_EDITOR_TEXTURE_LAYER;
+
+        SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+        SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
+
+        SDL_GPUBufferBinding binding;
+        SDL_zero(binding);
+        binding.buffer = context->editor_buffer;
+
+        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+        SDL_DrawGPUPrimitives(pass, context->editor_vertex_count, 1, 0, 0);
+    }
+
+    // The highlight samples the spare column of the editor's layer.
+    if (context->face_vertex_count > 0)
+    {
+        SDL_GPUTextureSamplerBinding texture;
+        SDL_zero(texture);
+        texture.texture = context->texture;
+        texture.sampler = render->sampler[RENDER_PIPELINE_MODEL];
+
+        SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+
+        ObjectUniform object;
+        object.model = mat4_diagonal(1.0f);
+
+        LayerUniform layer;
+        SDL_zero(layer);
+        layer.layer = DESIGN_EDITOR_TEXTURE_LAYER;
+
+        SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+        SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
+
+        SDL_GPUBufferBinding binding;
+        SDL_zero(binding);
+        binding.buffer = context->face_buffer.buffer;
+
+        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+        SDL_DrawGPUPrimitives(pass, context->face_vertex_count, 1, 0, 0);
+    }
+
+    if (context->line_vertex_count > 0)
+    {
+        ObjectUniform object;
+        object.model = mat4_diagonal(1.0f);
+
+        SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+        SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_DEBUG]);
+
+        SDL_GPUBufferBinding binding;
+        SDL_zero(binding);
+        binding.buffer = context->line_buffer.buffer;
+
+        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+        SDL_DrawGPUPrimitives(pass, context->line_vertex_count, 1, 0, 0);
+    }
+
+    // The screen's panels and text are drawn across the whole drawable.
+    viewport.x = 0.0f;
+    viewport.y = 0.0f;
+    viewport.w = (f32)width;
+    viewport.h = (f32)height;
+
+    SDL_SetGPUViewport(pass, &viewport);
+}
+
 // Documented in src/app/render.h.
 void
 render_init(Render *render,
@@ -2110,6 +2714,16 @@ render_init(Render *render,
     render_init_model_render(render, platform);
     render_init_text_render(render, platform);
 
+    // The designs are uploaded by render_update, as each culture revision is seen.
+    render->design_context.texture = render_create_blank_texture(
+        render, SDL_GPU_TEXTURETYPE_2D_ARRAY,
+        MESH_DESIGN_TEXTURE_WIDTH, MESH_DESIGN_TEXTURE_HEIGHT, DESIGN_EDITOR_TEXTURE_LAYER + 1
+    );
+    render->design_context.canvas_texture = render_create_blank_texture(
+        render, SDL_GPU_TEXTURETYPE_2D,
+        PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, 1
+    );
+
     // Panels around text are sized by the font the text is drawn in.
     render->screen.measure_text = render_measure_text;
     render->screen.measure_context = render->text_context.font;
@@ -2125,13 +2739,18 @@ render_update(Render *render,
               const Control *control,
               const Menu *menu,
               World *world,
-              const Population *population)
+              const Population *population,
+              const Culture *culture,
+              const Editor *editor)
 {
     SDL_GPUTexture *swapchain = NULL;
     Uint32 width = 0;
     Uint32 height = 0;
+    const int is_editing = editor->is_open;
+    const int is_editing_voxels = is_editing && editor_get_kind(editor) == DESIGN_KIND_VOXEL;
+    const EditorLayout editor_layout = editor_get_layout((f32)render->drawable_width, (f32)render->drawable_height);
 
-    screen_update(&render->screen, control, menu, population, (f32)render->drawable_width, (f32)render->drawable_height, &render->debug);
+    screen_update(&render->screen, control, menu, population, (f32)render->drawable_width, (f32)render->drawable_height, &render->debug, editor);
 
     if (render->debug.is_visible)
     {
@@ -2139,9 +2758,15 @@ render_update(Render *render,
     }
 
     render_update_sector_meshes(render, world);
+    render_update_designs(render, culture, editor);
 
     render_prepare_panel_geometry(render);
-    render_prepare_text_geometry(render);
+    render_prepare_text_geometry(render, is_editing && !is_editing_voxels ? &editor_layout.canvas : NULL);
+
+    if (is_editing_voxels)
+    {
+        render_prepare_editor_guides(render, editor);
+    }
 
     SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(render->device);
 
@@ -2187,6 +2812,27 @@ render_update(Render *render,
         );
     }
 
+    if (is_editing_voxels)
+    {
+        render_upload_dynamic_buffer(
+            render,
+            &render->design_context.line_buffer,
+            render->design_context.line_vertex,
+            (size_t)render->design_context.line_vertex_count * sizeof(DebugVertex),
+            SDL_GPU_BUFFERUSAGE_VERTEX,
+            commands
+        );
+
+        render_upload_dynamic_buffer(
+            render,
+            &render->design_context.face_buffer,
+            render->design_context.face_vertex,
+            (size_t)render->design_context.face_vertex_count * sizeof(ModelVertex),
+            SDL_GPU_BUFFERUSAGE_VERTEX,
+            commands
+        );
+    }
+
     render_upload_dynamic_buffer(
         render,
         &render->ui_context.vertex_buffer,
@@ -2217,10 +2863,13 @@ render_update(Render *render,
     SDL_GPUColorTargetInfo color_target;
     SDL_zero(color_target);
     color_target.texture = swapchain;
-    color_target.clear_color.r = render->clear_color.r;
-    color_target.clear_color.g = render->clear_color.g;
-    color_target.clear_color.b = render->clear_color.b;
-    color_target.clear_color.a = render->clear_color.a;
+    // The editor stands in for the world, on a backdrop of its own.
+    const Color clear_color = is_editing ? RENDER_EDITOR_BACKDROP : render->clear_color;
+
+    color_target.clear_color.r = clear_color.r;
+    color_target.clear_color.g = clear_color.g;
+    color_target.clear_color.b = clear_color.b;
+    color_target.clear_color.a = clear_color.a;
     color_target.load_op = SDL_GPU_LOADOP_CLEAR;
     color_target.store_op = SDL_GPU_STOREOP_STORE;
 
@@ -2238,14 +2887,22 @@ render_update(Render *render,
 
     assert(pass != NULL);
 
-    render_draw_debug(render, pass, commands, control);
-    render_draw_voxels(render, pass, commands, control);
-    render_draw_models(render, pass, commands, control, population);
-    render_draw_held_blocks(render, pass, commands, control, population);
-    render_draw_items(render, pass, commands, control, world);
-    render_draw_equipment(render, pass, commands, control, population);
-    render_draw_ladders(render, pass, commands, control, world);
-    render_draw_ships(render, pass, commands, control, population);
+    if (is_editing_voxels)
+    {
+        render_draw_editor_view(render, pass, commands, editor, width, height);
+    }
+    else if (!is_editing)
+    {
+        render_draw_debug(render, pass, commands, control);
+        render_draw_voxels(render, pass, commands, control);
+        render_draw_models(render, pass, commands, control, population);
+        render_draw_held_blocks(render, pass, commands, control, population);
+        render_draw_items(render, pass, commands, control, world);
+        render_draw_equipment(render, pass, commands, control, population);
+        render_draw_ladders(render, pass, commands, control, world);
+        render_draw_ships(render, pass, commands, control, population);
+    }
+
     render_draw_panels(render, pass, commands, width, height);
     render_draw_text(render, pass, commands, width, height);
 
@@ -2343,6 +3000,39 @@ render_quit(Render *render)
             render->model_context.item_model.buffer[row] = NULL;
         }
     }
+
+    for (s32 slot = 0; slot < DESIGN_VOXEL_SLOT_COUNT; ++slot)
+    {
+        for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+        {
+            if (render->design_context.voxel.buffer[slot][row] != NULL)
+            {
+                SDL_ReleaseGPUBuffer(render->device, render->design_context.voxel.buffer[slot][row]);
+                render->design_context.voxel.buffer[slot][row] = NULL;
+            }
+        }
+    }
+
+    if (render->design_context.editor_buffer != NULL)
+    {
+        SDL_ReleaseGPUBuffer(render->device, render->design_context.editor_buffer);
+        render->design_context.editor_buffer = NULL;
+    }
+
+    if (render->design_context.texture != NULL)
+    {
+        SDL_ReleaseGPUTexture(render->device, render->design_context.texture);
+        render->design_context.texture = NULL;
+    }
+
+    if (render->design_context.canvas_texture != NULL)
+    {
+        SDL_ReleaseGPUTexture(render->device, render->design_context.canvas_texture);
+        render->design_context.canvas_texture = NULL;
+    }
+
+    render_release_dynamic_buffer(render, &render->design_context.line_buffer);
+    render_release_dynamic_buffer(render, &render->design_context.face_buffer);
 
     if (render->model_context.ship_buffer != NULL)
     {

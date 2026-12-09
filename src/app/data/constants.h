@@ -163,6 +163,16 @@
 #define NATION_STORAGE_DEPTH 78
 // Position of a nation's storage block along its temple: past the last stash column.
 #define NATION_STORAGE_ALONG 13
+// Totems that stand in front of each nation's temple, showing its insignia.
+#define TOTEM_COUNT 2
+// Distance from the world center of the row of a nation's totems: three cells in
+// front of its temple, on the side that faces the tower center.
+#define TOTEM_DEPTH 65
+// Distance of each totem from the middle of its temple's front, along it: the two
+// flank a way six cells wide.
+#define TOTEM_ALONG 3
+// Blocks in a totem: a stone shaft with the insignia block on top.
+#define TOTEM_HEIGHT 3
 
 // ----------------------------------------------------------------------------
 // Constants: trade

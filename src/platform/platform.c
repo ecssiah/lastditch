@@ -26,11 +26,20 @@ const KeyBindingRecord PLATFORM_KEY_BINDING_TABLE[PLATFORM_KEY_BINDING_COUNT] =
     { SDL_SCANCODE_1,      BUTTON_TYPE_1 },
     { SDL_SCANCODE_2,      BUTTON_TYPE_2 },
     { SDL_SCANCODE_3,      BUTTON_TYPE_3 },
+    { SDL_SCANCODE_4,      BUTTON_TYPE_4 },
     { SDL_SCANCODE_Q,      BUTTON_TYPE_Q },
     { SDL_SCANCODE_S,      BUTTON_TYPE_S },
     { SDL_SCANCODE_SPACE,  BUTTON_TYPE_SPACE },
     { SDL_SCANCODE_TAB,    BUTTON_TYPE_TAB },
-    { SDL_SCANCODE_W,      BUTTON_TYPE_W }
+    { SDL_SCANCODE_W,      BUTTON_TYPE_W },
+    { SDL_SCANCODE_LCTRL,  BUTTON_TYPE_CONTROL },
+    { SDL_SCANCODE_RCTRL,  BUTTON_TYPE_CONTROL },
+    { SDL_SCANCODE_LGUI,   BUTTON_TYPE_CONTROL },
+    { SDL_SCANCODE_RGUI,   BUTTON_TYPE_CONTROL },
+    { SDL_SCANCODE_LSHIFT, BUTTON_TYPE_SHIFT },
+    { SDL_SCANCODE_RSHIFT, BUTTON_TYPE_SHIFT },
+    { SDL_SCANCODE_Z,      BUTTON_TYPE_Z },
+    { SDL_SCANCODE_Y,      BUTTON_TYPE_Y }
 };
 
 const MouseBindingRecord PLATFORM_MOUSE_BINDING_TABLE[PLATFORM_MOUSE_BINDING_COUNT] =
@@ -206,6 +215,10 @@ platform_handle_event(Platform *platform,
             }
             break;
 
+        case SDL_EVENT_MOUSE_WHEEL:
+            platform->wheel_delta += event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event->wheel.y : event->wheel.y;
+            break;
+
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             memset(platform->button_current, 0, sizeof(platform->button_current));
             platform->ignore_pointer_delta = true;
@@ -265,6 +278,13 @@ platform_init(Platform *platform)
         platform->base_path = "";
     }
 
+    platform->pref_path = SDL_GetPrefPath("lastditch", "lastditch");
+
+    if (platform->pref_path == NULL)
+    {
+        LOG_ERROR("SDL pref path retrieval failed: %s", SDL_GetError());
+    }
+
     platform_update_framebuffer_size(platform);
 
     platform->active = true;
@@ -281,6 +301,9 @@ platform_quit(Platform *platform)
         platform->window = NULL;
     }
 
+    SDL_free(platform->pref_path);
+    platform->pref_path = NULL;
+
     SDL_Quit();
 }
 
@@ -296,6 +319,7 @@ platform_begin_frame(Platform *platform)
     platform->pointer_delta_y = 0.0;
     platform->text[0] = '\0';
     platform->text_backspace_count = 0;
+    platform->wheel_delta = 0.0f;
 
     SDL_Event event;
     while (SDL_PollEvent(&event))

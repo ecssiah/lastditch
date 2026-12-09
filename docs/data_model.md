@@ -181,6 +181,15 @@ and `judge_shift_wealth` are that judge's memory. See "Ruling" in section 3.
 `ActorTable`; `Control.actor_id == TABLE_KEY_NONE` means the camera flies
 freely.
 
+### Cultures (`Culture`, `src/app/culture.h`)
+
+| State | Kind | Key | Columns | Notes |
+| --- | --- | --- | --- | --- |
+| `Culture` | State | – | `voxel[slot][nation]` (`VoxelDesign`), `pattern[slot][nation]` (`PatternDesign`), `revision[target][nation]` | The designs each tribe has adopted, one copy per nation, so one tribe's design never changes another's. A target's slot is in `DESIGN_TARGET_TABLE`. A revision counts up on every adoption, which is how the renderer knows to upload a design again. |
+| `VoxelDesign` | Record | voxel coordinate, implicit | `voxel` (color number per voxel, 0 empty), `color_count`, `color` | A model, one voxel to a pixel of the block grid, in a volume around the point it stands on. |
+| `PatternDesign` | Record | pixel coordinate, implicit | `pixel` (RGBA, top row first) | One block face, 64 pixels to a side. |
+| `Editor` | State | – | the open `target` and `nation_type`, a working copy of the design, `revision`, `view_revision`, `is_modified`, color and its hue, saturation and value, swatch, `palette`, tool, camera, hover, buttons, and the history: `history_voxel` / `history_pattern`, `history_first`, `history_count`, `history_cursor` | The design editor. It works on a copy, which the tribe takes on only when it is saved. The history is a ring of up to `EDITOR_HISTORY_CAPACITY` states of the copy for undo and redo; a state is kept when the press that changed the copy is let go, so a stroke is one step. The palette is the player's own, starts as `DESIGN_PALETTE`, and is kept in `palette.txt` in the player's directory. |
+
 ### Reference tables
 
 | Table | Key | Contents | Defined in |
@@ -198,7 +207,7 @@ freely.
 | `SECTION_TABLE` | `SectionType` | origin, size and area type of the 25 sections of a tower floor | `src/app/data/blueprint.c` |
 | `ELEVATOR_ACCESS_TABLE` | row | column and side of each of the elevator's four access points | `src/app/data/blueprint.c` |
 | `AREA_STRUCTURE_TABLE` | (`area_type`, position) | block-writing operations that build an area of each type | `src/app/data/blueprint.c` |
-| `TERRITORY_TABLE` | `nation_type` | blocks of each nation's temple | `src/app/data/blueprint.c` |
+| `TERRITORY_TABLE` | `nation_type` | blocks of each nation's temple and totems | `src/app/data/blueprint.c` |
 | `PLATFORM_STAMP_TABLE` | row | blocks of a platform, including its starting stock, in the nation's frame | `src/app/data/blueprint.c` |
 | `TEST_BLOCK_TABLE` | coordinate | the sample blocks on the roof | `src/app/data/blueprint.c` |
 | `CONTENT_BLOCK_TABLE` | (`content_level`, `block_type`) | block types of room content per level | `src/app/data/blueprint.c` |
@@ -217,6 +226,11 @@ freely.
 | `SHIP_WARNING_TABLE` | `steps_before` | what the player is told as its ship draws near | `src/app/trade.c` |
 | `JUDGE_TEMPERAMENT_TABLE` | `NationTypeId` | how each nation's judge rules when the player does not embody it, and the split of agents each nation starts with | `src/app/judge.c` |
 | `TASK_TABLE` | `TaskType` | name of each kind of task, one step of its work, whether it finishes when a new rule is given | `src/app/task.c` |
+| `DESIGN_TARGET_TABLE` | `DesignTarget` | kind, slot, worn item, name and purpose of each design a tribe has, the base name of its templates, the name of its save file and what the player is told when it is adopted | `src/app/data/design.c` |
+| `DESIGN_PALETTE` | row | the colors offered to design with | `src/app/data/design.c` |
+| `DESIGN_FACE_SHADE` | `Direction` | brightness of a voxel's face by the way it looks | `src/app/data/design.c` |
+| `DESIGN_HEAD_BOX` | row | the wearer's head as seen from the head slot | `src/app/data/design.c` |
+| `EDITOR_BUTTON_TABLE` | row | text, action, place and kinds of design of each editor button | `src/app/editor.c` |
 | `COLOR_*` | name | named colors | `src/core/color.c` |
 
 ### Presentation tables
@@ -236,6 +250,8 @@ freely.
 | `ModelVertexTable` | Staging | row | vertices of the model being loaded | `ModelContext` |
 | `SectorGpuTable` | Table | sector index (implicit) | vertex buffer and vertex count per sector | `VoxelContext` |
 | `ModelGpuTable` | Table | nation type (implicit) | texture layer, vertex buffer, vertex count per nation | `ModelContext` |
+| `DesignGpuTable` | Table | (voxel slot, nation type) (implicit) | vertex buffer, vertex count of each nation's crown and class hats | `DesignContext` |
+| `DesignContext.revision` | State columns | (`DesignTarget`, nation type) | the culture revision each uploaded design shows | `DesignContext` |
 | `TextCacheTable` | Table | label row (implicit) | SDL_ttf text object and the text it was laid out with | `TextContext` |
 | `TextVertexTable`, `TextIndexTable`, `DrawBatchTable` | Staging | row | this frame's text geometry and draw calls | `TextContext` |
 | `Platform.button_current`, `Platform.button_previous` | State columns | `ButtonType` | held state this frame and last frame | `Platform` |
@@ -484,13 +500,56 @@ such pixel: their corners and texture coordinates fall on whole pixels, their fa
 axis aligned, and every pixel of surface has exactly one texel, so that all their pixels
 render at the size of a block's. A texture may be larger than 64 texels to hold more
 faces; only the ratio matters. The ship is built from whole cells, each face showing one
-block-sized tile of its texture. The models and their textures are checked-in assets with
-no generator in the repository, and `test_presentation_pixel_grid` holds them to the grid.
+block-sized tile of its texture. The ladder, actor and ship models and their textures are
+checked-in assets with no generator in the repository; the head items are written by
+`tools/head_items.py` and the insignia templates by `tools/insignia.py`.
+`test_presentation_pixel_grid` holds the models to the grid, and voxel designs are on it
+by construction.
 
 The grid describes models, not where they are. Actors walk and items lie at any real
 position, with no snapping. Worn equipment is the exception: it shares its wearer's
 center and heading and stands `EQUIPMENT_SLOT_HEIGHT`, a whole number of pixels, above
 its center, so its pixels stay lined up with the actor's as the actor moves.
+
+### Designs and cultures
+
+A design is something the player makes for their tribe, always for one purpose, named in
+`DESIGN_TARGET_TABLE` and shown to the player while they make it: the judge's crown and
+the three class hats, each a `VoxelDesign`, and the tribal insignia, a `PatternDesign`. Both are on the pixel grid
+above. A voxel is one pixel of the block grid along each axis, and a pattern is one
+block face, so a design is made at the size it is seen in the world. The player never
+paints the world itself. They make the design as a piece of its own, and the tribe uses
+it wherever its purpose calls for it:
+
+* `render_draw_equipment` draws every judge's crown and every agent's class hat from the
+  design of the *wearer's* nation (`design_get_item_target` finds the design of a worn
+  item), meshed by `mesh_build_voxel_design`. The items' own models (`judge_crown.obj`,
+  `military_cap.obj`, `merchant_cap.obj`, `head_wrap.obj`) are no longer drawn on a
+  wearer.
+* Every nation has two totems in front of its temple (`nation_get_totem_cell`), each a
+  stone shaft under `BLOCK_TYPE_INSIGNIA_<nation>`. That block's four sides show
+  `FACE_TYPE_INSIGNIA_<nation>`, whose layer of the block texture array
+  `render_update_designs` replaces with the nation's insignia in `Culture.pattern`.
+
+`culture_init` gives every nation the template of every design:
+`assets/designs/<item>_<nation>.ldv` for the crown and the three class hats, written by
+`tools/head_items.py` from the same boxes as the items' models, and `assets/textures/block/insignia_<nation>.png`,
+written by `tools/insignia.py`. A voxel design file is text: an `ldv 1` line, a `color`
+line per color and a `run` line per run of voxels of one color along X.
+
+The menu's Design page opens the `Editor` on a copy of the player's nation's design. On
+**Save**, `app_save_design` passes the copy to `culture_adopt`, which counts up the
+design's revision so that the renderer uploads it again. It then writes the design to
+the player's own directory (`Platform.pref_path`, from `SDL_GetPrefPath`), and
+`app_init` adopts it again at the start of the next game. Only the player's tribe takes
+on what the player makes: every nation has its own copy of every design, and
+`culture_adopt` replaces only the one nation's. The other tribes keep their templates
+until they can design for themselves, which will adopt into their own copies the same
+way, and the player sees them only by going to look at them.
+
+The editor works on a copy with a history for undo and redo, and paints with the player's
+own palette, mixed in its color picker and kept in `palette.txt` beside the saved
+designs.
 
 ### Items and inventories
 

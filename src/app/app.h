@@ -11,6 +11,8 @@
 
 #include "app/action.h"
 #include "app/control.h"
+#include "app/culture.h"
+#include "app/editor.h"
 #include "app/menu.h"
 #include "app/population.h"
 #include "app/render.h"
@@ -34,6 +36,12 @@ typedef struct App
     Population population;          // Population database.
     Control control;                // Player control and camera.
     Menu menu;                      // The primary menu.
+    // The designs every tribe has adopted.
+    Culture culture;
+    // The design editor, opened from the menu's Design page.
+    Editor editor;
+    // The assets directory, ending with a separator: where the design templates are.
+    char asset_directory[CULTURE_PATH_CAPACITY];
     Render render;                  // Renderer.
 } App;
 
@@ -41,7 +49,8 @@ typedef struct App
 // Function: app_init
 // Purpose:  Starts the application: logging, the platform, world
 //           generation, the initial population, the simulation driver,
-//           player control and the renderer, in that order.
+//           player control, the tribes' cultures (with the designs the player
+//           saved in an earlier game) and the renderer, in that order.
 // Params:   app - application state to initialise; must be zero-initialised
 // Returns:  nothing
 // Reads:    the asset files and reference tables, through the subsystems
@@ -52,8 +61,11 @@ void app_init(App *app);
 // ----------------------------------------------------------------------------
 // Function: app_update
 // Purpose:  Runs one frame: gathers input, advances the simulation by as
-//           many fixed steps as the elapsed time covers, applies player
-//           control and draws.
+//           many fixed steps as the elapsed time covers, runs the menu or the
+//           design editor, applies player control and draws. A design saved in
+//           the editor becomes the player's tribe's alone and is written to the
+//           player's own directory, as is the palette when the editor is left or
+//           saved from.
 // Params:   app - application state
 // Returns:  nothing
 // Reads:    app
@@ -63,7 +75,8 @@ void app_update(App *app);
 
 // ----------------------------------------------------------------------------
 // Function: app_quit
-// Purpose:  Shuts the application down and releases everything it owns.
+// Purpose:  Keeps the player's palette, if it changed, then shuts the application
+//           down and releases everything it owns.
 // Params:   app - application state
 // Returns:  nothing
 // Reads:    app

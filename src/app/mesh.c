@@ -381,6 +381,160 @@ mesh_load_model(const char *path,
     return true;
 }
 
+// ----------------------------------------------------------------------------
+// Function: mesh_voxel_design_face_is_shown
+// Purpose:  Tests whether a side of a filled voxel of a design is seen.
+// Params:   design    - design to read
+//           x         - voxel coordinate along X
+//           y         - voxel coordinate along Y
+//           z         - voxel coordinate along Z
+//           direction - side of the voxel
+// Returns:  true when the voxel next to that side is empty and outside the head.
+// Reads:    design.voxel, DIRECTION_NORMAL, DESIGN_HEAD_BOX
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+mesh_voxel_design_face_is_shown(const VoxelDesign *design,
+                                const s32 x,
+                                const s32 y,
+                                const s32 z,
+                                const s32 direction)
+{
+    const s32 *normal = DIRECTION_NORMAL[direction];
+    const s32 next_x = x + normal[AXIS_X];
+    const s32 next_y = y + normal[AXIS_Y];
+    const s32 next_z = z + normal[AXIS_Z];
+
+    return voxel_design_get(design, next_x, next_y, next_z) == 0 && !voxel_design_is_head(next_x, next_y, next_z);
+}
+
+// Documented in src/app/mesh.h.
+void
+mesh_build_voxel_design(const VoxelDesign *design,
+                        ModelVertexTable *vertex)
+{
+    s32 face_count = 0;
+
+    vertex->row_count = 0;
+
+    for (s32 pass = 0; pass < 2; ++pass)
+    {
+        // The first pass counts the faces, so that the column grows once.
+        if (pass == 1)
+        {
+            const s32 capacity = table_grow_capacity(vertex->row_capacity, face_count * SECTOR_VERTEX_COUNT_PER_QUAD);
+
+            if (capacity != vertex->row_capacity)
+            {
+                vertex->vertex = (ModelVertex *)column_resize(vertex->vertex, sizeof(ModelVertex), capacity);
+                vertex->row_capacity = capacity;
+            }
+        }
+
+        for (s32 z = VOXEL_DESIGN_MIN_Z; z < VOXEL_DESIGN_MIN_Z + VOXEL_DESIGN_SIZE_Z; ++z)
+        {
+            for (s32 y = VOXEL_DESIGN_MIN_Y; y < VOXEL_DESIGN_MIN_Y + VOXEL_DESIGN_SIZE_Y; ++y)
+            {
+                for (s32 x = VOXEL_DESIGN_MIN_X; x < VOXEL_DESIGN_MIN_X + VOXEL_DESIGN_SIZE_X; ++x)
+                {
+                    const s32 number = voxel_design_get(design, x, y, z);
+
+                    if (number == 0)
+                    {
+                        continue;
+                    }
+
+                    for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
+                    {
+                        if (!mesh_voxel_design_face_is_shown(design, x, y, z, direction))
+                        {
+                            continue;
+                        }
+
+                        if (pass == 0)
+                        {
+                            ++face_count;
+                            continue;
+                        }
+
+                        mesh_build_design_face(x, y, z, direction, 0.0f, number - 1, direction, &vertex->vertex[vertex->row_count]);
+                        vertex->row_count += SECTOR_VERTEX_COUNT_PER_QUAD;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Documented in src/app/mesh.h.
+void
+mesh_build_design_face(const s32 x,
+                       const s32 y,
+                       const s32 z,
+                       const s32 direction,
+                       const f32 lift,
+                       const s32 column,
+                       const s32 row,
+                       ModelVertex *vertex)
+{
+    const s32 *normal = DIRECTION_NORMAL[direction];
+
+    // Each face samples the middle of its texel.
+    const f32 u = ((f32)column + 0.5f) / (f32)MESH_DESIGN_TEXTURE_WIDTH;
+    const f32 v = ((f32)row + 0.5f) / (f32)MESH_DESIGN_TEXTURE_HEIGHT;
+
+    for (s32 element = 0; element < SECTOR_VERTEX_COUNT_PER_QUAD; ++element)
+    {
+        const s32 *corner = VOXEL_VERTEX_TABLE[direction][VOXEL_VERTEX_INDEX_TABLE[element]];
+        ModelVertex *model_vertex = &vertex[element];
+
+        model_vertex->position[0] = ((f32)(x + corner[0]) + lift * (f32)normal[AXIS_X]) / (f32)CELL_SIZE_IN_PIXELS;
+        model_vertex->position[1] = ((f32)(y + corner[1]) + lift * (f32)normal[AXIS_Y]) / (f32)CELL_SIZE_IN_PIXELS;
+        model_vertex->position[2] = ((f32)(z + corner[2]) + lift * (f32)normal[AXIS_Z]) / (f32)CELL_SIZE_IN_PIXELS;
+
+        model_vertex->normal[0] = (f32)normal[AXIS_X];
+        model_vertex->normal[1] = (f32)normal[AXIS_Y];
+        model_vertex->normal[2] = (f32)normal[AXIS_Z];
+
+        model_vertex->uv[0] = u;
+        model_vertex->uv[1] = v;
+    }
+}
+
+// Documented in src/app/mesh.h.
+void
+mesh_build_voxel_design_texels(const VoxelDesign *design,
+                               u8 *texels)
+{
+    memset(texels, 0, (size_t)MESH_DESIGN_TEXTURE_WIDTH * MESH_DESIGN_TEXTURE_HEIGHT * 4);
+
+    for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
+    {
+        for (s32 row = 0; row < design->color_count; ++row)
+        {
+            u8 *texel = &texels[((size_t)direction * MESH_DESIGN_TEXTURE_WIDTH + (size_t)row) * 4];
+
+            for (s32 channel = 0; channel < DESIGN_COLOR_CHANNELS; ++channel)
+            {
+                const f32 shaded = (f32)design->color[row][channel] * DESIGN_FACE_SHADE[direction] + 0.5f;
+
+                texel[channel] = (u8)f32_clamp(shaded, 0.0f, 255.0f);
+            }
+
+            texel[3] = 255;
+        }
+    }
+
+    // The editor's highlights: a pale gold for where a voxel goes, red for one about
+    // to go.
+    {
+        static const u8 highlight[2][4] = { { 255, 244, 196, 255 }, { 236, 64, 52, 255 } };
+
+        memcpy(&texels[((size_t)MESH_DESIGN_HIGHLIGHT_PLACE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4], highlight[0], 4);
+        memcpy(&texels[((size_t)MESH_DESIGN_HIGHLIGHT_ERASE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4], highlight[1], 4);
+    }
+}
+
 // Documented in src/app/mesh.h.
 void
 sector_quad_table_free(SectorQuadTable *table)

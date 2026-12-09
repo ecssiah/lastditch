@@ -27,7 +27,8 @@ const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
     // name      tab text       button
     { "Judge",  "1  Judge",    BUTTON_TYPE_1 },
     { "Rule",   "2  Rule",     BUTTON_TYPE_2 },
-    { "System", "3  System",   BUTTON_TYPE_3 }
+    { "System", "3  System",   BUTTON_TYPE_3 },
+    { "Design", "4  Design",   BUTTON_TYPE_4 }
 };
 
 const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
@@ -44,8 +45,39 @@ const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_RELIGIOUS_FEWER },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_RELIGIOUS_MORE },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_ECONOMIC_FEWER },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_ECONOMIC_MORE }
+    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_ECONOMIC_MORE },
+    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Judge's Crown",   MENU_ACTION_DESIGN_JUDGE_CROWN },
+    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Military Cap",    MENU_ACTION_DESIGN_MILITARY_CAP },
+    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Merchant's Cap",  MENU_ACTION_DESIGN_MERCHANT_CAP },
+    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Head Wrap",       MENU_ACTION_DESIGN_HEAD_WRAP },
+    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Tribal Insignia", MENU_ACTION_DESIGN_INSIGNIA }
 };
+
+// Documented in src/app/menu.h.
+DesignTarget
+menu_get_design_target(const MenuAction action)
+{
+    switch (action)
+    {
+        case MENU_ACTION_DESIGN_JUDGE_CROWN:
+            return DESIGN_TARGET_JUDGE_CROWN;
+
+        case MENU_ACTION_DESIGN_MILITARY_CAP:
+            return DESIGN_TARGET_MILITARY_CAP;
+
+        case MENU_ACTION_DESIGN_MERCHANT_CAP:
+            return DESIGN_TARGET_MERCHANT_CAP;
+
+        case MENU_ACTION_DESIGN_HEAD_WRAP:
+            return DESIGN_TARGET_HEAD_WRAP;
+
+        case MENU_ACTION_DESIGN_INSIGNIA:
+            return DESIGN_TARGET_INSIGNIA;
+
+        default:
+            return DESIGN_TARGET_COUNT;
+    }
+}
 
 // Documented in src/app/menu.h.
 void

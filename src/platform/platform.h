@@ -26,7 +26,7 @@
 // Purpose:   Fixed sizes of the platform's reference tables.
 // ----------------------------------------------------------------------------
 // Rows of PLATFORM_KEY_BINDING_TABLE.
-#define PLATFORM_KEY_BINDING_COUNT 16
+#define PLATFORM_KEY_BINDING_COUNT 25
 // Longest text typed in one frame, with terminator.
 #define PLATFORM_TEXT_CAPACITY 64
 #define PLATFORM_MOUSE_BINDING_COUNT 3      // Rows of PLATFORM_MOUSE_BINDING_TABLE.
@@ -57,6 +57,8 @@ typedef enum ButtonType
     BUTTON_TYPE_1,                  // First page of the primary menu.
     BUTTON_TYPE_2,                  // Second page of the primary menu.
     BUTTON_TYPE_3,                  // Third page of the primary menu.
+    // Fourth page of the primary menu.
+    BUTTON_TYPE_4,
     // Climb down a ladder; fly down with the free camera.
     BUTTON_TYPE_Q,
     BUTTON_TYPE_W,                  // Move forward.
@@ -64,6 +66,14 @@ typedef enum ButtonType
     BUTTON_TYPE_GRAVE,
     // Start typing a debug command, or run the one typed. Both Enter keys.
     BUTTON_TYPE_RETURN,
+    // Either Control key, or either Command key: held with Z or Y to undo or redo.
+    BUTTON_TYPE_CONTROL,
+    // Either Shift key: held with Control and Z to redo.
+    BUTTON_TYPE_SHIFT,
+    // Undo, with BUTTON_TYPE_CONTROL; redo, with BUTTON_TYPE_SHIFT as well.
+    BUTTON_TYPE_Z,
+    // Redo, with BUTTON_TYPE_CONTROL.
+    BUTTON_TYPE_Y,
     BUTTON_TYPE_COUNT               // Number of buttons.
 } ButtonType;
 
@@ -137,12 +147,17 @@ typedef struct Platform
     // Times Backspace went down this frame while is_text_input is set, counting
     // the repeats of a held key.
     s32 text_backspace_count;
+    // Mouse wheel motion this frame, away from the user positive.
+    f32 wheel_delta;
+    // The player's own directory, where what they make is kept between games,
+    // ending with a separator; owned by SDL. NULL when there is none.
+    char *pref_path;
 } Platform;
 
 // ----------------------------------------------------------------------------
 // Function: platform_init
-// Purpose:  Starts SDL, opens the window, captures the mouse and starts the
-//           frame clock.
+// Purpose:  Starts SDL, opens the window, captures the mouse, finds the player's own
+//           directory and starts the frame clock.
 // Params:   platform - platform state to initialise
 // Returns:  nothing
 // Reads:    nothing
@@ -155,8 +170,8 @@ void platform_init(Platform *platform);
 // Purpose:  Closes the window and shuts SDL down.
 // Params:   platform - platform state
 // Returns:  nothing
-// Reads:    platform.window
-// Writes:   platform.window
+// Reads:    platform.window, platform.pref_path
+// Writes:   platform.window, platform.pref_path
 // ----------------------------------------------------------------------------
 void platform_quit(Platform *platform);
 

@@ -104,7 +104,9 @@ typedef struct Item
     f32 amount;
     // How good it is, from 0.0 to 1.0.
     f32 quality;
-    // Nation the item belongs to, which sets its color. Only a judge's crown has one.
+    // Nation the item belongs to. Only a judge's crown has one, which sets its color
+    // when it is drawn from its item model; a worn crown, like a worn hat, is the
+    // design of its wearer's nation (app/culture.h).
     NationType nation_type;
 } Item;
 

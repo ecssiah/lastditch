@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "app/data/constants.h"
+#include "app/data/design.h"
 #include "app/population.h"
 #include "app/rule.h"
 #include "app/trade.h"
@@ -84,6 +85,22 @@ static const Color SCREEN_COLOR_MENU_PAGE = { 0.20f, 0.24f, 0.29f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON = { 0.30f, 0.36f, 0.43f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON_HOVER = { 0.40f, 0.48f, 0.57f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON_PRESSED = { 0.14f, 0.17f, 0.21f, 1.0f };
+// The ring around the swatch of the color in hand, and the edge of the canvas.
+static const Color SCREEN_COLOR_EDITOR_HIGHLIGHT = { 0.92f, 0.90f, 0.84f, 1.0f };
+
+// ----------------------------------------------------------------------------
+// Constants: design text
+// Purpose:   Where the text of the Design page and the editor sits, in screen
+//            pixels.
+// ----------------------------------------------------------------------------
+// Distance of the editor's text from the edges of its bands.
+#define SCREEN_EDITOR_PADDING 20.0f
+// Distance between the lines of the editor's header.
+#define SCREEN_EDITOR_LINE 34.0f
+// Width of the ring around the swatch of the color in hand.
+#define SCREEN_EDITOR_RING 3.0f
+// Distance of the label of the tools above the first tool.
+#define SCREEN_EDITOR_TOOL_LABEL_GAP 40.0f
 
 // ----------------------------------------------------------------------------
 // Function: screen_draw_text
@@ -233,7 +250,39 @@ screen_draw_panel(Screen *screen,
     panel->height[row] = height;
     panel->color[row] = color;
 
+    for (s32 corner = 0; corner < SCREEN_PANEL_CORNER_COUNT; ++corner)
+    {
+        panel->corner[row][corner] = color;
+    }
+
     panel->row_count = row + 1;
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_gradient_panel
+// Purpose:  Appends a panel whose color blends between its corners.
+// Params:   screen - screen state
+//           rect   - where the panel lies
+//           corner - color at each corner: top left, top right, bottom right,
+//                    bottom left
+// Returns:  nothing
+// Reads:    arguments only
+// Writes:   screen.panel
+// Notes:    A panel beyond SCREEN_PANEL_CAPACITY is dropped.
+// ----------------------------------------------------------------------------
+static void
+screen_draw_gradient_panel(Screen *screen,
+                           const MenuRect rect,
+                           const Color *corner)
+{
+    const s32 row = screen->panel.row_count;
+
+    screen_draw_panel(screen, rect.x, rect.y, rect.width, rect.height, corner[0]);
+
+    if (screen->panel.row_count > row)
+    {
+        memcpy(screen->panel.corner[row], corner, sizeof(screen->panel.corner[row]));
+    }
 }
 
 // Documented in src/app/screen.h.
@@ -600,7 +649,7 @@ screen_draw_menu(Screen *screen,
     }
 
     screen_draw_text(screen, MENU_PAGE_TABLE[menu->page].name, layout.page.x + SCREEN_MENU_PADDING, layout.page.y + SCREEN_MENU_PADDING);
-    screen_draw_text(screen, "1 2 3  change page     Tab  close", layout.page.x + SCREEN_MENU_PADDING, layout.page.y + layout.page.height - layout.tabs.height);
+    screen_draw_text(screen, "1 2 3 4  change page     Tab  close", layout.page.x + SCREEN_MENU_PADDING, layout.page.y + layout.page.height - layout.tabs.height);
 
     if (menu->page == MENU_PAGE_JUDGE)
     {
@@ -615,6 +664,20 @@ screen_draw_menu(Screen *screen,
 
         screen_draw_text(screen, rule_text, layout.page.x + SCREEN_MENU_RULE_TEXT_X, layout.page.y + SCREEN_MENU_PADDING);
         screen_draw_rule_status(screen, &layout, population, width, height);
+    }
+
+    if (menu->page == MENU_PAGE_DESIGN)
+    {
+        for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
+        {
+            const MenuAction action = MENU_BUTTON_TABLE[button].action;
+            const DesignTarget target = menu_get_design_target(action);
+
+            if (target != DESIGN_TARGET_COUNT)
+            {
+                screen_draw_pair_label(screen, action, DESIGN_TARGET_TABLE[target].purpose, width, height);
+            }
+        }
     }
 
     for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
@@ -633,6 +696,267 @@ screen_draw_menu(Screen *screen,
 
             screen_draw_text(screen, MENU_BUTTON_TABLE[button].text, rect.x + SCREEN_MENU_PADDING, rect.y + SCREEN_MENU_TEXT_INSET);
         }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_color_from_bytes
+// Purpose:  Converts a color of a design to the color of a panel.
+// Params:   color - red, green and blue, from 0 to 255
+// Returns:  The color, fully opaque.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static Color
+screen_color_from_bytes(const u8 *color)
+{
+    return color_make((f32)color[0] / 255.0f, (f32)color[1] / 255.0f, (f32)color[2] / 255.0f, 1.0f);
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_centered_text
+// Purpose:  Adds a label centered in a rectangle.
+// Params:   screen - screen state
+//           text   - the label
+//           rect   - the rectangle
+// Returns:  nothing
+// Reads:    text
+// Writes:   screen.label
+// ----------------------------------------------------------------------------
+static void
+screen_draw_centered_text(Screen *screen,
+                          const char *text,
+                          const MenuRect rect)
+{
+    f32 text_width = 0.0f;
+    f32 text_height = 0.0f;
+
+    screen_measure_text(screen, text, &text_width, &text_height);
+
+    screen_draw_text(
+        screen,
+        text,
+        rect.x + f32_max(0.0f, (rect.width - text_width) / 2.0f),
+        rect.y + f32_max(0.0f, (rect.height - text_height) / 2.0f)
+    );
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_editor
+// Purpose:  Adds the design editor around the design: a header that says what the
+//           design is and what the tribe does with it, a column with the color in
+//           hand, the palette and the tools, a column with the color picker, and a
+//           footer with how to work and the buttons that undo, redo, save, start
+//           over and leave. For a pattern, the room around
+//           the canvas and a frame for it, which the canvas is drawn over; for a
+//           voxel design, the work area is left open for the renderer's view.
+// Params:   screen - screen state
+//           editor - the editor
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    editor, DESIGN_TARGET_TABLE, EDITOR_BUTTON_TABLE, NATION_TYPE_NAME
+// Writes:   screen.label, screen.panel
+// ----------------------------------------------------------------------------
+static void
+screen_draw_editor(Screen *screen,
+                   const Editor *editor,
+                   const f32 width,
+                   const f32 height)
+{
+    const EditorLayout layout = editor_get_layout(width, height);
+    const DesignTargetRecord *target = &DESIGN_TARGET_TABLE[editor->target];
+    const int is_voxel = target->kind == DESIGN_KIND_VOXEL;
+    char text[SCREEN_LABEL_TEXT_CAPACITY];
+
+    screen_draw_panel(screen, layout.header.x, layout.header.y, layout.header.width, layout.header.height, SCREEN_COLOR_MENU_FRAME);
+    screen_draw_panel(screen, layout.side.x, layout.side.y, layout.side.width, layout.side.height, SCREEN_COLOR_MENU_PAGE);
+    screen_draw_panel(screen, layout.footer.x, layout.footer.y, layout.footer.width, layout.footer.height, SCREEN_COLOR_MENU_FRAME);
+
+    if (!is_voxel)
+    {
+        screen_draw_panel(screen, layout.work.x, layout.work.y, layout.work.width, layout.work.height, SCREEN_COLOR_MENU_TAB);
+        screen_draw_panel(
+            screen,
+            layout.canvas.x - SCREEN_EDITOR_RING, layout.canvas.y - SCREEN_EDITOR_RING,
+            layout.canvas.width + 2.0f * SCREEN_EDITOR_RING, layout.canvas.height + 2.0f * SCREEN_EDITOR_RING,
+            SCREEN_COLOR_EDITOR_HIGHLIGHT
+        );
+    }
+
+    // The header: what the design is, whose, whether it is saved, and its purpose.
+    {
+        char nation_name[SCREEN_LABEL_TEXT_CAPACITY];
+
+        SDL_strlcpy(nation_name, NATION_TYPE_NAME[editor->nation_type], sizeof(nation_name));
+        nation_name[0] = (char)SDL_toupper((unsigned char)nation_name[0]);
+
+        SDL_snprintf(
+            text, sizeof(text), "%s of the %s tribe%s",
+            target->name, nation_name, editor->is_modified ? "  (not saved)" : ""
+        );
+
+        screen_draw_text(screen, text, layout.header.x + SCREEN_EDITOR_PADDING, layout.header.y + SCREEN_EDITOR_PADDING);
+        screen_draw_text(screen, target->purpose, layout.header.x + SCREEN_EDITOR_PADDING, layout.header.y + SCREEN_EDITOR_PADDING + SCREEN_EDITOR_LINE);
+    }
+
+    // The color in hand and the palette, with a ring around the swatch in hand.
+    screen_draw_text(screen, "Color", layout.side.x + SCREEN_EDITOR_PADDING, layout.side.y + SCREEN_EDITOR_PADDING - 4.0f);
+    screen_draw_panel(
+        screen,
+        layout.current_color.x, layout.current_color.y, layout.current_color.width, layout.current_color.height,
+        screen_color_from_bytes(editor->color)
+    );
+
+    for (s32 swatch = 0; swatch < DESIGN_PALETTE_COUNT; ++swatch)
+    {
+        const MenuRect rect = editor_get_swatch_rect(swatch, width, height);
+
+        if (swatch == editor->swatch)
+        {
+            screen_draw_panel(
+                screen,
+                rect.x - SCREEN_EDITOR_RING, rect.y - SCREEN_EDITOR_RING,
+                rect.width + 2.0f * SCREEN_EDITOR_RING, rect.height + 2.0f * SCREEN_EDITOR_RING,
+                SCREEN_COLOR_EDITOR_HIGHLIGHT
+            );
+        }
+
+        screen_draw_panel(screen, rect.x, rect.y, rect.width, rect.height, screen_color_from_bytes(editor->palette[swatch]));
+    }
+
+    // The color picker: a square of the shades of the hue in hand, in bands across
+    // it, and a bar of hues below, each marked where the color in hand lies.
+    {
+        const Color black = color_make(0.0f, 0.0f, 0.0f, 1.0f);
+        const Color white = SCREEN_COLOR_EDITOR_HIGHLIGHT;
+        const f32 marker = 2.0f * SCREEN_EDITOR_RING;
+
+        screen_draw_panel(screen, layout.picker.x, layout.picker.y, layout.picker.width, layout.picker.height, SCREEN_COLOR_MENU_PAGE);
+        screen_draw_text(screen, "Mix", layout.picker.x + SCREEN_EDITOR_PADDING, layout.picker.y + SCREEN_EDITOR_PADDING - 4.0f);
+
+        for (s32 band = 0; band < EDITOR_SHADE_BAND_COUNT; ++band)
+        {
+            u8 left[3];
+            u8 right[3];
+            const f32 band_width = layout.shade.width / (f32)EDITOR_SHADE_BAND_COUNT;
+            const MenuRect rect = { layout.shade.x + (f32)band * band_width, layout.shade.y, band_width, layout.shade.height };
+
+            editor_hsv_to_rgb(editor->hue, (f32)band / (f32)EDITOR_SHADE_BAND_COUNT, 1.0f, left);
+            editor_hsv_to_rgb(editor->hue, (f32)(band + 1) / (f32)EDITOR_SHADE_BAND_COUNT, 1.0f, right);
+
+            const Color corner[SCREEN_PANEL_CORNER_COUNT] = { screen_color_from_bytes(left), screen_color_from_bytes(right), black, black };
+
+            screen_draw_gradient_panel(screen, rect, corner);
+        }
+
+        for (s32 band = 0; band < EDITOR_HUE_BAND_COUNT; ++band)
+        {
+            u8 left[3];
+            u8 right[3];
+            const f32 band_width = layout.hue.width / (f32)EDITOR_HUE_BAND_COUNT;
+            const MenuRect rect = { layout.hue.x + (f32)band * band_width, layout.hue.y, band_width, layout.hue.height };
+
+            editor_hsv_to_rgb((f32)band / (f32)EDITOR_HUE_BAND_COUNT, 1.0f, 1.0f, left);
+            editor_hsv_to_rgb((f32)(band + 1) / (f32)EDITOR_HUE_BAND_COUNT, 1.0f, 1.0f, right);
+
+            const Color corner[SCREEN_PANEL_CORNER_COUNT] =
+            {
+                screen_color_from_bytes(left), screen_color_from_bytes(right), screen_color_from_bytes(right), screen_color_from_bytes(left)
+            };
+
+            screen_draw_gradient_panel(screen, rect, corner);
+        }
+
+        // The markers: a ring holding the color in hand, and a line across the bar.
+        {
+            const f32 shade_x = layout.shade.x + editor->saturation * layout.shade.width;
+            const f32 shade_y = layout.shade.y + (1.0f - editor->value) * layout.shade.height;
+            const f32 hue_x = layout.hue.x + editor->hue * layout.hue.width;
+
+            screen_draw_panel(screen, shade_x - 2.0f * marker, shade_y - 2.0f * marker, 4.0f * marker, 4.0f * marker, white);
+            screen_draw_panel(screen, shade_x - marker, shade_y - marker, 2.0f * marker, 2.0f * marker, screen_color_from_bytes(editor->color));
+            screen_draw_panel(screen, hue_x - SCREEN_EDITOR_RING / 2.0f, layout.hue.y - SCREEN_EDITOR_RING, SCREEN_EDITOR_RING, layout.hue.height + 2.0f * SCREEN_EDITOR_RING, white);
+        }
+
+        SDL_snprintf(text, sizeof(text), "#%02X%02X%02X", (unsigned int)editor->color[0], (unsigned int)editor->color[1], (unsigned int)editor->color[2]);
+        screen_draw_text(screen, text, layout.hue.x, layout.hue.y + layout.hue.height + SCREEN_EDITOR_PADDING - 4.0f);
+    }
+
+    // The buttons: the tool in hand looks pressed.
+    int has_tool_label = false;
+
+    for (s32 button = 0; button < EDITOR_BUTTON_COUNT; ++button)
+    {
+        if (!editor_button_is_shown(editor, button))
+        {
+            continue;
+        }
+
+        const MenuRect rect = editor_get_button_rect(editor, button, width, height);
+        const int is_hover = editor->hover_button == button;
+        const int is_pressed = (is_hover && editor->pressed_button == button) ||
+            EDITOR_BUTTON_TABLE[button].action == editor_get_tool_action(editor->tool);
+
+        // The label of the tools stands above the first of them.
+        if (EDITOR_BUTTON_TABLE[button].place == EDITOR_BUTTON_PLACE_TOOL && !has_tool_label)
+        {
+            screen_draw_text(screen, "Tool", rect.x, rect.y - SCREEN_EDITOR_TOOL_LABEL_GAP);
+            has_tool_label = true;
+        }
+
+        screen_draw_panel(
+            screen,
+            rect.x, rect.y, rect.width, rect.height,
+            is_pressed ? SCREEN_COLOR_MENU_BUTTON_PRESSED : (is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON)
+        );
+
+        screen_draw_centered_text(screen, EDITOR_BUTTON_TABLE[button].text, rect);
+    }
+
+    // Below the tools: how big a voxel design is.
+    if (is_voxel)
+    {
+        s32 last_tool_row = 0;
+
+        for (s32 button = 0; button < EDITOR_BUTTON_COUNT; ++button)
+        {
+            if (EDITOR_BUTTON_TABLE[button].place == EDITOR_BUTTON_PLACE_TOOL && editor_button_is_shown(editor, button))
+            {
+                last_tool_row = button;
+            }
+        }
+
+        const MenuRect tool = editor_get_button_rect(editor, last_tool_row, width, height);
+
+        SDL_snprintf(text, sizeof(text), "%d voxels", (int)voxel_design_count(&editor->voxel));
+        screen_draw_text(screen, text, tool.x, tool.y + tool.height + SCREEN_EDITOR_PADDING);
+    }
+
+    // The footer: how to work, and what the pointer is on.
+    {
+        const MenuRect help = { layout.footer.x + SCREEN_EDITOR_PADDING, layout.footer.y, 0.0f, layout.footer.height };
+        f32 text_width = 0.0f;
+        f32 text_height = 0.0f;
+
+        if (is_voxel)
+        {
+            SDL_strlcpy(text, "Left click  paint    Right click  erase    Right drag  turn    Wheel  zoom    Tab  back", sizeof(text));
+        }
+        else if (editor->has_hover)
+        {
+            SDL_snprintf(
+                text, sizeof(text), "Left drag  paint    Tab  back    Pixel %d, %d",
+                (int)editor->hover[AXIS_X], (int)editor->hover[AXIS_Y]
+            );
+        }
+        else
+        {
+            SDL_strlcpy(text, "Left drag  paint    Tab  back", sizeof(text));
+        }
+
+        screen_measure_text(screen, text, &text_width, &text_height);
+        screen_draw_text(screen, text, help.x, help.y + f32_max(0.0f, (help.height - text_height) / 2.0f));
     }
 }
 
@@ -759,12 +1083,19 @@ screen_update(Screen *screen,
               const Population *population,
               const f32 width,
               const f32 height,
-              const Debug *debug)
+              const Debug *debug,
+              const Editor *editor)
 {
+    const int is_editing = editor != NULL && editor->is_open;
+
     screen->label.row_count = 0;
     screen->panel.row_count = 0;
 
-    if (menu->is_open)
+    if (is_editing)
+    {
+        screen_draw_editor(screen, editor, width, height);
+    }
+    else if (menu->is_open)
     {
         screen_draw_menu(screen, menu, population, width, height);
     }
@@ -781,10 +1112,14 @@ screen_update(Screen *screen,
 
     // The menu leaves too little room below it, so the command line waits for it
     // to close; a command being typed keeps it open.
-    if (debug != NULL && DEBUG_TOOLS_ENABLED && debug->is_visible && (!menu->is_open || debug->is_typing))
+    if (debug != NULL && DEBUG_TOOLS_ENABLED && debug->is_visible && ((!menu->is_open && !is_editing) || debug->is_typing))
     {
         screen_draw_debug_command_line(screen, debug, width, height);
     }
 
-    screen_draw_messages(screen, &population->message, width, height);
+    // In the editor the messages stand above its footer, clear of its buttons.
+    screen_draw_messages(
+        screen, &population->message, width,
+        is_editing ? editor_get_layout(width, height).footer.y : height
+    );
 }

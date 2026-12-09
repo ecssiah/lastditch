@@ -10,6 +10,7 @@
 
 #include <string.h>
 
+#include "app/data/direction.h"
 #include "app/data/nation.h"
 #include "app/physics.h"
 #include "app/world.h"
@@ -26,9 +27,9 @@
 // Rows of the link table.
 #define TEST_WORLD_LINK_COUNT 2574
 // FNV-1a hash of cell.block_type.
-#define TEST_WORLD_BLOCK_HASH 0x72DC2CE9C6335681ULL
+#define TEST_WORLD_BLOCK_HASH 0x8C1AE6A942FA3CC9ULL
 // FNV-1a hash of cell.direction_mask.
-#define TEST_WORLD_MASK_HASH 0x5A01031808F304AAULL
+#define TEST_WORLD_MASK_HASH 0xC7C3AB0BF2AA4612ULL
 
 // ----------------------------------------------------------------------------
 // Function: test_world_coordinates
@@ -499,6 +500,31 @@ test_world_generated_cells(const World *world)
         const TerritoryRecord *territory = &TERRITORY_TABLE[row];
         const IBounds2 temple = nation_get_temple_bounds(territory->nation_type);
         const IBounds2 platform = nation_get_platform_bounds(territory->nation_type);
+
+        // Two totems before the temple's front, the side toward the tower center,
+        // each a stone shaft under the insignia block, and the two apart.
+        for (s32 totem = 0; totem < TOTEM_COUNT; ++totem)
+        {
+            const IVec3 base = nation_get_totem_cell(territory->nation_type, totem);
+            const IVec3 other = nation_get_totem_cell(territory->nation_type, 1 - totem);
+            const s32 *normal = DIRECTION_NORMAL[NATION_DIRECTION[territory->nation_type]];
+            const s32 depth = (base.x - WORLD_CENTER_S32) * normal[AXIS_X] + (base.y - WORLD_CENTER_S32) * normal[AXIS_Y];
+            const s32 temple_depth = TOWER_SIZE / 2 - TEMPLE_BORDER_OFFSET - TEMPLE_SIZE_Y;
+
+            TEST_CHECK(depth < temple_depth && depth >= temple_depth - 4);
+            TEST_CHECK(base.x < temple.min.x || base.x >= temple.max.x || base.y < temple.min.y || base.y >= temple.max.y);
+            TEST_CHECK(base.x != other.x || base.y != other.y);
+            TEST_CHECK_S32(base.z, ROOF_Z + 1);
+            TEST_CHECK(world_get_block_type(world, base.x, base.y, ROOF_Z) != BLOCK_TYPE_NONE);
+
+            for (s32 level = 0; level < TOTEM_HEIGHT - 1; ++level)
+            {
+                TEST_CHECK_S32(world_get_block_type(world, base.x, base.y, base.z + level), territory->stone_block_type);
+            }
+
+            TEST_CHECK_S32(world_get_block_type(world, base.x, base.y, base.z + TOTEM_HEIGHT - 1), territory->insignia_block_type);
+            TEST_CHECK_S32(world_get_block_type(world, base.x, base.y, base.z + TOTEM_HEIGHT), BLOCK_TYPE_NONE);
+        }
 
         // Temple floor rim, inlay and a pillar that pierces the ceiling.
         TEST_CHECK_S32(world_get_block_type(world, temple.min.x, temple.min.y, ROOF_Z), territory->stone_block_type);

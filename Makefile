@@ -50,6 +50,7 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/data/dialog.c				\
 	src/app/data/ladder.c				\
 	src/app/data/blueprint.c			\
+	src/app/data/design.c			\
 	src/app/data/nation.c				\
 	src/app/data/actor.c				\
 	src/app/world.c						\
@@ -65,10 +66,12 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/physics.c					\
 	src/app/navigation.c				\
 	src/app/action.c					\
+	src/app/culture.c				\
 	src/platform/platform.c				\
 	src/app/control.c					\
 	src/app/interact.c					\
 	src/app/menu.c						\
+	src/app/editor.c				\
 	src/app/screen.c					\
 	src/app/debug.c						\
 	src/app/mesh.c

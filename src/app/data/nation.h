@@ -87,4 +87,17 @@ IBounds2 nation_get_platform_bounds(NationType nation_type);
 // ----------------------------------------------------------------------------
 IVec3 nation_get_storage_cell(NationType nation_type);
 
+// ----------------------------------------------------------------------------
+// Function: nation_get_totem_cell
+// Purpose:  Finds the bottom cell of one of the totems in front of a nation's
+//           temple.
+// Params:   nation_type - nation to query
+//           totem       - which totem, 0 <= totem < TOTEM_COUNT
+// Returns:  The cell, standing on the roof.
+// Reads:    NATION_DIRECTION, DIRECTION_NORMAL
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+IVec3 nation_get_totem_cell(NationType nation_type,
+                            s32 totem);
+
 #endif

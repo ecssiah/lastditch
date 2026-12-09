@@ -116,14 +116,16 @@ typedef struct AreaStructureRecord
 
 // ----------------------------------------------------------------------------
 // Record:  TerritoryRecord
-// Purpose: Row type of TERRITORY_TABLE: which blocks a nation's temple is made
-//          of. Where it stands follows from the nation's direction.
+// Purpose: Row type of TERRITORY_TABLE: which blocks a nation's temple and
+//          totems are made of. Where it stands follows from the nation's direction.
 // ----------------------------------------------------------------------------
 typedef struct TerritoryRecord
 {
     NationType nation_type;         // Nation that owns the territory.
     BlockType stone_block_type;     // Block of the temple's floor and ceiling rim.
     BlockType symbol_block_type;    // Block of the temple's four pillars.
+    // Block at the top of each totem, which shows the nation's insignia.
+    BlockType insignia_block_type;
 } TerritoryRecord;
 
 // ----------------------------------------------------------------------------

@@ -11,7 +11,9 @@
 #include <string.h>
 
 #include "app/control.h"
+#include "app/culture.h"
 #include "app/debug.h"
+#include "app/editor.h"
 #include "app/interact.h"
 #include "app/mesh.h"
 #include "app/menu.h"
@@ -25,7 +27,7 @@
 //            world values they are platform independent.
 // ----------------------------------------------------------------------------
 // Vertices of all sector meshes together.
-#define TEST_MESH_VERTEX_COUNT 10923648
+#define TEST_MESH_VERTEX_COUNT 10924224
 // Lines of the debug overlay.
 #define TEST_DEBUG_LINE_COUNT 73908
 // Vertices of assets/model/actor.obj.
@@ -136,12 +138,30 @@ test_presentation_menu(void)
     TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_JUDGE].name, "Judge") == 0);
     TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_RULE].name, "Rule") == 0);
     TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_SYSTEM].name, "System") == 0);
+    TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_DESIGN].name, "Design") == 0);
+
+    // The Design page opens every design, each from one button.
+    for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
+    {
+        s32 button_count = 0;
+
+        for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
+        {
+            if (menu_get_design_target(MENU_BUTTON_TABLE[button].action) == (DesignTarget)target)
+            {
+                TEST_CHECK_S32(MENU_BUTTON_TABLE[button].page, MENU_PAGE_DESIGN);
+                ++button_count;
+            }
+        }
+
+        TEST_CHECK_S32(button_count, 1);
+    }
 
     // Closed: it starts that way, shows nothing, and the page keys do nothing.
     TEST_CHECK(!menu.is_open);
     TEST_CHECK_S32(menu.page, MENU_PAGE_JUDGE);
 
-    screen_update(&screen, &control, &menu, &population, width, height, NULL);
+    screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
     TEST_CHECK_S32(screen.panel.row_count, 0);
     TEST_CHECK_S32(screen.label.row_count, 0);
 
@@ -177,13 +197,14 @@ test_presentation_menu(void)
                 button_count += (s32)MENU_BUTTON_TABLE[other].page == page;
             }
 
-            screen_update(&screen, &control, &menu, &population, width, height, NULL);
+            screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
             TEST_CHECK_S32(screen.panel.row_count, 2 + MENU_PAGE_COUNT + button_count);
             TEST_CHECK_S32(
                 screen.label.row_count,
                 MENU_PAGE_COUNT + 2 + button_count +
                 (page == MENU_PAGE_RULE ? 1 + 1 + SPECIALIZATION_COUNT + 4 : 0) +
-                (page == MENU_PAGE_JUDGE ? 2 + EQUIPMENT_SLOT_COUNT + INVENTORY_CAPACITY : 0)
+                (page == MENU_PAGE_JUDGE ? 2 + EQUIPMENT_SLOT_COUNT + INVENTORY_CAPACITY : 0) +
+                (page == MENU_PAGE_DESIGN ? DESIGN_TARGET_COUNT : 0)
             );
         }
 
@@ -244,7 +265,7 @@ test_presentation_menu(void)
     menu_update(&menu, &platform);
     TEST_CHECK(!menu.is_open);
 
-    screen_update(&screen, &control, &menu, &population, width, height, NULL);
+    screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
     TEST_CHECK_S32(screen.panel.row_count, 0);
     TEST_CHECK_S32(screen.label.row_count, 0);
 
@@ -253,7 +274,7 @@ test_presentation_menu(void)
     test_presentation_press(&platform, BUTTON_TYPE_TAB);
     menu_update(&menu, &platform);
     TEST_CHECK(menu.is_open);
-    TEST_CHECK_S32(menu.page, MENU_PAGE_SYSTEM);
+    TEST_CHECK_S32(menu.page, MENU_PAGE_COUNT - 1);
 
     // The Rule page offers every rule and names the current one, which is
     // Rest until the judge says otherwise.
@@ -293,13 +314,13 @@ test_presentation_menu(void)
     }
 
     menu.page = MENU_PAGE_RULE;
-    screen_update(&screen, &control, &menu, &population, width, height, NULL);
+    screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
     TEST_CHECK(strcmp(screen.label.text[MENU_PAGE_COUNT + 2], "Current rule: Rest") == 0);
 
     // Messages sit at the bottom right whatever else is on screen, newest lowest, after
     // everything else.
     {
-        const s32 labels_before = (screen_update(&screen, &control, &menu, &population, width, height, NULL), screen.label.row_count);
+        const s32 labels_before = (screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL), screen.label.row_count);
 
         message_table_send(&population.message, "older");
 
@@ -315,7 +336,7 @@ test_presentation_menu(void)
             message_table_update(&population.message);
         }
 
-        screen_update(&screen, &control, &menu, &population, width, height, NULL);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
         TEST_CHECK_S32(screen.label.row_count, labels_before + 2);
 
@@ -340,7 +361,7 @@ test_presentation_menu(void)
         const s32 judge_row = inventory_table_find_row(&population.inventory, population.judge_id);
 
         menu.page = MENU_PAGE_JUDGE;
-        screen_update(&screen, &control, &menu, &population, width, height, NULL);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
         TEST_CHECK(strcmp(screen.label.text[first], "Equipment") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 1], "Head: Judge's Crown") == 0);
@@ -364,7 +385,7 @@ test_presentation_menu(void)
 
         population.equipment.is_worn[equipment_table_find_row(&population.equipment, population.judge_id) * EQUIPMENT_SLOT_COUNT + EQUIPMENT_SLOT_HEAD] = 0;
 
-        screen_update(&screen, &control, &menu, &population, width, height, NULL);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
         TEST_CHECK(strcmp(screen.label.text[first + 1], "Head: Empty") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 2], "Inventory (2/4)") == 0);
@@ -400,7 +421,7 @@ test_presentation_menu(void)
         menu_update(&menu, &platform);
         TEST_CHECK_S32(menu.hover_button, TABLE_ROW_NONE);
 
-        screen_update(&screen, &control, &menu, &population, width, height, NULL);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
         Color idle_color = screen.panel.color[screen.panel.row_count - 1];
 
         // Over it, it lights up; held, it changes again; neither fires it.
@@ -410,7 +431,7 @@ test_presentation_menu(void)
         TEST_CHECK_S32(menu.hover_button, 0);
         TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
 
-        screen_update(&screen, &control, &menu, &population, width, height, NULL);
+        screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
         TEST_CHECK(screen.panel.color[screen.panel.row_count - 1].r != idle_color.r);
 
         test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
@@ -501,7 +522,7 @@ test_presentation_screen(void)
     menu_init(&menu);
 
     control.position = vec3_make(128.0f, 116.0f, 98.6f);
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK_S32(screen.label.row_count, 4 + 1);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 128.0 116.0 98.6") == 0);
@@ -515,7 +536,7 @@ test_presentation_screen(void)
     TEST_CHECK_F32(screen.label.y[3], 86.0f, 0.0f);
 
     control.position = vec3_make(40.25f, 200.75f, 50.0f);
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK_S32(screen.label.row_count, 4 + 1);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 40.2 200.8 50.0") == 0 || strcmp(screen.label.text[0], "Position 40.3 200.8 50.0") == 0);
@@ -525,14 +546,14 @@ test_presentation_screen(void)
 
     // Outside the world the labels fall back to placeholders.
     control.position = vec3_make(-5.0f, 300.0f, -1.0f);
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK(strcmp(screen.label.text[1], "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[3], "Floor -") == 0);
 
     control.position = vec3_make(10.0f, 10.0f, 300.0f);
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK(strcmp(screen.label.text[1], "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 0 0") == 0);
@@ -1296,7 +1317,7 @@ test_presentation_debug_toggle(void)
     menu_init(&menu);
     control.position = vec3_make(1.0f, 2.0f, 3.0f);
 
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
     TEST_CHECK_S32(screen.panel.row_count, 1);
     TEST_CHECK_S32(screen.label.row_count, 4 + 2);
     TEST_CHECK(strcmp(screen.label.text[4], debug.reply) == 0);
@@ -1306,12 +1327,12 @@ test_presentation_debug_toggle(void)
 
     debug.is_typing = true;
     SDL_strlcpy(debug.command, "set info", sizeof(debug.command));
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
     TEST_CHECK(strcmp(screen.label.text[5], "> set info_") == 0);
     debug.is_typing = false;
 
     debug_run_command(&debug, "set info 0");
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
     TEST_CHECK_S32(screen.label.row_count, 2);
 
     // With the menu open the command line is hidden, and Enter does not start a
@@ -1320,11 +1341,11 @@ test_presentation_debug_toggle(void)
     menu.page = MENU_PAGE_SYSTEM;
 
     {
-        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL);
+        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL, NULL);
         const s32 menu_labels = screen.label.row_count;
         const s32 menu_panels = screen.panel.row_count;
 
-        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
         TEST_CHECK_S32(screen.label.row_count, menu_labels);
         TEST_CHECK_S32(screen.panel.row_count, menu_panels);
 
@@ -1334,7 +1355,7 @@ test_presentation_debug_toggle(void)
         TEST_CHECK(!debug.is_typing);
 
         debug.is_typing = true;
-        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+        screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
         TEST_CHECK_S32(screen.label.row_count, menu_labels + 2);
         debug.is_typing = false;
     }
@@ -1346,7 +1367,7 @@ test_presentation_debug_toggle(void)
     debug_update_input(&debug, &platform, true);
     TEST_CHECK(!debug.is_visible);
 
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
     TEST_CHECK_S32(screen.label.row_count, 0);
     TEST_CHECK_S32(screen.panel.row_count, 0);
 
@@ -1499,7 +1520,7 @@ test_presentation_interact(const World *world)
     TEST_CHECK(strcmp(population.dialog.text, "I'm thirsty, judge, and I need water.") == 0);
 
     // The screen shows the speaker and the line on one panel, and the menu hides it.
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL, NULL);
     TEST_CHECK_S32(screen.panel.row_count, 1);
     TEST_CHECK_S32(screen.label.row_count, 2);
     TEST_CHECK(strcmp(screen.label.text[0], population.dialog.speaker) == 0);
@@ -1507,11 +1528,11 @@ test_presentation_interact(const World *world)
     TEST_CHECK(screen.panel.x[0] >= 0.0f && screen.panel.x[0] + screen.panel.width[0] <= 1000.0f);
     TEST_CHECK(screen.panel.y[0] >= 0.0f && screen.panel.y[0] + screen.panel.height[0] <= 800.0f);
 
-    screen_update(&screen, &control, &menu, &population, 300.0f, 800.0f, NULL);
+    screen_update(&screen, &control, &menu, &population, 300.0f, 800.0f, NULL, NULL);
     TEST_CHECK(screen.panel.x[0] >= 0.0f && screen.panel.x[0] + screen.panel.width[0] <= 300.0f);
 
     menu.is_open = true;
-    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL, NULL);
 
     for (s32 row = 0; row < screen.label.row_count; ++row)
     {
@@ -1759,7 +1780,7 @@ test_presentation_text_panels(void)
         // How to start typing, with no answer yet.
         debug.reply[0] = '\0';
         debug.is_typing = false;
-        screen_update(&screen, &control, &menu, &population, width, height, &debug);
+        screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);
         TEST_CHECK_S32(screen.panel.row_count, 1);
         TEST_CHECK_S32(screen.label.row_count, 1);
         test_presentation_check_text_panel(&screen, 0, 0, 1, width, height);
@@ -1770,7 +1791,7 @@ test_presentation_text_panels(void)
         debug_run_command(&debug, "list");
         debug.is_typing = true;
         SDL_strlcpy(debug.command, "set routes 0 and then a great deal more typed past the edge", sizeof(debug.command));
-        screen_update(&screen, &control, &menu, &population, width, height, &debug);
+        screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);
         TEST_CHECK_S32(screen.label.row_count, 2);
         test_presentation_check_text_panel(&screen, 0, 0, 2, width, height);
 
@@ -1784,7 +1805,7 @@ test_presentation_text_panels(void)
         // The dialog, with the longest line an agent says.
         dialog_open(&population.dialog, 1, "Eagle agent, Religious", "I'm parched and won't last without water.");
         debug.is_visible = false;
-        screen_update(&screen, &control, &menu, &population, width, height, &debug);
+        screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);
         TEST_CHECK_S32(screen.panel.row_count, 1);
         TEST_CHECK_S32(screen.label.row_count, 2);
         test_presentation_check_text_panel(&screen, 0, 0, 2, width, height);
@@ -1793,6 +1814,810 @@ test_presentation_text_panels(void)
         dialog_close(&population.dialog);
         debug.is_visible = true;
     }
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_voxel_design_mesh
+// Purpose:  Checks the model of a voxel design: a face for every side of a voxel
+//           that is seen and none for the sides voxels share or that lie against
+//           the head, every corner on the pixel grid, every face on the middle of
+//           the texel of its color and direction, and those texels shaded as the
+//           faces look.
+// Params:   none
+// Returns:  nothing
+// Reads:    DESIGN_FACE_SHADE
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_voxel_design_mesh(void)
+{
+    static VoxelDesign design;
+    static u8 texels[MESH_DESIGN_TEXTURE_WIDTH * MESH_DESIGN_TEXTURE_HEIGHT * 4];
+    static const u8 gold[3] = { 198, 156, 54 };
+    static const u8 gray[3] = { 100, 100, 100 };
+    ModelVertexTable vertex;
+    memset(&vertex, 0, sizeof(vertex));
+
+    voxel_design_clear(&design);
+    mesh_build_voxel_design(&design, &vertex);
+    TEST_CHECK_S32(vertex.row_count, 0);
+
+    // One voxel floating clear of the head: six faces.
+    TEST_CHECK(voxel_design_paint(&design, 0, 0, 30, gold));
+    mesh_build_voxel_design(&design, &vertex);
+    TEST_CHECK_S32(vertex.row_count, 6 * SECTOR_VERTEX_COUNT_PER_QUAD);
+
+    // A second beside it hides the side they share on each.
+    TEST_CHECK(voxel_design_paint(&design, 1, 0, 30, gray));
+    mesh_build_voxel_design(&design, &vertex);
+    TEST_CHECK_S32(vertex.row_count, 10 * SECTOR_VERTEX_COUNT_PER_QUAD);
+
+    for (s32 row = 0; row < vertex.row_count; ++row)
+    {
+        const ModelVertex *corner = &vertex.vertex[row];
+
+        for (s32 axis = 0; axis < 3; ++axis)
+        {
+            const f32 pixels = corner->position[axis] * (f32)CELL_SIZE_IN_PIXELS;
+
+            TEST_CHECK_F32(pixels, f32_floor(pixels + 0.5f), 1e-4f);
+        }
+
+        // Gold is the first color, gray the second; the row is the direction.
+        const f32 column = corner->uv[0] * (f32)MESH_DESIGN_TEXTURE_WIDTH - 0.5f;
+        const f32 line = corner->uv[1] * (f32)MESH_DESIGN_TEXTURE_HEIGHT - 0.5f;
+        const s32 direction = (s32)(line + 0.5f);
+
+        TEST_CHECK(column == 0.0f || column == 1.0f);
+        TEST_CHECK(direction >= 0 && direction < DIRECTION_COUNT);
+        TEST_CHECK_F32(corner->normal[0], (f32)DIRECTION_NORMAL[direction][AXIS_X], 1e-6f);
+        TEST_CHECK_F32(corner->normal[1], (f32)DIRECTION_NORMAL[direction][AXIS_Y], 1e-6f);
+        TEST_CHECK_F32(corner->normal[2], (f32)DIRECTION_NORMAL[direction][AXIS_Z], 1e-6f);
+    }
+
+    // Each triangle winds counterclockwise seen from outside, as the model pipeline
+    // culls.
+    for (s32 row = 0; row + 2 < vertex.row_count; row += 3)
+    {
+        const ModelVertex *a = &vertex.vertex[row];
+        const ModelVertex *b = &vertex.vertex[row + 1];
+        const ModelVertex *c = &vertex.vertex[row + 2];
+        const Vec3 edge_1 = vec3_make(b->position[0] - a->position[0], b->position[1] - a->position[1], b->position[2] - a->position[2]);
+        const Vec3 edge_2 = vec3_make(c->position[0] - a->position[0], c->position[1] - a->position[1], c->position[2] - a->position[2]);
+        const Vec3 normal = vec3_make(a->normal[0], a->normal[1], a->normal[2]);
+
+        TEST_CHECK(vec3_dot(vec3_cross(edge_1, edge_2), normal) > 0.0f);
+    }
+
+    // A voxel against the head shows no face to it.
+    voxel_design_clear(&design);
+    TEST_CHECK(voxel_design_paint(&design, 18, 0, 0, gold));
+    mesh_build_voxel_design(&design, &vertex);
+    TEST_CHECK_S32(vertex.row_count, 5 * SECTOR_VERTEX_COUNT_PER_QUAD);
+
+    mesh_build_voxel_design_texels(&design, texels);
+
+    for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
+    {
+        const u8 *texel = &texels[(direction * MESH_DESIGN_TEXTURE_WIDTH) * 4];
+
+        TEST_CHECK_S32(texel[0], (s32)f32_clamp((f32)gold[0] * DESIGN_FACE_SHADE[direction] + 0.5f, 0.0f, 255.0f));
+        TEST_CHECK_S32(texel[3], 255);
+        TEST_CHECK_S32(texels[(direction * MESH_DESIGN_TEXTURE_WIDTH + 1) * 4 + 3], 0);
+    }
+
+    // The highlight is one square on the side it marks, lifted off it, sampling the
+    // highlight column.
+    {
+        ModelVertex face[SECTOR_VERTEX_COUNT_PER_QUAD];
+
+        mesh_build_design_face(18, 0, 0, DIRECTION_EAST, 0.25f, MESH_DESIGN_HIGHLIGHT_COLUMN, MESH_DESIGN_HIGHLIGHT_ERASE, face);
+
+        for (s32 row = 0; row < SECTOR_VERTEX_COUNT_PER_QUAD; ++row)
+        {
+            TEST_CHECK_F32(face[row].position[0] * (f32)CELL_SIZE_IN_PIXELS, 19.25f, 1e-4f);
+            TEST_CHECK_F32(face[row].uv[0] * (f32)MESH_DESIGN_TEXTURE_WIDTH, (f32)MESH_DESIGN_HIGHLIGHT_COLUMN + 0.5f, 1e-4f);
+        }
+
+        TEST_CHECK_S32(texels[(MESH_DESIGN_HIGHLIGHT_ERASE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4 + 3], 255);
+    }
+
+    // Lightest on top, darkest below.
+    TEST_CHECK(DESIGN_FACE_SHADE[DIRECTION_UP] > DESIGN_FACE_SHADE[DIRECTION_EAST]);
+    TEST_CHECK(DESIGN_FACE_SHADE[DIRECTION_EAST] > DESIGN_FACE_SHADE[DIRECTION_NORTH]);
+    TEST_CHECK(DESIGN_FACE_SHADE[DIRECTION_NORTH] > DESIGN_FACE_SHADE[DIRECTION_DOWN]);
+
+    model_vertex_table_free(&vertex);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_editor_ray
+// Purpose:  Checks the ray the editor follows from the camera: it meets the first
+//           filled voxel and names the empty voxel before it, rests a new voxel on
+//           the head where it meets the head, and meets nothing outside the volume.
+// Params:   none
+// Returns:  nothing
+// Reads:    DESIGN_HEAD_BOX
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_editor_ray(void)
+{
+    static VoxelDesign design;
+    static const u8 gold[3] = { 198, 156, 54 };
+
+    voxel_design_clear(&design);
+
+    // Straight at the brow from in front: the head, with the pixel against it.
+    EditorRayHit hit = editor_cast_ray(&design, vec3_make(100.5f, 0.5f, 2.5f), vec3_make(-1.0f, 0.0f, 0.0f));
+
+    TEST_CHECK(!hit.is_voxel);
+    TEST_CHECK(hit.has_place);
+    TEST_CHECK_S32(hit.place[AXIS_X], 18);
+    TEST_CHECK_S32(hit.place[AXIS_Y], 0);
+    TEST_CHECK_S32(hit.place[AXIS_Z], 2);
+
+    // The side met is the head's front, which faces the place.
+    TEST_CHECK_S32(hit.cell[AXIS_X], 17);
+    TEST_CHECK_S32(hit.cell[AXIS_Z], 2);
+    TEST_CHECK_S32(hit.face, DIRECTION_EAST);
+
+    // Down onto the top of the head.
+    hit = editor_cast_ray(&design, vec3_make(0.5f, 0.5f, 100.0f), vec3_make(0.0f, 0.0f, -1.0f));
+    TEST_CHECK(hit.has_place);
+    TEST_CHECK_S32(hit.place[AXIS_Z], 21);
+    TEST_CHECK_S32(hit.cell[AXIS_Z], 20);
+    TEST_CHECK_S32(hit.face, DIRECTION_UP);
+
+    // A voxel in the way is met first.
+    TEST_CHECK(voxel_design_paint(&design, 18, 0, 2, gold));
+
+    hit = editor_cast_ray(&design, vec3_make(100.5f, 0.5f, 2.5f), vec3_make(-1.0f, 0.0f, 0.0f));
+    TEST_CHECK(hit.is_voxel);
+    TEST_CHECK_S32(hit.voxel[AXIS_X], 18);
+    TEST_CHECK(hit.has_place);
+    TEST_CHECK_S32(hit.place[AXIS_X], 19);
+    TEST_CHECK_S32(hit.cell[AXIS_X], 18);
+    TEST_CHECK_S32(hit.face, DIRECTION_EAST);
+
+    // At an angle, the voxel against the face the ray crosses.
+    hit = editor_cast_ray(&design, vec3_make(18.5f, 0.5f, 50.0f), vec3_normalize(vec3_make(0.0f, 0.0f, -1.0f)));
+    TEST_CHECK(hit.is_voxel);
+    TEST_CHECK_S32(hit.place[AXIS_Z], 3);
+    TEST_CHECK_S32(hit.face, DIRECTION_UP);
+
+    // Past the volume, and from outside it in a line that never enters it.
+    hit = editor_cast_ray(&design, vec3_make(100.0f, 0.5f, 35.0f), vec3_make(-1.0f, 0.0f, 0.0f));
+    TEST_CHECK(!hit.is_voxel && !hit.has_place);
+
+    hit = editor_cast_ray(&design, vec3_make(100.0f, 100.0f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f));
+    TEST_CHECK(!hit.is_voxel && !hit.has_place);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_editor
+// Purpose:  Checks the design editor: its parts lie inside the screen and apart,
+//           the palette and tools work, a stroke paints a pattern, a click builds
+//           a voxel design, a right click erases and a right drag does not, Pick
+//           takes a color, Template starts over,
+//           Save is left to the application, Tab leaves, and what it draws names no
+//           other nation.
+// Params:   none
+// Returns:  nothing
+// Reads:    the asset directory, DESIGN_PALETTE, EDITOR_BUTTON_TABLE
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_editor(void)
+{
+    static Culture culture;
+    static Editor editor;
+    static Screen screen;
+    static Control control;
+    static Platform platform;
+    static Population population;
+    const f32 width = 1600.0f;
+    const f32 height = 1000.0f;
+    const NationType nation = NATION_TYPE_LION;
+    Menu menu;
+
+    memset(&screen, 0, sizeof(screen));
+    memset(&control, 0, sizeof(control));
+    memset(&platform, 0, sizeof(platform));
+    memset(&population, 0, sizeof(population));
+    population_init(&population);
+    menu_init(&menu);
+    culture_init(&culture, test_get_asset_directory());
+    editor_init(&editor);
+
+    platform.window_width = (s32)width;
+    platform.window_height = (s32)height;
+    platform.frame_time = FIXED_FRAME_TIME_64;
+
+    TEST_CHECK(!editor.is_open);
+
+    // The pattern: its canvas is a whole number of screen pixels to a pixel.
+    editor_open(&editor, DESIGN_TARGET_INSIGNIA, nation, &culture);
+    TEST_CHECK(editor.is_open);
+    TEST_CHECK(!editor.is_modified);
+    TEST_CHECK_S32(editor.tool, EDITOR_TOOL_PAINT);
+    TEST_CHECK_S32(editor.swatch, 0);
+    TEST_CHECK(memcmp(editor.pattern.pixel, (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel, sizeof(editor.pattern.pixel)) == 0);
+
+    {
+        const EditorLayout layout = editor_get_layout(width, height);
+        const f32 scale = layout.canvas.width / (f32)PATTERN_DESIGN_SIZE;
+
+        TEST_CHECK(scale >= 1.0f && scale == f32_floor(scale));
+        TEST_CHECK(layout.canvas.x >= layout.work.x && layout.canvas.x + layout.canvas.width <= layout.work.x + layout.work.width);
+        TEST_CHECK(layout.canvas.y >= layout.work.y && layout.canvas.y + layout.canvas.height <= layout.work.y + layout.work.height);
+        TEST_CHECK(layout.side.x + layout.side.width <= layout.work.x);
+        TEST_CHECK(layout.work.x + layout.work.width <= layout.picker.x);
+        TEST_CHECK(layout.picker.x + layout.picker.width <= width);
+        TEST_CHECK(layout.hue.y + layout.hue.height <= layout.picker.y + layout.picker.height);
+
+        // Every swatch and shown button lies in its band, clear of the others.
+        for (s32 swatch = 0; swatch < DESIGN_PALETTE_COUNT; ++swatch)
+        {
+            const MenuRect rect = editor_get_swatch_rect(swatch, width, height);
+
+            TEST_CHECK(rect.x >= layout.side.x && rect.x + rect.width <= layout.side.x + layout.side.width);
+            TEST_CHECK(rect.y >= layout.side.y && rect.y + rect.height <= layout.side.y + layout.side.height);
+        }
+
+        for (s32 button = 0; button < EDITOR_BUTTON_COUNT; ++button)
+        {
+            const MenuRect rect = editor_get_button_rect(&editor, button, width, height);
+            const EditorButtonPlace place = EDITOR_BUTTON_TABLE[button].place;
+            const MenuRect band = place == EDITOR_BUTTON_PLACE_TOOL ? layout.side : (place == EDITOR_BUTTON_PLACE_PICKER ? layout.picker : layout.footer);
+
+            TEST_CHECK(rect.x >= band.x && rect.x + rect.width <= band.x + band.width);
+            TEST_CHECK(rect.y >= band.y && rect.y + rect.height <= band.y + band.height);
+
+            for (s32 other = button + 1; other < EDITOR_BUTTON_COUNT; ++other)
+            {
+                const MenuRect next = editor_get_button_rect(&editor, other, width, height);
+
+                if (editor_button_is_shown(&editor, button) && editor_button_is_shown(&editor, other))
+                {
+                    TEST_CHECK(rect.x + rect.width <= next.x || next.x + next.width <= rect.x ||
+                               rect.y + rect.height <= next.y || next.y + next.height <= rect.y);
+                }
+            }
+        }
+
+        TEST_CHECK_S32(EDITOR_BUTTON_TABLE[1].action, EDITOR_ACTION_TOOL_PICK);
+        TEST_CHECK_S32(EDITOR_BUTTON_TABLE[2].action, EDITOR_ACTION_TOOL_FILL);
+
+        // Choose a swatch, then drag across the top row of the canvas.
+        {
+            const MenuRect swatch = editor_get_swatch_rect(15, width, height);
+
+            platform.pointer_x = swatch.x + 2.0f;
+            platform.pointer_y = swatch.y + 2.0f;
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+
+            TEST_CHECK_S32(editor.swatch, 15);
+            TEST_CHECK(memcmp(editor.color, DESIGN_PALETTE[15], 3) == 0);
+            TEST_CHECK(!editor.is_modified);
+        }
+
+        for (s32 x = 0; x < 4; ++x)
+        {
+            platform.pointer_x = layout.canvas.x + ((f32)x + 0.5f) * scale;
+            platform.pointer_y = layout.canvas.y + 0.5f * scale;
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+
+            TEST_CHECK(editor.has_hover);
+            TEST_CHECK_S32(editor.hover[AXIS_X], x);
+            TEST_CHECK_S32(editor.hover[AXIS_Y], 0);
+        }
+
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        editor_update(&editor, &platform, test_get_asset_directory());
+
+        for (s32 x = 0; x < 4; ++x)
+        {
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, 0), DESIGN_PALETTE[15], 3) == 0);
+        }
+
+        TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 4, 0), pattern_design_get(&(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)), 4, 0), 4) == 0);
+        TEST_CHECK(editor.is_modified);
+
+        // The whole stroke is one step: undo takes it all back, redo brings it all
+        // back, and there is nothing to undo before the state it opened in.
+        TEST_CHECK_S32(editor.history_count, 2);
+        TEST_CHECK(editor_undo(&editor));
+        TEST_CHECK(memcmp(editor.pattern.pixel, (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel, sizeof(editor.pattern.pixel)) == 0);
+        TEST_CHECK(!editor_undo(&editor));
+        TEST_CHECK(editor_redo(&editor));
+        TEST_CHECK(!editor_redo(&editor));
+
+        for (s32 x = 0; x < 4; ++x)
+        {
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, 0), DESIGN_PALETTE[15], 3) == 0);
+        }
+
+        // Control and Z undoes, with Shift redoes.
+        platform.button_current[BUTTON_TYPE_CONTROL] = 1;
+        platform.button_previous[BUTTON_TYPE_CONTROL] = 1;
+        platform.button_current[BUTTON_TYPE_Z] = 1;
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK_S32(editor.action, EDITOR_ACTION_UNDO);
+        TEST_CHECK_S32(editor.history_cursor, 0);
+
+        platform.button_previous[BUTTON_TYPE_Z] = 0;
+        platform.button_current[BUTTON_TYPE_SHIFT] = 1;
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK_S32(editor.action, EDITOR_ACTION_REDO);
+        TEST_CHECK_S32(editor.history_cursor, 1);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+
+        // A new change after an undo drops what was undone.
+        TEST_CHECK(editor_undo(&editor));
+        platform.pointer_x = layout.canvas.x + 10.5f * scale;
+        platform.pointer_y = layout.canvas.y + 10.5f * scale;
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK_S32(editor.history_count, 2);
+        TEST_CHECK(!editor_redo(&editor));
+        TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 0, 0), DESIGN_PALETTE[15], 3) != 0);
+
+        // The history keeps its newest states when it fills.
+        for (s32 step = 0; step < EDITOR_HISTORY_CAPACITY + 5; ++step)
+        {
+            const u8 color[3] = { (u8)step, 1, 2 };
+
+            pattern_design_paint(&editor.pattern, 0, 1, color);
+            editor.has_unkept_change = true;
+            editor_update(&editor, &platform, test_get_asset_directory());
+        }
+
+        TEST_CHECK_S32(editor.history_count, EDITOR_HISTORY_CAPACITY);
+        TEST_CHECK_S32(editor.history_cursor, EDITOR_HISTORY_CAPACITY - 1);
+
+        for (s32 step = 0; step < EDITOR_HISTORY_CAPACITY - 1; ++step)
+        {
+            TEST_CHECK(editor_undo(&editor));
+        }
+
+        TEST_CHECK(!editor_undo(&editor));
+        TEST_CHECK_S32(pattern_design_get(&editor.pattern, 0, 1)[0], 5);
+
+        while (editor_redo(&editor))
+        {
+        }
+
+        TEST_CHECK_S32(pattern_design_get(&editor.pattern, 0, 1)[0], EDITOR_HISTORY_CAPACITY + 4);
+
+        // Mixing in the picker changes the color in hand and the swatch it came
+        // from: the left edge of the shade square is white at the top, the bottom
+        // is black, and the hue bar turns the color around the wheel.
+        TEST_CHECK_S32(editor.swatch, 15);
+
+        platform.pointer_x = layout.shade.x;
+        platform.pointer_y = layout.shade.y;
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK_S32(editor.mix, EDITOR_MIX_SHADE);
+        TEST_CHECK_S32(editor.color[0], 255);
+        TEST_CHECK_S32(editor.color[1], 255);
+        TEST_CHECK_S32(editor.color[2], 255);
+        TEST_CHECK(memcmp(editor.palette[15], editor.color, 3) == 0);
+        TEST_CHECK(editor.is_palette_modified);
+
+        // Dragged off the square, the press keeps mixing, held to its edge.
+        platform.pointer_x = layout.shade.x + layout.shade.width + 50.0f;
+        platform.pointer_y = layout.shade.y + layout.shade.height + 50.0f;
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK_S32(editor.color[0] + editor.color[1] + editor.color[2], 0);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK_S32(editor.mix, EDITOR_MIX_NONE);
+
+        editor_mix_color(&editor, 0.0f, 1.0f, 1.0f);
+        TEST_CHECK_S32(editor.color[0], 255);
+        TEST_CHECK_S32(editor.color[1], 0);
+        TEST_CHECK_S32(editor.color[2], 0);
+
+        platform.pointer_x = layout.hue.x + layout.hue.width / 3.0f;
+        platform.pointer_y = layout.hue.y + 2.0f;
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK_S32(editor.color[0], 0);
+        TEST_CHECK_S32(editor.color[1], 255);
+        TEST_CHECK(editor.color[2] < 4);
+        TEST_CHECK(memcmp(editor.palette[15], editor.color, 3) == 0);
+
+        // Mixing is no change to the design.
+        TEST_CHECK(!editor_redo(&editor));
+
+        // The palette is written and read back; Reset Colors restores it.
+        {
+            static const char scratch_path[] = "lastditch_test_palette.txt";
+            static Editor other;
+            const u8 mixed[3] = { editor.palette[15][0], editor.palette[15][1], editor.palette[15][2] };
+
+            editor_init(&other);
+            TEST_CHECK(editor_save_palette(&editor, scratch_path));
+            TEST_CHECK(!editor.is_palette_modified);
+            TEST_CHECK(editor_load_palette(&other, scratch_path));
+            TEST_CHECK(memcmp(other.palette, editor.palette, sizeof(other.palette)) == 0);
+            remove(scratch_path);
+            TEST_CHECK(!editor_load_palette(&other, "no_such_directory/no_such_palette.txt"));
+
+            const MenuRect rect = editor_get_button_rect(&editor, 8, width, height);
+
+            TEST_CHECK_S32(EDITOR_BUTTON_TABLE[8].action, EDITOR_ACTION_RESET_PALETTE);
+
+            platform.pointer_x = rect.x + 2.0f;
+            platform.pointer_y = rect.y + 2.0f;
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+
+            TEST_CHECK(memcmp(editor.palette, DESIGN_PALETTE, sizeof(editor.palette)) == 0);
+            TEST_CHECK(memcmp(editor.color, DESIGN_PALETTE[15], 3) == 0);
+            TEST_CHECK(memcmp(mixed, DESIGN_PALETTE[15], 3) != 0);
+        }
+
+        // The tribe's insignia is untouched until the design is saved.
+        TEST_CHECK(memcmp(pattern_design_get(&(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)), 0, 0), DESIGN_PALETTE[15], 3) != 0);
+
+        // The editor is drawn instead of the menu, and only of the player's nation.
+        menu.is_open = true;
+        screen_update(&screen, &control, &menu, &population, width, height, NULL, &editor);
+        TEST_CHECK(screen.panel.row_count > DESIGN_PALETTE_COUNT);
+        TEST_CHECK(screen.panel.row_count < SCREEN_PANEL_CAPACITY);
+        TEST_CHECK(strstr(screen.label.text[0], DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].name) != NULL);
+        TEST_CHECK(strstr(screen.label.text[0], "not saved") != NULL);
+        TEST_CHECK(strcmp(screen.label.text[1], DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].purpose) == 0);
+
+        for (s32 row = 0; row < screen.label.row_count; ++row)
+        {
+            for (s32 other = 0; other < NATION_TYPE_COUNT; ++other)
+            {
+                if (other != (s32)nation)
+                {
+                    TEST_CHECK(SDL_strcasestr(screen.label.text[row], NATION_TYPE_NAME[other]) == NULL);
+                }
+            }
+        }
+
+        for (s32 row = 0; row < screen.panel.row_count; ++row)
+        {
+            TEST_CHECK(screen.panel.x[row] >= 0.0f && screen.panel.x[row] + screen.panel.width[row] <= width);
+            TEST_CHECK(screen.panel.y[row] >= 0.0f && screen.panel.y[row] + screen.panel.height[row] <= height);
+        }
+
+        // Fill: a click floods the region of one color it lands in, in one step.
+        {
+            const MenuRect rect = editor_get_button_rect(&editor, 2, width, height);
+            static const u8 dark[3] = { 24, 24, 28 };
+
+            platform.pointer_x = rect.x + 2.0f;
+            platform.pointer_y = rect.y + 2.0f;
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            TEST_CHECK_S32(editor.tool, EDITOR_TOOL_FILL);
+
+            // A square of one color, ringed by another, to fill.
+            for (s32 y = 20; y < 30; ++y)
+            {
+                for (s32 x = 20; x < 30; ++x)
+                {
+                    const int is_ring = x == 20 || x == 29 || y == 20 || y == 29;
+
+                    pattern_design_paint(&editor.pattern, x, y, is_ring ? dark : DESIGN_PALETTE[8]);
+                }
+            }
+
+            // Kept as a step of its own, as a stroke would be.
+            editor.has_unkept_change = true;
+            editor_update(&editor, &platform, test_get_asset_directory());
+
+            platform.pointer_x = layout.canvas.x + 25.5f * scale;
+            platform.pointer_y = layout.canvas.y + 25.5f * scale;
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+
+            for (s32 y = 21; y < 29; ++y)
+            {
+                for (s32 x = 21; x < 29; ++x)
+                {
+                    TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, y), editor.color, 3) == 0);
+                }
+            }
+
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 20, 25), dark, 3) == 0);
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 30, 25), editor.color, 3) != 0 ||
+                       memcmp(pattern_design_get(&(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)), 30, 25), editor.color, 3) == 0);
+            // One undo takes the whole fill back.
+            TEST_CHECK(editor_undo(&editor));
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 25, 25), DESIGN_PALETTE[8], 3) == 0);
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 21, 21), DESIGN_PALETTE[8], 3) == 0);
+            TEST_CHECK(editor_redo(&editor));
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 21, 21), editor.color, 3) == 0);
+
+            editor.tool = EDITOR_TOOL_PAINT;
+        }
+
+        // Template starts over from the tribe's template.
+        {
+            const MenuRect rect = editor_get_button_rect(&editor, 4, width, height);
+
+            TEST_CHECK_S32(EDITOR_BUTTON_TABLE[4].action, EDITOR_ACTION_TEMPLATE);
+
+            platform.pointer_x = rect.x + 2.0f;
+            platform.pointer_y = rect.y + 2.0f;
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+
+            TEST_CHECK(memcmp(editor.pattern.pixel, (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel, sizeof(editor.pattern.pixel)) == 0);
+        }
+
+        // Save is for the application; the editor stays open.
+        {
+            const MenuRect rect = editor_get_button_rect(&editor, 3, width, height);
+
+            TEST_CHECK_S32(EDITOR_BUTTON_TABLE[3].action, EDITOR_ACTION_SAVE);
+
+            platform.pointer_x = rect.x + 2.0f;
+            platform.pointer_y = rect.y + 2.0f;
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            TEST_CHECK_S32(editor.action, EDITOR_ACTION_NONE);
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            TEST_CHECK_S32(editor.action, EDITOR_ACTION_SAVE);
+            TEST_CHECK(editor.is_open);
+        }
+
+        // Tab leaves.
+        test_presentation_press(&platform, BUTTON_TYPE_TAB);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK(!editor.is_open);
+        TEST_CHECK_S32(editor.action, EDITOR_ACTION_BACK);
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    }
+
+    // The crown: the camera looks at the front of the figure, and a click through
+    // the middle of the view meets the crown's band.
+    editor_open(&editor, DESIGN_TARGET_JUDGE_CROWN, nation, &culture);
+    TEST_CHECK(memcmp(&editor.voxel, &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, nation)), sizeof(editor.voxel)) == 0);
+
+    {
+        const EditorLayout layout = editor_get_layout(width, height);
+        const s32 before = voxel_design_count(&editor.voxel);
+        const s32 revision = editor.revision;
+
+        // Look straight at the front of the band, level with it.
+        editor.camera_yaw = 0.0f;
+        editor.camera_pitch = 0.0f;
+        platform.pointer_x = layout.work.x + layout.work.width / 2.0f;
+        platform.pointer_y = layout.work.y + layout.work.height / 2.0f + 4.0f;
+
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK(editor.camera_position.x > 0.0f);
+        TEST_CHECK_F32(editor.camera_position.y, 0.0f, 1e-4f);
+        TEST_CHECK(editor.has_hover);
+
+        // The ray meets the gem, or the band beside it, from in front: Paint puts a
+        // voxel on it, toward the camera.
+        TEST_CHECK(editor.hover[AXIS_X] >= 20);
+
+        const s32 placed[3] = { editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z] };
+
+        // The side shown is the one the new voxel goes against: the front of what
+        // the pointer is on, next to the voxel Paint fills.
+        TEST_CHECK(editor.has_face);
+        TEST_CHECK_S32(editor.face_direction, DIRECTION_EAST);
+        TEST_CHECK_S32(editor.face_cell[AXIS_X] + 1, placed[0]);
+        TEST_CHECK_S32(editor.face_cell[AXIS_Y], placed[1]);
+        TEST_CHECK_S32(editor.face_cell[AXIS_Z], placed[2]);
+
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        editor_update(&editor, &platform, test_get_asset_directory());
+
+        // One voxel per press, however long it is held.
+        TEST_CHECK_S32(voxel_design_count(&editor.voxel), before + 1);
+        TEST_CHECK(voxel_design_get(&editor.voxel, placed[0], placed[1], placed[2]) != 0);
+        TEST_CHECK(editor.revision > revision);
+        TEST_CHECK(editor.is_modified);
+
+        // The new voxel is what the pointer is on now. A right drag over it only
+        // turns the camera; a right click erases it, without changing the tool.
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK(editor.has_erase_hover);
+        TEST_CHECK_S32(editor.erase_hover[AXIS_X], placed[0]);
+        TEST_CHECK_S32(editor.erase_hover[AXIS_Y], placed[1]);
+        TEST_CHECK_S32(editor.erase_hover[AXIS_Z], placed[2]);
+
+        {
+            const f32 yaw = editor.camera_yaw;
+
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_2);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            TEST_CHECK(editor.is_erasing);
+
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_2);
+            platform.pointer_delta_x = 2.0f * EDITOR_CLICK_DRAG_LIMIT;
+            editor_update(&editor, &platform, test_get_asset_directory());
+            platform.pointer_delta_x = 0.0;
+            TEST_CHECK(!editor.is_erasing);
+
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            TEST_CHECK_S32(voxel_design_count(&editor.voxel), before + 1);
+            TEST_CHECK(editor.camera_yaw != yaw);
+
+            editor.camera_yaw = yaw;
+        }
+
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK(editor.has_erase_hover);
+        TEST_CHECK_S32(editor.erase_hover[AXIS_X], placed[0]);
+
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_2);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK_S32(voxel_design_count(&editor.voxel), before);
+        TEST_CHECK_S32(voxel_design_get(&editor.voxel, placed[0], placed[1], placed[2]), 0);
+        TEST_CHECK_S32(editor.tool, EDITOR_TOOL_PAINT);
+
+        // Undo brings the erased voxel back, and again takes away the one placed.
+        TEST_CHECK(editor_undo(&editor));
+        TEST_CHECK(voxel_design_get(&editor.voxel, placed[0], placed[1], placed[2]) != 0);
+        TEST_CHECK(editor_undo(&editor));
+        TEST_CHECK_S32(voxel_design_count(&editor.voxel), before);
+        TEST_CHECK(editor_redo(&editor));
+        TEST_CHECK(editor_redo(&editor));
+        TEST_CHECK_S32(voxel_design_count(&editor.voxel), before);
+
+        // Pick takes the color of what it points at and goes back to painting.
+        {
+            const MenuRect rect = editor_get_button_rect(&editor, 1, width, height);
+            const f32 pointer_x = platform.pointer_x;
+            const f32 pointer_y = platform.pointer_y;
+
+            platform.pointer_x = rect.x + 2.0f;
+            platform.pointer_y = rect.y + 2.0f;
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            TEST_CHECK_S32(editor.tool, EDITOR_TOOL_PICK);
+
+            platform.pointer_x = pointer_x;
+            platform.pointer_y = pointer_y;
+        }
+
+        editor_update(&editor, &platform, test_get_asset_directory());
+        TEST_CHECK(editor.has_hover);
+
+        {
+            const s32 number = voxel_design_get(&editor.voxel, editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z]);
+
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+
+            TEST_CHECK(number != 0);
+            TEST_CHECK_S32(editor.tool, EDITOR_TOOL_PAINT);
+            TEST_CHECK(number == 0 || memcmp(editor.color, editor.voxel.color[number - 1], 3) == 0);
+        }
+
+        // Fill recolors the voxel pointed at and all of its color joined to it: the
+        // crown's gold, all one piece, and not its stone.
+        {
+            static const u8 green[3] = { 60, 160, 96 };
+            const s32 gold = voxel_design_get(&editor.voxel, 18, 0, 0);
+            const s32 stone = voxel_design_get(&editor.voxel, 20, 0, 3);
+            s32 gold_count = 0;
+
+            for (s32 index = 0; index < VOXEL_DESIGN_VOLUME; ++index)
+            {
+                gold_count += editor.voxel.voxel[index] == gold;
+            }
+
+            TEST_CHECK(gold != 0 && stone != 0 && gold != stone);
+            TEST_CHECK_S32(voxel_design_fill(&editor.voxel, 18, 0, 0, editor.voxel.color[gold - 1]), 0);
+            TEST_CHECK_S32(voxel_design_fill(&editor.voxel, 30, 0, 30, green), 0);
+            TEST_CHECK_S32(voxel_design_fill(&editor.voxel, 18, 0, 0, green), gold_count);
+            TEST_CHECK(memcmp(editor.voxel.color[voxel_design_get(&editor.voxel, -19, 5, 2) - 1], green, 3) == 0);
+            TEST_CHECK_S32(voxel_design_get(&editor.voxel, 20, 0, 3), stone);
+
+            // Through the editor: Fill in hand, a click on the band undoes as one step.
+            TEST_CHECK(editor_undo(&editor));
+            TEST_CHECK_S32(voxel_design_get(&editor.voxel, 18, 0, 0), gold);
+
+            editor.tool = EDITOR_TOOL_FILL;
+            editor_mix_color(&editor, 0.6f, 1.0f, 1.0f);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            TEST_CHECK(editor.has_hover);
+
+            const s32 cursor_before = editor.history_cursor;
+            const s32 pointed = voxel_design_get(&editor.voxel, editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z]);
+
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            editor_update(&editor, &platform, test_get_asset_directory());
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            editor_update(&editor, &platform, test_get_asset_directory());
+
+            TEST_CHECK(pointed != 0);
+            TEST_CHECK(memcmp(editor.voxel.color[voxel_design_get(&editor.voxel, editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z]) - 1], editor.color, 3) == 0);
+            TEST_CHECK_S32(editor.history_cursor, cursor_before + 1);
+            TEST_CHECK(editor_undo(&editor));
+            TEST_CHECK_S32(voxel_design_get(&editor.voxel, editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z]), pointed);
+
+            editor.tool = EDITOR_TOOL_PAINT;
+        }
+
+        // The right button dragged turns the camera; the wheel brings it nearer.
+        {
+            const f32 yaw = editor.camera_yaw;
+            const f32 distance = editor.camera_distance;
+
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_2);
+            platform.pointer_delta_x = 50.0;
+            platform.wheel_delta = 2.0f;
+            editor_update(&editor, &platform, test_get_asset_directory());
+            platform.pointer_delta_x = 0.0;
+            platform.wheel_delta = 0.0f;
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+
+            TEST_CHECK_F32(editor.camera_yaw, yaw - 50.0f * EDITOR_CAMERA_DRAG_SPEED, 1e-3f);
+            TEST_CHECK(editor.camera_distance < distance);
+        }
+
+        menu.is_open = true;
+        screen_update(&screen, &control, &menu, &population, width, height, NULL, &editor);
+        TEST_CHECK(strstr(screen.label.text[0], DESIGN_TARGET_TABLE[DESIGN_TARGET_JUDGE_CROWN].name) != NULL);
+        TEST_CHECK(screen.panel.row_count < SCREEN_PANEL_CAPACITY);
+        TEST_CHECK(screen.label.row_count < SCREEN_LABEL_CAPACITY);
+
+        // Every label fits its text whole.
+        for (s32 row = 0; row < screen.label.row_count; ++row)
+        {
+            TEST_CHECK(SDL_strlen(screen.label.text[row]) < SCREEN_LABEL_TEXT_CAPACITY - 1);
+        }
+
+        // The view of a voxel design is left open: no panel covers the work area.
+        for (s32 row = 0; row < screen.panel.row_count; ++row)
+        {
+            TEST_CHECK(
+                screen.panel.x[row] + screen.panel.width[row] <= layout.work.x ||
+                screen.panel.x[row] >= layout.work.x + layout.work.width ||
+                screen.panel.y[row] + screen.panel.height[row] <= layout.work.y ||
+                screen.panel.y[row] >= layout.work.y + layout.work.height
+            );
+        }
+    }
+
+    population_quit(&population);
 }
 
 // Documented in tests/test.h.
@@ -1812,4 +2637,7 @@ test_presentation_run(void)
     test_presentation_mesh_block();
     test_presentation_mesh_world(world);
     test_presentation_model();
+    test_presentation_voxel_design_mesh();
+    test_presentation_editor_ray();
+    test_presentation_editor();
 }

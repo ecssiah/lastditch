@@ -9,6 +9,7 @@
 #ifndef APP_MESH_H
 #define APP_MESH_H
 
+#include "app/data/design.h"
 #include "app/data/render/sector.h"
 #include "app/data/render/vertex.h"
 #include "app/world.h"
@@ -85,6 +86,83 @@ u32 mesh_encode_face_texture_index(FaceType face_type);
 // ----------------------------------------------------------------------------
 int mesh_load_model(const char *path,
                     ModelVertexTable *vertex);
+
+// ----------------------------------------------------------------------------
+// Constants: voxel design texture
+// Purpose:   Size of the texture a voxel design is drawn with: one column per color
+//            of the design and one row per Direction, each texel the color as a
+//            face looking that way shows it (DESIGN_FACE_SHADE).
+// ----------------------------------------------------------------------------
+// Texels across: one per color a design can have, and one to spare.
+#define MESH_DESIGN_TEXTURE_WIDTH (VOXEL_DESIGN_COLOR_CAPACITY + 1)
+// Texels down: one per Direction, and two to spare.
+#define MESH_DESIGN_TEXTURE_HEIGHT 8
+// Column no color of a design uses, which holds the editor's highlight colors.
+#define MESH_DESIGN_HIGHLIGHT_COLUMN (MESH_DESIGN_TEXTURE_WIDTH - 1)
+// Row of the highlight column with the color of the side a new voxel goes
+// against.
+#define MESH_DESIGN_HIGHLIGHT_PLACE 0
+// Row of the highlight column with the color of the side of a voxel about to be
+// erased.
+#define MESH_DESIGN_HIGHLIGHT_ERASE 1
+
+// ----------------------------------------------------------------------------
+// Function: mesh_build_voxel_design
+// Purpose:  Builds the model of a voxel design: a square face, one pixel of the
+//           block grid to a side, for every side of a filled voxel that faces an
+//           empty one. Sides against the wearer's head are hidden by it and left
+//           out. Positions are in cells from the point the design stands on, and
+//           each face samples the texel of its color and direction in the texture
+//           mesh_build_voxel_design_texels fills.
+// Params:   design - design to build
+//           vertex - receives the vertices, three per triangle; emptied first
+// Returns:  nothing
+// Reads:    design, DIRECTION_NORMAL, DESIGN_HEAD_BOX
+// Writes:   vertex
+// ----------------------------------------------------------------------------
+void mesh_build_voxel_design(const VoxelDesign *design,
+                             ModelVertexTable *vertex);
+
+// ----------------------------------------------------------------------------
+// Function: mesh_build_design_face
+// Purpose:  Builds one side of one voxel of a design: a square a pixel of the block
+//           grid to a side, as two triangles that wind counterclockwise seen from
+//           outside, all sampling one texel.
+// Params:   x         - voxel coordinate along X
+//           y         - voxel coordinate along Y
+//           z         - voxel coordinate along Z
+//           direction - the side
+//           lift      - distance to move the square out along the side's normal, in
+//                       pixels; 0 for a side of the design itself
+//           column    - column of the texel in the design texture
+//           row       - row of the texel in the design texture
+//           vertex    - receives SECTOR_VERTEX_COUNT_PER_QUAD vertices
+// Returns:  nothing
+// Reads:    DIRECTION_NORMAL
+// Writes:   vertex
+// ----------------------------------------------------------------------------
+void mesh_build_design_face(s32 x,
+                            s32 y,
+                            s32 z,
+                            s32 direction,
+                            f32 lift,
+                            s32 column,
+                            s32 row,
+                            ModelVertex *vertex);
+
+// ----------------------------------------------------------------------------
+// Function: mesh_build_voxel_design_texels
+// Purpose:  Fills the texture a voxel design is drawn with, and the editor's
+//           highlight colors in MESH_DESIGN_HIGHLIGHT_COLUMN.
+// Params:   design - design whose colors are used
+//           texels - receives MESH_DESIGN_TEXTURE_WIDTH by MESH_DESIGN_TEXTURE_HEIGHT
+//                    texels of red, green, blue and opacity, the top row first
+// Returns:  nothing
+// Reads:    design.color, design.color_count, DESIGN_FACE_SHADE
+// Writes:   texels
+// ----------------------------------------------------------------------------
+void mesh_build_voxel_design_texels(const VoxelDesign *design,
+                                    u8 *texels);
 
 // ----------------------------------------------------------------------------
 // Function: sector_quad_table_free

@@ -10,6 +10,7 @@
 #ifndef APP_MENU_H
 #define APP_MENU_H
 
+#include "app/data/design.h"
 #include "core/table.h"
 #include "core/types.h"
 #include "platform/platform.h"
@@ -23,6 +24,8 @@ typedef enum MenuPageType
     MENU_PAGE_JUDGE,                // The judge page.
     MENU_PAGE_RULE,                 // The rule page.
     MENU_PAGE_SYSTEM,               // The system page.
+    // The design page: the tribe's designs, each opened in the editor.
+    MENU_PAGE_DESIGN,
     MENU_PAGE_COUNT                 // Number of pages.
 } MenuPageType;
 
@@ -75,7 +78,17 @@ typedef enum MenuAction
     // Make one of the judge's unassigned agents religious.
     MENU_ACTION_RELIGIOUS_MORE,
     // Make one of the judge's unassigned agents economic.
-    MENU_ACTION_ECONOMIC_MORE
+    MENU_ACTION_ECONOMIC_MORE,
+    // Open the editor on the tribe's design of the judge's crown.
+    MENU_ACTION_DESIGN_JUDGE_CROWN,
+    // Open the editor on the tribe's military cap.
+    MENU_ACTION_DESIGN_MILITARY_CAP,
+    // Open the editor on the tribe's merchant's cap.
+    MENU_ACTION_DESIGN_MERCHANT_CAP,
+    // Open the editor on the tribe's head wrap.
+    MENU_ACTION_DESIGN_HEAD_WRAP,
+    // Open the editor on the tribe's insignia.
+    MENU_ACTION_DESIGN_INSIGNIA
 } MenuAction;
 
 // ----------------------------------------------------------------------------
@@ -84,7 +97,7 @@ typedef enum MenuAction
 //            by an enum.
 // ----------------------------------------------------------------------------
 // Rows of MENU_BUTTON_TABLE.
-#define MENU_BUTTON_COUNT 12
+#define MENU_BUTTON_COUNT 17
 
 // ----------------------------------------------------------------------------
 // Enum:    MenuButtonSlot
@@ -164,6 +177,17 @@ typedef struct Menu
     s32 pressed_button;             // [FK -> MENU_BUTTON_TABLE row] Button the held mouse press began on, or TABLE_ROW_NONE.
     MenuAction action;              // What a button asked for this frame, for the application to carry out.
 } Menu;
+
+// ----------------------------------------------------------------------------
+// Function: menu_get_design_target
+// Purpose:  Finds the design a button of the Design page opens.
+// Params:   action - the button's action
+// Returns:  The design's target, or DESIGN_TARGET_COUNT for an action that opens
+//           none.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+DesignTarget menu_get_design_target(MenuAction action);
 
 // ----------------------------------------------------------------------------
 // Function: menu_init

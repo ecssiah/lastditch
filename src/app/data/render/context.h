@@ -16,6 +16,7 @@
 #include "app/data/block_reference.h"
 
 #include "app/data/constants.h"
+#include "app/data/design.h"
 #include "app/data/item.h"
 #include "app/data/render/sector.h"
 #include "app/data/render/vertex.h"
@@ -211,6 +212,78 @@ typedef struct ModelContext
     u32 ship_vertex_count;
     ModelVertexTable vertex;        // Staging: vertices of the model being loaded.
 } ModelContext;
+
+// ----------------------------------------------------------------------------
+// Constants: design rendering limits
+// Purpose:   Fixed sizes of the design context's staging.
+// ----------------------------------------------------------------------------
+// Most guide line vertices the editor's view draws: the edges of the volume.
+#define DESIGN_LINE_VERTEX_CAPACITY 32
+// Vertices of the highlighted side of the voxel pointed at: one square.
+#define DESIGN_FACE_VERTEX_COUNT 6
+// Layer of the design texture array that the editor's copy is drawn with: the one
+// after every nation's voxel designs, which have layer slot * NATION_TYPE_COUNT +
+// nation.
+#define DESIGN_EDITOR_TEXTURE_LAYER (DESIGN_VOXEL_SLOT_COUNT * NATION_TYPE_COUNT)
+
+// ----------------------------------------------------------------------------
+// Table:    DesignGpuTable
+// Purpose:  The uploaded voxel designs of each nation: its crown and class hats.
+// Key:      (voxel slot of the target, nation type), implicit
+// Order:    by slot, then nation type; every pair has a row
+// Lifetime: filled when a culture's revision differs from the shown one, by
+//           render_update; buffers released when rebuilt and by render_quit
+// ----------------------------------------------------------------------------
+typedef struct DesignGpuTable
+{
+    // Vertex buffer of the nation's design, or NULL when it has no voxels.
+    SDL_GPUBuffer *buffer[DESIGN_VOXEL_SLOT_COUNT][NATION_TYPE_COUNT];
+    // Number of vertices in the buffer.
+    u32 vertex_count[DESIGN_VOXEL_SLOT_COUNT][NATION_TYPE_COUNT];
+} DesignGpuTable;
+
+// ----------------------------------------------------------------------------
+// State:   DesignContext
+// Purpose: GPU resources of the tribes' designs and of the design editor: the
+//          crowns' models and colors, the canvas of a pattern being painted, and
+//          the editor's view of a voxel design. Each resource remembers the
+//          revision it shows, so it is rebuilt only when that changes.
+// ----------------------------------------------------------------------------
+typedef struct DesignContext
+{
+    // Texture array of the voxel designs' colors (mesh_build_voxel_design_texels):
+    // one layer per voxel design of each nation, then DESIGN_EDITOR_TEXTURE_LAYER.
+    SDL_GPUTexture *texture;
+    // The uploaded voxel designs.
+    DesignGpuTable voxel;
+    // Revision of each culture design shown; keyed by DesignTarget, then
+    // NationType. 0 before anything is shown.
+    s32 revision[DESIGN_TARGET_COUNT][NATION_TYPE_COUNT];
+    // Vertex buffer of the editor's copy of a voxel design, or NULL.
+    SDL_GPUBuffer *editor_buffer;
+    // Number of vertices in the buffer.
+    u32 editor_vertex_count;
+    // Editor revision the buffer shows.
+    s32 editor_revision;
+    // The canvas of the pattern being painted, as it is to be seen: a plain 2D
+    // texture, which the text pipeline draws.
+    SDL_GPUTexture *canvas_texture;
+    // Editor view revision the canvas shows.
+    s32 canvas_revision;
+    // The editor view's guide lines, uploaded every frame the view is drawn.
+    DynamicGpuBuffer line_buffer;
+    // Number of guide line vertices this frame.
+    u32 line_vertex_count;
+    // Staging: this frame's guide line vertices.
+    DebugVertex line_vertex[DESIGN_LINE_VERTEX_CAPACITY];
+    // The highlighted side of the voxel pointed at, uploaded every frame the view
+    // is drawn.
+    DynamicGpuBuffer face_buffer;
+    // Number of highlight vertices this frame: 0 or DESIGN_FACE_VERTEX_COUNT.
+    u32 face_vertex_count;
+    // Staging: this frame's highlight vertices.
+    ModelVertex face_vertex[DESIGN_FACE_VERTEX_COUNT];
+} DesignContext;
 
 // ----------------------------------------------------------------------------
 // Table:    UiVertexTable

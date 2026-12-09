@@ -13,7 +13,9 @@
 #include "app/action.h"
 #include "app/data/actor.h"
 #include "app/data/area.h"
+#include "app/culture.h"
 #include "app/data/blueprint.h"
+#include "app/data/design.h"
 #include "app/data/direction.h"
 #include "app/data/nation.h"
 #include "app/data/item.h"
@@ -1036,6 +1038,442 @@ test_data_reference_tables(void)
     }
 }
 
+// ----------------------------------------------------------------------------
+// Function: test_data_voxel_designs
+// Purpose:  Checks voxel designs: filling and emptying voxels, the volume and the
+//           wearer's head that bound them, the table of colors and how it makes
+//           room, and a file written and read back.
+// Params:   none
+// Returns:  nothing
+// Reads:    DESIGN_HEAD_BOX; writes and removes a scratch file in the working
+//           directory
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_data_voxel_designs(void)
+{
+    static const char scratch_path[] = "lastditch_test_design.ldv";
+    static const u8 gold[3] = { 198, 156, 54 };
+    static const u8 red[3] = { 204, 64, 76 };
+    static VoxelDesign design;
+    static VoxelDesign loaded;
+
+    voxel_design_clear(&design);
+    TEST_CHECK_S32(voxel_design_count(&design), 0);
+    TEST_CHECK_S32(design.color_count, 0);
+
+    // The volume is centered on the slot and reaches a little below it.
+    TEST_CHECK(voxel_design_contains(VOXEL_DESIGN_MIN_X, VOXEL_DESIGN_MIN_Y, VOXEL_DESIGN_MIN_Z));
+    TEST_CHECK(!voxel_design_contains(VOXEL_DESIGN_MIN_X - 1, 0, 0));
+    TEST_CHECK(!voxel_design_contains(0, VOXEL_DESIGN_MIN_Y + VOXEL_DESIGN_SIZE_Y, 0));
+    TEST_CHECK(!voxel_design_contains(0, 0, VOXEL_DESIGN_MIN_Z + VOXEL_DESIGN_SIZE_Z));
+    TEST_CHECK_S32(VOXEL_DESIGN_MIN_X + VOXEL_DESIGN_SIZE_X / 2, 0);
+
+    // The head fills the middle up to its crown, 21 pixels above the slot.
+    TEST_CHECK(voxel_design_is_head(0, 0, 0));
+    TEST_CHECK(voxel_design_is_head(0, 0, 20));
+    TEST_CHECK(!voxel_design_is_head(0, 0, 21));
+    TEST_CHECK(!voxel_design_is_head(18, 0, 0));
+    TEST_CHECK(voxel_design_is_head(17, 0, 8));
+    TEST_CHECK(!voxel_design_is_head(17, 0, 9));
+
+    // Nothing goes inside the head or outside the volume.
+    TEST_CHECK(!voxel_design_paint(&design, 0, 0, 0, gold));
+    TEST_CHECK(!voxel_design_paint(&design, VOXEL_DESIGN_MIN_X - 1, 0, 0, gold));
+    TEST_CHECK_S32(design.color_count, 0);
+
+    // A color is added once, however many voxels use it.
+    TEST_CHECK(voxel_design_paint(&design, 18, 0, 0, gold));
+    TEST_CHECK(voxel_design_paint(&design, 19, 0, 0, gold));
+    TEST_CHECK(voxel_design_paint(&design, 20, 0, 0, red));
+    TEST_CHECK_S32(design.color_count, 2);
+    TEST_CHECK_S32(voxel_design_get(&design, 18, 0, 0), 1);
+    TEST_CHECK_S32(voxel_design_get(&design, 19, 0, 0), 1);
+    TEST_CHECK_S32(voxel_design_get(&design, 20, 0, 0), 2);
+    TEST_CHECK_S32(voxel_design_get(&design, 21, 0, 0), 0);
+    TEST_CHECK_S32(voxel_design_get(&design, 1000, 0, 0), 0);
+    TEST_CHECK_S32(voxel_design_count(&design), 3);
+
+    // Painting over a voxel recolors it.
+    TEST_CHECK(voxel_design_paint(&design, 19, 0, 0, red));
+    TEST_CHECK_S32(voxel_design_get(&design, 19, 0, 0), 2);
+
+    TEST_CHECK(voxel_design_erase(&design, 18, 0, 0));
+    TEST_CHECK(!voxel_design_erase(&design, 18, 0, 0));
+    TEST_CHECK_S32(voxel_design_count(&design), 2);
+
+    // Gold is no longer used: compacting drops it and renumbers red.
+    voxel_design_compact(&design);
+    TEST_CHECK_S32(design.color_count, 1);
+    TEST_CHECK(memcmp(design.color[0], red, 3) == 0);
+    TEST_CHECK_S32(voxel_design_get(&design, 19, 0, 0), 1);
+    TEST_CHECK_S32(voxel_design_get(&design, 20, 0, 0), 1);
+
+    // A full table makes room by dropping the colors no voxel uses.
+    for (s32 row = design.color_count; row < VOXEL_DESIGN_COLOR_CAPACITY; ++row)
+    {
+        design.color[row][0] = (u8)row;
+        design.color[row][1] = 1;
+        design.color[row][2] = 2;
+    }
+
+    design.color_count = VOXEL_DESIGN_COLOR_CAPACITY;
+    TEST_CHECK(voxel_design_paint(&design, 21, 0, 0, gold));
+    TEST_CHECK_S32(design.color_count, 2);
+    TEST_CHECK_S32(voxel_design_get(&design, 21, 0, 0), 2);
+
+    // A file holds the design exactly.
+    TEST_CHECK(voxel_design_paint(&design, VOXEL_DESIGN_MIN_X, VOXEL_DESIGN_MIN_Y, VOXEL_DESIGN_MIN_Z, gold));
+    TEST_CHECK(voxel_design_paint(&design, VOXEL_DESIGN_MIN_X + VOXEL_DESIGN_SIZE_X - 1, 5, 30, red));
+    TEST_CHECK(voxel_design_save(&design, scratch_path));
+    TEST_CHECK(voxel_design_load(&loaded, scratch_path));
+    TEST_CHECK(memcmp(loaded.voxel, design.voxel, sizeof(design.voxel)) == 0);
+    TEST_CHECK_S32(loaded.color_count, design.color_count);
+    TEST_CHECK(memcmp(loaded.color, design.color, (size_t)design.color_count * 3) == 0);
+
+    remove(scratch_path);
+
+    // A file that does not say what it is is not read, and a run that strays into
+    // the head or out of the volume, or names an unknown color, is cut.
+    {
+        FILE *file = fopen(scratch_path, "wb");
+
+        TEST_CHECK(file != NULL);
+
+        if (file != NULL)
+        {
+            fputs("color 1 2 3\nrun 18 0 0 2 1\n", file);
+            fclose(file);
+        }
+
+        TEST_CHECK(!voxel_design_load(&loaded, scratch_path));
+        TEST_CHECK_S32(voxel_design_count(&loaded), 0);
+
+        file = fopen(scratch_path, "wb");
+
+        if (file != NULL)
+        {
+            fputs("# test\nldv 1\ncolor 1 2 3\nrun 16 0 0 4 1\nrun 26 0 0 4 1\nrun 18 1 0 2 2\nnot a record\n", file);
+            fclose(file);
+        }
+
+        TEST_CHECK(voxel_design_load(&loaded, scratch_path));
+        TEST_CHECK_S32(loaded.color_count, 1);
+        TEST_CHECK_S32(voxel_design_count(&loaded), 4);
+        TEST_CHECK_S32(voxel_design_get(&loaded, 17, 0, 0), 0);
+        TEST_CHECK_S32(voxel_design_get(&loaded, 18, 0, 0), 1);
+        TEST_CHECK_S32(voxel_design_get(&loaded, 19, 0, 0), 1);
+        TEST_CHECK_S32(VOXEL_DESIGN_MIN_X + VOXEL_DESIGN_SIZE_X - 1, 27);
+        TEST_CHECK_S32(voxel_design_get(&loaded, 26, 0, 0), 1);
+        TEST_CHECK_S32(voxel_design_get(&loaded, 27, 0, 0), 1);
+        TEST_CHECK_S32(voxel_design_get(&loaded, 18, 1, 0), 0);
+
+        remove(scratch_path);
+    }
+
+    TEST_CHECK(!voxel_design_load(&loaded, "no_such_directory/no_such_design.ldv"));
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_data_pattern_designs
+// Purpose:  Checks patterns: painting pixels and an image written and read back.
+// Params:   none
+// Returns:  nothing
+// Reads:    writes and removes a scratch file in the working directory
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_data_pattern_designs(void)
+{
+    static const char scratch_path[] = "lastditch_test_pattern.png";
+    static const u8 bone[3] = { 214, 204, 178 };
+    static PatternDesign pattern;
+    static PatternDesign loaded;
+
+    memset(&pattern, 0, sizeof(pattern));
+
+    TEST_CHECK(pattern_design_get(&pattern, -1, 0) == NULL);
+    TEST_CHECK(pattern_design_get(&pattern, 0, PATTERN_DESIGN_SIZE) == NULL);
+    TEST_CHECK(!pattern_design_paint(&pattern, PATTERN_DESIGN_SIZE, 0, bone));
+
+    // A painted pixel is opaque; painting it again the same changes nothing.
+    TEST_CHECK(pattern_design_paint(&pattern, 3, 5, bone));
+    TEST_CHECK(!pattern_design_paint(&pattern, 3, 5, bone));
+    TEST_CHECK(memcmp(pattern_design_get(&pattern, 3, 5), bone, 3) == 0);
+    TEST_CHECK_S32(pattern_design_get(&pattern, 3, 5)[3], 255);
+    TEST_CHECK_S32(pattern.pixel[(5 * PATTERN_DESIGN_SIZE + 3) * PATTERN_DESIGN_BYTES_PER_PIXEL], bone[0]);
+
+    for (s32 x = 0; x < PATTERN_DESIGN_SIZE; ++x)
+    {
+        const u8 color[3] = { (u8)(x * 4), 7, (u8)(255 - x) };
+
+        pattern_design_paint(&pattern, x, PATTERN_DESIGN_SIZE - 1, color);
+    }
+
+    TEST_CHECK(pattern_design_save(&pattern, scratch_path));
+
+    memset(&loaded, 0, sizeof(loaded));
+    TEST_CHECK(pattern_design_load(&loaded, scratch_path));
+    TEST_CHECK(memcmp(loaded.pixel, pattern.pixel, sizeof(pattern.pixel)) == 0);
+
+    remove(scratch_path);
+
+    TEST_CHECK(!pattern_design_load(&loaded, "no_such_directory/no_such_pattern.png"));
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_data_culture
+// Purpose:  Checks the tribes' cultures: every nation starts from the templates
+//           shipped with the game, the crown's template is the crown the judges
+//           wore before, in each nation's color, adopting a design counts up its
+//           revision, and a saved design is adopted again in a later game.
+// Params:   none
+// Returns:  nothing
+// Reads:    the asset directory, DESIGN_TARGET_TABLE, NATION_TYPE_NAME,
+//           FACE_TYPE_NAME, BLOCK_TYPE_NAME, BLOCK_FACE_TYPE; writes and removes
+//           scratch files in the working directory
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_data_culture(void)
+{
+    static Culture culture;
+    static Culture later;
+    static VoxelDesign voxel;
+    static const u8 gold[3] = { 198, 156, 54 };
+    static const u8 nation_color[NATION_TYPE_COUNT][3] =
+    {
+        { 60, 160, 96 }, { 64, 116, 204 }, { 136, 82, 204 }, { 204, 64, 76 }
+    };
+
+    TEST_CHECK_S32(DESIGN_TARGET_TABLE[DESIGN_TARGET_JUDGE_CROWN].kind, DESIGN_KIND_VOXEL);
+    TEST_CHECK_S32(DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].kind, DESIGN_KIND_PATTERN);
+    TEST_CHECK_S32(PATTERN_DESIGN_SIZE, FACE_TEXTURE_SIZE);
+
+    for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
+    {
+        TEST_CHECK(SDL_strlen(DESIGN_TARGET_TABLE[target].purpose) > 0);
+
+        for (s32 other = target + 1; other < DESIGN_TARGET_COUNT; ++other)
+        {
+            TEST_CHECK(strcmp(DESIGN_TARGET_TABLE[target].save_name, DESIGN_TARGET_TABLE[other].save_name) != 0);
+        }
+    }
+
+    // Each nation's insignia has a face of its own, on the four sides of a block of
+    // its own with the nation's stone above and below.
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        char name[64];
+        const FaceType face_type = culture_get_insignia_face_type((NationType)nation);
+        const BlockType block_type = culture_get_insignia_block_type((NationType)nation);
+
+        snprintf(name, sizeof(name), "insignia_%s", NATION_TYPE_NAME[nation]);
+
+        TEST_CHECK(strcmp(FACE_TYPE_NAME[face_type], name) == 0);
+        TEST_CHECK(strcmp(BLOCK_TYPE_NAME[block_type], name) == 0);
+
+        for (s32 direction = 0; direction < DIRECTION_UP; ++direction)
+        {
+            TEST_CHECK_S32(BLOCK_FACE_TYPE[block_type][direction], face_type);
+        }
+
+        TEST_CHECK(BLOCK_FACE_TYPE[block_type][DIRECTION_UP] != face_type);
+        TEST_CHECK(BLOCK_FACE_TYPE[block_type][DIRECTION_DOWN] != face_type);
+    }
+
+    TEST_CHECK(culture_init(&culture, test_get_asset_directory()));
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        const VoxelDesign *crown = culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, (NationType)nation);
+        const PatternDesign *insignia = culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, (NationType)nation);
+
+        TEST_CHECK(crown != NULL);
+        TEST_CHECK(insignia != NULL);
+        TEST_CHECK(culture_get_pattern_design(&culture, DESIGN_TARGET_JUDGE_CROWN, (NationType)nation) == NULL);
+        TEST_CHECK(culture_get_voxel_design(&culture, DESIGN_TARGET_INSIGNIA, (NationType)nation) == NULL);
+        TEST_CHECK_S32(culture.revision[DESIGN_TARGET_JUDGE_CROWN][nation], 1);
+
+        // The band, its points and a stone of the nation's color in front of it.
+        TEST_CHECK_S32(crown->color_count, 2);
+        TEST_CHECK(memcmp(crown->color[0], gold, 3) == 0);
+        TEST_CHECK(memcmp(crown->color[1], nation_color[nation], 3) == 0);
+        TEST_CHECK_S32(voxel_design_get(crown, 18, 0, 0), 1);
+        TEST_CHECK_S32(voxel_design_get(crown, 20, 0, 3), 2);
+        TEST_CHECK_S32(voxel_design_get(crown, 19, 0, 10), 1);
+        TEST_CHECK_S32(voxel_design_get(crown, 19, 0, 11), 0);
+        TEST_CHECK_S32(voxel_design_get(crown, 0, 0, 25), 0);
+        TEST_CHECK(voxel_design_count(crown) > 1000);
+
+        // The insignia is opaque throughout, as every block face is.
+        s32 clear_count = 0;
+
+        for (s32 index = 0; index < PATTERN_DESIGN_SIZE * PATTERN_DESIGN_SIZE; ++index)
+        {
+            clear_count += insignia->pixel[index * PATTERN_DESIGN_BYTES_PER_PIXEL + 3] != 255;
+        }
+
+        TEST_CHECK_S32(clear_count, 0);
+    }
+
+    // A tribe that adopts a design wears it; the others keep theirs.
+    memcpy(&voxel, &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), sizeof(voxel));
+    TEST_CHECK(voxel_design_erase(&voxel, 20, 0, 3));
+    TEST_CHECK(voxel_design_paint(&voxel, 0, 0, 22, gold));
+
+    culture_adopt(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION, &voxel, NULL);
+    TEST_CHECK_S32(culture.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_LION], 2);
+    TEST_CHECK_S32(culture.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_BEAR], 1);
+    TEST_CHECK_S32(voxel_design_get(&(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), 0, 0, 22), 1);
+    TEST_CHECK_S32(voxel_design_get(&(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_BEAR)), 0, 0, 22), 0);
+
+    (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)).pixel[0] = 1;
+    culture_adopt(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION, NULL, &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)));
+    TEST_CHECK_S32(culture.revision[DESIGN_TARGET_INSIGNIA][NATION_TYPE_LION], 2);
+
+    // A later game starts from the templates and takes the saved designs back on.
+    TEST_CHECK(culture_save(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION, ""));
+    TEST_CHECK(culture_save(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION, ""));
+
+    culture_init(&later, test_get_asset_directory());
+    TEST_CHECK_S32(voxel_design_get(&(*culture_get_voxel_design(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), 0, 0, 22), 0);
+    TEST_CHECK(culture_load_saved(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION, ""));
+    TEST_CHECK(culture_load_saved(&later, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION, ""));
+    TEST_CHECK(memcmp(&(*culture_get_voxel_design(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), sizeof(VoxelDesign)) == 0);
+    TEST_CHECK(memcmp(&(*culture_get_pattern_design(&later, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)), &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)), sizeof(PatternDesign)) == 0);
+    TEST_CHECK_S32(later.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_LION], 2);
+
+    remove(DESIGN_TARGET_TABLE[DESIGN_TARGET_JUDGE_CROWN].save_name);
+    remove(DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].save_name);
+
+    // With nothing saved, a tribe keeps what it has.
+    TEST_CHECK(!culture_load_saved(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION, "no_such_directory/"));
+    TEST_CHECK_S32(later.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_LION], 2);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_data_class_hat_designs
+// Purpose:  Checks that the class hats are designs of each tribe's own: every
+//           nation starts from the hat its agents wore before, a worn hat is
+//           found by the wearer's nation, and a hat one tribe adopts, or saves and
+//           takes on again in a later game, changes no other tribe's.
+// Params:   none
+// Returns:  nothing
+// Reads:    the asset directory, DESIGN_TARGET_TABLE, SPECIALIZATION_HAT; writes
+//           and removes scratch files in the working directory
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_data_class_hat_designs(void)
+{
+    static Culture culture;
+    static Culture later;
+    static VoxelDesign hat;
+    static const u8 red[3] = { 204, 64, 76 };
+    s32 slot_used[DESIGN_VOXEL_SLOT_COUNT + DESIGN_PATTERN_SLOT_COUNT];
+
+    memset(slot_used, 0, sizeof(slot_used));
+
+    // Each design has a slot of its own among those of its kind.
+    for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
+    {
+        const DesignTargetRecord *record = &DESIGN_TARGET_TABLE[target];
+        const s32 base = record->kind == DESIGN_KIND_VOXEL ? 0 : DESIGN_VOXEL_SLOT_COUNT;
+
+        TEST_CHECK(record->slot >= 0);
+        TEST_CHECK(record->slot < (record->kind == DESIGN_KIND_VOXEL ? DESIGN_VOXEL_SLOT_COUNT : DESIGN_PATTERN_SLOT_COUNT));
+        TEST_CHECK(SDL_strlen(record->adopted_message) > 0);
+
+        slot_used[base + record->slot] += 1;
+    }
+
+    for (s32 slot = 0; slot < DESIGN_VOXEL_SLOT_COUNT + DESIGN_PATTERN_SLOT_COUNT; ++slot)
+    {
+        TEST_CHECK_S32(slot_used[slot], 1);
+    }
+
+    // The crown and every class's hat have a design; what is used up has none.
+    TEST_CHECK_S32(design_get_item_target(ITEM_TYPE_JUDGE_CROWN), DESIGN_TARGET_JUDGE_CROWN);
+    TEST_CHECK_S32(design_get_item_target(ITEM_TYPE_RATION), DESIGN_TARGET_COUNT);
+
+    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+    {
+        const DesignTarget target = design_get_item_target(SPECIALIZATION_HAT[kind]);
+
+        TEST_CHECK(target != DESIGN_TARGET_COUNT);
+        TEST_CHECK_S32(DESIGN_TARGET_TABLE[target].kind, DESIGN_KIND_VOXEL);
+        TEST_CHECK_S32(DESIGN_TARGET_TABLE[target].item_type, SPECIALIZATION_HAT[kind]);
+    }
+
+    TEST_CHECK(culture_init(&culture, test_get_asset_directory()));
+
+    // Every nation starts with the same hats, each its own copy, the shape of the
+    // hat's model: the military cap's peak reaches 24 pixels in front of the brow.
+    for (s32 target = DESIGN_TARGET_MILITARY_CAP; target <= DESIGN_TARGET_HEAD_WRAP; ++target)
+    {
+        const VoxelDesign *bear = culture_get_voxel_design(&culture, (DesignTarget)target, NATION_TYPE_BEAR);
+
+        TEST_CHECK(voxel_design_count(bear) > 1000);
+
+        for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+        {
+            const VoxelDesign *own = culture_get_voxel_design(&culture, (DesignTarget)target, (NationType)nation);
+
+            TEST_CHECK(nation == NATION_TYPE_BEAR || own != bear);
+            TEST_CHECK(memcmp(own, bear, sizeof(*own)) == 0);
+        }
+    }
+
+    TEST_CHECK(voxel_design_get(culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION), 24, 0, 0) != 0);
+    TEST_CHECK_S32(voxel_design_get(culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION), 25, 0, 0), 0);
+
+    // The Lion tribe redesigns its soldiers' cap: only its cap changes.
+    memcpy(&hat, culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION), sizeof(hat));
+    TEST_CHECK(voxel_design_paint(&hat, 0, 0, 30, red));
+
+    culture_adopt(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION, &hat, NULL);
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        const VoxelDesign *own = culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, (NationType)nation);
+        const int is_lion = nation == NATION_TYPE_LION;
+
+        TEST_CHECK_S32(voxel_design_get(own, 0, 0, 30) != 0, is_lion);
+        TEST_CHECK_S32(culture.revision[DESIGN_TARGET_MILITARY_CAP][nation], is_lion ? 2 : 1);
+    }
+
+    // Nor do the other designs of the Lion tribe change.
+    for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
+    {
+        if (target != DESIGN_TARGET_MILITARY_CAP)
+        {
+            TEST_CHECK_S32(culture.revision[target][NATION_TYPE_LION], 1);
+        }
+    }
+
+    TEST_CHECK_S32(voxel_design_get(culture_get_voxel_design(&culture, DESIGN_TARGET_MERCHANT_CAP, NATION_TYPE_LION), 0, 0, 30), 0);
+
+    // A later game takes the saved cap on for the Lion tribe alone.
+    TEST_CHECK(culture_save(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION, ""));
+
+    culture_init(&later, test_get_asset_directory());
+    TEST_CHECK(culture_load_saved(&later, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION, ""));
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        TEST_CHECK_S32(
+            voxel_design_get(culture_get_voxel_design(&later, DESIGN_TARGET_MILITARY_CAP, (NationType)nation), 0, 0, 30) != 0,
+            nation == NATION_TYPE_LION
+        );
+    }
+
+    // Each design is saved in a file of its own.
+    TEST_CHECK(!culture_load_saved(&later, DESIGN_TARGET_MERCHANT_CAP, NATION_TYPE_LION, ""));
+
+    remove(DESIGN_TARGET_TABLE[DESIGN_TARGET_MILITARY_CAP].save_name);
+}
+
 // Documented in tests/test.h.
 void
 test_data_run(void)
@@ -1050,4 +1488,8 @@ test_data_run(void)
     test_data_task_table();
     test_data_actor_tables();
     test_data_reference_tables();
+    test_data_voxel_designs();
+    test_data_pattern_designs();
+    test_data_culture();
+    test_data_class_hat_designs();
 }

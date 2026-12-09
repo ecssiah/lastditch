@@ -89,6 +89,19 @@ nation_get_storage_cell(const NationType nation_type)
 }
 
 // Documented in src/app/data/nation.h.
+IVec3
+nation_get_totem_cell(const NationType nation_type,
+                      const s32 totem)
+{
+    // The cells -TOTEM_ALONG - 1 and TOTEM_ALONG lie the same distance either side
+    // of the middle of the temple's front.
+    const s32 along = totem == 0 ? -TOTEM_ALONG - 1 : TOTEM_ALONG;
+    const IBounds2 cell = nation_get_layout_bounds(nation_type, TOTEM_DEPTH, TOTEM_DEPTH + 1, along, along + 1);
+
+    return ivec3_make(cell.min.x, cell.min.y, ROOF_Z + 1);
+}
+
+// Documented in src/app/data/nation.h.
 IBounds2
 nation_get_platform_bounds(const NationType nation_type)
 {

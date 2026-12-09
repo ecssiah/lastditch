@@ -11,6 +11,7 @@
 
 #include "app/control.h"
 #include "app/debug.h"
+#include "app/editor.h"
 #include "app/menu.h"
 #include "core/color.h"
 #include "core/types.h"
@@ -20,9 +21,14 @@
 // Purpose:   Fixed capacity of the label table. Labels are rebuilt every
 //            frame, so the table never allocates.
 // ----------------------------------------------------------------------------
-#define SCREEN_LABEL_CAPACITY 40            // Most labels on screen at once.
+// Most labels on screen at once.
+#define SCREEN_LABEL_CAPACITY 56
 #define SCREEN_LABEL_TEXT_CAPACITY 96       // Longest label text, with terminator.
-#define SCREEN_PANEL_CAPACITY 24            // Most panels on screen at once.
+// Most panels on screen at once: the design editor has one for each swatch and for
+// each band of its color picker.
+#define SCREEN_PANEL_CAPACITY 96
+// Corners of a panel: top left, top right, bottom right, bottom left.
+#define SCREEN_PANEL_CORNER_COUNT 4
 
 // ----------------------------------------------------------------------------
 // Table:    ScreenLabelTable
@@ -58,6 +64,9 @@ typedef struct ScreenPanelTable
     f32 width[SCREEN_PANEL_CAPACITY];       // Width of the panel, in screen pixels.
     f32 height[SCREEN_PANEL_CAPACITY];      // Height of the panel, in screen pixels.
     Color color[SCREEN_PANEL_CAPACITY];     // Color of the panel, with opacity.
+    // Color at each corner, top left first and clockwise, blended across the panel;
+    // all four are color for a flat panel.
+    Color corner[SCREEN_PANEL_CAPACITY][SCREEN_PANEL_CORNER_COUNT];
 } ScreenPanelTable;
 
 // ----------------------------------------------------------------------------
@@ -116,7 +125,9 @@ void screen_measure_text(const Screen *screen,
 
 // ----------------------------------------------------------------------------
 // Function: screen_update
-// Purpose:  Rebuilds the labels and panels for this frame: while the menu is
+// Purpose:  Rebuilds the labels and panels for this frame: while the design editor
+//           is open, the editor around the design (the design itself is drawn by
+//           the renderer); while the menu is
 //           open, its panels, tabs and current page; otherwise the dialog, if
 //           the judge is in a conversation, and, if the debug text is shown, the
 //           camera position and the cell, sector and floor that contain it.
@@ -132,10 +143,12 @@ void screen_measure_text(const Screen *screen,
 //           height  - height of the screen, in pixels
 //           debug   - debug mode, for its command line and the info option;
 //                     NULL draws nothing of it
+//           editor  - the design editor; NULL when there is none
 // Returns:  nothing
 // Reads:    control.position; menu; MENU_PAGE_TABLE; population.nation_rule,
 //           population.equipment, population.inventory, population.message,
-//           population.dialog; debug
+//           population.dialog; debug; editor; DESIGN_TARGET_TABLE, DESIGN_PALETTE,
+//           EDITOR_BUTTON_TABLE
 // Writes:   screen.label, screen.panel
 // ----------------------------------------------------------------------------
 void screen_update(Screen *screen,
@@ -144,6 +157,7 @@ void screen_update(Screen *screen,
                    const Population *population,
                    f32 width,
                    f32 height,
-                   const Debug *debug);
+                   const Debug *debug,
+                   const Editor *editor);
 
 #endif

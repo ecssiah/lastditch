@@ -12,8 +12,10 @@
 #include <SDL3/SDL_gpu.h>
 
 #include "app/control.h"
+#include "app/culture.h"
 #include "app/data/render/context.h"
 #include "app/debug.h"
+#include "app/editor.h"
 #include "app/menu.h"
 #include "app/population.h"
 #include "app/screen.h"
@@ -120,6 +122,8 @@ typedef struct Render
     ModelContext model_context;                                 // GPU resources of the actor models.
     UiContext ui_context;                                       // GPU resources of the screen panels.
     TextContext text_context;                                   // GPU resources of the screen text.
+    // GPU resources of the tribes' designs and of the design editor.
+    DesignContext design_context;
 } Render;
 
 // ----------------------------------------------------------------------------
@@ -146,23 +150,34 @@ void render_init(Render *render,
 // Function: render_update
 // Purpose:  Draws one frame: rebuilds the heads-up display, uploads the
 //           frame's dynamic geometry and draws the overlay, the world, the
-//           actors and the text into the window.
+//           actors and the text into the window. The designs a tribe has newly
+//           adopted are uploaded first: the models and colors of its crown and
+//           class hats, which only its own agents wear, and its
+//           insignia into the layer of the block texture array that its totems
+//           show. While the design editor is open it stands in for the world: a
+//           voxel design is drawn on the head of a figure of the player's nation,
+//           seen through the editor's camera, and a pattern on the canvas.
 // Params:   render     - render state
 //           control    - source of the camera matrices and position
 //           menu       - state of the primary menu
 //           world      - world whose changed sectors are re-meshed
 //           population - actors and routes to draw
+//           culture    - the designs each nation wears and shows
+//           editor     - the design editor
 // Returns:  nothing
 // Reads:    control.view_matrix, control.projection_matrix,
 //           control.position; actor.nation_type, actor.position,
-//           world.item; actor.movement_yaw
-// Writes:   render: screen, staging tables, dynamic buffers
+//           world.item; actor.movement_yaw; culture; editor
+// Writes:   render: screen, staging tables, dynamic buffers, design_context, the
+//           insignia layers of voxel_context.texture
 // ----------------------------------------------------------------------------
 void render_update(Render *render,
                    const Control *control,
                    const Menu *menu,
                    World *world,
-                   const Population *population);
+                   const Population *population,
+                   const Culture *culture,
+                   const Editor *editor);
 
 // ----------------------------------------------------------------------------
 // Function: render_quit
