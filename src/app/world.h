@@ -11,6 +11,7 @@
 
 #include "app/data/block_reference.h"
 
+#include "app/clock.h"
 #include "app/data/area.h"
 #include "app/data/blueprint.h"
 #include "app/data/cell.h"
@@ -30,18 +31,28 @@
 // ----------------------------------------------------------------------------
 typedef struct World
 {
-    Random random;                      // Random stream of world generation, seeded with WORLD_SEED.
-    CellTable cell;                     // The voxel grid.
-    AreaTable area;                     // Rectangular areas of each floor.
-    LinkTable link;                     // Doorway positions between adjacent areas.
-    AreaFloorIndex area_floor_index;    // Areas grouped by floor; valid once world_init returns.
-    AreaLinkIndex area_link_index;      // Links grouped by area; valid once world_init returns.
-    AreaChangeSet area_change_set;      // Scratch batch used while editing the area table; empty between passes.
+    // Random stream of world generation, seeded with WORLD_SEED.
+    Random random;
+    // The voxel grid.
+    CellTable cell;
+    // Rectangular areas of each floor.
+    AreaTable area;
+    // Doorway positions between adjacent areas.
+    LinkTable link;
+    // Areas grouped by floor; valid once world_init returns.
+    AreaFloorIndex area_floor_index;
+    // Links grouped by area; valid once world_init returns.
+    AreaLinkIndex area_link_index;
+    // Scratch batch used while editing the area table; empty between passes.
+    AreaChangeSet area_change_set;
     // Items lying in the world. Nothing puts any there at present.
     ItemTable item;
     // The ladders of the vertical links.
     LadderTable ladder;
-    u8 sector_dirty[WORLD_AREA_IN_SECTORS]; // Non-zero for each sector whose blocks changed since the renderer last meshed it.
+    // The time of day.
+    Clock clock;
+    // Non-zero for each sector whose blocks changed since the renderer last meshed it.
+    u8 sector_dirty[WORLD_AREA_IN_SECTORS];
 } World;
 
 // ----------------------------------------------------------------------------
@@ -369,6 +380,26 @@ int world_is_ladder(const World *world,
                     s32 z);
 
 // ----------------------------------------------------------------------------
+// Function: world_is_on_crossing
+// Purpose:  Tests whether a cell lies where agents cross between two areas of a
+//           floor: on the line of a walking link, from the cell before its border
+//           to the cell after it, or within NAVIGATION_CROSSING_CLEARANCE of that
+//           line along the border. Routes between the two areas pass there, so a
+//           block placed there can cut one area off from the other.
+// Params:   world        - world to query
+//           x            - cell coordinate along X
+//           y            - cell coordinate along Y
+//           floor_number - floor to test
+// Returns:  true when the cell lies on a crossing.
+// Reads:    world.link, world.area, world.area_link_index
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int world_is_on_crossing(const World *world,
+                         s32 x,
+                         s32 y,
+                         s32 floor_number);
+
+// ----------------------------------------------------------------------------
 // Function: world_is_standable
 // Purpose:  Tests whether an agent can stand in a cell column on a floor's
 //           level: the column is on the tower, the floor below it is solid or
@@ -451,7 +482,8 @@ void world_add_vertical_link(World *world,
 // Function: world_add_floor_above
 // Purpose:  Makes the floor above part of a building walkable in the running world,
 //           once a ladder has gone up to it: gives it an area, and joins that to the
-//           floor below by the ladder's vertical link.
+//           floor below by the ladder's vertical link. It is joined to the open areas
+//           beside it by world_join_neighbors, once there is floor to cross to them.
 // Params:   world       - world to edit
 //           bounds      - outer edge of the floor above
 //           x           - column of the ladder along X, inside bounds
@@ -469,6 +501,78 @@ void world_add_floor_above(World *world,
                            s32 y,
                            s32 lower_floor,
                            u8 direction);
+
+// ----------------------------------------------------------------------------
+// Function: world_carve_area
+// Purpose:  Gives a room or hallway being built an area of its own in the running
+//           world, cut out of the open areas of its floor that it covers. What is
+//           left of each of those becomes areas of its own, keeping their links,
+//           and is joined to the open areas around it. A ladder that comes up inside
+//           the new area comes up into it; it is joined to nothing else: its doors are
+//           joined by world_add_door_link.
+// Params:   world        - world to edit
+//           bounds       - outer edge of the new area
+//           floor_number - floor it is on
+//           area_type    - type of the new area
+// Returns:  The row of the new area.
+// Reads:    world.area, world.link
+// Writes:   world.area, world.area_floor_index, world.link, world.area_link_index
+// Notes:    Every area it covers must be open floor, and no walking link of theirs
+//           may lie inside bounds.
+// ----------------------------------------------------------------------------
+s32 world_carve_area(World *world,
+                     IBounds2 bounds,
+                     s32 floor_number,
+                     AreaType area_type);
+
+// ----------------------------------------------------------------------------
+// Function: world_add_door_link
+// Purpose:  Joins two areas of one floor by a door in the wall between them.
+// Params:   world  - world to edit
+//           area_1 - row of one area
+//           area_2 - row of the other, on the same floor
+//           x      - lower cell across the border at the door, along X
+//           y      - the same along Y
+//           axis   - AXIS_X or AXIS_Y: the axis along which the wall runs
+// Returns:  nothing
+// Reads:    world.area
+// Writes:   world.link, world.area_link_index
+// ----------------------------------------------------------------------------
+void world_add_door_link(World *world,
+                         s32 area_1,
+                         s32 area_2,
+                         s32 x,
+                         s32 y,
+                         s32 axis);
+
+// ----------------------------------------------------------------------------
+// Function: world_join_neighbors
+// Purpose:  Joins an open area to every open area of its floor that it shares a
+//           border with and is not yet joined to, by a walking link across the
+//           middle of the border.
+// Params:   world - world to edit
+//           row   - row of the area
+// Returns:  nothing
+// Reads:    world.area, world.area_floor_index, world.link
+// Writes:   world.link, world.area_link_index
+// ----------------------------------------------------------------------------
+void world_join_neighbors(World *world,
+                          s32 row);
+
+// ----------------------------------------------------------------------------
+// Function: world_join_areas
+// Purpose:  Joins two areas of one floor that share a border by a walking link
+//           across the middle of it.
+// Params:   world  - world to edit
+//           area_1 - row of one area
+//           area_2 - row of the other, on the same floor
+// Returns:  false, joining nothing, when they share no border.
+// Reads:    world.area
+// Writes:   world.link, world.area_link_index
+// ----------------------------------------------------------------------------
+int world_join_areas(World *world,
+                     s32 area_1,
+                     s32 area_2);
 
 // ----------------------------------------------------------------------------
 // Function: world_get_elevator_rim
@@ -496,9 +600,11 @@ s32 world_find_nearest_elevator_access(f32 x,
 
 // ----------------------------------------------------------------------------
 // Function: world_link_is_walkable
-// Purpose:  Tests whether an agent can use a link. A walk link must satisfy
-//           world_crossing_is_walkable; a vertical link's column must be
-//           standable on the floors of both its areas.
+// Purpose:  Tests whether an agent can use a link. A walk link through a room's door
+//           must satisfy world_crossing_is_walkable; one across an open border
+//           between two open floors needs only the cells either side of the border
+//           to be standable; a vertical link's column must be standable on the
+//           floors of both its areas.
 // Params:   world    - world to query
 //           link_row - row of the link, 0 <= link_row < link row count
 // Returns:  true when the link can be walked.

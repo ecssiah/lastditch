@@ -67,10 +67,10 @@
 // Targets whose designs are voxel designs: the slots of Culture.voxel.
 #define DESIGN_VOXEL_SLOT_COUNT 4
 // Targets whose designs are patterns: the slots of Culture.pattern.
-#define DESIGN_PATTERN_SLOT_COUNT 1
+#define DESIGN_PATTERN_SLOT_COUNT 2
 // Generations of a pattern a tribe keeps: what it has built with an older generation
-// goes on showing that generation. The insignia block and face types of
-// data/block_types.def and data/face_types.def hold this many rows per nation.
+// goes on showing that generation. The insignia and corner post block and face types
+// of data/block_types.def and data/face_types.def hold this many rows per nation.
 #define DESIGN_GENERATION_CAPACITY 16
 
 // ----------------------------------------------------------------------------
@@ -102,6 +102,8 @@ typedef enum DesignTarget
     DESIGN_TARGET_HEAD_WRAP,
     // The insignia that marks the tribe's structures as its own.
     DESIGN_TARGET_INSIGNIA,
+    // The post at every corner of every room the tribe builds.
+    DESIGN_TARGET_CORNER_POST,
     // Number of targets.
     DESIGN_TARGET_COUNT
 } DesignTarget;
@@ -468,27 +470,46 @@ int pattern_design_save(const PatternDesign *pattern,
                         const char *path);
 
 // ----------------------------------------------------------------------------
-// Function: design_get_insignia_generation_face
-// Purpose:  Finds the face type that shows one generation of a nation's insignia.
-// Params:   nation_type - nation to query
+// Function: design_get_generation_face
+// Purpose:  Finds the face type that shows one generation of one of a nation's
+//           patterns: its insignia or its corner post.
+// Params:   target      - DESIGN_TARGET_INSIGNIA or DESIGN_TARGET_CORNER_POST
+//           nation_type - nation to query
 //           generation  - the generation, 0 <= generation < DESIGN_GENERATION_CAPACITY
-// Returns:  FACE_TYPE_INSIGNIA_<nation>_G<generation + 1>.
+// Returns:  FACE_TYPE_<target>_<nation>_G<generation + 1>.
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-FaceType design_get_insignia_generation_face(NationType nation_type,
-                                             s32 generation);
+FaceType design_get_generation_face(DesignTarget target,
+                                    NationType nation_type,
+                                    s32 generation);
 
 // ----------------------------------------------------------------------------
-// Function: design_get_insignia_generation_block
-// Purpose:  Finds the block that shows one generation of a nation's insignia.
-// Params:   nation_type - nation to query
+// Function: design_get_generation_block
+// Purpose:  Finds the block that shows one generation of one of a nation's patterns.
+// Params:   target      - DESIGN_TARGET_INSIGNIA or DESIGN_TARGET_CORNER_POST
+//           nation_type - nation to query
 //           generation  - the generation, 0 <= generation < DESIGN_GENERATION_CAPACITY
-// Returns:  BLOCK_TYPE_INSIGNIA_<nation>_G<generation + 1>.
+// Returns:  BLOCK_TYPE_<target>_<nation>_G<generation + 1>.
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-BlockType design_get_insignia_generation_block(NationType nation_type,
-                                               s32 generation);
+BlockType design_get_generation_block(DesignTarget target,
+                                      NationType nation_type,
+                                      s32 generation);
+
+// ----------------------------------------------------------------------------
+// Function: design_get_pattern_face
+// Purpose:  Finds the face type that shows the pattern a nation uses now, which the
+//           editor's changes are seen on at once: for the insignia, the one its totems
+//           show.
+// Params:   target      - DESIGN_TARGET_INSIGNIA or DESIGN_TARGET_CORNER_POST
+//           nation_type - nation to query
+// Returns:  FACE_TYPE_<target>_<nation>.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+FaceType design_get_pattern_face(DesignTarget target,
+                                 NationType nation_type);
 
 #endif

@@ -11,6 +11,7 @@
 #define APP_MENU_H
 
 #include "app/data/design.h"
+#include "app/fast_forward.h"
 #include "core/table.h"
 #include "core/types.h"
 #include "platform/platform.h"
@@ -21,10 +22,14 @@
 // ----------------------------------------------------------------------------
 typedef enum MenuPageType
 {
-    MENU_PAGE_JUDGE,                // The judge page.
-    MENU_PAGE_RULE,                 // The rule page.
+    // The judge page.
+    MENU_PAGE_JUDGE,
+    // The rule page.
+    MENU_PAGE_RULE,
     // The design page: the tribe's designs, each opened in the editor.
     MENU_PAGE_DESIGN,
+    // The time page: the date, and fast forwarding to a time ahead.
+    MENU_PAGE_TIME,
     // The system page. It is always the final tab: add new pages before it.
     MENU_PAGE_SYSTEM,
     // Number of pages.
@@ -37,9 +42,12 @@ typedef enum MenuPageType
 // ----------------------------------------------------------------------------
 typedef struct MenuPageRecord
 {
-    const char *name;               // Name shown on the page's tab.
-    const char *tab_text;           // Text of the page's tab, with its key.
-    ButtonType button;              // Button that selects the page while the menu is open.
+    // Name shown on the page's tab.
+    const char *name;
+    // Text of the page's tab, with its key.
+    const char *tab_text;
+    // Button that selects the page while the menu is open.
+    ButtonType button;
 } MenuPageRecord;
 
 // ----------------------------------------------------------------------------
@@ -57,8 +65,10 @@ extern const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT];
 // ----------------------------------------------------------------------------
 typedef enum MenuAction
 {
-    MENU_ACTION_NONE,               // Nothing.
-    MENU_ACTION_QUIT,               // Quit the application.
+    // Nothing.
+    MENU_ACTION_NONE,
+    // Quit the application.
+    MENU_ACTION_QUIT,
     // Put the judge's nation under Rest.
     MENU_ACTION_RULE_REST,
     // Put the judge's nation under Scavenge.
@@ -92,7 +102,23 @@ typedef enum MenuAction
     // Open the editor on the tribe's head wrap.
     MENU_ACTION_DESIGN_HEAD_WRAP,
     // Open the editor on the tribe's insignia.
-    MENU_ACTION_DESIGN_INSIGNIA
+    MENU_ACTION_DESIGN_INSIGNIA,
+    // Open the editor on the tribe's corner post.
+    MENU_ACTION_DESIGN_CORNER_POST,
+    // Move the year of the fast forward target back or on by one.
+    MENU_ACTION_TARGET_YEAR_EARLIER,
+    MENU_ACTION_TARGET_YEAR_LATER,
+    // Move the month of the fast forward target back or on by one.
+    MENU_ACTION_TARGET_MONTH_EARLIER,
+    MENU_ACTION_TARGET_MONTH_LATER,
+    // Move the day of the fast forward target back or on by one.
+    MENU_ACTION_TARGET_DAY_EARLIER,
+    MENU_ACTION_TARGET_DAY_LATER,
+    // Move the hour of the fast forward target back or on by one.
+    MENU_ACTION_TARGET_HOUR_EARLIER,
+    MENU_ACTION_TARGET_HOUR_LATER,
+    // Fast forward to the target.
+    MENU_ACTION_FAST_FORWARD
 } MenuAction;
 
 // ----------------------------------------------------------------------------
@@ -101,7 +127,7 @@ typedef enum MenuAction
 //            by an enum.
 // ----------------------------------------------------------------------------
 // Rows of MENU_BUTTON_TABLE.
-#define MENU_BUTTON_COUNT 18
+#define MENU_BUTTON_COUNT 28
 
 // ----------------------------------------------------------------------------
 // Enum:    MenuButtonSlot
@@ -124,14 +150,17 @@ typedef enum MenuButtonSlot
 // ----------------------------------------------------------------------------
 typedef struct MenuButtonRecord
 {
-    MenuPageType page;              // Page the button is on.
+    // Page the button is on.
+    MenuPageType page;
     // Column of the page the button is stacked in, from the left.
     s32 column;
     // Part of its row the button fills. A right half shares the row of the left half
     // before it in the table.
     MenuButtonSlot slot;
-    const char *text;               // Text shown on the button.
-    MenuAction action;              // What pressing the button does.
+    // Text shown on the button.
+    const char *text;
+    // What pressing the button does.
+    MenuAction action;
 } MenuButtonRecord;
 
 // ----------------------------------------------------------------------------
@@ -149,10 +178,14 @@ extern const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT];
 // ----------------------------------------------------------------------------
 typedef struct MenuRect
 {
-    f32 x;                          // Left edge.
-    f32 y;                          // Top edge.
-    f32 width;                      // Width.
-    f32 height;                     // Height.
+    // Left edge.
+    f32 x;
+    // Top edge.
+    f32 y;
+    // Width.
+    f32 width;
+    // Height.
+    f32 height;
 } MenuRect;
 
 // ----------------------------------------------------------------------------
@@ -162,9 +195,12 @@ typedef struct MenuRect
 // ----------------------------------------------------------------------------
 typedef struct MenuLayout
 {
-    MenuRect frame;                 // Outer edge of the menu.
-    MenuRect tabs;                  // The row of tabs.
-    MenuRect page;                  // The current page, below the tabs.
+    // Outer edge of the menu.
+    MenuRect frame;
+    // The row of tabs.
+    MenuRect tabs;
+    // The current page, below the tabs.
+    MenuRect page;
 } MenuLayout;
 
 // ----------------------------------------------------------------------------
@@ -175,11 +211,16 @@ typedef struct MenuLayout
 // ----------------------------------------------------------------------------
 typedef struct Menu
 {
-    int is_open;                    // True while the menu is shown and holds the player's input.
-    MenuPageType page;              // Page shown while the menu is open.
-    s32 hover_button;               // [FK -> MENU_BUTTON_TABLE row] Button under the pointer, or TABLE_ROW_NONE.
-    s32 pressed_button;             // [FK -> MENU_BUTTON_TABLE row] Button the held mouse press began on, or TABLE_ROW_NONE.
-    MenuAction action;              // What a button asked for this frame, for the application to carry out.
+    // True while the menu is shown and holds the player's input.
+    int is_open;
+    // Page shown while the menu is open.
+    MenuPageType page;
+    // [FK -> MENU_BUTTON_TABLE row] Button under the pointer, or TABLE_ROW_NONE.
+    s32 hover_button;
+    // [FK -> MENU_BUTTON_TABLE row] Button the held mouse press began on, or TABLE_ROW_NONE.
+    s32 pressed_button;
+    // What a button asked for this frame, for the application to carry out.
+    MenuAction action;
 } Menu;
 
 // ----------------------------------------------------------------------------
@@ -192,6 +233,19 @@ typedef struct Menu
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 DesignTarget menu_get_design_target(MenuAction action);
+
+// ----------------------------------------------------------------------------
+// Function: menu_get_target_change
+// Purpose:  Finds which field of the fast forward target a button of the Time page
+//           moves, and which way.
+// Params:   action - the button's action
+//           change - receives 1 for later, -1 for earlier
+// Returns:  The field, or FAST_FORWARD_FIELD_COUNT for an action that moves none.
+// Reads:    arguments only
+// Writes:   change
+// ----------------------------------------------------------------------------
+FastForwardField menu_get_target_change(MenuAction action,
+                                        s32 *change);
 
 // ----------------------------------------------------------------------------
 // Function: menu_init

@@ -12,6 +12,7 @@
 #include "app/data/design.h"
 #include "app/data/render/sector.h"
 #include "app/data/render/vertex.h"
+#include "app/skyline.h"
 #include "app/world.h"
 #include "core/types.h"
 
@@ -45,6 +46,48 @@ void mesh_build_sector_quads(const World *world,
 // ----------------------------------------------------------------------------
 void mesh_build_block_quads(BlockType block_type,
                             SectorQuadTable *quad);
+
+// ----------------------------------------------------------------------------
+// Constants: skyline mesh
+// Purpose:   Size of the skyline's mesh.
+// ----------------------------------------------------------------------------
+// Sides drawn of each box of the skyline: all but the bottom, which is never seen
+// from above.
+#define MESH_SKYLINE_FACES_PER_BOX (FACE_COUNT_PER_VOXEL - 1)
+// Vertices of the whole skyline.
+#define MESH_SKYLINE_VERTEX_COUNT (SKYLINE_BOX_COUNT * MESH_SKYLINE_FACES_PER_BOX * SECTOR_VERTEX_COUNT_PER_QUAD)
+
+// ----------------------------------------------------------------------------
+// Function: mesh_build_skyline
+// Purpose:  Builds the mesh of the skyline: every box of it, as triangles in world
+//           space, counter-clockwise as seen from outside.
+// Params:   vertex - receives MESH_SKYLINE_VERTEX_COUNT vertices
+// Returns:  nothing
+// Reads:    skyline_get_box, VOXEL_VERTEX_TABLE, DIRECTION_NORMAL
+// Writes:   vertex
+// ----------------------------------------------------------------------------
+void mesh_build_skyline(SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT]);
+
+// ----------------------------------------------------------------------------
+// Constants: cloud texture
+// Purpose:   Size of the texture of the clouds.
+// ----------------------------------------------------------------------------
+// Edge length of the cloud texture, in texels. It tiles in both directions.
+#define MESH_CLOUD_TEXTURE_SIZE 256
+
+// ----------------------------------------------------------------------------
+// Function: mesh_build_cloud_texels
+// Purpose:  Builds the texture of the clouds: a gray field of soft billows at
+//           several sizes that tiles seamlessly, white where the clouds are
+//           thickest and lit and dark where they are thin and shadowed. The sky
+//           tints it with the daylight. The same every time.
+// Params:   texels - receives MESH_CLOUD_TEXTURE_SIZE by MESH_CLOUD_TEXTURE_SIZE
+//                    texels of red, green, blue and opacity, rows in order
+// Returns:  nothing
+// Reads:    arguments only
+// Writes:   texels
+// ----------------------------------------------------------------------------
+void mesh_build_cloud_texels(u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_SIZE * 4]);
 
 // ----------------------------------------------------------------------------
 // Function: mesh_build_sector_vertices

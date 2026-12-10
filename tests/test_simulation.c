@@ -10,6 +10,8 @@
 #include <string.h>
 
 #include "app/action.h"
+#include "app/clock.h"
+#include "app/fast_forward.h"
 #include "app/control.h"
 #include "app/physics.h"
 #include "app/population.h"
@@ -24,7 +26,8 @@
 #define TEST_SPAWN_COUNT 36
 // First row of TEST_SPAWN_TABLE that holds another nation's judge.
 #define TEST_SPAWN_NATION_JUDGE_ROW 33
-#define TEST_SIMULATION_STEP_COUNT 900      // Simulation steps run by the whole-population check: 30 seconds.
+// Simulation steps run by the whole-population check: 30 seconds.
+#define TEST_SIMULATION_STEP_COUNT 900
 
 // ----------------------------------------------------------------------------
 // Record:  TestSpawnRecord
@@ -32,11 +35,16 @@
 // ----------------------------------------------------------------------------
 typedef struct TestSpawnRecord
 {
-    s32 actor_id;                   // Key of the actor.
-    NationType nation_type;         // Nation of the actor.
-    s32 x;                          // Spawn position along X.
-    s32 y;                          // Spawn position along Y.
-    s32 z;                          // Spawn position along Z.
+    // Key of the actor.
+    s32 actor_id;
+    // Nation of the actor.
+    NationType nation_type;
+    // Spawn position along X.
+    s32 x;
+    // Spawn position along Y.
+    s32 y;
+    // Spawn position along Z.
+    s32 z;
 } TestSpawnRecord;
 
 // ----------------------------------------------------------------------------
@@ -906,6 +914,298 @@ test_simulation_control(Population *population)
     TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
 }
 
+// ----------------------------------------------------------------------------
+// Function: test_simulation_clock
+// Purpose:  Checks the world clock: a game starts in the morning, a whole day and
+//           night takes DAY_STEPS, the daylight blends without a jump all the way
+//           round, midday is the brightest and the night dims the world without
+//           blacking it out.
+// Params:   none
+// Returns:  nothing
+// Reads:    clock_get_day_share, clock_get_daylight
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_simulation_clock(void)
+{
+    Clock clock;
+    clock_init(&clock);
+
+    const f32 start = clock_get_day_share(&clock);
+
+    TEST_CHECK_F32(start, (f32)CALENDAR_START_HOUR / (f32)CALENDAR_HOURS_PER_DAY, 1e-4f);
+
+    // The game begins on the first day of the first year, early in the morning.
+    const CalendarDate begun = clock_get_date(&clock);
+
+    TEST_CHECK_S32(begun.year, CALENDAR_FIRST_YEAR);
+    TEST_CHECK_S32(begun.month, 0);
+    TEST_CHECK_S32(begun.day, 0);
+    TEST_CHECK_S32(begun.week_day, 0);
+    TEST_CHECK_S32(begun.hour, CALENDAR_START_HOUR);
+    TEST_CHECK_S32(begun.minute, 0);
+    TEST_CHECK_S32(DAY_STEPS, 18000);
+
+    for (s32 step = 0; step < DAY_STEPS; ++step)
+    {
+        clock_advance(&clock);
+    }
+
+    TEST_CHECK_F32(clock_get_day_share(&clock), start, 1e-4f);
+    TEST_CHECK_F32((f32)clock_get_seconds(&clock), (f32)DAY_LENGTH_SECONDS, 1e-3f);
+
+    // A whole day of steps is a whole day of the world.
+    TEST_CHECK_S32(clock_get_date(&clock).day, 1);
+    TEST_CHECK_S32(clock_get_date(&clock).hour, CALENDAR_START_HOUR);
+    TEST_CHECK(clock_get_world_seconds(&clock) == (u64)(CALENDAR_START_HOUR + CALENDAR_HOURS_PER_DAY) * 3600u);
+
+    // The step at a time is the first that reaches it.
+    const u64 noon = (u64)CALENDAR_SECONDS_PER_DAY + 12u * 3600u + 7u;
+    const u64 noon_step = clock_get_step_at(noon);
+    Clock probe;
+    probe.step = noon_step;
+    TEST_CHECK(clock_get_world_seconds(&probe) >= noon);
+    probe.step = noon_step - 1;
+    TEST_CHECK(clock_get_world_seconds(&probe) < noon);
+    TEST_CHECK(clock_get_step_at(0) == 0);
+
+    // Moving to a time of day goes forward to it, and never back.
+    const u64 before = clock.step;
+
+    clock_move_to_day_share(&clock, 0.75f);
+    TEST_CHECK_F32(clock_get_day_share(&clock), 0.75f, 1e-4f);
+    TEST_CHECK(clock.step >= before);
+
+    clock_move_to_day_share(&clock, 0.25f);
+    TEST_CHECK_F32(clock_get_day_share(&clock), 0.25f, 1e-4f);
+    TEST_CHECK(clock.step > before + (u64)(DAY_STEPS / 2));
+
+    const s32 sample_count = 1000;
+    f32 brightest = 0.0f;
+    f32 brightest_share = 0.0f;
+    f32 darkest = 1.0f;
+    s32 smooth_count = 0;
+    Daylight previous = clock_get_daylight(-1.0f / (f32)sample_count);
+
+    for (s32 sample = 0; sample < sample_count; ++sample)
+    {
+        const f32 share = (f32)sample / (f32)sample_count;
+        const Daylight daylight = clock_get_daylight(share);
+        const f32 light = (daylight.light.r + daylight.light.g + daylight.light.b) / 3.0f;
+        const f32 change = f32_abs(daylight.light.r - previous.light.r) + f32_abs(daylight.cloud_bright.g - previous.cloud_bright.g);
+
+        if (change < 0.02f)
+        {
+            ++smooth_count;
+        }
+
+        if (light > brightest)
+        {
+            brightest = light;
+            brightest_share = share;
+        }
+
+        darkest = light < darkest ? light : darkest;
+
+        // The clouds are brighter than their shadows at every moment.
+        TEST_CHECK(daylight.cloud_bright.r >= daylight.cloud_dark.r);
+
+        previous = daylight;
+    }
+
+    TEST_CHECK_S32(smooth_count, sample_count);
+    TEST_CHECK(brightest_share > 0.45f && brightest_share < 0.65f);
+    TEST_CHECK(darkest >= 0.6f);
+    TEST_CHECK(darkest <= 0.75f);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_simulation_calendar
+// Purpose:  Checks the calendar: its months, weeks and New Year Month, leap years,
+//           and that a date written from a count of seconds counts back to the
+//           same seconds, year after year.
+// Params:   none
+// Returns:  nothing
+// Reads:    calendar_from_seconds, calendar_to_seconds, calendar_format
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_simulation_calendar(void)
+{
+    TEST_CHECK_S32(CALENDAR_MONTH_COUNT, 14);
+    TEST_CHECK_S32(CALENDAR_DAYS_PER_WEEK, 8);
+    TEST_CHECK_S32(CALENDAR_DAYS_PER_MONTH, 32);
+    TEST_CHECK_S32(CALENDAR_DAYS_PER_YEAR, 13 * 32 + 1);
+    TEST_CHECK_S32(calendar_get_month_days(1, CALENDAR_NEW_YEAR_MONTH), 1);
+    TEST_CHECK_S32(calendar_get_month_days(4, CALENDAR_NEW_YEAR_MONTH), 2);
+    TEST_CHECK(!calendar_is_leap_year(1) && calendar_is_leap_year(4) && calendar_is_leap_year(8));
+
+    // The last moment of the first year, and the first of the second.
+    const u64 year_end = (u64)CALENDAR_DAYS_PER_YEAR * (u64)CALENDAR_SECONDS_PER_DAY;
+    const CalendarDate last = calendar_from_seconds(year_end - 1u);
+    const CalendarDate next = calendar_from_seconds(year_end);
+
+    TEST_CHECK_S32(last.year, 1);
+    TEST_CHECK_S32(last.month, CALENDAR_NEW_YEAR_MONTH);
+    TEST_CHECK_S32(last.day, 0);
+    TEST_CHECK_S32(last.week_day, -1);
+    TEST_CHECK_S32(last.hour, 23);
+    TEST_CHECK_S32(last.minute, 59);
+    TEST_CHECK_S32(last.second, 59);
+    TEST_CHECK_S32(next.year, 2);
+    TEST_CHECK_S32(next.month, 0);
+    TEST_CHECK_S32(next.day, 0);
+    TEST_CHECK_S32(next.week_day, 0);
+
+    // Every month starts a week.
+    CalendarDate date = next;
+    date.month = 5;
+    date.day = 8 + 3;
+    TEST_CHECK_S32(calendar_from_seconds(calendar_to_seconds(date)).week_day, 3);
+
+    // The New Year Month of a leap year has a second day.
+    date.year = 4;
+    date.month = CALENDAR_NEW_YEAR_MONTH;
+    date.day = 1;
+    date.hour = 6;
+    const CalendarDate leap_day = calendar_from_seconds(calendar_to_seconds(date));
+    TEST_CHECK_S32(leap_day.year, 4);
+    TEST_CHECK_S32(leap_day.month, CALENDAR_NEW_YEAR_MONTH);
+    TEST_CHECK_S32(leap_day.day, 1);
+    TEST_CHECK_S32(calendar_from_seconds(calendar_to_seconds(date) + (u64)CALENDAR_SECONDS_PER_DAY).year, 5);
+
+    // Dates count back to the seconds they came from, across many years.
+    s32 round_trip_count = 0;
+    const s32 sample_count = 2000;
+
+    for (s32 sample = 0; sample < sample_count; ++sample)
+    {
+        const u64 seconds = (u64)sample * 1234567u + (u64)sample * (u64)sample;
+
+        if (calendar_to_seconds(calendar_from_seconds(seconds)) == seconds)
+        {
+            ++round_trip_count;
+        }
+    }
+
+    TEST_CHECK_S32(round_trip_count, sample_count);
+
+    char text[CALENDAR_TEXT_CAPACITY];
+
+    calendar_format(next, text, sizeof(text));
+    TEST_CHECK(strcmp(text, "Week Day 1, Day 1 of Month 1, Year 2, 00:00") == 0);
+
+    calendar_format(last, text, sizeof(text));
+    TEST_CHECK(strcmp(text, "Day 1 of New Year Month, Year 1, 23:59") == 0);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_simulation_fast_forward
+// Purpose:  Checks fast forwarding: the target starts a day ahead on the hour,
+//           its fields move and wrap as the menu moves them, a target that is
+//           not ahead does not start, a run goes no faster than its pace, stops
+//           exactly at its target and can be stopped part way.
+//           It runs a world of its own, so that the shared one stays as the
+//           other suites expect it.
+// Params:   none
+// Returns:  nothing
+// Reads:    fast_forward_*
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_simulation_fast_forward(void)
+{
+    static World own_world;
+    static Population own_population;
+    static Action action;
+    World *world = &own_world;
+    Population *population = &own_population;
+
+    memset(world, 0, sizeof(*world));
+    memset(population, 0, sizeof(*population));
+    world_init(world);
+    population_init(population);
+    FastForward fast_forward;
+    char line[FAST_FORWARD_STATUS_LINE_COUNT][FAST_FORWARD_STATUS_LINE_CAPACITY];
+
+    action_init(&action);
+    fast_forward_init(&fast_forward, &world->clock);
+
+    const CalendarDate now = clock_get_date(&world->clock);
+    const u64 now_seconds = clock_get_world_seconds(&world->clock);
+    const u64 target_seconds = calendar_to_seconds(fast_forward.target);
+
+    TEST_CHECK(!fast_forward.is_running);
+    TEST_CHECK_S32(fast_forward.target.minute, 0);
+    TEST_CHECK_S32(fast_forward.target.hour, now.hour);
+    TEST_CHECK(target_seconds > now_seconds);
+    TEST_CHECK(target_seconds <= now_seconds + (u64)CALENDAR_SECONDS_PER_DAY);
+
+    // Fields wrap within their range, and a day keeps within its month.
+    FastForward adjusted = fast_forward;
+    adjusted.target.hour = 23;
+    fast_forward_adjust_target(&adjusted, FAST_FORWARD_FIELD_HOUR, 1);
+    TEST_CHECK_S32(adjusted.target.hour, 0);
+    adjusted.target.month = 0;
+    fast_forward_adjust_target(&adjusted, FAST_FORWARD_FIELD_MONTH, -1);
+    TEST_CHECK_S32(adjusted.target.month, CALENDAR_NEW_YEAR_MONTH);
+    adjusted.target.year = 3;
+    adjusted.target.month = 12;
+    adjusted.target.day = 20;
+    fast_forward_adjust_target(&adjusted, FAST_FORWARD_FIELD_MONTH, 1);
+    TEST_CHECK_S32(adjusted.target.day, 0);
+    adjusted.target.year = CALENDAR_FIRST_YEAR;
+    fast_forward_adjust_target(&adjusted, FAST_FORWARD_FIELD_YEAR, -1);
+    TEST_CHECK_S32(adjusted.target.year, CALENDAR_FIRST_YEAR);
+
+    // A target behind the clock does not start a run.
+    FastForward behind = fast_forward;
+    behind.target = calendar_from_seconds(now_seconds > 3600u ? now_seconds - 3600u : 0u);
+    TEST_CHECK(!fast_forward_start(&behind, &world->clock));
+    TEST_CHECK(!behind.is_running);
+
+    // A run an hour ahead.
+    fast_forward.target = calendar_from_seconds(now_seconds - now_seconds % 3600u + 3600u);
+
+    TEST_CHECK(fast_forward_start(&fast_forward, &world->clock));
+    TEST_CHECK(fast_forward.is_running);
+    TEST_CHECK(fast_forward.target_step > world->clock.step);
+
+    const u64 total = fast_forward.target_step - world->clock.step;
+
+    // A tenth of a second of a run held to its pace takes a twentieth of the steps
+    // of a two second run.
+    const s32 first = fast_forward_run(&fast_forward, &action, world, population, 0.1, 10.0);
+    TEST_CHECK(first >= (s32)(total / 20u) - 1 && first <= (s32)(total / 20u) + 1);
+
+    fast_forward_format_status(&fast_forward, &world->clock, line);
+    TEST_CHECK(strncmp(line[1], "Now:", 4) == 0);
+    TEST_CHECK(strncmp(line[2], "Target:", 7) == 0);
+    TEST_CHECK(strstr(line[3], "real time") != NULL);
+    TEST_CHECK(fast_forward_get_progress(&fast_forward, &world->clock) > 0.0f);
+
+    // Given time enough, it goes the rest of the way and stops exactly there.
+    while (fast_forward.is_running)
+    {
+        fast_forward_run(&fast_forward, &action, world, population, 10.0, 10.0);
+    }
+
+    TEST_CHECK(world->clock.step == fast_forward.target_step);
+    TEST_CHECK(clock_get_world_seconds(&world->clock) >= calendar_to_seconds(fast_forward.target));
+    TEST_CHECK_F32(fast_forward_get_progress(&fast_forward, &world->clock), 1.0f, 1e-6f);
+
+    // A run can be stopped part way.
+    fast_forward_init(&fast_forward, &world->clock);
+    TEST_CHECK(fast_forward_start(&fast_forward, &world->clock));
+    fast_forward_run(&fast_forward, &action, world, population, 0.01, 10.0);
+    fast_forward_stop(&fast_forward);
+    TEST_CHECK(!fast_forward.is_running);
+    TEST_CHECK(world->clock.step < fast_forward.target_step);
+
+    population_quit(population);
+    world_quit(world);
+}
+
 // Documented in tests/test.h.
 void
 test_simulation_run(void)
@@ -917,6 +1217,9 @@ test_simulation_run(void)
     population_init(&population);
 
     test_simulation_population(&population);
+    test_simulation_clock();
+    test_simulation_calendar();
+    test_simulation_fast_forward();
     test_simulation_physics();
     test_simulation_ladder(world);
     test_simulation_unsteered(world);

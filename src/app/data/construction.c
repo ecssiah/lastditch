@@ -9,6 +9,8 @@
 
 #include <string.h>
 
+#include "app/data/constants.h"
+
 // Documented in src/app/data/construction.h.
 s32
 structure_table_insert(StructureTable *table,
@@ -25,15 +27,28 @@ structure_table_insert(StructureTable *table,
         table->first_slice = (s32 *)column_resize(table->first_slice, sizeof(s32), capacity);
         table->slice_count = (s32 *)column_resize(table->slice_count, sizeof(s32), capacity);
         table->is_complete = (u8 *)column_resize(table->is_complete, sizeof(u8), capacity);
+        table->kind = (u8 *)column_resize(table->kind, sizeof(u8), capacity);
+        table->cluster = (s32 *)column_resize(table->cluster, sizeof(s32), capacity);
+        table->floor_number = (s32 *)column_resize(table->floor_number, sizeof(s32), capacity);
         table->top_min_x = (s32 *)column_resize(table->top_min_x, sizeof(s32), capacity);
         table->top_min_y = (s32 *)column_resize(table->top_min_y, sizeof(s32), capacity);
         table->top_max_x = (s32 *)column_resize(table->top_max_x, sizeof(s32), capacity);
         table->top_max_y = (s32 *)column_resize(table->top_max_y, sizeof(s32), capacity);
-        table->has_upper_room = (u8 *)column_resize(table->has_upper_room, sizeof(u8), capacity);
-        table->upper_min_x = (s32 *)column_resize(table->upper_min_x, sizeof(s32), capacity);
-        table->upper_min_y = (s32 *)column_resize(table->upper_min_y, sizeof(s32), capacity);
-        table->upper_max_x = (s32 *)column_resize(table->upper_max_x, sizeof(s32), capacity);
-        table->upper_max_y = (s32 *)column_resize(table->upper_max_y, sizeof(s32), capacity);
+        table->parent = (s32 *)column_resize(table->parent, sizeof(s32), capacity);
+        table->other = (s32 *)column_resize(table->other, sizeof(s32), capacity);
+        table->ladder_x = (s32 *)column_resize(table->ladder_x, sizeof(s32), capacity);
+        table->ladder_y = (s32 *)column_resize(table->ladder_y, sizeof(s32), capacity);
+        table->area_id = (s32 *)column_resize(table->area_id, sizeof(s32), capacity);
+        table->door_count = (u8 *)column_resize(table->door_count, sizeof(u8), capacity);
+        table->door_x = (s32 *)column_resize(table->door_x, sizeof(s32), (size_t)capacity * STRUCTURE_DOOR_COUNT);
+        table->door_y = (s32 *)column_resize(table->door_y, sizeof(s32), (size_t)capacity * STRUCTURE_DOOR_COUNT);
+        table->door_axis = (u8 *)column_resize(table->door_axis, sizeof(u8), (size_t)capacity * STRUCTURE_DOOR_COUNT);
+        table->door_far_x = (s32 *)column_resize(table->door_far_x, sizeof(s32), (size_t)capacity * STRUCTURE_DOOR_COUNT);
+        table->door_far_y = (s32 *)column_resize(table->door_far_y, sizeof(s32), (size_t)capacity * STRUCTURE_DOOR_COUNT);
+        table->wall_block = (BlockType *)column_resize(table->wall_block, sizeof(BlockType), capacity);
+        table->base_block = (BlockType *)column_resize(table->base_block, sizeof(BlockType), capacity);
+        table->floor_block = (BlockType *)column_resize(table->floor_block, sizeof(BlockType), capacity);
+        table->is_joined = (u8 *)column_resize(table->is_joined, sizeof(u8), capacity);
         table->row_capacity = capacity;
     }
 
@@ -42,15 +57,34 @@ structure_table_insert(StructureTable *table,
     table->first_slice[row] = first_slice;
     table->slice_count[row] = 0;
     table->is_complete[row] = 0;
+    table->kind[row] = (u8)STRUCTURE_KIND_ROOM;
+    table->cluster[row] = table->structure_id[row];
+    table->floor_number[row] = ROOF_FLOOR_NUMBER;
     table->top_min_x[row] = 0;
     table->top_min_y[row] = 0;
     table->top_max_x[row] = 0;
     table->top_max_y[row] = 0;
-    table->has_upper_room[row] = 0;
-    table->upper_min_x[row] = 0;
-    table->upper_min_y[row] = 0;
-    table->upper_max_x[row] = 0;
-    table->upper_max_y[row] = 0;
+    table->parent[row] = TABLE_ROW_NONE;
+    table->other[row] = TABLE_ROW_NONE;
+    table->ladder_x[row] = TABLE_ROW_NONE;
+    table->ladder_y[row] = TABLE_ROW_NONE;
+    table->area_id[row] = TABLE_ROW_NONE;
+    table->door_count[row] = 0;
+    table->wall_block[row] = (BlockType)BLOCK_TYPE_METAL1;
+    table->base_block[row] = (BlockType)BLOCK_TYPE_METAL1;
+    table->floor_block[row] = (BlockType)BLOCK_TYPE_METAL1;
+    table->is_joined[row] = 0;
+
+    for (s32 door = 0; door < STRUCTURE_DOOR_COUNT; ++door)
+    {
+        const s32 index = row * STRUCTURE_DOOR_COUNT + door;
+
+        table->door_x[index] = 0;
+        table->door_y[index] = 0;
+        table->door_axis[index] = (u8)AXIS_X;
+        table->door_far_x[index] = 0;
+        table->door_far_y[index] = 0;
+    }
 
     table->row_count = row + 1;
 
@@ -66,15 +100,28 @@ structure_table_free(StructureTable *table)
     column_free(table->first_slice);
     column_free(table->slice_count);
     column_free(table->is_complete);
+    column_free(table->kind);
+    column_free(table->cluster);
+    column_free(table->floor_number);
     column_free(table->top_min_x);
     column_free(table->top_min_y);
     column_free(table->top_max_x);
     column_free(table->top_max_y);
-    column_free(table->has_upper_room);
-    column_free(table->upper_min_x);
-    column_free(table->upper_min_y);
-    column_free(table->upper_max_x);
-    column_free(table->upper_max_y);
+    column_free(table->parent);
+    column_free(table->other);
+    column_free(table->ladder_x);
+    column_free(table->ladder_y);
+    column_free(table->area_id);
+    column_free(table->door_count);
+    column_free(table->door_x);
+    column_free(table->door_y);
+    column_free(table->door_axis);
+    column_free(table->door_far_x);
+    column_free(table->door_far_y);
+    column_free(table->wall_block);
+    column_free(table->base_block);
+    column_free(table->floor_block);
+    column_free(table->is_joined);
 
     memset(table, 0, sizeof(*table));
 }
@@ -109,6 +156,7 @@ structure_slice_table_insert(StructureSliceTable *table,
         table->insignia_z = (s32 *)column_resize(table->insignia_z, sizeof(s32), capacity);
         table->insignia_block = (BlockType *)column_resize(table->insignia_block, sizeof(BlockType), capacity);
         table->ladder_direction = (u8 *)column_resize(table->ladder_direction, sizeof(u8), capacity);
+        table->is_post = (u8 *)column_resize(table->is_post, sizeof(u8), capacity);
         table->is_built = (u8 *)column_resize(table->is_built, sizeof(u8), capacity);
         table->row_capacity = capacity;
     }
@@ -126,6 +174,7 @@ structure_slice_table_insert(StructureSliceTable *table,
     table->insignia_z[row] = TABLE_ROW_NONE;
     table->insignia_block[row] = (BlockType)BLOCK_TYPE_NONE;
     table->ladder_direction[row] = 0;
+    table->is_post[row] = 0;
     table->is_built[row] = 0;
 
     table->row_count = row + 1;
@@ -150,6 +199,7 @@ structure_slice_table_free(StructureSliceTable *table)
     column_free(table->insignia_z);
     column_free(table->insignia_block);
     column_free(table->ladder_direction);
+    column_free(table->is_post);
     column_free(table->is_built);
 
     memset(table, 0, sizeof(*table));

@@ -3,11 +3,14 @@
 // Layer:   app
 // Purpose: The tasks of construction under the Develop rule. A nation first raises
 //          a plating station from server blocks. Agents then recover metal plating
-//          from server blocks there and put up buildings on the plots beside the temple,
-//          one vertical slice at a time: an agent gets the parts for a whole slice and
-//          then builds it up block by block, so no slice is ever left half done. Nobody
-//          tells an agent what to do next: each one looks at what its nation's
-//          buildings still lack.
+//          from server blocks there and grow buildings on its quarter of the roof, a
+//          room or a hallway at a time: rooms on to rooms, rooms on rooms' roofs, and
+//          hallways between rooms that face each other, each building keeping its
+//          distance from the others. They build one vertical slice at a time: an agent
+//          gets the parts for a whole slice and then builds it up block by block, so no
+//          slice is ever left half done. Nobody tells an agent what to do next: each
+//          one looks at what its nation's buildings still lack, and grows them from
+//          the rooms it has in sight.
 // ============================================================================
 
 #ifndef APP_CONSTRUCTION_H
@@ -62,12 +65,13 @@ void construction_return_load(struct Population *population,
 
 // ----------------------------------------------------------------------------
 // Function: construction_nation_has_work
-// Purpose:  Tests whether a nation has buildings left to put up: one unfinished, or a
-//           plot it has not yet built on.
+// Purpose:  Tests whether a nation has building left to do: a project unfinished, or
+//           room to grow its buildings, unless it found none the last time it looked
+//           and is waiting to look again.
 // Params:   population - population database
 //           nation     - nation to query
 // Returns:  true when it has.
-// Reads:    population.structure
+// Reads:    population.structure, population.nation_construction_wait
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 int construction_nation_has_work(const struct Population *population,

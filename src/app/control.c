@@ -17,10 +17,15 @@
 // Constants: camera projection
 // Purpose:   Parameters of the perspective projection.
 // ----------------------------------------------------------------------------
-#define CONTROL_FIELD_OF_VIEW 60.0f     // Vertical field of view, in degrees.
-#define CONTROL_NEAR_PLANE 0.1f         // Distance of the near clipping plane.
-#define CONTROL_FAR_PLANE 1000.0f       // Distance of the far clipping plane.
-#define CONTROL_EYE_HEIGHT 0.7f         // Height of an actor's eyes above its collider center.
+// Vertical field of view, in degrees.
+#define CONTROL_FIELD_OF_VIEW 60.0f
+// Distance of the near clipping plane.
+#define CONTROL_NEAR_PLANE 0.1f
+// Distance of the far clipping plane: past the farthest corner of the skyline, which
+// is long lost in the haze by then.
+#define CONTROL_FAR_PLANE 2000.0f
+// Height of an actor's eyes above its collider center.
+#define CONTROL_EYE_HEIGHT 0.7f
 
 // ----------------------------------------------------------------------------
 // Function: control_gather_inputs

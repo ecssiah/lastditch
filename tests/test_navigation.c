@@ -26,12 +26,18 @@
 //            faster than the game's default so that a long route fits a short
 //            test; the speed clamp near waypoints keeps doorways safe.
 // ----------------------------------------------------------------------------
-#define TEST_NAVIGATION_SOAK_COUNT 500      // Agents of the large population, the game's maximum.
-#define TEST_NAVIGATION_SPEED 8.0f          // Walking speed of test agents, in cells per second.
-#define TEST_NAVIGATION_STEP_LIMIT 12000    // Simulation steps in which every route must finish.
-#define TEST_NAVIGATION_REPEAT_COUNT 40     // Agents of the determinism check.
-#define TEST_NAVIGATION_REPEAT_STEPS 400    // Simulation steps of the determinism check.
-#define TEST_NAVIGATION_RULE_ROWS 64        // Most path rows the rule check keeps goals for.
+// Agents of the large population, the game's maximum.
+#define TEST_NAVIGATION_SOAK_COUNT 500
+// Walking speed of test agents, in cells per second.
+#define TEST_NAVIGATION_SPEED 8.0f
+// Simulation steps in which every route must finish.
+#define TEST_NAVIGATION_STEP_LIMIT 12000
+// Agents of the determinism check.
+#define TEST_NAVIGATION_REPEAT_COUNT 40
+// Simulation steps of the determinism check.
+#define TEST_NAVIGATION_REPEAT_STEPS 400
+// Most path rows the rule check keeps goals for.
+#define TEST_NAVIGATION_RULE_ROWS 64
 
 // ----------------------------------------------------------------------------
 // Function: test_navigation_add_agent

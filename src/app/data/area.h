@@ -19,7 +19,8 @@
 // Constants: area geometry
 // Purpose:   Areas and links live in the horizontal plane of a floor.
 // ----------------------------------------------------------------------------
-#define AREA_AXIS_COUNT 2           // Axes of an area's bounds: AXIS_X and AXIS_Y.
+// Axes of an area's bounds: AXIS_X and AXIS_Y.
+#define AREA_AXIS_COUNT 2
 
 // ----------------------------------------------------------------------------
 // Enum:    AreaType
@@ -28,14 +29,22 @@
 // ----------------------------------------------------------------------------
 typedef enum AreaType
 {
-    AREA_TYPE_FREE,                 // Open floor; nothing is built.
-    AREA_TYPE_ROOM,                 // Walled room of the tower.
-    AREA_TYPE_ELEVATOR_TOP,         // Topmost segment of the elevator shaft.
-    AREA_TYPE_ELEVATOR_MID,         // Elevator shaft segment with segments above and below.
-    AREA_TYPE_ELEVATOR_BASE,        // Lowest segment of the elevator shaft.
-    AREA_TYPE_TEMPLE,               // Reserved for temples; nothing is built.
-    AREA_TYPE_PLATFORM,             // Platform attached to the outside of the roof.
-    AREA_TYPE_COUNT                 // Number of area types.
+    // Open floor; nothing is built.
+    AREA_TYPE_FREE,
+    // Walled room of the tower.
+    AREA_TYPE_ROOM,
+    // Topmost segment of the elevator shaft.
+    AREA_TYPE_ELEVATOR_TOP,
+    // Elevator shaft segment with segments above and below.
+    AREA_TYPE_ELEVATOR_MID,
+    // Lowest segment of the elevator shaft.
+    AREA_TYPE_ELEVATOR_BASE,
+    // Reserved for temples; nothing is built.
+    AREA_TYPE_TEMPLE,
+    // Platform attached to the outside of the roof.
+    AREA_TYPE_PLATFORM,
+    // Number of area types.
+    AREA_TYPE_COUNT
 } AreaType;
 
 // ----------------------------------------------------------------------------
@@ -45,10 +54,14 @@ typedef enum AreaType
 // ----------------------------------------------------------------------------
 typedef struct AreaRecord
 {
-    s32 area_id;                    // Primary key of the row.
-    AreaType area_type;             // What the area is and what gets built in it.
-    s32 floor_number;               // Floor the area lies on.
-    IBounds2 bounds;                // Half-open rectangle of cells the area covers.
+    // Primary key of the row.
+    s32 area_id;
+    // What the area is and what gets built in it.
+    AreaType area_type;
+    // Floor the area lies on.
+    s32 floor_number;
+    // Half-open rectangle of cells the area covers.
+    IBounds2 bounds;
 } AreaRecord;
 
 // ----------------------------------------------------------------------------
@@ -64,15 +77,24 @@ typedef struct AreaRecord
 // ----------------------------------------------------------------------------
 typedef struct AreaTable
 {
-    s32 row_count;                      // Number of rows stored.
-    s32 row_capacity;                   // Number of rows the columns can hold.
-    u32 revision;                       // Incremented by every insert and delete; lets indexes detect staleness.
-    Sequence id_sequence;               // Issues area_id values.
-    s32 *area_id;                       // [PK] Key of the area.
-    u8 *area_type;                      // AreaType of the area.
-    s32 *floor_number;                  // Floor the area lies on, 0 <= floor_number < FLOOR_COUNT.
-    s32 *bounds_min[AREA_AXIS_COUNT];   // Inclusive lower corner, one column per axis.
-    s32 *bounds_max[AREA_AXIS_COUNT];   // Exclusive upper corner, one column per axis.
+    // Number of rows stored.
+    s32 row_count;
+    // Number of rows the columns can hold.
+    s32 row_capacity;
+    // Incremented by every insert and delete; lets indexes detect staleness.
+    u32 revision;
+    // Issues area_id values.
+    Sequence id_sequence;
+    // [PK] Key of the area.
+    s32 *area_id;
+    // AreaType of the area.
+    u8 *area_type;
+    // Floor the area lies on, 0 <= floor_number < FLOOR_COUNT.
+    s32 *floor_number;
+    // Inclusive lower corner, one column per axis.
+    s32 *bounds_min[AREA_AXIS_COUNT];
+    // Exclusive upper corner, one column per axis.
+    s32 *bounds_max[AREA_AXIS_COUNT];
 } AreaTable;
 
 // ----------------------------------------------------------------------------
@@ -81,8 +103,10 @@ typedef struct AreaTable
 // ----------------------------------------------------------------------------
 typedef enum LinkType
 {
-    LINK_TYPE_WALK,                 // A border between two areas of one floor, walked across.
-    LINK_TYPE_VERTICAL              // A cell column joining a floor directly to the floor above it.
+    // A border between two areas of one floor, walked across.
+    LINK_TYPE_WALK,
+    // A cell column joining a floor directly to the floor above it.
+    LINK_TYPE_VERTICAL
 } LinkType;
 
 // ----------------------------------------------------------------------------
@@ -91,12 +115,18 @@ typedef enum LinkType
 // ----------------------------------------------------------------------------
 typedef struct LinkRecord
 {
-    s32 link_id;                    // Primary key of the row.
-    s32 area_1_id;                  // First area joined by the link.
-    s32 area_2_id;                  // Second area joined by the link.
-    LinkType link_type;             // How the link is traversed.
-    Axis axis;                      // Axis along which the shared border runs; AXIS_Z for a vertical link.
-    IVec2 position;                 // Lower cell across the middle of the border, or the column of a vertical link.
+    // Primary key of the row.
+    s32 link_id;
+    // First area joined by the link.
+    s32 area_1_id;
+    // Second area joined by the link.
+    s32 area_2_id;
+    // How the link is traversed.
+    LinkType link_type;
+    // Axis along which the shared border runs; AXIS_Z for a vertical link.
+    Axis axis;
+    // Lower cell across the middle of the border, or the column of a vertical link.
+    IVec2 position;
 } LinkRecord;
 
 // ----------------------------------------------------------------------------
@@ -115,16 +145,26 @@ typedef struct LinkRecord
 // ----------------------------------------------------------------------------
 typedef struct LinkTable
 {
-    s32 row_count;                      // Number of rows stored.
-    s32 row_capacity;                   // Number of rows the columns can hold.
-    u32 revision;                       // Incremented by every insert and delete; lets indexes detect staleness.
-    Sequence id_sequence;               // Issues link_id values.
-    s32 *link_id;                       // [PK] Key of the link.
-    s32 *area_1_id;                     // [FK -> AreaTable.area_id] First area joined.
-    s32 *area_2_id;                     // [FK -> AreaTable.area_id] Second area joined.
-    u8 *link_type;                      // LinkType of the link.
-    u8 *axis;                           // Axis along which the shared border runs; AXIS_Z for a vertical link.
-    s32 *position[AREA_AXIS_COUNT];     // Lower cell across the border's crossing, or the vertical link's column, one column per axis.
+    // Number of rows stored.
+    s32 row_count;
+    // Number of rows the columns can hold.
+    s32 row_capacity;
+    // Incremented by every insert and delete; lets indexes detect staleness.
+    u32 revision;
+    // Issues link_id values.
+    Sequence id_sequence;
+    // [PK] Key of the link.
+    s32 *link_id;
+    // [FK -> AreaTable.area_id] First area joined.
+    s32 *area_1_id;
+    // [FK -> AreaTable.area_id] Second area joined.
+    s32 *area_2_id;
+    // LinkType of the link.
+    u8 *link_type;
+    // Axis along which the shared border runs; AXIS_Z for a vertical link.
+    u8 *axis;
+    // Lower cell across the border's crossing, or the vertical link's column, one column per axis.
+    s32 *position[AREA_AXIS_COUNT];
 } LinkTable;
 
 // ----------------------------------------------------------------------------
@@ -135,10 +175,14 @@ typedef struct LinkTable
 // ----------------------------------------------------------------------------
 typedef struct Border
 {
-    s32 area_1_id;                  // First area of the pair.
-    s32 area_2_id;                  // Second area of the pair.
-    Axis axis;                      // Axis along which the border runs.
-    IBounds2 bounds;                // Two cell wide strip centered on the border; empty when the areas do not touch.
+    // First area of the pair.
+    s32 area_1_id;
+    // Second area of the pair.
+    s32 area_2_id;
+    // Axis along which the border runs.
+    Axis axis;
+    // Two cell wide strip centered on the border; empty when the areas do not touch.
+    IBounds2 bounds;
 } Border;
 
 // ----------------------------------------------------------------------------
@@ -153,10 +197,14 @@ typedef struct Border
 // ----------------------------------------------------------------------------
 typedef struct AreaFloorIndex
 {
-    u32 area_revision;              // AreaTable.revision the index was built from.
-    s32 row_capacity;               // Number of entries area_row can hold.
-    s32 offset[FLOOR_COUNT + 1];    // Floor F owns entries [offset[F], offset[F + 1]) of area_row.
-    s32 *area_row;                  // [FK -> AreaTable row] Area rows grouped by floor.
+    // AreaTable.revision the index was built from.
+    u32 area_revision;
+    // Number of entries area_row can hold.
+    s32 row_capacity;
+    // Floor F owns entries [offset[F], offset[F + 1]) of area_row.
+    s32 offset[FLOOR_COUNT + 1];
+    // [FK -> AreaTable row] Area rows grouped by floor.
+    s32 *area_row;
 } AreaFloorIndex;
 
 // ----------------------------------------------------------------------------
@@ -171,12 +219,18 @@ typedef struct AreaFloorIndex
 // ----------------------------------------------------------------------------
 typedef struct AreaLinkIndex
 {
-    u32 area_revision;              // AreaTable.revision the index was built from.
-    u32 link_revision;              // LinkTable.revision the index was built from.
-    s32 offset_capacity;            // Number of entries offset can hold.
-    s32 row_capacity;               // Number of entries link_row can hold.
-    s32 *offset;                    // Area row R owns entries [offset[R], offset[R + 1]) of link_row.
-    s32 *link_row;                  // [FK -> LinkTable row] Link rows grouped by area.
+    // AreaTable.revision the index was built from.
+    u32 area_revision;
+    // LinkTable.revision the index was built from.
+    u32 link_revision;
+    // Number of entries offset can hold.
+    s32 offset_capacity;
+    // Number of entries link_row can hold.
+    s32 row_capacity;
+    // Area row R owns entries [offset[R], offset[R + 1]) of link_row.
+    s32 *offset;
+    // [FK -> LinkTable row] Link rows grouped by area.
+    s32 *link_row;
 } AreaLinkIndex;
 
 // ----------------------------------------------------------------------------
@@ -193,10 +247,14 @@ typedef struct AreaLinkIndex
 // ----------------------------------------------------------------------------
 typedef struct AreaChangeSet
 {
-    AreaTable insert;               // Rows waiting to be inserted.
-    s32 delete_count;               // Number of keys waiting to be deleted.
-    s32 delete_capacity;            // Number of keys delete_area_id can hold.
-    s32 *delete_area_id;            // [FK -> AreaTable.area_id] Keys of rows waiting to be deleted.
+    // Rows waiting to be inserted.
+    AreaTable insert;
+    // Number of keys waiting to be deleted.
+    s32 delete_count;
+    // Number of keys delete_area_id can hold.
+    s32 delete_capacity;
+    // [FK -> AreaTable.area_id] Keys of rows waiting to be deleted.
+    s32 *delete_area_id;
 } AreaChangeSet;
 
 // ----------------------------------------------------------------------------

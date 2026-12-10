@@ -19,13 +19,20 @@
 // Purpose:   Tolerances of the route follower. A doorway leaves an agent 0.1
 //            cells to either side, so the waypoint tolerance must be smaller.
 // ----------------------------------------------------------------------------
-#define NAVIGATION_WAYPOINT_TOLERANCE	0.05f	// Distance at which a waypoint counts as reached.
-#define NAVIGATION_LINE_SAMPLE_STEP		0.20f	// Distance between the samples of a line test.
-#define NAVIGATION_START_SEARCH_RADIUS	2	// Cells searched around an actor for walkable ground.
-#define NAVIGATION_LEG_BOUNDS_MARGIN	2	// Cells a leg search may reach beyond its area.
-#define NAVIGATION_STUCK_CHECK_STEPS	30	// Simulation steps between progress measurements.
-#define NAVIGATION_STUCK_DISTANCE		0.10f	// Least movement between two measurements.
-#define NAVIGATION_REPLAN_MAX			3	// Searches repeated before a goal is given up.
+// Distance at which a waypoint counts as reached.
+#define NAVIGATION_WAYPOINT_TOLERANCE	0.05f
+// Distance between the samples of a line test.
+#define NAVIGATION_LINE_SAMPLE_STEP		0.20f
+// Cells searched around an actor for walkable ground.
+#define NAVIGATION_START_SEARCH_RADIUS	2
+// Cells a leg search may reach beyond its area.
+#define NAVIGATION_LEG_BOUNDS_MARGIN	2
+// Simulation steps between progress measurements.
+#define NAVIGATION_STUCK_CHECK_STEPS	30
+// Least movement between two measurements.
+#define NAVIGATION_STUCK_DISTANCE		0.10f
+// Searches repeated before a goal is given up.
+#define NAVIGATION_REPLAN_MAX			3
 
 // ----------------------------------------------------------------------------
 // Function: navigation_cell_distance
@@ -990,6 +997,14 @@ navigation_run_search(const World *world,
     {
         const s32 link_row = link_rows[index];
         const s32 state = 2 * link_row + (search->state_area_row[2 * link_row] == start_area_row ? 1 : 0);
+
+        // A link whose crossing cannot be walked now, where something is being built
+        // across it or has been left on it, leads nowhere.
+        if (!world_link_is_walkable(world, link_row))
+        {
+            continue;
+        }
+
         const s32 next_floor = area->floor_number[search->state_area_row[state]];
         const s32 floor_delta = next_floor > goal_floor ? next_floor - goal_floor : goal_floor - next_floor;
         const f32 cost =
@@ -1070,7 +1085,7 @@ navigation_run_search(const World *world,
             const s32 link_row = link_rows[index];
             const s32 next_state = 2 * link_row + (search->state_area_row[2 * link_row] == area_row ? 1 : 0);
 
-            if (link_row != state / 2)
+            if (link_row != state / 2 && world_link_is_walkable(world, link_row))
             {
                 const s32 next_floor = area->floor_number[search->state_area_row[next_state]];
                 const s32 floor_delta = next_floor > goal_floor ? next_floor - goal_floor : goal_floor - next_floor;

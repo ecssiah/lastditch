@@ -31,9 +31,12 @@
 // ----------------------------------------------------------------------------
 typedef struct DynamicGpuBuffer
 {
-    SDL_GPUBuffer *buffer;              // Buffer bound for drawing; NULL until first used.
-    SDL_GPUTransferBuffer *transfer;    // Staging buffer the data is copied through; NULL until first used.
-    size_t capacity;                    // Size of both buffers, in bytes.
+    // Buffer bound for drawing; NULL until first used.
+    SDL_GPUBuffer *buffer;
+    // Staging buffer the data is copied through; NULL until first used.
+    SDL_GPUTransferBuffer *transfer;
+    // Size of both buffers, in bytes.
+    size_t capacity;
 } DynamicGpuBuffer;
 
 // ----------------------------------------------------------------------------
@@ -46,8 +49,10 @@ typedef struct DynamicGpuBuffer
 // ----------------------------------------------------------------------------
 typedef struct SectorGpuTable
 {
-    SDL_GPUBuffer *buffer[WORLD_AREA_IN_SECTORS];   // Vertex buffer of the sector; NULL when the sector has no visible faces.
-    u32 vertex_count[WORLD_AREA_IN_SECTORS];        // Number of vertices in the buffer.
+    // Vertex buffer of the sector; NULL when the sector has no visible faces.
+    SDL_GPUBuffer *buffer[WORLD_AREA_IN_SECTORS];
+    // Number of vertices in the buffer.
+    u32 vertex_count[WORLD_AREA_IN_SECTORS];
 } SectorGpuTable;
 
 // ----------------------------------------------------------------------------
@@ -60,9 +65,12 @@ typedef struct SectorGpuTable
 // ----------------------------------------------------------------------------
 typedef struct ModelGpuTable
 {
-    s32 texture_layer[NATION_TYPE_COUNT];           // Layer of the nation's texture in the actor texture array.
-    SDL_GPUBuffer *buffer[NATION_TYPE_COUNT];       // Vertex buffer of the nation's model.
-    u32 vertex_count[NATION_TYPE_COUNT];            // Number of vertices in the buffer.
+    // Layer of the nation's texture in the actor texture array.
+    s32 texture_layer[NATION_TYPE_COUNT];
+    // Vertex buffer of the nation's model.
+    SDL_GPUBuffer *buffer[NATION_TYPE_COUNT];
+    // Number of vertices in the buffer.
+    u32 vertex_count[NATION_TYPE_COUNT];
 } ModelGpuTable;
 
 // ----------------------------------------------------------------------------
@@ -92,9 +100,12 @@ typedef struct ItemModelGpuTable
 // ----------------------------------------------------------------------------
 typedef struct TextCacheTable
 {
-    s32 row_count;                                                  // Number of text objects alive.
-    TTF_Text *ttf_text[SCREEN_LABEL_CAPACITY];                      // SDL_ttf text object of the label.
-    char text[SCREEN_LABEL_CAPACITY][SCREEN_LABEL_TEXT_CAPACITY];   // Text the object was last laid out with.
+    // Number of text objects alive.
+    s32 row_count;
+    // SDL_ttf text object of the label.
+    TTF_Text *ttf_text[SCREEN_LABEL_CAPACITY];
+    // Text the object was last laid out with.
+    char text[SCREEN_LABEL_CAPACITY][SCREEN_LABEL_TEXT_CAPACITY];
 } TextCacheTable;
 
 // ----------------------------------------------------------------------------
@@ -107,12 +118,18 @@ typedef struct TextCacheTable
 // ----------------------------------------------------------------------------
 typedef struct DrawBatchTable
 {
-    s32 row_count;                  // Number of rows stored.
-    s32 row_capacity;               // Number of rows the columns can hold.
-    u32 *index_count;               // Number of indices the batch draws.
-    u32 *first_index;               // Position of the batch's first index in the text index buffer.
-    s32 *vertex_offset;             // Value added to each index: the batch's first vertex.
-    SDL_GPUTexture **texture;       // Glyph atlas texture the batch samples; owned by SDL_ttf.
+    // Number of rows stored.
+    s32 row_count;
+    // Number of rows the columns can hold.
+    s32 row_capacity;
+    // Number of indices the batch draws.
+    u32 *index_count;
+    // Position of the batch's first index in the text index buffer.
+    u32 *first_index;
+    // Value added to each index: the batch's first vertex.
+    s32 *vertex_offset;
+    // Glyph atlas texture the batch samples; owned by SDL_ttf.
+    SDL_GPUTexture **texture;
 } DrawBatchTable;
 
 // ----------------------------------------------------------------------------
@@ -125,9 +142,12 @@ typedef struct DrawBatchTable
 // ----------------------------------------------------------------------------
 typedef struct TextVertexTable
 {
-    s32 row_count;                  // Number of vertices stored.
-    s32 row_capacity;               // Number of vertices the column can hold.
-    TextVertex *vertex;             // Vertices, in GPU layout.
+    // Number of vertices stored.
+    s32 row_count;
+    // Number of vertices the column can hold.
+    s32 row_capacity;
+    // Vertices, in GPU layout.
+    TextVertex *vertex;
 } TextVertexTable;
 
 // ----------------------------------------------------------------------------
@@ -140,9 +160,12 @@ typedef struct TextVertexTable
 // ----------------------------------------------------------------------------
 typedef struct TextIndexTable
 {
-    s32 row_count;                  // Number of indices stored.
-    s32 row_capacity;               // Number of indices the column can hold.
-    u32 *index;                     // Vertex indices, relative to their batch's vertex_offset.
+    // Number of indices stored.
+    s32 row_count;
+    // Number of indices the column can hold.
+    s32 row_capacity;
+    // Vertex indices, relative to their batch's vertex_offset.
+    u32 *index;
 } TextIndexTable;
 
 // ----------------------------------------------------------------------------
@@ -151,8 +174,10 @@ typedef struct TextIndexTable
 // ----------------------------------------------------------------------------
 typedef struct DebugContext
 {
-    DynamicGpuBuffer vertex_buffer; // The overlay's line vertices, uploaded every frame.
-    u32 vertex_count;               // Number of vertices uploaded this frame.
+    // The overlay's line vertices, uploaded every frame.
+    DynamicGpuBuffer vertex_buffer;
+    // Number of vertices uploaded this frame.
+    u32 vertex_count;
 } DebugContext;
 
 // ----------------------------------------------------------------------------
@@ -166,8 +191,10 @@ typedef struct DebugContext
 // ----------------------------------------------------------------------------
 typedef struct BlockGpuTable
 {
-    SDL_GPUBuffer *buffer[BLOCK_TYPE_COUNT];    // The cube, or NULL.
-    u32 vertex_count[BLOCK_TYPE_COUNT];         // Number of vertices in the buffer.
+    // The cube, or NULL.
+    SDL_GPUBuffer *buffer[BLOCK_TYPE_COUNT];
+    // Number of vertices in the buffer.
+    u32 vertex_count[BLOCK_TYPE_COUNT];
 } BlockGpuTable;
 
 // ----------------------------------------------------------------------------
@@ -176,12 +203,43 @@ typedef struct BlockGpuTable
 // ----------------------------------------------------------------------------
 typedef struct VoxelContext
 {
-    SDL_GPUTexture *texture;        // Texture array with one layer per face type that has a texture.
-    SectorGpuTable sector;          // The uploaded sector meshes.
-    BlockGpuTable block;            // One uploaded cube per block type.
-    SectorQuadTable quad;           // Staging: visible faces of the sector being meshed.
-    VoxelVertexTable vertex;        // Staging: vertices of the sector being meshed.
+    // Texture array with one layer per face type that has a texture.
+    SDL_GPUTexture *texture;
+    // The uploaded sector meshes.
+    SectorGpuTable sector;
+    // One uploaded cube per block type.
+    BlockGpuTable block;
+    // Staging: visible faces of the sector being meshed.
+    SectorQuadTable quad;
+    // Staging: vertices of the sector being meshed.
+    VoxelVertexTable vertex;
 } VoxelContext;
+
+// ----------------------------------------------------------------------------
+// State:   SkylineContext
+// Purpose: GPU resources of the skyline: one static mesh of all its boxes, in
+//          world space, drawn with one call.
+// ----------------------------------------------------------------------------
+typedef struct SkylineContext
+{
+    // Vertex buffer of the skyline.
+    SDL_GPUBuffer *buffer;
+    // Number of vertices in the buffer.
+    u32 vertex_count;
+} SkylineContext;
+
+// ----------------------------------------------------------------------------
+// State:   SkyContext
+// Purpose: GPU resources of the sky: the triangle that covers the screen and the
+//          texture of the clouds.
+// ----------------------------------------------------------------------------
+typedef struct SkyContext
+{
+    // Vertex buffer of the triangle.
+    SDL_GPUBuffer *buffer;
+    // Texture array with the one layer of the clouds.
+    SDL_GPUTexture *cloud_texture;
+} SkyContext;
 
 // ----------------------------------------------------------------------------
 // State:   ModelContext
@@ -189,7 +247,8 @@ typedef struct VoxelContext
 // ----------------------------------------------------------------------------
 typedef struct ModelContext
 {
-    SDL_GPUTexture *texture;        // Texture array with one layer per nation.
+    // Texture array with one layer per nation.
+    SDL_GPUTexture *texture;
     // The uploaded actor models.
     ModelGpuTable model;
     // Texture array with the layers item_get_texture_layer names.
@@ -210,7 +269,8 @@ typedef struct ModelContext
     SDL_GPUBuffer *ship_buffer;
     // Number of vertices in the buffer.
     u32 ship_vertex_count;
-    ModelVertexTable vertex;        // Staging: vertices of the model being loaded.
+    // Staging: vertices of the model being loaded.
+    ModelVertexTable vertex;
 } ModelContext;
 
 // ----------------------------------------------------------------------------
@@ -295,9 +355,12 @@ typedef struct DesignContext
 // ----------------------------------------------------------------------------
 typedef struct UiVertexTable
 {
-    s32 row_count;                  // Number of vertices this frame.
-    s32 row_capacity;               // Number of vertices the column can hold.
-    UiVertex *vertex;               // Panel corners, in GPU layout.
+    // Number of vertices this frame.
+    s32 row_count;
+    // Number of vertices the column can hold.
+    s32 row_capacity;
+    // Panel corners, in GPU layout.
+    UiVertex *vertex;
 } UiVertexTable;
 
 // ----------------------------------------------------------------------------
@@ -306,8 +369,10 @@ typedef struct UiVertexTable
 // ----------------------------------------------------------------------------
 typedef struct UiContext
 {
-    DynamicGpuBuffer vertex_buffer; // This frame's panel vertices.
-    UiVertexTable vertex;           // Staging: this frame's panel vertices.
+    // This frame's panel vertices.
+    DynamicGpuBuffer vertex_buffer;
+    // Staging: this frame's panel vertices.
+    UiVertexTable vertex;
 } UiContext;
 
 // ----------------------------------------------------------------------------
@@ -316,14 +381,22 @@ typedef struct UiContext
 // ----------------------------------------------------------------------------
 typedef struct TextContext
 {
-    DynamicGpuBuffer vertex_buffer; // This frame's text vertices.
-    DynamicGpuBuffer index_buffer;  // This frame's text indices.
-    TTF_Font *font;                 // Font of the heads-up display.
-    TTF_TextEngine *engine;         // SDL_ttf engine that lays text out for the GPU.
-    TextCacheTable cache;           // Text objects kept between frames.
-    DrawBatchTable batch;           // Staging: this frame's draw calls.
-    TextVertexTable vertex;         // Staging: this frame's vertices.
-    TextIndexTable index;           // Staging: this frame's indices.
+    // This frame's text vertices.
+    DynamicGpuBuffer vertex_buffer;
+    // This frame's text indices.
+    DynamicGpuBuffer index_buffer;
+    // Font of the heads-up display.
+    TTF_Font *font;
+    // SDL_ttf engine that lays text out for the GPU.
+    TTF_TextEngine *engine;
+    // Text objects kept between frames.
+    TextCacheTable cache;
+    // Staging: this frame's draw calls.
+    DrawBatchTable batch;
+    // Staging: this frame's vertices.
+    TextVertexTable vertex;
+    // Staging: this frame's indices.
+    TextIndexTable index;
 } TextContext;
 
 #endif

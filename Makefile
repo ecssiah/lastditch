@@ -76,7 +76,11 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/editor.c				\
 	src/app/screen.c					\
 	src/app/debug.c						\
-	src/app/mesh.c
+	src/app/mesh.c						\
+	src/app/skyline.c					\
+	src/app/clock.c						\
+	src/app/calendar.c					\
+	src/app/fast_forward.c
 
 GAME_SOURCES := src/app/render.c	\
 	src/app/app.c					\

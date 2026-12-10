@@ -19,7 +19,8 @@
 // ----------------------------------------------------------------------------
 // Rows of TEST_SUITE_TABLE.
 #define TEST_SUITE_COUNT 8
-#define TEST_PATH_CAPACITY 1024             // Longest asset directory, with terminator.
+// Longest asset directory, with terminator.
+#define TEST_PATH_CAPACITY 1024
 
 // ----------------------------------------------------------------------------
 // Record:  TestSuiteRecord
@@ -27,8 +28,10 @@
 // ----------------------------------------------------------------------------
 typedef struct TestSuiteRecord
 {
-    const char *name;               // Name printed when the suite runs.
-    TestSuiteFunction run;          // The suite.
+    // Name printed when the suite runs.
+    const char *name;
+    // The suite.
+    TestSuiteFunction run;
 } TestSuiteRecord;
 
 // ----------------------------------------------------------------------------
@@ -37,11 +40,16 @@ typedef struct TestSuiteRecord
 // ----------------------------------------------------------------------------
 typedef struct TestState
 {
-    s32 check_count;                            // Checks evaluated so far.
-    s32 failure_count;                          // Checks that failed so far.
-    int world_is_generated;                     // Whether the shared world has been generated.
-    World world;                                // The shared world fixture.
-    char asset_directory[TEST_PATH_CAPACITY];   // Asset directory, ending with a separator.
+    // Checks evaluated so far.
+    s32 check_count;
+    // Checks that failed so far.
+    s32 failure_count;
+    // Whether the shared world has been generated.
+    int world_is_generated;
+    // The shared world fixture.
+    World world;
+    // Asset directory, ending with a separator.
+    char asset_directory[TEST_PATH_CAPACITY];
 } TestState;
 
 // ----------------------------------------------------------------------------

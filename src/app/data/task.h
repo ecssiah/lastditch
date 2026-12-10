@@ -16,7 +16,8 @@
 // Purpose:   How long an agent's list of tasks can be. Plans are short, so a
 //            list that outgrows this is a programming error.
 // ----------------------------------------------------------------------------
-#define TASK_CAPACITY 8                 // Tasks one agent can have at once.
+// Tasks one agent can have at once.
+#define TASK_CAPACITY 8
 
 // ----------------------------------------------------------------------------
 // Enum:    TaskType
@@ -24,11 +25,16 @@
 // ----------------------------------------------------------------------------
 typedef enum TaskType
 {
-    TASK_TYPE_WALK,                 // Walk to a cell on a floor.
-    TASK_TYPE_PAUSE,                // Stand still for a number of simulation steps.
-    TASK_TYPE_SEARCH_RESOURCE,      // Wander the floor being scavenged until a resource comes into sight.
-    TASK_TYPE_GATHER_BLOCK,         // Work on a resource until its top block can be picked up.
-    TASK_TYPE_STASH_BLOCK,          // Choose a spot at home and place the held block there.
+    // Walk to a cell on a floor.
+    TASK_TYPE_WALK,
+    // Stand still for a number of simulation steps.
+    TASK_TYPE_PAUSE,
+    // Wander the floor being scavenged until a resource comes into sight.
+    TASK_TYPE_SEARCH_RESOURCE,
+    // Work on a resource until its top block can be picked up.
+    TASK_TYPE_GATHER_BLOCK,
+    // Choose a spot at home and place the held block there.
+    TASK_TYPE_STASH_BLOCK,
     // Look ahead and walk somewhere in view, staying near a place.
     TASK_TYPE_WANDER,
     // Stand still: there is nowhere to go and nothing to pick up. Lasts until a new rule.
@@ -53,7 +59,8 @@ typedef enum TaskType
     // is the slice, its y how long it has waited for its first cell, and its counter how
     // many cells of the slice are done.
     TASK_TYPE_BUILD_SLICE,
-    TASK_TYPE_COUNT                 // Number of task types.
+    // Number of task types.
+    TASK_TYPE_COUNT
 } TaskType;
 
 // ----------------------------------------------------------------------------
@@ -71,16 +78,26 @@ typedef enum TaskType
 // ----------------------------------------------------------------------------
 typedef struct TaskTable
 {
-    s32 row_count;                  // Number of rows stored.
-    s32 row_capacity;               // Number of rows the columns can hold.
-    s32 *actor_id;                  // [PK] [FK -> ActorTable.actor_id] Agent the tasks belong to.
-    s32 *task_count;                // Number of tasks the agent has.
-    u8 *type;                       // TaskType of each task.
-    u8 *phase;                      // How far along each task is; 0 means it has not started.
-    s32 *x;                         // Column each task is about along X, when it has one.
-    s32 *y;                         // Column each task is about along Y, when it has one.
-    s32 *floor_number;              // Floor each task is about, when it has one.
-    s32 *counter;                   // Work done or simulation steps left on each task.
+    // Number of rows stored.
+    s32 row_count;
+    // Number of rows the columns can hold.
+    s32 row_capacity;
+    // [PK] [FK -> ActorTable.actor_id] Agent the tasks belong to.
+    s32 *actor_id;
+    // Number of tasks the agent has.
+    s32 *task_count;
+    // TaskType of each task.
+    u8 *type;
+    // How far along each task is; 0 means it has not started.
+    u8 *phase;
+    // Column each task is about along X, when it has one.
+    s32 *x;
+    // Column each task is about along Y, when it has one.
+    s32 *y;
+    // Floor each task is about, when it has one.
+    s32 *floor_number;
+    // Work done or simulation steps left on each task.
+    s32 *counter;
 } TaskTable;
 
 // ----------------------------------------------------------------------------

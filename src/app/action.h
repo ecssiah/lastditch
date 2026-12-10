@@ -20,7 +20,8 @@
 // Constants: work schedule size
 // Purpose:   Row count of WORK_TABLE.
 // ----------------------------------------------------------------------------
-#define WORK_COUNT 9                // Rows of WORK_TABLE.
+// Rows of WORK_TABLE.
+#define WORK_COUNT 10
 
 // ----------------------------------------------------------------------------
 // State:   Action
@@ -28,8 +29,10 @@
 // ----------------------------------------------------------------------------
 typedef struct Action
 {
-    Random random;                  // Random stream reserved for scheduled work, seeded with WORK_SEED.
-    u64 tick_count;                 // Number of simulation steps started so far.
+    // Random stream reserved for scheduled work, seeded with WORK_SEED.
+    Random random;
+    // Number of simulation steps started so far.
+    u64 tick_count;
 } Action;
 
 // ----------------------------------------------------------------------------
@@ -104,6 +107,18 @@ void work_judges(World *world,
 // ----------------------------------------------------------------------------
 void work_messages(World *world,
                    Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: work_clock
+// Purpose:  Clock system. Moves the time of day on by one step.
+// Params:   world      - world database
+//           population - not used
+// Returns:  nothing
+// Reads:    world.clock
+// Writes:   world.clock
+// ----------------------------------------------------------------------------
+void work_clock(World *world,
+                Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: work_ships

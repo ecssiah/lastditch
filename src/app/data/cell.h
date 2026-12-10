@@ -25,8 +25,10 @@
 // ----------------------------------------------------------------------------
 typedef struct CellTable
 {
-    BlockType *block_type;          // [FK -> BLOCK_TYPE_NAME] Block occupying the cell; BLOCK_TYPE_NONE when empty.
-    u8 *direction_mask;             // [derived] Direction bits whose neighbouring cell is empty or outside the world.
+    // [FK -> BLOCK_TYPE_NAME] Block occupying the cell; BLOCK_TYPE_NONE when empty.
+    BlockType *block_type;
+    // [derived] Direction bits whose neighbouring cell is empty or outside the world.
+    u8 *direction_mask;
 } CellTable;
 
 // ----------------------------------------------------------------------------

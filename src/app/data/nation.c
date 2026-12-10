@@ -157,19 +157,6 @@ nation_get_plating_station_cell(const NationType nation_type)
 }
 
 // Documented in src/app/data/nation.h.
-IBounds2
-nation_get_plot_bounds(const NationType nation_type,
-                       const s32 plot)
-{
-    // Plots lie two to a row, on either side of the temple, with the areas of the roof
-    // that hold the temple between them.
-    const s32 depth = (3 - plot % 2) * CONSTRUCTION_PLOT_SIZE;
-    const s32 along = plot < CONSTRUCTION_PLOT_COUNT / 2 ? -2 * CONSTRUCTION_PLOT_SIZE : CONSTRUCTION_PLOT_SIZE;
-
-    return nation_get_layout_bounds(nation_type, depth, depth + CONSTRUCTION_PLOT_SIZE, along, along + CONSTRUCTION_PLOT_SIZE);
-}
-
-// Documented in src/app/data/nation.h.
 IVec3
 nation_get_totem_cell(const NationType nation_type,
                       const s32 totem)

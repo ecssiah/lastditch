@@ -27,12 +27,18 @@
 // Constants: render tuning
 // Purpose:   Fixed sizes and settings used by the renderer.
 // ----------------------------------------------------------------------------
-#define RENDER_PATH_CAPACITY 1024               // Longest asset path, with terminator.
-#define RENDER_NAME_CAPACITY 64                 // Longest shader name, with terminator.
-#define RENDER_DYNAMIC_CAPACITY_MIN 256         // Smallest size of a dynamic GPU buffer, in bytes.
-#define RENDER_FONT_SIZE 22.0f                  // Point size of the heads-up display font.
-#define RENDER_SECTOR_REBUILDS_PER_FRAME 4      // Most sector meshes rebuilt in one frame.
-#define RENDER_BYTES_PER_PIXEL 4                // Bytes per texel of an RGBA8 texture.
+// Longest asset path, with terminator.
+#define RENDER_PATH_CAPACITY 1024
+// Longest shader name, with terminator.
+#define RENDER_NAME_CAPACITY 64
+// Smallest size of a dynamic GPU buffer, in bytes.
+#define RENDER_DYNAMIC_CAPACITY_MIN 256
+// Point size of the heads-up display font.
+#define RENDER_FONT_SIZE 22.0f
+// Most sector meshes rebuilt in one frame.
+#define RENDER_SECTOR_REBUILDS_PER_FRAME 4
+// Bytes per texel of an RGBA8 texture.
+#define RENDER_BYTES_PER_PIXEL 4
 
 // ----------------------------------------------------------------------------
 // Constants: debug device
@@ -40,9 +46,11 @@
 //            NDEBUG is the standard macro that disables assert.
 // ----------------------------------------------------------------------------
 #ifdef NDEBUG
-#define RENDER_DEBUG_MODE false                 // Release builds: no GPU validation.
+// Release builds: no GPU validation.
+#define RENDER_DEBUG_MODE false
 #else
-#define RENDER_DEBUG_MODE true                  // Debug builds: GPU validation enabled.
+// Debug builds: GPU validation enabled.
+#define RENDER_DEBUG_MODE true
 #endif
 
 // ----------------------------------------------------------------------------
@@ -55,15 +63,83 @@
 static const Color RENDER_EDITOR_BACKDROP = { 0.08f, 0.09f, 0.11f, 1.0f };
 
 // ----------------------------------------------------------------------------
+// Reference: RENDER_HAZE_COLOR
+// Purpose:   Color of the haze, all but black, which the far city, the ships
+//            coming in, the depths of the streets and the sky at the horizon
+//            fade into, and which the frame is cleared to.
+// Key:       the constant's name
+// Order:     not applicable; a single row
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+static const Color RENDER_HAZE_COLOR = { 0.025f, 0.027f, 0.034f, 1.0f };
+
+// ----------------------------------------------------------------------------
+// Reference: RENDER_CLOUD_DRIFT_SPEED
+// Purpose:   How fast each layer of the clouds drifts across the sky, in texture
+//            repeats per second along X and Y: slowly, and the layers a little
+//            apart, so that the cover shifts as it goes.
+// Key:       layer, then axis
+// Order:     the near layer, then the far layer
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+static const f64 RENDER_CLOUD_DRIFT_SPEED[2][2] =
+{
+    { 0.0032, 0.0011 },
+    { 0.0019, -0.0007 }
+};
+
+// ----------------------------------------------------------------------------
+// Reference: RENDER_SKY_TRIANGLE
+// Purpose:   The corners of one triangle that covers the whole screen, in
+//            normalized device coordinates.
+// Key:       corner number
+// Order:     drawing order
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+static const SkyVertex RENDER_SKY_TRIANGLE[3] =
+{
+    { { -1.0f, -1.0f } },
+    { {  3.0f, -1.0f } },
+    { { -1.0f,  3.0f } }
+};
+
+// ----------------------------------------------------------------------------
 // Record:  CameraUniform
 // Purpose: Contents of vertex uniform slot 0 of the 3D pipelines. The
 //          layout must match the Camera buffer of the shaders.
 // ----------------------------------------------------------------------------
 typedef struct CameraUniform
 {
-    Mat4 projection;                // View-to-clip transform.
-    Mat4 view;                      // World-to-view transform.
+    // View-to-clip transform.
+    Mat4 projection;
+    // World-to-view transform.
+    Mat4 view;
+    // Color of the haze: red, green, blue, unused.
+    f32 haze_color[4];
+    // Distance from the eye at which the haze starts, then one over the distance over
+    // which it thickens until it hides everything, then two unused. All zero for no
+    // haze.
+    f32 haze_range[4];
+    // Daylight that every surface's color is multiplied by: red, green, blue, unused.
+    f32 light[4];
 } CameraUniform;
+
+// ----------------------------------------------------------------------------
+// Record:  SkyUniform
+// Purpose: Contents of fragment uniform slot 0 of the sky pipeline. The layout
+//          must match the Sky buffer of the sky shader.
+// ----------------------------------------------------------------------------
+typedef struct SkyUniform
+{
+    // Color of the brightest clouds: red, green, blue, unused.
+    f32 cloud_bright[4];
+    // Color of the darkest clouds: red, green, blue, unused.
+    f32 cloud_dark[4];
+    // Color the sky fades into at the horizon: red, green, blue, unused.
+    f32 horizon[4];
+    // How far each cloud layer has drifted, in texture repeats.
+    f32 drift[4];
+} SkyUniform;
 
 // ----------------------------------------------------------------------------
 // Record:  ObjectUniform
@@ -72,7 +148,8 @@ typedef struct CameraUniform
 // ----------------------------------------------------------------------------
 typedef struct ObjectUniform
 {
-    Mat4 model;                     // Model-to-world transform of the object being drawn.
+    // Model-to-world transform of the object being drawn.
+    Mat4 model;
 } ObjectUniform;
 
 // ----------------------------------------------------------------------------
@@ -82,15 +159,19 @@ typedef struct ObjectUniform
 // ----------------------------------------------------------------------------
 typedef struct LayerUniform
 {
-    s32 layer;                      // Layer of the actor texture array to sample.
-    s32 padding[3];                 // Pads the buffer to 16 bytes.
+    // Layer of the actor texture array to sample.
+    s32 layer;
+    // Pads the buffer to 16 bytes.
+    s32 padding[3];
 } LayerUniform;
 
 const RenderPipelineRecord RENDER_PIPELINE_TABLE[RENDER_PIPELINE_COUNT] =
 {
     // shader    primitive type                       vertex pitch                 depth  cull   blend  samplers, uniforms (vertex, fragment)  sampler addressing
+    { "sky",    SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(SkyVertex),      false, false, false, 1, 1, 1, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
     { "debug",  SDL_GPU_PRIMITIVETYPE_LINELIST,     (u32)sizeof(DebugVertex),    true,  false, false, 0, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
     { "sector", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(VoxelVertex),    true,  true,  false, 1, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
+    { "skyline", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(SkylineVertex), true,  true,  false, 0, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
     { "model",  SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(ModelVertex),    true,  true,  false, 1, 2, 1, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
     { "ui",     SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(UiVertex),       false, false, true,  0, 1, 0, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE },
     { "text",   SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(TextVertex),     false, false, true,  1, 1, 0, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE }
@@ -99,11 +180,17 @@ const RenderPipelineRecord RENDER_PIPELINE_TABLE[RENDER_PIPELINE_COUNT] =
 const RenderVertexAttributeRecord RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VERTEX_ATTRIBUTE_COUNT] =
 {
     // pipeline               location  format                                 offset
+    { RENDER_PIPELINE_SKY,    0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(SkyVertex, position) },
+
     { RENDER_PIPELINE_DEBUG,  0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(DebugVertex, position) },
     { RENDER_PIPELINE_DEBUG,  1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(DebugVertex, color) },
 
     { RENDER_PIPELINE_SECTOR, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT,   (u32)offsetof(VoxelVertex, vertex) },
     { RENDER_PIPELINE_SECTOR, 1, SDL_GPU_VERTEXELEMENTFORMAT_UINT,   (u32)offsetof(VoxelVertex, face_type) },
+
+    { RENDER_PIPELINE_SKYLINE, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(SkylineVertex, position) },
+    { RENDER_PIPELINE_SKYLINE, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(SkylineVertex, normal) },
+    { RENDER_PIPELINE_SKYLINE, 2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(SkylineVertex, color) },
 
     { RENDER_PIPELINE_MODEL,  0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(ModelVertex, position) },
     { RENDER_PIPELINE_MODEL,  1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(ModelVertex, normal) },
@@ -169,7 +256,8 @@ render_load_shader(const Render *render,
     if (render->shader_format & SDL_GPU_SHADERFORMAT_MSL)
     {
         extension = "msl";
-        entrypoint = "main0"; // SPIRV-Cross renames main for Metal.
+        // SPIRV-Cross renames main for Metal.
+        entrypoint = "main0";
         selected_format = SDL_GPU_SHADERFORMAT_MSL;
     }
     else if (render->shader_format & SDL_GPU_SHADERFORMAT_SPIRV)
@@ -1215,6 +1303,85 @@ render_update_sector_meshes(Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_init_skyline_render
+// Purpose:  Builds the mesh of the skyline and uploads it, once: it never changes.
+// Params:   render - render state
+// Returns:  nothing
+// Reads:    mesh_build_skyline
+// Writes:   render.skyline_context
+// ----------------------------------------------------------------------------
+static void
+render_init_skyline_render(Render *render)
+{
+    static SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT];
+
+    mesh_build_skyline(vertex);
+
+    render->skyline_context.vertex_count = MESH_SKYLINE_VERTEX_COUNT;
+    render->skyline_context.buffer = render_create_static_buffer(render, vertex, sizeof(vertex));
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_init_sky_render
+// Purpose:  Builds the texture of the clouds and uploads it with the triangle
+//           the sky is drawn on, once: neither changes.
+// Params:   render - render state
+// Returns:  nothing
+// Reads:    mesh_build_cloud_texels, RENDER_SKY_TRIANGLE
+// Writes:   render.sky_context
+// ----------------------------------------------------------------------------
+static void
+render_init_sky_render(Render *render)
+{
+    static u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_SIZE * RENDER_BYTES_PER_PIXEL];
+
+    mesh_build_cloud_texels(texels);
+
+    render->sky_context.cloud_texture = render_create_blank_texture(
+        render, SDL_GPU_TEXTURETYPE_2D_ARRAY,
+        MESH_CLOUD_TEXTURE_SIZE, MESH_CLOUD_TEXTURE_SIZE, 1
+    );
+
+    render_upload_texture_layer(
+        render, render->sky_context.cloud_texture, 0,
+        MESH_CLOUD_TEXTURE_SIZE, MESH_CLOUD_TEXTURE_SIZE, texels, false
+    );
+
+    render->sky_context.buffer = render_create_static_buffer(render, RENDER_SKY_TRIANGLE, sizeof(RENDER_SKY_TRIANGLE));
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_update_sky
+// Purpose:  Reads the time of day for this frame: the daylight, and how far the
+//           clouds have drifted.
+// Params:   render - render state
+//           world  - source of the clock
+// Returns:  nothing
+// Reads:    world.clock, RENDER_CLOUD_DRIFT_SPEED
+// Writes:   render.daylight, render.cloud_drift
+// ----------------------------------------------------------------------------
+static void
+render_update_sky(Render *render,
+                  const World *world)
+{
+    const f64 seconds = clock_get_seconds(&world->clock);
+
+    render->daylight = clock_get_daylight(clock_get_day_share(&world->clock));
+
+    for (s32 layer = 0; layer < 2; ++layer)
+    {
+        for (s32 axis = 0; axis < 2; ++axis)
+        {
+            // The texture repeats, so only the part of a repeat matters, and keeping
+            // just that keeps the drift precise however long the game runs.
+            const f64 drift = seconds * RENDER_CLOUD_DRIFT_SPEED[layer][axis];
+
+            render->cloud_drift[layer * 2 + axis] = (f32)(drift - SDL_floor(drift));
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_init_model_render
 // Purpose:  Loads the actor textures, the model of every nation and the items.
 // Params:   render   - render state
@@ -1566,23 +1733,93 @@ render_prepare_panel_geometry(Render *render)
 
 // ----------------------------------------------------------------------------
 // Function: render_push_camera
-// Purpose:  Sends the camera matrices to vertex uniform slot 0.
-// Params:   commands - command buffer of the frame
+// Purpose:  Sends the camera matrices, the haze and the daylight to vertex
+//           uniform slot 0.
+// Params:   render   - render state
+//           commands - command buffer of the frame
 //           control  - source of the camera matrices
 // Returns:  nothing
-// Reads:    control.projection_matrix, control.view_matrix
+// Reads:    control.projection_matrix, control.view_matrix, render.daylight,
+//           RENDER_HAZE_COLOR
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static void
-render_push_camera(SDL_GPUCommandBuffer *commands,
+render_push_camera(const Render *render,
+                   SDL_GPUCommandBuffer *commands,
                    const Control *control)
 {
     CameraUniform camera;
+    SDL_zero(camera);
 
     camera.projection = control->projection_matrix;
     camera.view = control->view_matrix;
+    camera.haze_color[0] = RENDER_HAZE_COLOR.r;
+    camera.haze_color[1] = RENDER_HAZE_COLOR.g;
+    camera.haze_color[2] = RENDER_HAZE_COLOR.b;
+    camera.light[0] = render->daylight.light.r;
+    camera.light[1] = render->daylight.light.g;
+    camera.light[2] = render->daylight.light.b;
+    camera.haze_range[0] = SKYLINE_HAZE_START;
+    camera.haze_range[1] = 1.0f / (SKYLINE_HAZE_END - SKYLINE_HAZE_START);
 
     SDL_PushGPUVertexUniformData(commands, 0, &camera, sizeof(camera));
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_draw_sky
+// Purpose:  Draws the clouded sky over the whole screen, before anything else,
+//           without depth, so that everything drawn after it stands in front.
+// Params:   render   - render state
+//           pass     - render pass of the frame
+//           commands - command buffer of the frame
+//           control  - source of the camera matrices
+// Returns:  nothing
+// Reads:    render.sky_context, render.daylight, render.cloud_drift,
+//           render.pipeline, render.sampler, RENDER_HAZE_COLOR
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_sky(const Render *render,
+                SDL_GPURenderPass *pass,
+                SDL_GPUCommandBuffer *commands,
+                const Control *control)
+{
+    SkyUniform sky;
+    SDL_zero(sky);
+
+    sky.cloud_bright[0] = render->daylight.cloud_bright.r;
+    sky.cloud_bright[1] = render->daylight.cloud_bright.g;
+    sky.cloud_bright[2] = render->daylight.cloud_bright.b;
+    sky.cloud_dark[0] = render->daylight.cloud_dark.r;
+    sky.cloud_dark[1] = render->daylight.cloud_dark.g;
+    sky.cloud_dark[2] = render->daylight.cloud_dark.b;
+    sky.horizon[0] = RENDER_HAZE_COLOR.r;
+    sky.horizon[1] = RENDER_HAZE_COLOR.g;
+    sky.horizon[2] = RENDER_HAZE_COLOR.b;
+
+    for (s32 index = 0; index < 4; ++index)
+    {
+        sky.drift[index] = render->cloud_drift[index];
+    }
+
+    render_push_camera(render, commands, control);
+
+    SDL_PushGPUFragmentUniformData(commands, 0, &sky, sizeof(sky));
+    SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_SKY]);
+
+    SDL_GPUTextureSamplerBinding texture;
+    SDL_zero(texture);
+    texture.texture = render->sky_context.cloud_texture;
+    texture.sampler = render->sampler[RENDER_PIPELINE_SKY];
+
+    SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+
+    SDL_GPUBufferBinding binding;
+    SDL_zero(binding);
+    binding.buffer = render->sky_context.buffer;
+
+    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
 }
 
 // ----------------------------------------------------------------------------
@@ -1610,7 +1847,7 @@ render_draw_debug(const Render *render,
     ObjectUniform object;
     object.model = mat4_diagonal(1.0f);
 
-    render_push_camera(commands, control);
+    render_push_camera(render, commands, control);
 
     SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_DEBUG]);
@@ -1642,7 +1879,7 @@ render_draw_voxels(const Render *render,
 {
     const SectorGpuTable *sector = &render->voxel_context.sector;
 
-    render_push_camera(commands, control);
+    render_push_camera(render, commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_SECTOR]);
 
@@ -1685,6 +1922,40 @@ render_draw_voxels(const Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_draw_skyline
+// Purpose:  Draws the skyline around the tower. It is drawn after the tower, so
+//           that the depth test throws away whatever of it the tower hides.
+// Params:   render   - render state
+//           pass     - render pass of the frame
+//           commands - command buffer of the frame
+//           control  - source of the camera matrices
+// Returns:  nothing
+// Reads:    render.skyline_context, render.pipeline
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_skyline(const Render *render,
+                    SDL_GPURenderPass *pass,
+                    SDL_GPUCommandBuffer *commands,
+                    const Control *control)
+{
+    ObjectUniform object;
+    object.model = mat4_diagonal(1.0f);
+
+    render_push_camera(render, commands, control);
+
+    SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+    SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_SKYLINE]);
+
+    SDL_GPUBufferBinding binding;
+    SDL_zero(binding);
+    binding.buffer = render->skyline_context.buffer;
+
+    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+    SDL_DrawGPUPrimitives(pass, render->skyline_context.vertex_count, 1, 0, 0);
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_draw_models
 // Purpose:  Draws every actor with the model and texture layer of its
 //           nation, at its position and heading.
@@ -1708,7 +1979,7 @@ render_draw_models(const Render *render,
     const ModelGpuTable *model = &render->model_context.model;
     const ActorTable *actor = &population->actor;
 
-    render_push_camera(commands, control);
+    render_push_camera(render, commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
 
@@ -1772,7 +2043,7 @@ render_draw_held_blocks(const Render *render,
     const BlockGpuTable *block = &render->voxel_context.block;
     const ActorTable *actor = &population->actor;
 
-    render_push_camera(commands, control);
+    render_push_camera(render, commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_SECTOR]);
 
@@ -1833,7 +2104,7 @@ render_draw_items(const Render *render,
     const ItemModelGpuTable *item_model = &render->model_context.item_model;
     const ItemTable *items = &world->item;
 
-    render_push_camera(commands, control);
+    render_push_camera(render, commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
 
@@ -1900,7 +2171,7 @@ render_draw_equipment(const Render *render,
 
     const DesignContext *design = &render->design_context;
 
-    render_push_camera(commands, control);
+    render_push_camera(render, commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
 
@@ -2042,7 +2313,7 @@ render_draw_ships(const Render *render,
     const ModelContext *context = &render->model_context;
     const ShipTable *ship = &population->ship;
 
-    render_push_camera(commands, control);
+    render_push_camera(render, commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
 
@@ -2095,7 +2366,7 @@ render_draw_ladders(const Render *render,
     static const f32 ladder_yaw[DIRECTION_UP] = { 90.0f, 270.0f, 180.0f, 0.0f };
     const LadderTable *ladder = &world->ladder;
 
-    render_push_camera(commands, control);
+    render_push_camera(render, commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
 
@@ -2336,25 +2607,33 @@ render_update_designs(Render *render,
             );
         }
 
-        if (context->revision[DESIGN_TARGET_INSIGNIA][nation] != culture->revision[DESIGN_TARGET_INSIGNIA][nation])
+        // The patterns, the insignia and the corner post, are blocks' faces.
+        for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
         {
-            const FaceType face_type = culture_get_insignia_face_type((NationType)nation);
+            if (DESIGN_TARGET_TABLE[target].kind != DESIGN_KIND_PATTERN ||
+                context->revision[target][nation] == culture->revision[target][nation])
+            {
+                continue;
+            }
 
-            context->revision[DESIGN_TARGET_INSIGNIA][nation] = culture->revision[DESIGN_TARGET_INSIGNIA][nation];
+            const u8 *pixel = culture->pattern[DESIGN_TARGET_TABLE[target].slot][nation].pixel;
+            const FaceType face_type = design_get_pattern_face((DesignTarget)target, (NationType)nation);
+
+            context->revision[target][nation] = culture->revision[target][nation];
 
             // The block textures are stored bottom row first, like the files.
             render_upload_texture_layer(
                 render, render->voxel_context.texture, mesh_encode_face_texture_index(face_type) - 1u,
-                PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, culture->pattern[DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].slot][nation].pixel, true
+                PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, pixel, true
             );
 
             // Only the generation in use can have changed. Blocks of the older ones
             // keep the layers they were built with.
-            const FaceType generation_face = design_get_insignia_generation_face((NationType)nation, culture->generation[DESIGN_TARGET_INSIGNIA][nation]);
+            const FaceType generation_face = design_get_generation_face((DesignTarget)target, (NationType)nation, culture->generation[target][nation]);
 
             render_upload_texture_layer(
                 render, render->voxel_context.texture, mesh_encode_face_texture_index(generation_face) - 1u,
-                PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, culture->pattern[DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].slot][nation].pixel, true
+                PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, pixel, true
             );
         }
     }
@@ -2545,7 +2824,12 @@ render_draw_editor_view(const Render *render,
 
     SDL_SetGPUViewport(pass, &viewport);
 
+    // The editor's figure is seen up close, through no haze and in full light.
     CameraUniform camera;
+    SDL_zero(camera);
+    camera.light[0] = 1.0f;
+    camera.light[1] = 1.0f;
+    camera.light[2] = 1.0f;
     camera.projection = editor->projection_matrix;
     camera.view = editor->view_matrix;
 
@@ -2671,7 +2955,8 @@ render_init(Render *render,
 
     (void)control;
 
-    render->clear_color = color_make(0.32f, 0.42f, 0.52f, 1.0f);
+    render->clear_color = RENDER_HAZE_COLOR;
+    render->daylight = clock_get_daylight(clock_get_day_share(&world->clock));
     render->window = platform->window;
 
     render->device = SDL_CreateGPUDevice(formats, RENDER_DEBUG_MODE, NULL);
@@ -2720,6 +3005,8 @@ render_init(Render *render,
     }
 
     render_init_voxel_render(render, platform, world);
+    render_init_skyline_render(render);
+    render_init_sky_render(render);
     render_init_model_render(render, platform);
     render_init_text_render(render, platform);
 
@@ -2750,7 +3037,8 @@ render_update(Render *render,
               World *world,
               const Population *population,
               const Culture *culture,
-              const Editor *editor)
+              const Editor *editor,
+              const FastForward *fast_forward)
 {
     SDL_GPUTexture *swapchain = NULL;
     Uint32 width = 0;
@@ -2758,6 +3046,9 @@ render_update(Render *render,
     const int is_editing = editor->is_open;
     const int is_editing_voxels = is_editing && editor_get_kind(editor) == DESIGN_KIND_VOXEL;
     const EditorLayout editor_layout = editor_get_layout((f32)render->drawable_width, (f32)render->drawable_height);
+
+    render->screen.clock = &world->clock;
+    render->screen.fast_forward = fast_forward;
 
     screen_update(&render->screen, control, menu, population, (f32)render->drawable_width, (f32)render->drawable_height, &render->debug, editor);
 
@@ -2767,6 +3058,7 @@ render_update(Render *render,
     }
 
     render_update_sector_meshes(render, world);
+    render_update_sky(render, world);
     render_update_designs(render, culture, editor);
 
     render_prepare_panel_geometry(render);
@@ -2902,8 +3194,10 @@ render_update(Render *render,
     }
     else if (!is_editing)
     {
+        render_draw_sky(render, pass, commands, control);
         render_draw_debug(render, pass, commands, control);
         render_draw_voxels(render, pass, commands, control);
+        render_draw_skyline(render, pass, commands, control);
         render_draw_models(render, pass, commands, control, population);
         render_draw_held_blocks(render, pass, commands, control, population);
         render_draw_items(render, pass, commands, control, world);
@@ -2911,6 +3205,104 @@ render_update(Render *render,
         render_draw_ladders(render, pass, commands, control, world);
         render_draw_ships(render, pass, commands, control, population);
     }
+
+    render_draw_panels(render, pass, commands, width, height);
+    render_draw_text(render, pass, commands, width, height);
+
+    SDL_EndGPURenderPass(pass);
+
+    if (!SDL_SubmitGPUCommandBuffer(commands))
+    {
+        LOG_ERROR("GPU frame submission failed: %s", SDL_GetError());
+        assert(0 && "GPU frame submission failed");
+    }
+}
+
+// Documented in src/app/render.h.
+void
+render_update_fast_forward(Render *render,
+                           const FastForward *fast_forward,
+                           const World *world)
+{
+    SDL_GPUTexture *swapchain = NULL;
+    Uint32 width = 0;
+    Uint32 height = 0;
+
+    screen_update_fast_forward(&render->screen, fast_forward, &world->clock, (f32)render->drawable_width, (f32)render->drawable_height);
+
+    render_prepare_panel_geometry(render);
+    render_prepare_text_geometry(render, NULL);
+
+    SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(render->device);
+
+    assert(commands != NULL);
+
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(commands, render->window, &swapchain, &width, &height))
+    {
+        LOG_ERROR("Failed to acquire swapchain texture: %s", SDL_GetError());
+        SDL_CancelGPUCommandBuffer(commands);
+        return;
+    }
+
+    if (swapchain == NULL || width == 0 || height == 0)
+    {
+        SDL_SubmitGPUCommandBuffer(commands);
+        return;
+    }
+
+    if (width != render->drawable_width || height != render->drawable_height)
+    {
+        render_recreate_depth_texture(render, width, height);
+    }
+
+    render_upload_dynamic_buffer(
+        render,
+        &render->ui_context.vertex_buffer,
+        render->ui_context.vertex.vertex,
+        (size_t)render->ui_context.vertex.row_count * sizeof(UiVertex),
+        SDL_GPU_BUFFERUSAGE_VERTEX,
+        commands
+    );
+
+    render_upload_dynamic_buffer(
+        render,
+        &render->text_context.vertex_buffer,
+        render->text_context.vertex.vertex,
+        (size_t)render->text_context.vertex.row_count * sizeof(TextVertex),
+        SDL_GPU_BUFFERUSAGE_VERTEX,
+        commands
+    );
+
+    render_upload_dynamic_buffer(
+        render,
+        &render->text_context.index_buffer,
+        render->text_context.index.index,
+        (size_t)render->text_context.index.row_count * sizeof(u32),
+        SDL_GPU_BUFFERUSAGE_INDEX,
+        commands
+    );
+
+    SDL_GPUColorTargetInfo color_target;
+    SDL_zero(color_target);
+    color_target.texture = swapchain;
+    color_target.clear_color.a = 1.0f;
+    color_target.load_op = SDL_GPU_LOADOP_CLEAR;
+    color_target.store_op = SDL_GPU_STOREOP_STORE;
+
+    // The text pipelines are made for a pass with depth, though they do not use it.
+    SDL_GPUDepthStencilTargetInfo depth_target;
+    SDL_zero(depth_target);
+    depth_target.texture = render->depth_texture;
+    depth_target.clear_depth = 1.0f;
+    depth_target.load_op = SDL_GPU_LOADOP_CLEAR;
+    depth_target.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+    depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+    depth_target.cycle = true;
+
+    SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(commands, &color_target, 1, &depth_target);
+
+    assert(pass != NULL);
 
     render_draw_panels(render, pass, commands, width, height);
     render_draw_text(render, pass, commands, width, height);
@@ -3042,6 +3434,24 @@ render_quit(Render *render)
 
     render_release_dynamic_buffer(render, &render->design_context.line_buffer);
     render_release_dynamic_buffer(render, &render->design_context.face_buffer);
+
+    if (render->sky_context.buffer != NULL)
+    {
+        SDL_ReleaseGPUBuffer(render->device, render->sky_context.buffer);
+        render->sky_context.buffer = NULL;
+    }
+
+    if (render->sky_context.cloud_texture != NULL)
+    {
+        SDL_ReleaseGPUTexture(render->device, render->sky_context.cloud_texture);
+        render->sky_context.cloud_texture = NULL;
+    }
+
+    if (render->skyline_context.buffer != NULL)
+    {
+        SDL_ReleaseGPUBuffer(render->device, render->skyline_context.buffer);
+        render->skyline_context.buffer = NULL;
+    }
 
     if (render->model_context.ship_buffer != NULL)
     {

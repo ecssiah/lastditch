@@ -19,7 +19,8 @@
 // Constants: MT19937 parameters
 // Purpose:   Size of the generator state, fixed by the MT19937 algorithm.
 // ----------------------------------------------------------------------------
-#define RANDOM_STATE_COUNT 624      // Number of 32-bit words of generator state.
+// Number of 32-bit words of generator state.
+#define RANDOM_STATE_COUNT 624
 
 // ----------------------------------------------------------------------------
 // State:   Random
@@ -30,8 +31,10 @@
 // ----------------------------------------------------------------------------
 typedef struct Random
 {
-    u32 state_array[RANDOM_STATE_COUNT];    // MT19937 state words.
-    s32 state_index;                        // Next state word to output; RANDOM_STATE_COUNT forces a refill.
+    // MT19937 state words.
+    u32 state_array[RANDOM_STATE_COUNT];
+    // Next state word to output; RANDOM_STATE_COUNT forces a refill.
+    s32 state_index;
 } Random;
 
 // ----------------------------------------------------------------------------

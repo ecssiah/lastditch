@@ -28,6 +28,12 @@
 #define TEST_CONSTRUCTION_STATION_STEPS 9000
 // Longest a nation under Develop is given to finish its buildings: 2 hours.
 #define TEST_CONSTRUCTION_GAME_STEPS 216000
+// Plating the tribe of the Develop test is kept supplied with once its station stands.
+#define TEST_CONSTRUCTION_PLATING 100000
+// Floors, the roof among them, the highest room of the Develop test reaches, at the least.
+#define TEST_CONSTRUCTION_STOREYS_MIN 3
+// Rooms above the roof the Develop test raises, at the least.
+#define TEST_CONSTRUCTION_UPPER_ROOMS_MIN 4
 // How long each judge is given to finish a building of its own: 40 minutes. Most finish
 // well inside that, but games vary. This catches a judge that never finishes.
 #define TEST_CONSTRUCTION_JUDGE_STEPS 72000
@@ -35,75 +41,145 @@
 #define TEST_CONSTRUCTION_FAILED_ROUTES_MAX 20
 
 // ----------------------------------------------------------------------------
-// Function: test_construction_structure_is_connected
-// Purpose:  Tests that every room of a building can be walked to from outside: a flood
-//           fill over the standable columns of its plot, from a corner of the plot
-//           that no building touches, reaches every column under a ceiling.
-// Params:   world      - the world to read
-//           population - population database
-//           structure  - row of the building
-//           nation     - nation building it
-//           plot       - plot it stands on
-// Returns:  true when no column under its ceilings is cut off.
-// Reads:    world.cell.block_type, population.structure_slice
-// Writes:   nothing
+// Function: test_construction_reach
+// Purpose:  Marks every column of every floor above the tower's floors that can be
+//           walked to from the elevator's rim on the roof: across the floor, and up
+//           and down ladders from one floor to the next.
+// Params:   world - the world to read
+//           seen  - receives a mark for each column reached, by floor from the roof,
+//                   then Y, then X
+// Returns:  nothing
+// Reads:    world.cell.block_type, world.ladder
+// Writes:   seen
 // ----------------------------------------------------------------------------
-static int
-test_construction_structure_is_connected(const World *world,
-                                         const Population *population,
-                                         const s32 structure,
-                                         const NationType nation,
-                                         const s32 plot)
+#define TEST_REACH_FLOORS (FLOOR_COUNT - ROOF_FLOOR_NUMBER)
+
+static void
+test_construction_reach(const World *world,
+                        u8 seen[TEST_REACH_FLOORS][WORLD_SIZE_IN_CELLS][WORLD_SIZE_IN_CELLS])
 {
-    static u8 seen[CONSTRUCTION_PLOT_SIZE][CONSTRUCTION_PLOT_SIZE];
-    static s32 queue[CONSTRUCTION_PLOT_SIZE * CONSTRUCTION_PLOT_SIZE];
-    const IBounds2 bounds = nation_get_plot_bounds(nation, plot);
+    static s32 queue[TEST_REACH_FLOORS * WORLD_AREA_IN_CELLS];
+    const IVec2 rim = world_get_elevator_rim(0);
     s32 head = 0;
     s32 tail = 0;
 
-    memset(seen, 0, sizeof(seen));
+    memset(seen, 0, sizeof(u8) * TEST_REACH_FLOORS * WORLD_AREA_IN_CELLS);
 
-    seen[0][0] = 1;
-    queue[tail++] = 0;
+    seen[0][rim.y][rim.x] = 1;
+    queue[tail++] = rim.y * WORLD_SIZE_IN_CELLS + rim.x;
 
     while (head < tail)
     {
         const s32 here = queue[head++];
-        const s32 x = here % CONSTRUCTION_PLOT_SIZE;
-        const s32 y = here / CONSTRUCTION_PLOT_SIZE;
+        const s32 level = here / WORLD_AREA_IN_CELLS;
+        const s32 x = here % WORLD_SIZE_IN_CELLS;
+        const s32 y = here / WORLD_SIZE_IN_CELLS % WORLD_SIZE_IN_CELLS;
+        const s32 floor = ROOF_FLOOR_NUMBER + level;
 
-        for (s32 direction = 0; direction < DIRECTION_UP; ++direction)
+        for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
         {
             const s32 next_x = x + DIRECTION_NORMAL[direction][AXIS_X];
             const s32 next_y = y + DIRECTION_NORMAL[direction][AXIS_Y];
+            const s32 next_level = level + DIRECTION_NORMAL[direction][AXIS_Z];
 
-            if (next_x >= 0 && next_y >= 0 && next_x < CONSTRUCTION_PLOT_SIZE && next_y < CONSTRUCTION_PLOT_SIZE && !seen[next_y][next_x] &&
-                world_is_standable(world, bounds.min.x + next_x, bounds.min.y + next_y, ROOF_FLOOR_NUMBER))
+            // Floors are changed only by a ladder that runs through the column between them.
+            if (next_level != level)
             {
-                seen[next_y][next_x] = 1;
-                queue[tail++] = next_y * CONSTRUCTION_PLOT_SIZE + next_x;
+                const s32 lower = s32_min(level, next_level) + ROOF_FLOOR_NUMBER;
+
+                if (next_level < 0 || next_level >= TEST_REACH_FLOORS ||
+                    !world_is_ladder(world, x, y, world_get_height(lower) + 1) || !world_is_ladder(world, x, y, world_get_height(lower + 1) + 1))
+                {
+                    continue;
+                }
+            }
+
+            if (next_x < 0 || next_y < 0 || next_x >= WORLD_SIZE_IN_CELLS || next_y >= WORLD_SIZE_IN_CELLS ||
+                seen[next_level][next_y][next_x] || !world_is_standable(world, next_x, next_y, ROOF_FLOOR_NUMBER + next_level))
+            {
+                continue;
+            }
+
+            seen[next_level][next_y][next_x] = 1;
+            queue[tail++] = next_level * WORLD_AREA_IN_CELLS + next_y * WORLD_SIZE_IN_CELLS + next_x;
+        }
+
+        (void)floor;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_construction_inside_is_reached
+// Purpose:  Tests that every standable column inside a finished room or hallway, within
+//           its walls, can be walked to from the roof.
+// Params:   world      - the world to read
+//           population - population database
+//           structure  - row of the project
+//           seen       - what test_construction_reach marked
+// Returns:  true when all of it can.
+// Reads:    world.cell.block_type, population.structure
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+test_construction_inside_is_reached(const World *world,
+                                    const Population *population,
+                                    const s32 structure,
+                                    u8 seen[TEST_REACH_FLOORS][WORLD_SIZE_IN_CELLS][WORLD_SIZE_IN_CELLS])
+{
+    const StructureTable *table = &population->structure;
+    const s32 floor = table->floor_number[structure];
+    const s32 level = floor - ROOF_FLOOR_NUMBER;
+    s32 inside = 0;
+
+    for (s32 y = table->top_min_y[structure] + 1; y < table->top_max_y[structure] - 1; ++y)
+    {
+        for (s32 x = table->top_min_x[structure] + 1; x < table->top_max_x[structure] - 1; ++x)
+        {
+            if (world_is_standable(world, x, y, floor))
+            {
+                ++inside;
+
+                if (!seen[level][y][x])
+                {
+                    return false;
+                }
             }
         }
     }
 
+    return inside > 0;
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_construction_cell_is_opened
+// Purpose:  Tests whether a cell of wall is to have a doorway cut through it, for a room
+//           built on to it or a hallway, so that it may already be gone.
+// Params:   population - population database
+//           x          - cell along X
+//           y          - cell along Y
+//           z          - cell along Z
+// Returns:  true when a doorway covers it.
+// Reads:    population.structure_slice
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+test_construction_cell_is_opened(const Population *population,
+                                 const s32 x,
+                                 const s32 y,
+                                 const s32 z)
+{
     const StructureSliceTable *slice = &population->structure_slice;
-    const s32 first = population->structure.first_slice[structure];
 
-    for (s32 row = first; row < first + population->structure.slice_count[structure]; ++row)
+    for (s32 row = 0; row < slice->row_count; ++row)
     {
-        const s32 x = slice->x[row];
-        const s32 y = slice->y[row];
-
-        // A block of the floor above the roof has a room or a wall under it. Every column of
-        // room there is must be reachable from the rest of the roof.
-        if (slice->kind[row] == SLICE_KIND_FLOOR && slice->stand_floor[row] == ROOF_FLOOR_NUMBER + 1 &&
-            world_is_standable(world, x, y, ROOF_FLOOR_NUMBER) && !seen[y - bounds.min.y][x - bounds.min.x])
+        if (slice->kind[row] == SLICE_KIND_OPENING && slice->x[row] == x && slice->y[row] == y &&
+            z >= slice->z_min[row] && z < slice->z_min[row] + slice->height[row])
         {
-            return false;
+            return true;
         }
     }
 
-    return true;
+    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -139,6 +215,14 @@ test_construction_structure_keeps_floors(const World *world,
                 return false;
             }
         }
+        else if (slice->kind[row] == SLICE_KIND_WALL && population->structure.kind[structure] == STRUCTURE_KIND_HALLWAY)
+        {
+            // A hallway's walls and its ceiling end a block above a door's height.
+            if (top != floor_z + CONSTRUCTION_DOOR_HEIGHT + 1)
+            {
+                return false;
+            }
+        }
         else if (slice->kind[row] == SLICE_KIND_WALL)
         {
             if (top != floor_z + FLOOR_HEIGHT ||
@@ -147,6 +231,24 @@ test_construction_structure_keeps_floors(const World *world,
                 return false;
             }
         }
+        else if (slice->kind[row] == SLICE_KIND_OPENING)
+        {
+            // A doorway is cut through the whole height of a door.
+            for (s32 z = slice->z_min[row]; z <= top; ++z)
+            {
+                if (world_is_solid(world, slice->x[row], slice->y[row], z))
+                {
+                    return false;
+                }
+            }
+
+            if (slice->z_min[row] != floor_z + 1 || slice->height[row] != CONSTRUCTION_DOOR_HEIGHT)
+            {
+                return false;
+            }
+
+            continue;
+        }
         else if (slice->height[row] != FLOOR_SIZE_Z + WALK_CLEARANCE_Z)
         {
             return false;
@@ -154,7 +256,7 @@ test_construction_structure_keeps_floors(const World *world,
 
         for (s32 z = slice->z_min[row]; slice->kind[row] != SLICE_KIND_LADDER && z <= top; ++z)
         {
-            if (!world_is_solid(world, slice->x[row], slice->y[row], z))
+            if (!world_is_solid(world, slice->x[row], slice->y[row], z) && !test_construction_cell_is_opened(population, slice->x[row], slice->y[row], z))
             {
                 return false;
             }
@@ -189,7 +291,12 @@ test_construction_slices_are_whole(const World *world,
 
         for (s32 cell = 0; slice->kind[row] != SLICE_KIND_LADDER && cell < slice->height[row]; ++cell)
         {
-            solid += world_is_solid(world, slice->x[row], slice->y[row], slice->z_min[row] + cell);
+            const s32 z = slice->z_min[row] + cell;
+            const int is_solid = world_is_solid(world, slice->x[row], slice->y[row], z) ||
+                (slice->kind[row] != SLICE_KIND_OPENING && test_construction_cell_is_opened(population, slice->x[row], slice->y[row], z));
+
+            // A doorway is done where the wall is gone.
+            solid += slice->kind[row] == SLICE_KIND_OPENING ? !is_solid : is_solid;
         }
 
         if (slice->is_built[row])
@@ -237,7 +344,7 @@ test_construction_slices_are_whole(const World *world,
 
 // ----------------------------------------------------------------------------
 // Function: test_construction_tables
-// Purpose:  Tests the fixed parts of construction: where plots and stations lie, the
+// Purpose:  Tests the fixed parts of construction: where stations and stores lie, the
 //           rule's place in the menu and what a judge makes of it.
 // Params:   none
 // Returns:  nothing
@@ -291,43 +398,6 @@ test_construction_tables(void)
             TEST_CHECK(x < path.min.x || x >= path.max.x || y < path.min.y || y >= path.max.y);
         }
 
-        for (s32 plot = 0; plot < CONSTRUCTION_PLOT_COUNT; ++plot)
-        {
-            const IBounds2 bounds = nation_get_plot_bounds((NationType)nation, plot);
-            const s32 area = world_find_area(world, bounds.min.x, bounds.min.y, ROOF_FLOOR_NUMBER);
-
-            // A plot is one whole area of the roof, so routes inside it stay searched.
-            TEST_CHECK(area != TABLE_ROW_NONE);
-
-            const IBounds2 area_bounds = area_table_get_bounds(&world->area, area);
-
-            TEST_CHECK_S32(area_bounds.min.x, bounds.min.x);
-            TEST_CHECK_S32(area_bounds.min.y, bounds.min.y);
-            TEST_CHECK_S32(area_bounds.max.x, bounds.max.x);
-            TEST_CHECK_S32(area_bounds.max.y, bounds.max.y);
-
-            // A plot at the tower's edge has the rim along one side: the clear strip keeps
-            // a building and its way around well inside that.
-            for (s32 y = bounds.min.y + 1; y < bounds.max.y - 1; ++y)
-            {
-                for (s32 x = bounds.min.x + 1; x < bounds.max.x - 1; ++x)
-                {
-                    TEST_CHECK(world_is_standable(world, x, y, ROOF_FLOOR_NUMBER));
-                }
-            }
-
-            // No two nations ever build on the same ground.
-            for (s32 other = nation + 1; other < NATION_TYPE_COUNT; ++other)
-            {
-                for (s32 other_plot = 0; other_plot < CONSTRUCTION_PLOT_COUNT; ++other_plot)
-                {
-                    const IBounds2 other_bounds = nation_get_plot_bounds((NationType)other, other_plot);
-
-                    TEST_CHECK(bounds.max.x <= other_bounds.min.x || other_bounds.max.x <= bounds.min.x ||
-                               bounds.max.y <= other_bounds.min.y || other_bounds.max.y <= bounds.min.y);
-                }
-            }
-        }
     }
 }
 
@@ -491,7 +561,7 @@ test_construction_generations(void)
 
     TEST_CHECK(culture_init(&culture, test_get_asset_directory()));
     TEST_CHECK_S32(culture.generation[DESIGN_TARGET_INSIGNIA][nation], 0);
-    TEST_CHECK_S32(culture_get_insignia_block(&culture, nation), BLOCK_TYPE_INSIGNIA_LION_G01);
+    TEST_CHECK_S32(culture_get_pattern_block(&culture, DESIGN_TARGET_INSIGNIA, nation), BLOCK_TYPE_INSIGNIA_LION_G01);
 
     const PatternDesign *first = &culture.pattern_generation[slot][nation][0];
 
@@ -511,7 +581,7 @@ test_construction_generations(void)
     culture_adopt(&culture, DESIGN_TARGET_INSIGNIA, nation, NULL, &design);
 
     TEST_CHECK_S32(culture.generation[DESIGN_TARGET_INSIGNIA][nation], 1);
-    TEST_CHECK_S32(culture_get_insignia_block(&culture, nation), BLOCK_TYPE_INSIGNIA_LION_G02);
+    TEST_CHECK_S32(culture_get_pattern_block(&culture, DESIGN_TARGET_INSIGNIA, nation), BLOCK_TYPE_INSIGNIA_LION_G02);
     TEST_CHECK(first->pixel[0] == 0x40);
     TEST_CHECK(culture.pattern_generation[slot][nation][1].pixel[0] == 0x80);
     TEST_CHECK(memcmp(culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation), &design, sizeof(design)) == 0);
@@ -524,8 +594,8 @@ test_construction_generations(void)
     {
         for (s32 generation = 0; generation < DESIGN_GENERATION_CAPACITY; ++generation)
         {
-            const BlockType block = design_get_insignia_generation_block((NationType)row, generation);
-            const FaceType face = design_get_insignia_generation_face((NationType)row, generation);
+            const BlockType block = design_get_generation_block(DESIGN_TARGET_INSIGNIA, (NationType)row, generation);
+            const FaceType face = design_get_generation_face(DESIGN_TARGET_INSIGNIA, (NationType)row, generation);
 
             TEST_CHECK_S32(BLOCK_FACE_TYPE[block][DIRECTION_EAST], face);
             TEST_CHECK_S32(BLOCK_FACE_TYPE[block][DIRECTION_SOUTH], face);
@@ -545,8 +615,9 @@ test_construction_generations(void)
 // ----------------------------------------------------------------------------
 // Function: test_construction_develop
 // Purpose:  Plays a nation under Develop and nothing else, and tests what comes of it:
-//           the station comes first and is paid for in server blocks, buildings then
-//           go up on the plots, every room joined to the others and to the outside,
+//           the station comes first and is paid for in server blocks, rooms then go up
+//           on the roof and on each other's roofs, every one of them reached by doors
+//           and ladders, buildings keeping their distance from one another,
 //           upper rooms by a ladder agents really climb, and a design saved along the
 //           way leaves the blocks already set as they were.
 // Params:   none
@@ -601,7 +672,12 @@ test_construction_develop(void)
 
     TEST_CHECK(station_step >= 0);
 
+    // From here the tribe has all the plating it wants, so that the game is about the
+    // complex it raises rather than the work of paying for it, which is tested above.
+    population.nation_plating[nation] = TEST_CONSTRUCTION_PLATING;
+
     int saw_upper_floor = false;
+    int saw_high_floor = false;
     int slices_stay_whole = true;
     int builder_hands_free = true;
     int nobody_boxed_in = true;
@@ -609,12 +685,14 @@ test_construction_develop(void)
     int saw_builder = false;
     int saw_second_generation = false;
     s32 first_generation_cell = TABLE_ROW_NONE;
-    const BlockType first_block = design_get_insignia_generation_block(nation, 0);
-    const BlockType second_block = design_get_insignia_generation_block(nation, 1);
+    const BlockType first_block = design_get_generation_block(DESIGN_TARGET_INSIGNIA, nation, 0);
+    const BlockType second_block = design_get_generation_block(DESIGN_TARGET_INSIGNIA, nation, 1);
 
-    for (s32 step = 0; step < TEST_CONSTRUCTION_GAME_STEPS && construction_nation_has_work(&population, nation); ++step)
+    for (s32 step = 0; step < TEST_CONSTRUCTION_GAME_STEPS; ++step)
     {
         action_update(&action, &world, &population);
+
+        population.nation_plating[nation] = s32_max(population.nation_plating[nation], TEST_CONSTRUCTION_PLATING / 2);
 
         // Agents are fed and rested by hand: this test is about what they build.
         if (step % 600 == 0)
@@ -627,10 +705,13 @@ test_construction_develop(void)
             }
         }
 
-        for (s32 row = 0; row < actor->row_count && !saw_upper_floor; ++row)
+        for (s32 row = 0; row < actor->row_count; ++row)
         {
-            saw_upper_floor = actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->nation_type[row] == nation &&
-                world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) == ROOF_FLOOR_NUMBER + 1;
+            const int is_builder = actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->nation_type[row] == nation;
+            const s32 floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row]));
+
+            saw_upper_floor = saw_upper_floor || (is_builder && floor == ROOF_FLOOR_NUMBER + 1);
+            saw_high_floor = saw_high_floor || (is_builder && floor >= ROOF_FLOOR_NUMBER + TEST_CONSTRUCTION_STOREYS_MIN - 1);
         }
 
         // The first time an insignia is set, the player saves a new one.
@@ -674,8 +755,8 @@ test_construction_develop(void)
             }
         }
 
-        // Whoever is building has its hands free and the plating in its inventory, as much
-        // of it as the rest of the slice takes.
+        // Whoever is building has its hands free and the plating in its inventory, at least
+        // as much of it as the rest of the slice takes.
         for (s32 row = 0; row < population.tasks.row_count; ++row)
         {
             for (s32 index = 0; index < population.tasks.task_count[row]; ++index)
@@ -689,16 +770,19 @@ test_construction_develop(void)
                     const s32 entry = inventory_table_find_type(&population.inventory, inventory_row, ITEM_TYPE_PLATING);
 
                     builder_hands_free = builder_hands_free && actor->held_block[builder] == BLOCK_TYPE_NONE;
-                    plating_is_carried = plating_is_carried && entry != TABLE_ROW_NONE &&
-                        population.inventory.item[inventory_row * INVENTORY_CAPACITY + entry].quantity ==
-                            population.structure_slice.height[population.tasks.x[offset]] - population.tasks.counter[offset];
+
+                    // A doorway takes no plating, so its builder need carry none.
+                    plating_is_carried = plating_is_carried && (population.structure_slice.kind[population.tasks.x[offset]] == SLICE_KIND_OPENING || entry != TABLE_ROW_NONE) &&
+                        (population.structure_slice.kind[population.tasks.x[offset]] == SLICE_KIND_OPENING ||
+                        population.inventory.item[inventory_row * INVENTORY_CAPACITY + entry].quantity >=
+                            population.structure_slice.height[population.tasks.x[offset]] - population.tasks.counter[offset]);
                     saw_builder = true;
                 }
             }
         }
     }
 
-    TEST_CHECK(!construction_nation_has_work(&population, nation));
+    TEST_CHECK(construction_nation_has_work(&population, nation));
     TEST_CHECK(slices_stay_whole);
     TEST_CHECK(saw_builder);
     TEST_CHECK(builder_hands_free);
@@ -721,19 +805,69 @@ test_construction_develop(void)
         }
     }
 
+    static u8 seen[TEST_REACH_FLOORS][WORLD_SIZE_IN_CELLS][WORLD_SIZE_IN_CELLS];
     const StructureTable *structure = &population.structure;
     const StructureSliceTable *slice = &population.structure_slice;
+    const IBounds2 yard = nation_get_yard_bounds(nation);
+    s32 ground_rooms = 0;
     s32 upper_rooms = 0;
+    s32 hallways = 0;
+    s32 posts = 0;
 
-    TEST_CHECK_S32(structure->row_count, CONSTRUCTION_PLOT_COUNT);
+    test_construction_reach(&world, seen);
 
     for (s32 row = 0; row < structure->row_count; ++row)
     {
+        const int is_room = structure->kind[row] == STRUCTURE_KIND_ROOM;
+        const IBounds2 bounds = ibounds2_make(structure->top_min_x[row], structure->top_min_y[row], structure->top_max_x[row], structure->top_max_y[row]);
+
         TEST_CHECK_S32(structure->nation_type[row], nation);
-        TEST_CHECK(structure->is_complete[row]);
         TEST_CHECK(structure->slice_count[row] > 0);
-        TEST_CHECK(test_construction_structure_is_connected(&world, &population, row, nation, row));
+
+        // Only the last project can still be under way.
+        TEST_CHECK(structure->is_complete[row] || row == structure->row_count - 1);
+
+        // Nothing is built on the temple or in the yard, nor on the roof across the path
+        // down the middle of the nation's quarter, from the elevator's shaft to the edge.
+        const IBounds2 path = nation_get_layout_bounds(nation, 0, TOWER_SIZE / 2, -CONSTRUCTION_PATH_HALF_WIDTH, CONSTRUCTION_PATH_HALF_WIDTH);
+
+        TEST_CHECK(!ibounds2_overlaps(bounds, temple));
+        TEST_CHECK(!ibounds2_overlaps(bounds, yard));
+        TEST_CHECK(structure->floor_number[row] != ROOF_FLOOR_NUMBER || !ibounds2_overlaps(bounds, path));
+
+        // Different buildings keep their distance, at every height, like the crowns of
+        // trees; projects of one building may touch.
+        for (s32 other = 0; other < row; ++other)
+        {
+            const IBounds2 other_bounds = ibounds2_make(structure->top_min_x[other], structure->top_min_y[other], structure->top_max_x[other], structure->top_max_y[other]);
+            const IBounds2 crown = ibounds2_make(
+                other_bounds.min.x - CONSTRUCTION_CROWN_GAP, other_bounds.min.y - CONSTRUCTION_CROWN_GAP,
+                other_bounds.max.x + CONSTRUCTION_CROWN_GAP, other_bounds.max.y + CONSTRUCTION_CROWN_GAP
+            );
+
+            TEST_CHECK(structure->cluster[other] == structure->cluster[row] || !ibounds2_overlaps(bounds, crown));
+
+            // On one floor, no two projects overlap.
+            TEST_CHECK(structure->floor_number[other] != structure->floor_number[row] || !ibounds2_overlaps(bounds, other_bounds));
+
+            // Nothing is laid over a hallway, whose ceiling is lower than the floor above.
+            TEST_CHECK(structure->kind[other] != STRUCTURE_KIND_HALLWAY || structure->floor_number[other] != structure->floor_number[row] - 1 ||
+                       !ibounds2_overlaps(bounds, other_bounds));
+        }
+
+        if (!structure->is_complete[row])
+        {
+            continue;
+        }
+
         TEST_CHECK(test_construction_structure_keeps_floors(&world, &population, row));
+
+        // Every room and hallway can be walked into from the roof, by doors and ladders.
+        TEST_CHECK(test_construction_inside_is_reached(&world, &population, row, seen));
+
+        ground_rooms += is_room && structure->floor_number[row] == ROOF_FLOOR_NUMBER;
+        upper_rooms += is_room && structure->floor_number[row] > ROOF_FLOOR_NUMBER;
+        hallways += !is_room;
 
         int has_insignia = false;
         s32 ladders = 0;
@@ -742,6 +876,11 @@ test_construction_develop(void)
         {
             TEST_CHECK(slice->is_built[slice_row]);
             TEST_CHECK_S32(slice->structure[slice_row], row);
+
+            if (slice->kind[slice_row] == SLICE_KIND_OPENING)
+            {
+                continue;
+            }
 
             if (slice->kind[slice_row] == SLICE_KIND_LADDER)
             {
@@ -759,7 +898,22 @@ test_construction_develop(void)
                 const s32 z = slice->z_min[slice_row] + cell;
                 const BlockType block = world_get_block_type(&world, slice->x[slice_row], slice->y[slice_row], z);
 
-                if (slice->insignia_z[slice_row] == z)
+                if (test_construction_cell_is_opened(&population, slice->x[slice_row], slice->y[slice_row], z))
+                {
+                    continue;
+                }
+
+                if (slice->is_post[slice_row])
+                {
+                    // Every cell of a corner is the generation of the tribe's corner post it
+                    // was built with.
+                    const BlockType first_post = design_get_generation_block(DESIGN_TARGET_CORNER_POST, nation, 0);
+
+                    TEST_CHECK_S32(block, slice->insignia_block[slice_row]);
+                    TEST_CHECK(block >= first_post && block < first_post + DESIGN_GENERATION_CAPACITY);
+                    ++posts;
+                }
+                else if (slice->insignia_z[slice_row] == z)
                 {
                     has_insignia = true;
 
@@ -771,19 +925,28 @@ test_construction_develop(void)
                     TEST_CHECK(block >= BLOCK_TYPE_METAL1 && block <= BLOCK_TYPE_METAL5);
                 }
             }
-
-            // Nothing is built in the clear strip around a building.
-            const IBounds2 bounds = nation_get_plot_bounds(nation, row);
-
-            TEST_CHECK(slice->x[slice_row] >= bounds.min.x + CONSTRUCTION_PLOT_MARGIN && slice->x[slice_row] < bounds.max.x - CONSTRUCTION_PLOT_MARGIN);
-            TEST_CHECK(slice->y[slice_row] >= bounds.min.y + CONSTRUCTION_PLOT_MARGIN && slice->y[slice_row] < bounds.max.y - CONSTRUCTION_PLOT_MARGIN);
         }
 
-        TEST_CHECK(has_insignia);
-        TEST_CHECK_S32(ladders, structure->has_upper_room[row] ? 2 : 1);
+        // A hallway and the first room of a building always show the insignia; the other
+        // rooms only sometimes do.
+        int is_first = true;
 
-        upper_rooms += structure->has_upper_room[row];
+        for (s32 other = 0; other < row; ++other)
+        {
+            is_first = is_first && structure->cluster[other] != structure->cluster[row];
+        }
+
+        TEST_CHECK(has_insignia || (is_room && !is_first));
+        TEST_CHECK_S32(ladders, is_room ? 1 : 0);
     }
+
+    // The first rooms are laid out on the roof, and buildings grow upward from them.
+    TEST_CHECK(ground_rooms >= CONSTRUCTION_CORE_ROOMS);
+    TEST_CHECK(upper_rooms >= TEST_CONSTRUCTION_UPPER_ROOMS_MIN);
+
+    // Every finished room has its four corners of posts, a floor high.
+    TEST_CHECK_S32(posts, (ground_rooms + upper_rooms) * 4 * FLOOR_HEIGHT);
+    (void)hallways;
 
     // Saving a new design did not touch what was set before it, and later ones use it.
     TEST_CHECK(first_generation_cell != TABLE_ROW_NONE);
@@ -791,7 +954,7 @@ test_construction_develop(void)
     TEST_CHECK(saw_second_generation);
 
     TEST_CHECK(saw_upper_floor);
-    (void)upper_rooms;
+    TEST_CHECK(saw_high_floor);
 
 
     population_quit(&population);
@@ -938,15 +1101,16 @@ test_construction_judge_choice(void)
     population.nation_rule[nation] = RULE_SCAVENGE;
     population.judge_develop_steps[nation] = 0;
 
-    // Every plot built on and every building finished: nothing is left to do.
-    for (s32 plot = 0; plot < CONSTRUCTION_PLOT_COUNT; ++plot)
-    {
-        const s32 row = structure_table_insert(&population.structure, nation, 0);
+    // A nation that has found nowhere left to build, and has nothing under way, has
+    // nothing to do until it looks again.
+    TEST_CHECK(construction_nation_has_work(&population, nation));
 
-        TEST_CHECK(construction_nation_has_work(&population, nation));
+    const s32 row = structure_table_insert(&population.structure, nation, 0);
 
-        population.structure.is_complete[row] = 1;
-    }
+    population.nation_construction_wait[nation] = CONSTRUCTION_RETRY_STEPS;
+    TEST_CHECK(construction_nation_has_work(&population, nation));
+
+    population.structure.is_complete[row] = 1;
 
     TEST_CHECK(!construction_nation_has_work(&population, nation));
     TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_SCAVENGE);

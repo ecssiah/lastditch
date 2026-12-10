@@ -6,6 +6,8 @@
 
 #include "app/scavenge.h"
 
+#include "app/construction.h"
+
 #include "app/held_block.h"
 #include "app/navigation.h"
 #include "app/population.h"
@@ -313,9 +315,10 @@ scavenge_spot_is_reserved(const Population *population,
 // Function: scavenge_choose_stash
 // Purpose:  Decides where an agent in its yard places its held block. It
 //           looks first for a pile of the same block that it can see and that
-//           has room, backmost first, and joins it. If there is none it starts a
-//           pile on the backmost spot that is empty and that nobody else has
-//           chosen.
+//           has room, backmost first, and joins it, and then for any such pile in
+//           its yard, which it knows. If there is none it starts a
+//           pile on the backmost spot that is empty, that nobody else has chosen
+//           and that is not on a crossing between areas.
 // Params:   world      - the world to read
 //           population - population database
 //           row        - row of the agent in the task table
@@ -323,7 +326,8 @@ scavenge_spot_is_reserved(const Population *population,
 //           found_x    - receives the spot along X
 //           found_y    - receives the spot along Y
 // Returns:  false when there is nowhere to place the block.
-// Reads:    actor.held_block, actor.position, world.cell.block_type, population.tasks
+// Reads:    actor.held_block, actor.position, world.cell.block_type, world.link,
+//           population.tasks
 // Writes:   found_x, found_y
 // ----------------------------------------------------------------------------
 static int
@@ -340,8 +344,9 @@ scavenge_choose_stash(const World *world,
     const f32 actor_x = actor->position[AXIS_X][actor_row];
     const f32 actor_y = actor->position[AXIS_Y][actor_row];
 
-    // The first pass joins a pile; the second starts one.
-    for (s32 pass = 0; pass < 2; ++pass)
+    // The first pass joins a pile in sight, the second any pile of the block with
+    // room, so that piles fill before new ones are started; the third starts one.
+    for (s32 pass = 0; pass < 3; ++pass)
     {
         for (s32 spot = 0; spot < STASH_ROW_COUNT * STASH_COLUMN_COUNT; ++spot)
         {
@@ -354,18 +359,22 @@ scavenge_choose_stash(const World *world,
 
             int is_empty = !world_is_solid(world, x, y, ROOF_Z + 1);
 
-            if (pass == 0)
+            if (pass < 2)
             {
                 if (is_empty ||
                     world_get_block_type(world, x, y, ROOF_Z + 1) != held_block ||
                     scavenge_find_stash_height(world, x, y) < 0 ||
-                    !scavenge_line_of_sight(world, ROOF_FLOOR_NUMBER, actor_x, actor_y, x, y))
+                    (pass == 0 && !scavenge_line_of_sight(world, ROOF_FLOOR_NUMBER, actor_x, actor_y, x, y)))
                 {
                     continue;
                 }
             }
-            else if (!is_empty || scavenge_spot_is_reserved(population, row, x, y))
+            else if (!is_empty ||
+                     scavenge_spot_is_reserved(population, row, x, y) ||
+                     world_is_on_crossing(world, x, y, ROOF_FLOOR_NUMBER))
             {
+                // A new pile never stands where agents cross between areas, which it
+                // could cut off from one another.
                 continue;
             }
 
@@ -380,11 +389,47 @@ scavenge_choose_stash(const World *world,
 }
 
 // Documented in src/app/scavenge.h.
-void
-scavenge_append_stash_tasks(Population *population,
+int
+scavenge_yard_has_room(const World *world,
+                       const NationType nation,
+                       const BlockType block_type)
+{
+    for (s32 spot = 0; spot < STASH_ROW_COUNT * STASH_COLUMN_COUNT; ++spot)
+    {
+        s32 x;
+        s32 y;
+        scavenge_get_stash_spot(nation, spot, &x, &y);
+
+        if (!world_is_solid(world, x, y, ROOF_Z + 1))
+        {
+            if (!world_is_on_crossing(world, x, y, ROOF_FLOOR_NUMBER))
+            {
+                return true;
+            }
+        }
+        else if (block_type != BLOCK_TYPE_NONE &&
+                 world_get_block_type(world, x, y, ROOF_Z + 1) == block_type &&
+                 scavenge_find_stash_height(world, x, y) >= 0)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Documented in src/app/scavenge.h.
+int
+scavenge_append_stash_tasks(const World *world,
+                            Population *population,
                             const s32 row,
                             const s32 actor_row)
 {
+    if (!scavenge_yard_has_room(world, population->actor.nation_type[actor_row], population->actor.held_block[actor_row]))
+    {
+        return false;
+    }
+
     const IBounds2 entrance = nation_get_layout_bounds(
         population->actor.nation_type[actor_row],
         YARD_ENTRANCE_DEPTH,
@@ -395,6 +440,8 @@ scavenge_append_stash_tasks(Population *population,
 
     task_table_append(&population->tasks, row, TASK_TYPE_WALK, entrance.min.x, entrance.min.y, ROOF_FLOOR_NUMBER, 0);
     task_table_append(&population->tasks, row, TASK_TYPE_STASH_BLOCK, 0, 0, ROOF_FLOOR_NUMBER, 0);
+
+    return true;
 }
 
 // Documented in src/app/scavenge.h.
@@ -406,9 +453,18 @@ scavenge_plan(World *world,
 {
     const s32 actor_floor = world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row]));
 
+    // Plating left over from building goes back to the nation's.
+    construction_return_load(population, row, actor_row);
+
     if (population->actor.held_block[actor_row] != BLOCK_TYPE_NONE)
     {
-        scavenge_append_stash_tasks(population, row, actor_row);
+        // With its hands full and no room at home, an agent waits for room rather
+        // than fetch more.
+        if (!scavenge_append_stash_tasks(world, population, row, actor_row))
+        {
+            task_table_append(&population->tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, STASH_WAIT_STEPS);
+        }
+
         return;
     }
 
@@ -714,6 +770,13 @@ scavenge_update_stash(World *world,
         }
         else
         {
+            // A full yard will not make room by being looked at: the agent keeps
+            // its block and gets on with something else.
+            if (!scavenge_yard_has_room(world, actor->nation_type[actor_row], actor->held_block[actor_row]))
+            {
+                return TASK_STATUS_FAILED;
+            }
+
             tasks->counter[offset] = SCAVENGE_SCAN_STEPS;
         }
 

@@ -181,30 +181,19 @@ int culture_begin_generation(Culture *culture,
                              NationType nation_type);
 
 // ----------------------------------------------------------------------------
-// Function: culture_get_insignia_block
-// Purpose:  Finds the block a nation sets into what it builds now: the generation of
-//           its insignia in use.
+// Function: culture_get_pattern_block
+// Purpose:  Finds the block a nation builds one of its patterns into now: the
+//           generation of its insignia or its corner post in use.
 // Params:   culture     - culture to read
+//           target      - DESIGN_TARGET_INSIGNIA or DESIGN_TARGET_CORNER_POST
 //           nation_type - nation to query
-// Returns:  The block.
+// Returns:  The block of the generation.
 // Reads:    culture.generation
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-BlockType culture_get_insignia_block(const Culture *culture,
-                                     NationType nation_type);
-
-// ----------------------------------------------------------------------------
-// Function: culture_get_insignia_face_type
-// Purpose:  Finds the face type that shows a nation's insignia: the block face whose
-//           texture is the nation's insignia pattern.
-// Params:   nation_type - nation to query
-// Returns:  FACE_TYPE_INSIGNIA_<nation>.
-// Reads:    arguments only
-// Writes:   nothing
-// Notes:    The insignia face types are listed in face_types.def in NationType
-//           order.
-// ----------------------------------------------------------------------------
-FaceType culture_get_insignia_face_type(NationType nation_type);
+BlockType culture_get_pattern_block(const Culture *culture,
+                                    DesignTarget target,
+                                    NationType nation_type);
 
 // ----------------------------------------------------------------------------
 // Function: culture_get_insignia_block_type

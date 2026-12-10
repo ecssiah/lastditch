@@ -20,11 +20,16 @@
 // ----------------------------------------------------------------------------
 typedef enum LogLevel
 {
-    LOG_LEVEL_TRACE,                // Fine-grained diagnostic output.
-    LOG_LEVEL_INFO,                 // Normal progress messages.
-    LOG_LEVEL_WARN,                 // Something unexpected but recoverable.
-    LOG_LEVEL_ERROR,                // An operation failed.
-    LOG_LEVEL_FATAL                 // Unrecoverable; the process exits after logging.
+    // Fine-grained diagnostic output.
+    LOG_LEVEL_TRACE,
+    // Normal progress messages.
+    LOG_LEVEL_INFO,
+    // Something unexpected but recoverable.
+    LOG_LEVEL_WARN,
+    // An operation failed.
+    LOG_LEVEL_ERROR,
+    // Unrecoverable; the process exits after logging.
+    LOG_LEVEL_FATAL
 } LogLevel;
 
 // ----------------------------------------------------------------------------

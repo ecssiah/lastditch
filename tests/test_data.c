@@ -1279,6 +1279,27 @@ test_data_culture(void)
 
     TEST_CHECK_S32(DESIGN_TARGET_TABLE[DESIGN_TARGET_JUDGE_CROWN].kind, DESIGN_KIND_VOXEL);
     TEST_CHECK_S32(DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].kind, DESIGN_KIND_PATTERN);
+
+    // The corner post is a pattern of its own, with generations of its own blocks and
+    // faces, apart from the insignia's, each nation's together.
+    TEST_CHECK_S32(DESIGN_TARGET_TABLE[DESIGN_TARGET_CORNER_POST].kind, DESIGN_KIND_PATTERN);
+    TEST_CHECK(DESIGN_TARGET_TABLE[DESIGN_TARGET_CORNER_POST].slot != DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].slot);
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        for (s32 generation = 0; generation < DESIGN_GENERATION_CAPACITY; ++generation)
+        {
+            const BlockType post = design_get_generation_block(DESIGN_TARGET_CORNER_POST, (NationType)nation, generation);
+            const BlockType insignia = design_get_generation_block(DESIGN_TARGET_INSIGNIA, (NationType)nation, generation);
+
+            TEST_CHECK(post != insignia);
+            TEST_CHECK_S32(insignia, design_get_generation_block(DESIGN_TARGET_INSIGNIA, (NationType)nation, generation));
+            TEST_CHECK_S32(post, BLOCK_TYPE_CORNER_POST_BEAR_G01 + nation * DESIGN_GENERATION_CAPACITY + generation);
+            TEST_CHECK_S32(design_get_generation_face(DESIGN_TARGET_CORNER_POST, (NationType)nation, generation), FACE_TYPE_CORNER_POST_BEAR_G01 + nation * DESIGN_GENERATION_CAPACITY + generation);
+        }
+
+        TEST_CHECK_S32(design_get_pattern_face(DESIGN_TARGET_CORNER_POST, (NationType)nation), FACE_TYPE_CORNER_POST_BEAR + nation);
+    }
     TEST_CHECK_S32(PATTERN_DESIGN_SIZE, FACE_TEXTURE_SIZE);
 
     for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
@@ -1296,7 +1317,7 @@ test_data_culture(void)
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         char name[64];
-        const FaceType face_type = culture_get_insignia_face_type((NationType)nation);
+        const FaceType face_type = design_get_pattern_face(DESIGN_TARGET_INSIGNIA, (NationType)nation);
         const BlockType block_type = culture_get_insignia_block_type((NationType)nation);
 
         snprintf(name, sizeof(name), "insignia_%s", NATION_TYPE_NAME[nation]);

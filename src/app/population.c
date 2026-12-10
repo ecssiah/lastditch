@@ -298,7 +298,8 @@ population_init(Population *population)
         population->nation_scavenge_floor[row] = is_ai ? JUDGE_TEMPERAMENT_TABLE[row].first_floor : ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
         population->nation_rations[row] = NATION_RATIONS_START;
         population->nation_water[row] = NATION_WATER_START;
-        population->nation_insignia_block[row] = design_get_insignia_generation_block((NationType)row, 0);
+        population->nation_insignia_block[row] = design_get_generation_block(DESIGN_TARGET_INSIGNIA, (NationType)row, 0);
+        population->nation_corner_post_block[row] = design_get_generation_block(DESIGN_TARGET_CORNER_POST, (NationType)row, 0);
     }
 
     LOG_INFO("POPULATION INIT");

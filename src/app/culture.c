@@ -233,17 +233,11 @@ culture_begin_generation(Culture *culture,
 
 // Documented in src/app/culture.h.
 BlockType
-culture_get_insignia_block(const Culture *culture,
-                           const NationType nation_type)
+culture_get_pattern_block(const Culture *culture,
+                          const DesignTarget target,
+                          const NationType nation_type)
 {
-    return design_get_insignia_generation_block(nation_type, culture->generation[DESIGN_TARGET_INSIGNIA][nation_type]);
-}
-
-// Documented in src/app/culture.h.
-FaceType
-culture_get_insignia_face_type(const NationType nation_type)
-{
-    return (FaceType)(FACE_TYPE_INSIGNIA_BEAR + nation_type);
+    return design_get_generation_block(target, nation_type, culture->generation[target][nation_type]);
 }
 
 // Documented in src/app/culture.h.

@@ -19,6 +19,7 @@
 #include "app/menu.h"
 #include "app/rule.h"
 #include "app/screen.h"
+#include "app/skyline.h"
 
 // ----------------------------------------------------------------------------
 // Constants: recorded presentation values
@@ -32,7 +33,8 @@
 #define TEST_DEBUG_LINE_COUNT 187956
 // Vertices of assets/model/actor.obj.
 #define TEST_MODEL_VERTEX_COUNT 228
-#define TEST_PATH_SIZE 1100                 // Size of the buffers that hold asset paths.
+// Size of the buffers that hold asset paths.
+#define TEST_PATH_SIZE 1100
 
 // ----------------------------------------------------------------------------
 // Function: test_presentation_press
@@ -144,7 +146,31 @@ test_presentation_menu(void)
     TEST_CHECK_S32(MENU_PAGE_DESIGN, 2);
     TEST_CHECK_S32(MENU_PAGE_SYSTEM, MENU_PAGE_COUNT - 1);
     TEST_CHECK_S32(MENU_PAGE_TABLE[MENU_PAGE_DESIGN].button, BUTTON_TYPE_3);
-    TEST_CHECK_S32(MENU_PAGE_TABLE[MENU_PAGE_SYSTEM].button, BUTTON_TYPE_4);
+    TEST_CHECK_S32(MENU_PAGE_TABLE[MENU_PAGE_TIME].button, BUTTON_TYPE_4);
+    TEST_CHECK_S32(MENU_PAGE_TABLE[MENU_PAGE_SYSTEM].button, BUTTON_TYPE_5);
+    TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_TIME].name, "Time") == 0);
+
+    // Every target button of the Time page moves a field, and pairs go both ways.
+    s32 time_field_button_count = 0;
+    s32 fast_forward_button_count = 0;
+
+    for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
+    {
+        s32 change = 0;
+        const FastForwardField field = menu_get_target_change(MENU_BUTTON_TABLE[button].action, &change);
+
+        if (field != FAST_FORWARD_FIELD_COUNT)
+        {
+            TEST_CHECK_S32(MENU_BUTTON_TABLE[button].page, MENU_PAGE_TIME);
+            TEST_CHECK(change == (MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_LEFT ? -1 : 1));
+            ++time_field_button_count;
+        }
+
+        fast_forward_button_count += MENU_BUTTON_TABLE[button].action == MENU_ACTION_FAST_FORWARD;
+    }
+
+    TEST_CHECK_S32(time_field_button_count, 2 * FAST_FORWARD_FIELD_COUNT);
+    TEST_CHECK_S32(fast_forward_button_count, 1);
 
     // The Design page opens every design, each from one button.
     for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
@@ -638,6 +664,227 @@ test_presentation_debug(const World *world)
 
     TEST_CHECK(debug.line.vertex == NULL);
     TEST_CHECK_S32(debug.line.row_count, 0);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_time
+// Purpose:  Checks what is drawn of time: the Time page shows the date now, each
+//           field of the target and the whole target, and a fast forward run
+//           shows its status alone on the screen.
+// Params:   none
+// Returns:  nothing
+// Reads:    screen_update, screen_update_fast_forward
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_time(void)
+{
+    static Screen screen;
+    static Population population;
+    Control control;
+    Menu menu;
+    Clock clock;
+    FastForward fast_forward;
+
+    memset(&screen, 0, sizeof(screen));
+    memset(&population, 0, sizeof(population));
+    memset(&control, 0, sizeof(control));
+    menu_init(&menu);
+    clock_init(&clock);
+    fast_forward_init(&fast_forward, &clock);
+
+    menu.is_open = true;
+    menu.page = MENU_PAGE_TIME;
+    screen.clock = &clock;
+    screen.fast_forward = &fast_forward;
+
+    screen_update(&screen, &control, &menu, &population, 1600.0f, 1000.0f, NULL, NULL);
+
+    int has_now = false;
+    int has_target = false;
+    int has_year = false;
+    int has_hour = false;
+
+    for (s32 row = 0; row < screen.label.row_count; ++row)
+    {
+        has_now = has_now || strcmp(screen.label.text[row], "Now: Week Day 1, Day 1 of Month 1, Year 1, 07:00") == 0;
+        has_target = has_target || strcmp(screen.label.text[row], "Target: Week Day 2, Day 2 of Month 1, Year 1, 07:00") == 0;
+        has_year = has_year || strcmp(screen.label.text[row], "Year 1") == 0;
+        has_hour = has_hour || strcmp(screen.label.text[row], "07:00") == 0;
+    }
+
+    TEST_CHECK(has_now);
+    TEST_CHECK(has_target);
+    TEST_CHECK(has_year);
+    TEST_CHECK(has_hour);
+
+    TEST_CHECK(fast_forward_start(&fast_forward, &clock));
+    screen_update_fast_forward(&screen, &fast_forward, &clock, 1600.0f, 1000.0f);
+
+    TEST_CHECK_S32(screen.label.row_count, FAST_FORWARD_STATUS_LINE_COUNT);
+    TEST_CHECK_S32(screen.panel.row_count, 0);
+    TEST_CHECK(strcmp(screen.label.text[0], "Fast forward") == 0);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_skyline
+// Purpose:  Checks the skyline: the towers around the tower stand clear of it,
+//           of one another and of the streets the ships fly along, rise far
+//           above the roof and fall far below it, and the base of the tower
+//           stands under it alone. Also checks that the mesh of every box faces
+//           out, so that back-face culling keeps the sides that are seen.
+// Params:   none
+// Returns:  nothing
+// Reads:    skyline_get_box, mesh_build_skyline
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_skyline(void)
+{
+    // Half the length of a ship, which it never exceeds along any axis whichever way it
+    // faces.
+    const f32 ship_reach = 8.0f;
+    const f32 tower_min = WORLD_CENTER_F32 - (f32)(TOWER_SIZE / 2);
+    const f32 tower_max = WORLD_CENTER_F32 + (f32)(TOWER_SIZE / 2);
+    const f32 dock = (f32)(TOWER_SIZE / 2 + SHIP_DOCK_DEPTH);
+
+    Vec3 min[SKYLINE_BOX_COUNT];
+    Vec3 max[SKYLINE_BOX_COUNT];
+
+    for (s32 box = 0; box < SKYLINE_BOX_COUNT; ++box)
+    {
+        Color tone;
+        skyline_get_box(box, &min[box], &max[box], &tone);
+
+        TEST_CHECK(min[box].x < max[box].x && min[box].y < max[box].y && min[box].z < max[box].z);
+        TEST_CHECK(min[box].z <= (f32)SKYLINE_BOTTOM_Z);
+    }
+
+    const s32 base = SKYLINE_BOX_COUNT - 1;
+
+    TEST_CHECK_F32(min[base].x, tower_min, EPSILON);
+    TEST_CHECK_F32(max[base].x, tower_max, EPSILON);
+    TEST_CHECK_F32(min[base].y, tower_min, EPSILON);
+    TEST_CHECK_F32(max[base].y, tower_max, EPSILON);
+    TEST_CHECK(max[base].z <= 0.0f);
+
+    for (s32 box = 0; box < SKYLINE_TOWER_COUNT; ++box)
+    {
+        const Vec3 center = vec3_scale(0.5f, vec3_add(min[box], max[box]));
+        const f32 offset_x = center.x - WORLD_CENTER_F32;
+        const f32 offset_y = center.y - WORLD_CENTER_F32;
+        const f32 street_x = f32_max(tower_min - max[box].x, min[box].x - tower_max);
+        const f32 street_y = f32_max(tower_min - max[box].y, min[box].y - tower_max);
+
+        // Every tower rises hundreds of cells above the roof.
+        TEST_CHECK(max[box].z >= (f32)ROOF_Z + 300.0f);
+
+        // It stands a street away from the tower, at the least.
+        TEST_CHECK(f32_max(street_x, street_y) >= (f32)SKYLINE_STREET_WIDTH - EPSILON);
+
+        for (s32 other = 0; other < SKYLINE_TOWER_COUNT; ++other)
+        {
+            if (other == box)
+            {
+                continue;
+            }
+
+            const f32 gap_x = f32_max(min[other].x - max[box].x, min[box].x - max[other].x);
+            const f32 gap_y = f32_max(min[other].y - max[box].y, min[box].y - max[other].y);
+
+            // Towers next to one another have a street between them.
+            TEST_CHECK(f32_max(gap_x, gap_y) >= (f32)SKYLINE_STREET_WIDTH - EPSILON);
+        }
+
+        // No tower reaches into the strip along any side of the tower that a ship flies
+        // down, for the whole length of the street.
+        for (s32 side = -1; side <= 1; side += 2)
+        {
+            const f32 strip_min = WORLD_CENTER_F32 + (f32)side * dock - ship_reach;
+            const f32 strip_max = WORLD_CENTER_F32 + (f32)side * dock + ship_reach;
+
+            TEST_CHECK(max[box].x <= strip_min || min[box].x >= strip_max);
+            TEST_CHECK(max[box].y <= strip_min || min[box].y >= strip_max);
+        }
+
+        // The towers stand on the eight squares around the tower, one on each.
+        TEST_CHECK(f32_abs(offset_x) > 1.0f || f32_abs(offset_y) > 1.0f);
+    }
+
+    static SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT];
+    mesh_build_skyline(vertex);
+
+    s32 outward_count = 0;
+
+    for (s32 triangle = 0; triangle < MESH_SKYLINE_VERTEX_COUNT / 3; ++triangle)
+    {
+        const SkylineVertex *corner = &vertex[triangle * 3];
+        const Vec3 a = vec3_make(corner[0].position[0], corner[0].position[1], corner[0].position[2]);
+        const Vec3 b = vec3_make(corner[1].position[0], corner[1].position[1], corner[1].position[2]);
+        const Vec3 c = vec3_make(corner[2].position[0], corner[2].position[1], corner[2].position[2]);
+        const Vec3 normal = vec3_make(corner[0].normal[0], corner[0].normal[1], corner[0].normal[2]);
+        const Vec3 winding = vec3_cross(vec3_subtract(b, a), vec3_subtract(c, a));
+
+        // Counter-clockwise as seen from outside: the winding points along the normal.
+        if (vec3_dot(winding, normal) > 0.0f && normal.z > -0.5f)
+        {
+            ++outward_count;
+        }
+    }
+
+    TEST_CHECK_S32(outward_count, MESH_SKYLINE_VERTEX_COUNT / 3);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_clouds
+// Purpose:  Checks the cloud texture: it is gray and opaque, spans most of the
+//           range from shadow to light, and tiles without a seam.
+// Params:   none
+// Returns:  nothing
+// Reads:    mesh_build_cloud_texels
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_clouds(void)
+{
+    static u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_SIZE * 4];
+    mesh_build_cloud_texels(texels);
+
+    const s32 last = MESH_CLOUD_TEXTURE_SIZE - 1;
+    s32 lowest = 255;
+    s32 highest = 0;
+    s32 gray_count = 0;
+    s32 seam_step_max = 0;
+
+    for (s32 y = 0; y < MESH_CLOUD_TEXTURE_SIZE; ++y)
+    {
+        for (s32 x = 0; x < MESH_CLOUD_TEXTURE_SIZE; ++x)
+        {
+            const u8 *texel = &texels[(y * MESH_CLOUD_TEXTURE_SIZE + x) * 4];
+
+            if (texel[0] == texel[1] && texel[1] == texel[2] && texel[3] == 255)
+            {
+                ++gray_count;
+            }
+
+            lowest = texel[0] < lowest ? texel[0] : lowest;
+            highest = texel[0] > highest ? texel[0] : highest;
+        }
+    }
+
+    // Across the edges, neighbours differ no more than neighbours inside do.
+    for (s32 index = 0; index < MESH_CLOUD_TEXTURE_SIZE; ++index)
+    {
+        const s32 across_x = texels[(index * MESH_CLOUD_TEXTURE_SIZE + last) * 4] - texels[(index * MESH_CLOUD_TEXTURE_SIZE) * 4];
+        const s32 across_y = texels[(last * MESH_CLOUD_TEXTURE_SIZE + index) * 4] - texels[index * 4];
+        const s32 step = s32_max(across_x < 0 ? -across_x : across_x, across_y < 0 ? -across_y : across_y);
+
+        seam_step_max = s32_max(seam_step_max, step);
+    }
+
+    TEST_CHECK_S32(gray_count, MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_SIZE);
+    TEST_CHECK(highest - lowest >= 160);
+    TEST_CHECK(seam_step_max <= 24);
 }
 
 // ----------------------------------------------------------------------------
@@ -1297,12 +1544,22 @@ test_presentation_debug_toggle(void)
     debug_run_command(&debug, "fly");
     TEST_CHECK(strcmp(debug.reply, "Unknown command: fly") == 0);
 
+    // The time command asks for a time of day, which waits for the application.
+    TEST_CHECK(debug.time_request < 0.0f);
+    debug_run_command(&debug, "time 0.7");
+    TEST_CHECK_F32(debug.time_request, 0.7f, 1e-6f);
+    debug.time_request = -1.0f;
+    debug_run_command(&debug, "time 1.5");
+    TEST_CHECK(debug.time_request < 0.0f);
+    debug_run_command(&debug, "time dusk");
+    TEST_CHECK(debug.time_request < 0.0f);
+
     debug_run_command(&debug, "help");
-    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, help") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, time <share>, help") == 0);
 
     // An empty command leaves the last answer.
     debug_run_command(&debug, "   ");
-    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, help") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, time <share>, help") == 0);
 
     // The lines of the areas are drawn only with their option on.
     TEST_CHECK_S32(debug_get_first_line_row(&debug), 0);
@@ -2641,6 +2898,9 @@ test_presentation_run(void)
     test_presentation_block_mesh();
     test_presentation_debug(world);
     test_presentation_mesh_block();
+    test_presentation_skyline();
+    test_presentation_time();
+    test_presentation_clouds();
     test_presentation_mesh_world(world);
     test_presentation_model();
     test_presentation_voxel_design_mesh();

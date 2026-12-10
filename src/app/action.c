@@ -21,6 +21,7 @@ const WorkRecord WORK_TABLE[WORK_COUNT] =
 {
     // frequency, phase, system
     { JUDGE_DECISION_STEPS, 0, work_judges },
+    { 1, 0, work_clock },
     { 1, 0, work_messages },
     { 1, 0, work_ships },
     { 1, 0, work_needs },
@@ -37,6 +38,16 @@ work_judges(World *world,
             Population *population)
 {
     judge_update(world, population, JUDGE_DECISION_STEPS);
+}
+
+// Documented in src/app/action.h.
+void
+work_clock(World *world,
+           Population *population)
+{
+    (void)population;
+
+    clock_advance(&world->clock);
 }
 
 // Documented in src/app/action.h.

@@ -19,8 +19,8 @@
 
 // ----------------------------------------------------------------------------
 // Function: rule_plan_rest
-// Purpose:  What Rest asks of an agent with no tasks: put away the block it holds
-//           and the provisions it carries, or else consume what it wants from the
+// Purpose:  What Rest asks of an agent with no tasks: put away the block it holds,
+//           if there is room for it at home, and the provisions it carries, or else consume what it wants from the
 //           storage block, or else get home and wander around there, pausing after
 //           each leg. An agent away from home walks straight back. One already close
 //           by looks ahead for somewhere to walk, as a search does, staying within
@@ -47,9 +47,13 @@ rule_plan_rest(World *world,
     const s32 y = (s32)f32_floor(actor->position[AXIS_Y][actor_row]);
     const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
 
-    if (actor->held_block[actor_row] != BLOCK_TYPE_NONE)
+    // Plating left over from building goes back to the nation's.
+    construction_return_load(population, row, actor_row);
+
+    // A block with no room for it at home stays in hand while the agent rests and
+    // eats.
+    if (actor->held_block[actor_row] != BLOCK_TYPE_NONE && scavenge_append_stash_tasks(world, population, row, actor_row))
     {
-        scavenge_append_stash_tasks(population, row, actor_row);
         return;
     }
 

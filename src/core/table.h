@@ -18,9 +18,12 @@
 // Purpose:   Reserved values shared by every table. Keys and row numbers are
 //            never negative, so -1 can mark "no such key" and "no such row".
 // ----------------------------------------------------------------------------
-#define TABLE_KEY_NONE (-1)         // Key value that refers to no row.
-#define TABLE_ROW_NONE (-1)         // Row number returned by failed lookups.
-#define TABLE_CAPACITY_MIN 16       // Smallest capacity a growing table takes.
+// Key value that refers to no row.
+#define TABLE_KEY_NONE (-1)
+// Row number returned by failed lookups.
+#define TABLE_ROW_NONE (-1)
+// Smallest capacity a growing table takes.
+#define TABLE_CAPACITY_MIN 16
 
 // ----------------------------------------------------------------------------
 // Value:   Sequence
@@ -30,7 +33,8 @@
 // ----------------------------------------------------------------------------
 typedef struct Sequence
 {
-    s32 next_value;                 // Key the next call to sequence_next returns.
+    // Key the next call to sequence_next returns.
+    s32 next_value;
 } Sequence;
 
 // ----------------------------------------------------------------------------

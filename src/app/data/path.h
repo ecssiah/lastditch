@@ -18,8 +18,10 @@
 //            stay far below both limits; a longer route is reported as
 //            unreachable.
 // ----------------------------------------------------------------------------
-#define PATH_CORRIDOR_CAPACITY 128      // Links one route can pass through.
-#define PATH_WAYPOINT_CAPACITY 192      // Waypoints one route can hold.
+// Links one route can pass through.
+#define PATH_CORRIDOR_CAPACITY 128
+// Waypoints one route can hold.
+#define PATH_WAYPOINT_CAPACITY 192
 
 // ----------------------------------------------------------------------------
 // Enum:    PathStatus
@@ -27,10 +29,14 @@
 // ----------------------------------------------------------------------------
 typedef enum PathStatus
 {
-    PATH_STATUS_IDLE,               // No route: never requested, or the goal was reached.
-    PATH_STATUS_PENDING,            // Requested; waiting for its search.
-    PATH_STATUS_UNREACHABLE,        // The goal could not be reached.
-    PATH_STATUS_READY               // A route was found and is being walked.
+    // No route: never requested, or the goal was reached.
+    PATH_STATUS_IDLE,
+    // Requested; waiting for its search.
+    PATH_STATUS_PENDING,
+    // The goal could not be reached.
+    PATH_STATUS_UNREACHABLE,
+    // A route was found and is being walked.
+    PATH_STATUS_READY
 } PathStatus;
 
 // ----------------------------------------------------------------------------
@@ -39,8 +45,10 @@ typedef enum PathStatus
 // ----------------------------------------------------------------------------
 typedef enum PathStage
 {
-    PATH_STAGE_WALK,                // Walking to the next waypoint.
-    PATH_STAGE_CLIMB                // Being moved along a vertical link to the next floor.
+    // Walking to the next waypoint.
+    PATH_STAGE_WALK,
+    // Being moved along a vertical link to the next floor.
+    PATH_STAGE_CLIMB
 } PathStage;
 
 // ----------------------------------------------------------------------------
@@ -49,8 +57,10 @@ typedef enum PathStage
 // ----------------------------------------------------------------------------
 typedef enum WaypointKind
 {
-    WAYPOINT_KIND_WALK,             // Walked to in a straight line on the current floor.
-    WAYPOINT_KIND_CLIMB             // The same column on the next floor, reached along a vertical link.
+    // Walked to in a straight line on the current floor.
+    WAYPOINT_KIND_WALK,
+    // The same column on the next floor, reached along a vertical link.
+    WAYPOINT_KIND_CLIMB
 } WaypointKind;
 
 // ----------------------------------------------------------------------------
@@ -72,31 +82,56 @@ typedef enum WaypointKind
 // ----------------------------------------------------------------------------
 typedef struct PathTable
 {
-    s32 row_count;                  // Number of rows stored.
-    s32 row_capacity;               // Number of rows the columns can hold.
-    s32 *actor_id;                  // [PK] [FK -> ActorTable.actor_id] Actor following the route.
-    u8 *status;                     // PathStatus of the route.
-    u8 *stage;                      // PathStage of the actor along the route.
-    s32 *goal_x;                    // Goal cell along X.
-    s32 *goal_y;                    // Goal cell along Y.
-    s32 *goal_floor;                // Floor of the goal cell.
-    s32 *corridor_count;            // Links in the corridor.
-    s32 *corridor_link_id;          // [FK -> LinkTable.link_id] Links the route passes, in order.
-    s32 *corridor_area_id;          // [FK -> AreaTable.area_id] Area entered by passing each link.
-    s32 *waypoint_count;            // Waypoints of the route.
-    s32 *waypoint_index;            // Position in the route of the next waypoint.
-    f32 *waypoint[2];               // Waypoints of the route, one column per axis: X, Y.
-    s32 *waypoint_floor;            // Floor of each waypoint.
-    u8 *waypoint_kind;              // WaypointKind of each waypoint.
-    s32 *climb_step;                // Simulation steps spent on the current floor change.
-    s32 *climb_step_count;          // Simulation steps the current floor change takes.
-    s32 *climb_from_floor;          // Floor the current floor change starts on.
-    s32 *climb_to_floor;            // Floor the current floor change ends on.
-    s32 *stuck_step;                // Simulation steps since progress was last measured.
-    f32 *stuck_position[2];         // Position at the last progress measurement, one column per axis: X, Y.
-    s32 *replan_count;              // Searches repeated for this request because the actor got stuck.
-    s32 finished_count;             // Routes completed since the table was created.
-    s32 failed_count;               // Routes given up since the table was created.
+    // Number of rows stored.
+    s32 row_count;
+    // Number of rows the columns can hold.
+    s32 row_capacity;
+    // [PK] [FK -> ActorTable.actor_id] Actor following the route.
+    s32 *actor_id;
+    // PathStatus of the route.
+    u8 *status;
+    // PathStage of the actor along the route.
+    u8 *stage;
+    // Goal cell along X.
+    s32 *goal_x;
+    // Goal cell along Y.
+    s32 *goal_y;
+    // Floor of the goal cell.
+    s32 *goal_floor;
+    // Links in the corridor.
+    s32 *corridor_count;
+    // [FK -> LinkTable.link_id] Links the route passes, in order.
+    s32 *corridor_link_id;
+    // [FK -> AreaTable.area_id] Area entered by passing each link.
+    s32 *corridor_area_id;
+    // Waypoints of the route.
+    s32 *waypoint_count;
+    // Position in the route of the next waypoint.
+    s32 *waypoint_index;
+    // Waypoints of the route, one column per axis: X, Y.
+    f32 *waypoint[2];
+    // Floor of each waypoint.
+    s32 *waypoint_floor;
+    // WaypointKind of each waypoint.
+    u8 *waypoint_kind;
+    // Simulation steps spent on the current floor change.
+    s32 *climb_step;
+    // Simulation steps the current floor change takes.
+    s32 *climb_step_count;
+    // Floor the current floor change starts on.
+    s32 *climb_from_floor;
+    // Floor the current floor change ends on.
+    s32 *climb_to_floor;
+    // Simulation steps since progress was last measured.
+    s32 *stuck_step;
+    // Position at the last progress measurement, one column per axis: X, Y.
+    f32 *stuck_position[2];
+    // Searches repeated for this request because the actor got stuck.
+    s32 *replan_count;
+    // Routes completed since the table was created.
+    s32 finished_count;
+    // Routes given up since the table was created.
+    s32 failed_count;
 } PathTable;
 
 // ----------------------------------------------------------------------------
@@ -108,29 +143,52 @@ typedef struct PathTable
 // ----------------------------------------------------------------------------
 typedef struct NavigationSearch
 {
-    u32 area_revision;              // AreaTable.revision the link states were built from.
-    u32 link_revision;              // LinkTable.revision the link states were built from.
-    s32 state_count;                // Directed link states; the goal is state number state_count.
-    s32 state_capacity;             // Number of entries the state arrays can hold.
-    f32 *state_x;                   // [derived] Middle of the state's link along X.
-    f32 *state_y;                   // [derived] Middle of the state's link along Y.
-    s32 *state_area_row;            // [derived] Row of the area the state's link leads into.
-    f32 *state_g;                   // Best cost found to the state in this search.
-    s32 *state_parent;              // Previous state on the best route, or -1.
-    u32 *state_stamp;               // Search in which state_g and state_parent were written.
-    u32 state_stamp_value;          // Stamp of the current corridor search.
-    s32 heap_count;                 // Entries in the priority queue.
-    s32 heap_capacity;              // Number of entries the queue can hold.
-    f32 *heap_key;                  // Priority of each entry: estimated total cost.
-    f32 *heap_g;                    // Cost of each entry when pushed; a stale entry is skipped.
-    s32 *heap_id;                   // State or cell of each entry.
-    s32 work_count;                 // Line samples and grid cells visited for the current request.
-    s32 *grid_g;                    // Best step count to a cell column in this search.
-    s32 *grid_parent;               // Previous cell column on the best route, or -1.
-    u32 *grid_stamp;                // Search in which grid_g and grid_parent were written.
-    u32 grid_stamp_value;           // Stamp of the current detour search.
-    s32 *grid_route;                // Cell columns of the route found by a detour search.
-    s32 cursor;                     // Path row at which the next scan for pending requests starts.
+    // AreaTable.revision the link states were built from.
+    u32 area_revision;
+    // LinkTable.revision the link states were built from.
+    u32 link_revision;
+    // Directed link states; the goal is state number state_count.
+    s32 state_count;
+    // Number of entries the state arrays can hold.
+    s32 state_capacity;
+    // [derived] Middle of the state's link along X.
+    f32 *state_x;
+    // [derived] Middle of the state's link along Y.
+    f32 *state_y;
+    // [derived] Row of the area the state's link leads into.
+    s32 *state_area_row;
+    // Best cost found to the state in this search.
+    f32 *state_g;
+    // Previous state on the best route, or -1.
+    s32 *state_parent;
+    // Search in which state_g and state_parent were written.
+    u32 *state_stamp;
+    // Stamp of the current corridor search.
+    u32 state_stamp_value;
+    // Entries in the priority queue.
+    s32 heap_count;
+    // Number of entries the queue can hold.
+    s32 heap_capacity;
+    // Priority of each entry: estimated total cost.
+    f32 *heap_key;
+    // Cost of each entry when pushed; a stale entry is skipped.
+    f32 *heap_g;
+    // State or cell of each entry.
+    s32 *heap_id;
+    // Line samples and grid cells visited for the current request.
+    s32 work_count;
+    // Best step count to a cell column in this search.
+    s32 *grid_g;
+    // Previous cell column on the best route, or -1.
+    s32 *grid_parent;
+    // Search in which grid_g and grid_parent were written.
+    u32 *grid_stamp;
+    // Stamp of the current detour search.
+    u32 grid_stamp_value;
+    // Cell columns of the route found by a detour search.
+    s32 *grid_route;
+    // Path row at which the next scan for pending requests starts.
+    s32 cursor;
 } NavigationSearch;
 
 // ----------------------------------------------------------------------------

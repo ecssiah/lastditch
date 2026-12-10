@@ -12,6 +12,7 @@
 #include "app/control.h"
 #include "app/debug.h"
 #include "app/editor.h"
+#include "app/fast_forward.h"
 #include "app/menu.h"
 #include "core/color.h"
 #include "core/types.h"
@@ -23,7 +24,8 @@
 // ----------------------------------------------------------------------------
 // Most labels on screen at once.
 #define SCREEN_LABEL_CAPACITY 56
-#define SCREEN_LABEL_TEXT_CAPACITY 96       // Longest label text, with terminator.
+// Longest label text, with terminator.
+#define SCREEN_LABEL_TEXT_CAPACITY 96
 // Most panels on screen at once: the design editor has one for each swatch and for
 // each band of its color picker.
 #define SCREEN_PANEL_CAPACITY 96
@@ -40,10 +42,14 @@
 // ----------------------------------------------------------------------------
 typedef struct ScreenLabelTable
 {
-    s32 row_count;                                                      // Number of labels this frame.
-    char text[SCREEN_LABEL_CAPACITY][SCREEN_LABEL_TEXT_CAPACITY];       // Label text, null-terminated UTF-8.
-    f32 x[SCREEN_LABEL_CAPACITY];                                       // Left edge of the label, in screen pixels.
-    f32 y[SCREEN_LABEL_CAPACITY];                                       // Top edge of the label, in screen pixels.
+    // Number of labels this frame.
+    s32 row_count;
+    // Label text, null-terminated UTF-8.
+    char text[SCREEN_LABEL_CAPACITY][SCREEN_LABEL_TEXT_CAPACITY];
+    // Left edge of the label, in screen pixels.
+    f32 x[SCREEN_LABEL_CAPACITY];
+    // Top edge of the label, in screen pixels.
+    f32 y[SCREEN_LABEL_CAPACITY];
     // Non-zero when x is the right edge of the label rather than its left.
     u8 is_right_aligned[SCREEN_LABEL_CAPACITY];
 } ScreenLabelTable;
@@ -58,12 +64,18 @@ typedef struct ScreenLabelTable
 // ----------------------------------------------------------------------------
 typedef struct ScreenPanelTable
 {
-    s32 row_count;                          // Number of panels this frame.
-    f32 x[SCREEN_PANEL_CAPACITY];           // Left edge of the panel, in screen pixels.
-    f32 y[SCREEN_PANEL_CAPACITY];           // Top edge of the panel, in screen pixels.
-    f32 width[SCREEN_PANEL_CAPACITY];       // Width of the panel, in screen pixels.
-    f32 height[SCREEN_PANEL_CAPACITY];      // Height of the panel, in screen pixels.
-    Color color[SCREEN_PANEL_CAPACITY];     // Color of the panel, with opacity.
+    // Number of panels this frame.
+    s32 row_count;
+    // Left edge of the panel, in screen pixels.
+    f32 x[SCREEN_PANEL_CAPACITY];
+    // Top edge of the panel, in screen pixels.
+    f32 y[SCREEN_PANEL_CAPACITY];
+    // Width of the panel, in screen pixels.
+    f32 width[SCREEN_PANEL_CAPACITY];
+    // Height of the panel, in screen pixels.
+    f32 height[SCREEN_PANEL_CAPACITY];
+    // Color of the panel, with opacity.
+    Color color[SCREEN_PANEL_CAPACITY];
     // Color at each corner, top left first and clockwise, blended across the panel;
     // all four are color for a flat panel.
     Color corner[SCREEN_PANEL_CAPACITY][SCREEN_PANEL_CORNER_COUNT];
@@ -98,13 +110,21 @@ typedef void (*ScreenMeasureTextFunction)(const void *context,
 // ----------------------------------------------------------------------------
 typedef struct Screen
 {
-    ScreenLabelTable label;         // The labels to draw this frame.
-    ScreenPanelTable panel;         // The panels to draw this frame.
+    // The labels to draw this frame.
+    ScreenLabelTable label;
+    // The panels to draw this frame.
+    ScreenPanelTable panel;
     // Finds how big a label is drawn, so that panels fit what they hold; set by the
     // renderer to measure with its font. NULL measures with the text estimate.
     ScreenMeasureTextFunction measure_text;
     // Passed to measure_text.
     const void *measure_context;
+    // The world's clock, which the Time page reads the date from; set by the
+    // renderer every frame. NULL leaves the date out.
+    const Clock *clock;
+    // The fast forward target the Time page shows; set by the renderer every frame.
+    // NULL leaves the target out.
+    const FastForward *fast_forward;
 } Screen;
 
 // ----------------------------------------------------------------------------
@@ -122,6 +142,26 @@ void screen_measure_text(const Screen *screen,
                          const char *text,
                          f32 *width,
                          f32 *height);
+
+// ----------------------------------------------------------------------------
+// Function: screen_update_fast_forward
+// Purpose:  Rebuilds the labels for a frame of a fast forward run: its status,
+//           alone on the screen, a little left of the middle and centered from top
+//           to bottom.
+// Params:   screen       - screen state
+//           fast_forward - the run
+//           clock        - the world's clock
+//           width        - width of the screen, in pixels
+//           height       - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    fast_forward, clock
+// Writes:   screen.label, screen.panel
+// ----------------------------------------------------------------------------
+void screen_update_fast_forward(Screen *screen,
+                                const FastForward *fast_forward,
+                                const Clock *clock,
+                                f32 width,
+                                f32 height);
 
 // ----------------------------------------------------------------------------
 // Function: screen_update

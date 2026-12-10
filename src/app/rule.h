@@ -35,7 +35,8 @@ typedef enum RuleType
     // Raise a plating station, recover plating from server blocks and put up buildings
     // near the temple. With nothing left to build, agents rest.
     RULE_DEVELOP,
-    RULE_COUNT                      // Number of rules.
+    // Number of rules.
+    RULE_COUNT
 } RuleType;
 
 // ----------------------------------------------------------------------------
@@ -53,8 +54,10 @@ typedef void (*RulePlanFunction)(struct World *world,
 // ----------------------------------------------------------------------------
 typedef struct RuleRecord
 {
-    const char *name;               // Name shown to the player.
-    RulePlanFunction plan;          // The tasks an agent with none takes up under the rule.
+    // Name shown to the player.
+    const char *name;
+    // The tasks an agent with none takes up under the rule.
+    RulePlanFunction plan;
     // Change in an agent's rest per simulation step under the rule.
     f32 energy_per_step;
 } RuleRecord;

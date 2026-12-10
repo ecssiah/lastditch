@@ -61,6 +61,14 @@ const DesignTargetRecord DESIGN_TARGET_TABLE[DESIGN_TARGET_COUNT] =
         "insignia",
         "insignia.png",
         "Your tribe now carves your insignia into its totems."
+    },
+    {
+        DESIGN_KIND_PATTERN, 1, ITEM_TYPE_COUNT,
+        "Corner Post",
+        "The post your tribe sets at every corner of every room it builds.",
+        "corner_post",
+        "corner_post.png",
+        "Your tribe now sets your corner post into what it builds."
     }
 };
 
@@ -690,19 +698,35 @@ pattern_design_save(const PatternDesign *pattern,
 // among them.
 typedef char DesignGenerationFaceCheck[FACE_TYPE_INSIGNIA_WOLF_G16 - FACE_TYPE_INSIGNIA_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
 typedef char DesignGenerationBlockCheck[BLOCK_TYPE_INSIGNIA_WOLF_G16 - BLOCK_TYPE_INSIGNIA_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
+typedef char DesignPostFaceCheck[FACE_TYPE_CORNER_POST_WOLF_G16 - FACE_TYPE_CORNER_POST_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
+typedef char DesignPostBlockCheck[BLOCK_TYPE_CORNER_POST_WOLF_G16 - BLOCK_TYPE_CORNER_POST_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
 
 // Documented in src/app/data/design.h.
 FaceType
-design_get_insignia_generation_face(const NationType nation_type,
-                                    const s32 generation)
+design_get_generation_face(const DesignTarget target,
+                           const NationType nation_type,
+                           const s32 generation)
 {
-    return (FaceType)(FACE_TYPE_INSIGNIA_BEAR_G01 + nation_type * DESIGN_GENERATION_CAPACITY + generation);
+    const FaceType first = target == DESIGN_TARGET_CORNER_POST ? FACE_TYPE_CORNER_POST_BEAR_G01 : FACE_TYPE_INSIGNIA_BEAR_G01;
+
+    return (FaceType)(first + nation_type * DESIGN_GENERATION_CAPACITY + generation);
 }
 
 // Documented in src/app/data/design.h.
 BlockType
-design_get_insignia_generation_block(const NationType nation_type,
-                                     const s32 generation)
+design_get_generation_block(const DesignTarget target,
+                            const NationType nation_type,
+                            const s32 generation)
 {
-    return (BlockType)(BLOCK_TYPE_INSIGNIA_BEAR_G01 + nation_type * DESIGN_GENERATION_CAPACITY + generation);
+    const BlockType first = target == DESIGN_TARGET_CORNER_POST ? BLOCK_TYPE_CORNER_POST_BEAR_G01 : BLOCK_TYPE_INSIGNIA_BEAR_G01;
+
+    return (BlockType)(first + nation_type * DESIGN_GENERATION_CAPACITY + generation);
+}
+
+// Documented in src/app/data/design.h.
+FaceType
+design_get_pattern_face(const DesignTarget target,
+                        const NationType nation_type)
+{
+    return (FaceType)((target == DESIGN_TARGET_CORNER_POST ? FACE_TYPE_CORNER_POST_BEAR : FACE_TYPE_INSIGNIA_BEAR) + nation_type);
 }

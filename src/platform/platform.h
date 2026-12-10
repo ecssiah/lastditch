@@ -17,19 +17,23 @@
 // Constants: window defaults
 // Purpose:   Size of the window when the application starts.
 // ----------------------------------------------------------------------------
-#define WINDOW_WIDTH 1024                                               // Initial window width, in window coordinates.
-#define WINDOW_HEIGHT 768                                               // Initial window height, in window coordinates.
-#define WINDOW_ASPECT_RATIO ((f32)WINDOW_WIDTH / (f32)WINDOW_HEIGHT)    // Initial width divided by height.
+// Initial window width, in window coordinates.
+#define WINDOW_WIDTH 1024
+// Initial window height, in window coordinates.
+#define WINDOW_HEIGHT 768
+// Initial width divided by height.
+#define WINDOW_ASPECT_RATIO ((f32)WINDOW_WIDTH / (f32)WINDOW_HEIGHT)
 
 // ----------------------------------------------------------------------------
 // Constants: platform limits
 // Purpose:   Fixed sizes of the platform's reference tables.
 // ----------------------------------------------------------------------------
 // Rows of PLATFORM_KEY_BINDING_TABLE.
-#define PLATFORM_KEY_BINDING_COUNT 25
+#define PLATFORM_KEY_BINDING_COUNT 26
 // Longest text typed in one frame, with terminator.
 #define PLATFORM_TEXT_CAPACITY 64
-#define PLATFORM_MOUSE_BINDING_COUNT 3      // Rows of PLATFORM_MOUSE_BINDING_TABLE.
+// Rows of PLATFORM_MOUSE_BINDING_TABLE.
+#define PLATFORM_MOUSE_BINDING_COUNT 3
 
 // ----------------------------------------------------------------------------
 // Enum:    ButtonType
@@ -39,29 +43,44 @@
 // ----------------------------------------------------------------------------
 typedef enum ButtonType
 {
-    BUTTON_TYPE_NONE,               // No button; physical inputs without a binding map here.
-    BUTTON_TYPE_A,                  // Strafe left.
-    BUTTON_TYPE_D,                  // Strafe right.
+    // No button; physical inputs without a binding map here.
+    BUTTON_TYPE_NONE,
+    // Strafe left.
+    BUTTON_TYPE_A,
+    // Strafe right.
+    BUTTON_TYPE_D,
     // Climb up a ladder; fly up with the free camera.
     BUTTON_TYPE_E,
-    // Quit, or stop typing while text is being typed.
+    // Stop typing while text is being typed.
     BUTTON_TYPE_ESCAPE,
-    BUTTON_TYPE_MOUSE_1,            // Left mouse button.
-    BUTTON_TYPE_MOUSE_2,            // Right mouse button.
-    BUTTON_TYPE_MOUSE_3,            // Middle mouse button.
-    BUTTON_TYPE_S,                  // Move backward.
-    BUTTON_TYPE_SPACE,              // Jump.
-    BUTTON_TYPE_TAB,                // Open or close the primary menu.
+    // Left mouse button.
+    BUTTON_TYPE_MOUSE_1,
+    // Right mouse button.
+    BUTTON_TYPE_MOUSE_2,
+    // Middle mouse button.
+    BUTTON_TYPE_MOUSE_3,
+    // Move backward.
+    BUTTON_TYPE_S,
+    // Jump.
+    BUTTON_TYPE_SPACE,
+    // Open or close the primary menu.
+    BUTTON_TYPE_TAB,
     // Interact with what the judge is looking at.
     BUTTON_TYPE_F,
-    BUTTON_TYPE_1,                  // First page of the primary menu.
-    BUTTON_TYPE_2,                  // Second page of the primary menu.
-    BUTTON_TYPE_3,                  // Third page of the primary menu.
+    // First page of the primary menu.
+    BUTTON_TYPE_1,
+    // Second page of the primary menu.
+    BUTTON_TYPE_2,
+    // Third page of the primary menu.
+    BUTTON_TYPE_3,
     // Fourth page of the primary menu.
     BUTTON_TYPE_4,
+    // Fifth page of the primary menu.
+    BUTTON_TYPE_5,
     // Climb down a ladder; fly down with the free camera.
     BUTTON_TYPE_Q,
-    BUTTON_TYPE_W,                  // Move forward.
+    // Move forward.
+    BUTTON_TYPE_W,
     // Debug only: enter or leave debug mode.
     BUTTON_TYPE_GRAVE,
     // Start typing a debug command, or run the one typed. Both Enter keys.
@@ -74,7 +93,8 @@ typedef enum ButtonType
     BUTTON_TYPE_Z,
     // Redo, with BUTTON_TYPE_CONTROL.
     BUTTON_TYPE_Y,
-    BUTTON_TYPE_COUNT               // Number of buttons.
+    // Number of buttons.
+    BUTTON_TYPE_COUNT
 } ButtonType;
 
 // ----------------------------------------------------------------------------
@@ -83,8 +103,10 @@ typedef enum ButtonType
 // ----------------------------------------------------------------------------
 typedef struct KeyBindingRecord
 {
-    SDL_Scancode scancode;          // Physical key, by keyboard position.
-    ButtonType button;              // Button the key drives.
+    // Physical key, by keyboard position.
+    SDL_Scancode scancode;
+    // Button the key drives.
+    ButtonType button;
 } KeyBindingRecord;
 
 // ----------------------------------------------------------------------------
@@ -93,8 +115,10 @@ typedef struct KeyBindingRecord
 // ----------------------------------------------------------------------------
 typedef struct MouseBindingRecord
 {
-    u8 mouse_button;                // SDL mouse button number.
-    ButtonType button;              // Button the mouse button drives.
+    // SDL mouse button number.
+    u8 mouse_button;
+    // Button the mouse button drives.
+    ButtonType button;
 } MouseBindingRecord;
 
 // ----------------------------------------------------------------------------
@@ -123,23 +147,40 @@ extern const MouseBindingRecord PLATFORM_MOUSE_BINDING_TABLE[PLATFORM_MOUSE_BIND
 // ----------------------------------------------------------------------------
 typedef struct Platform
 {
-    int active;                                 // False once the user has asked to quit.
-    f64 delta_time;                             // Real time since the previous frame, in seconds.
-    f64 frame_time;                             // delta_time limited to FRAME_TIME_MAX; what the simulation consumes.
-    f64 pointer_delta_x;                        // Horizontal pointer motion accumulated this frame.
-    f64 pointer_delta_y;                        // Vertical pointer motion accumulated this frame.
-    f32 pointer_x;                              // Pointer position from the drawable's left edge, in pixels.
-    f32 pointer_y;                              // Pointer position from the drawable's top edge, in pixels.
-    int pointer_captured;                       // True while the mouse turns the camera and the cursor is hidden.
-    s32 window_width;                           // Drawable width, in pixels.
-    s32 window_height;                          // Drawable height, in pixels.
-    f32 aspect_ratio;                           // Drawable width divided by height.
-    SDL_Window *window;                         // The application window; NULL before platform_init.
-    const char *base_path;                      // Directory of the executable, ending with a separator; owned by SDL.
-    u64 time_previous_ns;                       // Clock reading at the previous frame, in nanoseconds.
-    int ignore_pointer_delta;                   // True to discard this frame's pointer motion (after a focus change).
-    u8 button_current[BUTTON_TYPE_COUNT];       // Non-zero while the button is held, this frame; keyed by ButtonType.
-    u8 button_previous[BUTTON_TYPE_COUNT];      // The same state as of the previous frame; keyed by ButtonType.
+    // False once the user has asked to quit.
+    int active;
+    // Real time since the previous frame, in seconds.
+    f64 delta_time;
+    // delta_time limited to FRAME_TIME_MAX; what the simulation consumes.
+    f64 frame_time;
+    // Horizontal pointer motion accumulated this frame.
+    f64 pointer_delta_x;
+    // Vertical pointer motion accumulated this frame.
+    f64 pointer_delta_y;
+    // Pointer position from the drawable's left edge, in pixels.
+    f32 pointer_x;
+    // Pointer position from the drawable's top edge, in pixels.
+    f32 pointer_y;
+    // True while the mouse turns the camera and the cursor is hidden.
+    int pointer_captured;
+    // Drawable width, in pixels.
+    s32 window_width;
+    // Drawable height, in pixels.
+    s32 window_height;
+    // Drawable width divided by height.
+    f32 aspect_ratio;
+    // The application window; NULL before platform_init.
+    SDL_Window *window;
+    // Directory of the executable, ending with a separator; owned by SDL.
+    const char *base_path;
+    // Clock reading at the previous frame, in nanoseconds.
+    u64 time_previous_ns;
+    // True to discard this frame's pointer motion (after a focus change).
+    int ignore_pointer_delta;
+    // Non-zero while the button is held, this frame; keyed by ButtonType.
+    u8 button_current[BUTTON_TYPE_COUNT];
+    // The same state as of the previous frame; keyed by ButtonType.
+    u8 button_previous[BUTTON_TYPE_COUNT];
     // Non-zero while the window takes typed text, set by platform_set_text_input.
     int is_text_input;
     // Text typed this frame while is_text_input is set, null-terminated UTF-8.
@@ -207,7 +248,7 @@ void platform_set_pointer_captured(Platform *platform,
 // Function: platform_set_text_input
 // Purpose:  Starts or stops taking typed text. While it is taken, each frame's
 //           text and backspaces are kept in platform.text and
-//           platform.text_backspace_count, and Escape no longer quits.
+//           platform.text_backspace_count.
 // Params:   platform - platform state
 //           is_on    - true to take typed text
 // Returns:  nothing

@@ -36,7 +36,8 @@ const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
     { "Judge",  "1  Judge",    BUTTON_TYPE_1 },
     { "Rule",   "2  Rule",     BUTTON_TYPE_2 },
     { "Design", "3  Design",   BUTTON_TYPE_3 },
-    { "System", "4  System",   BUTTON_TYPE_4 }
+    { "Time",   "4  Time",     BUTTON_TYPE_4 },
+    { "System", "5  System",   BUTTON_TYPE_5 }
 };
 
 const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
@@ -59,7 +60,17 @@ const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
     { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Military Cap",    MENU_ACTION_DESIGN_MILITARY_CAP },
     { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Merchant's Cap",  MENU_ACTION_DESIGN_MERCHANT_CAP },
     { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Head Wrap",       MENU_ACTION_DESIGN_HEAD_WRAP },
-    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Tribal Insignia", MENU_ACTION_DESIGN_INSIGNIA }
+    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Tribal Insignia", MENU_ACTION_DESIGN_INSIGNIA },
+    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Corner Post",     MENU_ACTION_DESIGN_CORNER_POST },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_TARGET_YEAR_EARLIER },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_TARGET_YEAR_LATER },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_TARGET_MONTH_EARLIER },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_TARGET_MONTH_LATER },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_TARGET_DAY_EARLIER },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_TARGET_DAY_LATER },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_TARGET_HOUR_EARLIER },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_TARGET_HOUR_LATER },
+    { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_WHOLE, "Fast Forward", MENU_ACTION_FAST_FORWARD }
 };
 
 // Documented in src/app/menu.h.
@@ -83,8 +94,57 @@ menu_get_design_target(const MenuAction action)
         case MENU_ACTION_DESIGN_INSIGNIA:
             return DESIGN_TARGET_INSIGNIA;
 
+        case MENU_ACTION_DESIGN_CORNER_POST:
+            return DESIGN_TARGET_CORNER_POST;
+
         default:
             return DESIGN_TARGET_COUNT;
+    }
+}
+
+// Documented in src/app/menu.h.
+FastForwardField
+menu_get_target_change(const MenuAction action,
+                       s32 *change)
+{
+    *change = 0;
+
+    switch (action)
+    {
+        case MENU_ACTION_TARGET_YEAR_EARLIER:
+            *change = -1;
+            return FAST_FORWARD_FIELD_YEAR;
+
+        case MENU_ACTION_TARGET_YEAR_LATER:
+            *change = 1;
+            return FAST_FORWARD_FIELD_YEAR;
+
+        case MENU_ACTION_TARGET_MONTH_EARLIER:
+            *change = -1;
+            return FAST_FORWARD_FIELD_MONTH;
+
+        case MENU_ACTION_TARGET_MONTH_LATER:
+            *change = 1;
+            return FAST_FORWARD_FIELD_MONTH;
+
+        case MENU_ACTION_TARGET_DAY_EARLIER:
+            *change = -1;
+            return FAST_FORWARD_FIELD_DAY;
+
+        case MENU_ACTION_TARGET_DAY_LATER:
+            *change = 1;
+            return FAST_FORWARD_FIELD_DAY;
+
+        case MENU_ACTION_TARGET_HOUR_EARLIER:
+            *change = -1;
+            return FAST_FORWARD_FIELD_HOUR;
+
+        case MENU_ACTION_TARGET_HOUR_LATER:
+            *change = 1;
+            return FAST_FORWARD_FIELD_HOUR;
+
+        default:
+            return FAST_FORWARD_FIELD_COUNT;
     }
 }
 

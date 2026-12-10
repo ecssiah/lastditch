@@ -19,8 +19,10 @@
 // ----------------------------------------------------------------------------
 typedef struct VoxelVertex
 {
-    u32 vertex;                     // Corner position within the sector: x in bits 0-5, y in bits 6-11, z in bits 12-19.
-    u32 face_type;                  // Texture layer plus one in bits 0-7, Direction of the face in bits 8-10.
+    // Corner position within the sector: x in bits 0-5, y in bits 6-11, z in bits 12-19.
+    u32 vertex;
+    // Texture layer plus one in bits 0-7, Direction of the face in bits 8-10.
+    u32 face_type;
 } VoxelVertex;
 
 // ----------------------------------------------------------------------------
@@ -29,10 +31,38 @@ typedef struct VoxelVertex
 // ----------------------------------------------------------------------------
 typedef struct ModelVertex
 {
-    f32 position[3];                // Position in model space.
-    f32 normal[3];                  // Surface normal in model space.
-    f32 uv[2];                      // Texture coordinate.
+    // Position in model space.
+    f32 position[3];
+    // Surface normal in model space.
+    f32 normal[3];
+    // Texture coordinate.
+    f32 uv[2];
 } ModelVertex;
+
+// ----------------------------------------------------------------------------
+// Record:  SkylineVertex
+// Purpose: One vertex of a box of the skyline. Input of the skyline shader.
+// ----------------------------------------------------------------------------
+typedef struct SkylineVertex
+{
+    // Position in world space.
+    f32 position[3];
+    // Outward normal of the box side, along one axis.
+    f32 normal[3];
+    // Color of the box's facade, before shading: red, green, blue.
+    f32 color[3];
+} SkylineVertex;
+
+// ----------------------------------------------------------------------------
+// Record:  SkyVertex
+// Purpose: One corner of the triangle that covers the screen with the sky. Input
+//          of the sky shader.
+// ----------------------------------------------------------------------------
+typedef struct SkyVertex
+{
+    // Position in normalized device coordinates.
+    f32 position[2];
+} SkyVertex;
 
 // ----------------------------------------------------------------------------
 // Record:  DebugVertex
@@ -40,8 +70,10 @@ typedef struct ModelVertex
 // ----------------------------------------------------------------------------
 typedef struct DebugVertex
 {
-    f32 position[3];                // Position in world space.
-    f32 color[3];                   // Line color: red, green, blue.
+    // Position in world space.
+    f32 position[3];
+    // Line color: red, green, blue.
+    f32 color[3];
 } DebugVertex;
 
 // ----------------------------------------------------------------------------
@@ -50,8 +82,10 @@ typedef struct DebugVertex
 // ----------------------------------------------------------------------------
 typedef struct TextVertex
 {
-    f32 position[2];                // Position in screen pixels; y grows downwards.
-    f32 uv[2];                      // Coordinate in the glyph atlas texture.
+    // Position in screen pixels; y grows downwards.
+    f32 position[2];
+    // Coordinate in the glyph atlas texture.
+    f32 uv[2];
 } TextVertex;
 
 // ----------------------------------------------------------------------------
@@ -60,8 +94,10 @@ typedef struct TextVertex
 // ----------------------------------------------------------------------------
 typedef struct UiVertex
 {
-    f32 position[2];                // Position in screen pixels; y grows downwards.
-    f32 color[4];                   // Color: red, green, blue, opacity.
+    // Position in screen pixels; y grows downwards.
+    f32 position[2];
+    // Color: red, green, blue, opacity.
+    f32 color[4];
 } UiVertex;
 
 #endif

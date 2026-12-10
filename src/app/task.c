@@ -229,6 +229,13 @@ task_step_agent(World *world,
         construction_return_load(population, row, actor_row);
 
         tasks->task_count[row] = 0;
+
+        // An agent that cannot get where it was going stands a while before it
+        // decides again, rather than asking for the same failing route every step.
+        if (population->path.status[path_table_find_row(&population->path, tasks->actor_id[row])] == PATH_STATUS_UNREACHABLE)
+        {
+            task_table_append(tasks, row, TASK_TYPE_PAUSE, 0, 0, 0, NAVIGATION_FAILED_PAUSE_STEPS);
+        }
     }
 }
 

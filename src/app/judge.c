@@ -9,6 +9,7 @@
 #include "app/construction.h"
 #include "app/data/constants.h"
 #include "app/population.h"
+#include "app/scavenge.h"
 #include "app/trade.h"
 #include "app/world.h"
 #include "core/log.h"
@@ -121,13 +122,17 @@ judge_choose_rule(const Population *population,
     }
 
     // Rest, feeding and the trader have all had their say by now, so what is left is
-    // scavenging and building. With its stores seen to, a judge builds.
+    // scavenging and building. With its stores seen to, a judge builds. A yard with
+    // no room left takes nothing more in: the judge builds with what is in it, or,
+    // with nothing to build, lets its agents rest.
+    const int yard_is_full = population->nation_yard_is_full[nation];
+
     if (!construction_nation_has_work(population, nation))
     {
-        return RULE_SCAVENGE;
+        return yard_is_full ? RULE_REST : RULE_SCAVENGE;
     }
 
-    if (!store_is_short)
+    if (!store_is_short || yard_is_full)
     {
         return RULE_DEVELOP;
     }
@@ -179,8 +184,10 @@ judge_update(World *world,
         const NationType nation = (NationType)row;
 
         population->nation_pile_value[nation] = trade_get_pile_value(world, nation);
+        population->nation_yard_is_full[nation] = !scavenge_yard_has_room(world, nation, BLOCK_TYPE_NONE);
         population->judge_rule_steps[nation] += steps;
         population->judge_total_steps[nation] += steps;
+        population->nation_construction_wait[nation] = s32_max(0, population->nation_construction_wait[nation] - steps);
 
         if (population->nation_rule[nation] == RULE_DEVELOP)
         {

@@ -63,19 +63,41 @@ void scavenge_plan(struct World *world,
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_append_stash_tasks
-// Purpose:  Adds the tasks that put a held block away: walking along the main path to
-//           the middle of the yard, from where the agent can see what is stacked there,
-//           and then choosing a spot and placing the block there.
-// Params:   population - population database
+// Purpose:  Adds the tasks that put a held block away, if the yard has room for it:
+//           walking along the main path to the middle of the yard, from where the
+//           agent can see what is stacked there, and then choosing a spot and placing
+//           the block there.
+// Params:   world      - the world, for the yard
+//           population - population database
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
-// Returns:  nothing
-// Reads:    actor.nation_type, NATION_DIRECTION
+// Returns:  false, adding nothing, when the yard has no room for the block; the
+//           agent then keeps it.
+// Reads:    actor.nation_type, actor.held_block, NATION_DIRECTION; see
+//           scavenge_yard_has_room
 // Writes:   population.tasks
 // ----------------------------------------------------------------------------
-void scavenge_append_stash_tasks(struct Population *population,
-                                 s32 row,
-                                 s32 actor_row);
+int scavenge_append_stash_tasks(const struct World *world,
+                                struct Population *population,
+                                s32 row,
+                                s32 actor_row);
+
+// ----------------------------------------------------------------------------
+// Function: scavenge_yard_has_room
+// Purpose:  Tells whether a nation's yard can take a block: on a pile of the same
+//           block with room on top, or on a spot clear of crossings where nobody
+//           has started a pile yet.
+// Params:   world      - the world to read
+//           nation     - nation whose yard is meant
+//           block_type - block to put away, or BLOCK_TYPE_NONE to ask only whether
+//                        a new pile could be started
+// Returns:  true when there is room.
+// Reads:    world.cell.block_type, world.link; see world_is_on_crossing
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int scavenge_yard_has_room(const struct World *world,
+                           NationType nation,
+                           BlockType block_type);
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_line_of_sight

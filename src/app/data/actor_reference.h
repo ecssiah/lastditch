@@ -18,7 +18,8 @@ typedef enum NationTypeId
 #define NATION(id, name, texture, direction) NATION_TYPE_ ## id,
 #include "nation_types.def"
 #undef NATION
-    NATION_TYPE_COUNT               // Number of nations.
+    // Number of nations.
+    NATION_TYPE_COUNT
 } NationTypeId;
 
 // ----------------------------------------------------------------------------

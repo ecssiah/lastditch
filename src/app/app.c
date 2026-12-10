@@ -58,17 +58,19 @@ app_save_design(App *app)
     Editor *editor = &app->editor;
     int is_kept = false;
 
-    // Once the tribe has built with an insignia, what it built keeps that generation,
-    // and the new design starts the next. Until then there is nothing to keep it for.
-    if (editor->target == DESIGN_TARGET_INSIGNIA &&
-        construction_block_is_built(&app->population, culture_get_insignia_block(&app->culture, editor->nation_type)))
+    // Once the tribe has built with a pattern, its insignia or its corner post, what it
+    // built keeps that generation, and the new design starts the next. Until then there
+    // is nothing to keep it for.
+    if (DESIGN_TARGET_TABLE[editor->target].kind == DESIGN_KIND_PATTERN &&
+        construction_block_is_built(&app->population, culture_get_pattern_block(&app->culture, editor->target, editor->nation_type)))
     {
         culture_begin_generation(&app->culture, editor->target, editor->nation_type);
     }
 
     culture_adopt(&app->culture, editor->target, editor->nation_type, &editor->voxel, &editor->pattern);
 
-    app->population.nation_insignia_block[editor->nation_type] = culture_get_insignia_block(&app->culture, editor->nation_type);
+    app->population.nation_insignia_block[editor->nation_type] = culture_get_pattern_block(&app->culture, DESIGN_TARGET_INSIGNIA, editor->nation_type);
+    app->population.nation_corner_post_block[editor->nation_type] = culture_get_pattern_block(&app->culture, DESIGN_TARGET_CORNER_POST, editor->nation_type);
 
     if (app->platform.pref_path != NULL)
     {
@@ -81,6 +83,73 @@ app_save_design(App *app)
         &app->population.message,
         is_kept ? DESIGN_TARGET_TABLE[editor->target].adopted_message : "The design is in use, but could not be kept for the next game."
     );
+}
+
+// ----------------------------------------------------------------------------
+// Function: app_report_fast_forward
+// Purpose:  Tells the player where a fast forward run ended.
+// Params:   app     - application state
+//           heading - what happened, as "Fast forward reached"
+// Returns:  nothing
+// Reads:    app.world.clock
+// Writes:   app.population.message
+// ----------------------------------------------------------------------------
+static void
+app_report_fast_forward(App *app,
+                        const char *heading)
+{
+    char date[CALENDAR_TEXT_CAPACITY];
+    char text[MESSAGE_TEXT_CAPACITY];
+
+    calendar_format(clock_get_date(&app->world.clock), date, sizeof(date));
+    SDL_snprintf(text, sizeof(text), "%s %s.", heading, date);
+
+    message_table_send(&app->population.message, text);
+}
+
+// ----------------------------------------------------------------------------
+// Function: app_update_fast_forward
+// Purpose:  Runs one frame of a fast forward run: the simulation steps that fit
+//           in the frame and the screen of its progress, with nothing else of
+//           the game. Tab stops the run where it is. When it ends, the time
+//           it ran ahead is not made up afterwards.
+// Params:   app - application state; a run must be under way
+// Returns:  nothing
+// Reads:    app.platform
+// Writes:   app.fast_forward, app.simulation_time, the simulation
+// ----------------------------------------------------------------------------
+static void
+app_update_fast_forward(App *app)
+{
+    if (platform_button_is_pressed(&app->platform, BUTTON_TYPE_TAB))
+    {
+        fast_forward_stop(&app->fast_forward);
+        app_report_fast_forward(app, "Fast forward stopped at");
+    }
+    else
+    {
+        fast_forward_run(
+            &app->fast_forward, &app->action, &app->world, &app->population,
+            app->platform.frame_time, FAST_FORWARD_FRAME_BUDGET
+        );
+
+        if (!app->fast_forward.is_running)
+        {
+            app_report_fast_forward(app, "Fast forward reached");
+        }
+    }
+
+    if (!app->fast_forward.is_running)
+    {
+        app->simulation_time = 0.0;
+        // The target moves on, ready for the next run, and the next frame draws the
+        // world.
+        fast_forward_init(&app->fast_forward, &app->world.clock);
+
+        return;
+    }
+
+    render_update_fast_forward(&app->render, &app->fast_forward, &app->world);
 }
 
 // Documented in src/app/app.h.
@@ -98,6 +167,7 @@ app_init(App *app)
     population_init(&app->population);
 
     action_init(&app->action);
+    fast_forward_init(&app->fast_forward, &app->world.clock);
 
     control_init(&app->control, &app->population);
     menu_init(&app->menu);
@@ -130,6 +200,12 @@ app_update(App *app)
 {
     platform_begin_frame(&app->platform);
 
+    if (app->fast_forward.is_running)
+    {
+        app_update_fast_forward(app);
+        return;
+    }
+
     app->simulation_time += app->platform.frame_time;
 
     while (app->simulation_time >= FIXED_FRAME_TIME_64)
@@ -145,6 +221,12 @@ app_update(App *app)
     // menu, the judge and interaction take none of the keys.
     debug_update_input(debug, &app->platform, !app->menu.is_open);
     platform_set_text_input(&app->platform, debug->is_typing);
+
+    if (debug->time_request >= 0.0f)
+    {
+        clock_move_to_day_share(&app->world.clock, debug->time_request);
+        debug->time_request = -1.0f;
+    }
 
     app->menu.action = MENU_ACTION_NONE;
     app->editor.action = EDITOR_ACTION_NONE;
@@ -236,18 +318,41 @@ app_update(App *app)
         case MENU_ACTION_DESIGN_MERCHANT_CAP:
         case MENU_ACTION_DESIGN_HEAD_WRAP:
         case MENU_ACTION_DESIGN_INSIGNIA:
+        case MENU_ACTION_DESIGN_CORNER_POST:
             // Only the player's own tribe's design is opened, and only it changes.
             editor_open(&app->editor, menu_get_design_target(app->menu.action), rule_get_judge_nation(&app->population), &app->culture);
             break;
 
-        default:
+        case MENU_ACTION_FAST_FORWARD:
+            // The menu closes, so that the world is in view when the run ends.
+            if (fast_forward_start(&app->fast_forward, &app->world.clock))
+            {
+                app->menu.is_open = false;
+                app->simulation_time = 0.0;
+            }
+            else
+            {
+                message_table_send(&app->population.message, "The fast forward target must lie ahead of now.");
+            }
             break;
+
+        default:
+        {
+            s32 change = 0;
+            const FastForwardField field = menu_get_target_change(app->menu.action, &change);
+
+            if (field != FAST_FORWARD_FIELD_COUNT)
+            {
+                fast_forward_adjust_target(&app->fast_forward, field, change);
+            }
+            break;
+        }
     }
 
     // The free camera is a debug option: debug mode alone keeps the judge in hand.
     control_update(&app->control, &app->platform, &app->population, input_enabled, debug_option_is_active(debug, DEBUG_OPTION_FLYING));
     interact_update(&app->world, &app->population, &app->control, &app->platform, input_enabled);
-    render_update(&app->render, &app->control, &app->menu, &app->world, &app->population, &app->culture, &app->editor);
+    render_update(&app->render, &app->control, &app->menu, &app->world, &app->population, &app->culture, &app->editor, &app->fast_forward);
 }
 
 // Documented in src/app/app.h.

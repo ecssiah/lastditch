@@ -8,6 +8,8 @@
 
 #include "test.h"
 
+#include "app/scavenge.h"
+
 #include <string.h>
 
 #include "app/data/direction.h"
@@ -965,6 +967,70 @@ test_world_content(void)
     world_quit(&world);
 }
 
+// ----------------------------------------------------------------------------
+// Function: test_world_crossings
+// Purpose:  Checks where agents cross between areas: every cell of a walking
+//           link's line is a crossing, from the cell before its border to the
+//           cell after it, as is the cell beside it along the border. Also checks
+//           that most stash spots of every nation lie clear of crossings, so that
+//           a yard always has room.
+// Params:   world - generated world
+// Returns:  nothing
+// Reads:    world.link, world_is_on_crossing, scavenge_get_stash_spot
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_world_crossings(const World *world)
+{
+    const LinkTable *link = &world->link;
+    s32 checked_count = 0;
+    s32 crossing_count = 0;
+
+    for (s32 row = 0; row < link->row_count && checked_count < 200; ++row)
+    {
+        if (link->link_type[row] != LINK_TYPE_WALK)
+        {
+            continue;
+        }
+
+        const s32 floor_number = world->area.floor_number[area_table_find_row(&world->area, link->area_1_id[row])];
+        const s32 along = link->axis[row];
+        const s32 across = along == AXIS_X ? AXIS_Y : AXIS_X;
+
+        for (s32 offset = -1; offset <= 2; ++offset)
+        {
+            s32 cell[AXIS_COUNT] = { 0, 0, 0 };
+            cell[along] = link->position[along][row];
+            cell[across] = link->position[across][row] + offset;
+
+            crossing_count += world_is_on_crossing(world, cell[AXIS_X], cell[AXIS_Y], floor_number);
+
+            cell[along] += NAVIGATION_CROSSING_CLEARANCE;
+            crossing_count += world_is_on_crossing(world, cell[AXIS_X], cell[AXIS_Y], floor_number);
+        }
+
+        ++checked_count;
+    }
+
+    TEST_CHECK(checked_count > 0);
+    TEST_CHECK_S32(crossing_count, checked_count * 8);
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        s32 clear_count = 0;
+
+        for (s32 spot = 0; spot < STASH_ROW_COUNT * STASH_COLUMN_COUNT; ++spot)
+        {
+            s32 x;
+            s32 y;
+            scavenge_get_stash_spot((NationType)nation, spot, &x, &y);
+            clear_count += !world_is_on_crossing(world, x, y, ROOF_FLOOR_NUMBER);
+        }
+
+        TEST_CHECK(clear_count >= STASH_ROW_COUNT * STASH_COLUMN_COUNT / 2);
+    }
+}
+
 // Documented in tests/test.h.
 void
 test_world_run(void)
@@ -977,5 +1043,6 @@ test_world_run(void)
     test_world_generated_areas(world);
     test_world_generated_cells(world);
     test_world_walkability(world);
+    test_world_crossings(world);
     test_world_content();
 }

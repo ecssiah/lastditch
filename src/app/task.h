@@ -23,9 +23,12 @@ struct Population;
 // ----------------------------------------------------------------------------
 typedef enum TaskStatus
 {
-    TASK_STATUS_RUNNING,            // Still going.
-    TASK_STATUS_DONE,               // Finished; the next task takes over.
-    TASK_STATUS_FAILED              // Cannot go on; the agent's whole list is abandoned.
+    // Still going.
+    TASK_STATUS_RUNNING,
+    // Finished; the next task takes over.
+    TASK_STATUS_DONE,
+    // Cannot go on; the agent's whole list is abandoned.
+    TASK_STATUS_FAILED
 } TaskStatus;
 
 // ----------------------------------------------------------------------------
@@ -43,9 +46,12 @@ typedef TaskStatus (*TaskUpdateFunction)(struct World *world,
 // ----------------------------------------------------------------------------
 typedef struct TaskRecord
 {
-    const char *name;               // Name of the task.
-    TaskUpdateFunction update;      // One step of work on the task.
-    int finishes_when_interrupted;  // Whether a new rule lets this task, and those before it, finish.
+    // Name of the task.
+    const char *name;
+    // One step of work on the task.
+    TaskUpdateFunction update;
+    // Whether a new rule lets this task, and those before it, finish.
+    int finishes_when_interrupted;
 } TaskRecord;
 
 // ----------------------------------------------------------------------------

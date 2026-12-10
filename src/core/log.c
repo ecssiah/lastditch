@@ -20,9 +20,12 @@
 // Purpose:   Fixed buffer sizes used by the log. The log must work when
 //            memory is exhausted, so it never allocates per message.
 // ----------------------------------------------------------------------------
-#define LOG_PATH_CAPACITY 1024      // Longest log file path, with terminator.
-#define LOG_MESSAGE_CAPACITY 4096   // Longest formatted message, with terminator.
-#define LOG_TIMESTAMP_CAPACITY 32   // Longest formatted timestamp, with terminator.
+// Longest log file path, with terminator.
+#define LOG_PATH_CAPACITY 1024
+// Longest formatted message, with terminator.
+#define LOG_MESSAGE_CAPACITY 4096
+// Longest formatted timestamp, with terminator.
+#define LOG_TIMESTAMP_CAPACITY 32
 
 // ----------------------------------------------------------------------------
 // Constants: build configuration name
@@ -30,9 +33,11 @@
 //            message. NDEBUG is the standard macro that disables assert.
 // ----------------------------------------------------------------------------
 #ifdef NDEBUG
-#define LOG_BUILD_CONFIGURATION "RELEASE"   // Asserts are compiled out.
+// Asserts are compiled out.
+#define LOG_BUILD_CONFIGURATION "RELEASE"
 #else
-#define LOG_BUILD_CONFIGURATION "DEBUG"     // Asserts are active.
+// Asserts are active.
+#define LOG_BUILD_CONFIGURATION "DEBUG"
 #endif
 
 // ----------------------------------------------------------------------------
@@ -41,8 +46,10 @@
 // ----------------------------------------------------------------------------
 typedef struct LogState
 {
-    FILE *file;                     // Log file under the working directory, or NULL.
-    FILE *repository_file;          // Log file under the repository root, or NULL.
+    // Log file under the working directory, or NULL.
+    FILE *file;
+    // Log file under the repository root, or NULL.
+    FILE *repository_file;
 } LogState;
 
 // ----------------------------------------------------------------------------

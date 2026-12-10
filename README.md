@@ -41,27 +41,61 @@ stores are full, and for a set share of their time while they are short.
 1. **Plating station.** Agents work two server blocks into a station in the yard.
 2. **Metal plating.** Agents carry server blocks to the station, which gives 32 plating per
    server component: 96 from the cheapest server block.
-3. **Buildings.** On the four plots beside the temple, one building each: a few rectangular
-   rooms joined by doors, with one door to the outside.
+3. **Buildings that grow.** A tribe raises its buildings a room or a hallway at a time,
+   each built on to what already stands. Nobody plans them: the agent choosing what to
+   build next grows its tribe's buildings from the rooms it has in sight, and only looks
+   further when none of those will take anything more.
+   - A tribe's first room starts a building on the roof, and its next rooms are built on
+     to it, each with a doorway into the one before. Some rooms built on to a building are
+     wings instead, standing a short gap apart, which a hallway soon joins to it.
+   - After that it chooses at random between another room on the roof, built on to one
+     there; a room on the roof of a room; a hallway between two rooms that face each
+     other across a gap; and a room on its own somewhere else, the start of a new
+     building.
 
 Agents build in vertical slices. An agent collects the plating for one whole slice at the
 station, carries it in its inventory to the site with its hands free, and builds the slice
-up block by block. It never starts one it does not have the plating for. Every storey has the same height as a tower floor: five
-open cells, with the sixth being the slab that is the floor of the next level.
+up block by block. It never starts one it does not have the plating for. For a block of
+floor it takes enough plating for up to 16 blocks, and lays them one after another before
+it goes back. Every storey has the same height as a tower floor: five open cells, with the
+sixth being the slab that is the floor of the next level.
 
 | Slice | Parts | When |
 | --- | --- | --- |
-| Wall | 5, or 2 over a door | First, all the walls of a storey |
-| Ladder | 8 | Next, up through the opening in the floor above |
-| Floor block | 1 | Last, laid outward from the ladder by agents standing on that floor |
+| Doorway | none | First, cut through the wall of the room a new room or hallway opens into |
+| Floor block | 1 | First too, where a room or hallway reaches out over the air |
+| Wall | 5, or 2 over a door | Next, all the walls |
+| Ladder | 8 | Next, up through the opening in the roof |
+| Roof block | 1 | Last, laid outward from the ladder by agents standing on the roof |
 
-Some buildings then go on to an upper room in the same way, with a door over each doorway
-below it. Agents spawn, rest and eat as before, but needs are generous for now: a full
+**Rooms.** A room is 6 to 9 cells a side, walls included, with a door out, a ladder up and a
+roof that can be walked on once the ladder is in. Every corner of every room is the tribe's
+corner post, from floor to ceiling. A room on a room's roof keeps to the floor plan below,
+as a building does: most often it covers the room below exactly and is reached by that
+room's ladder; sometimes it stops two or three cells short of one side, leaving a patio
+there with a door out on to it; and rarely it reaches a cell or two past one side, over
+the air. Rooms keep to their tribe's quarter of the roof, off its temple, yard, station and
+store and off a path 6 cells wide down the middle of it, from the elevator's shaft past the
+temple, and the tallest reach eleven floors above the roof.
+
+**Hallways.** A hallway is a passage as wide and as high as a door, two cells by three,
+between two walls and under a ceiling, straight from one room to another of the same
+floor that faces it across a gap of up to fourteen cells, through doorways cut into both. On the roof it extends a building; higher up it is a
+skywalk, its floor laid out over the air.
+
+**Room between buildings.** Like the crowns of trees in a forest, every building keeps
+three cells clear around itself, at every height, of every other building, even its own
+tribe's, unless a hallway joins the two, which makes them one. Nothing built on the roof
+may cut any part of the roof off, and nothing built higher up any part of a roof it
+stands on.
+
+Agents spawn, rest and eat as before, but needs are generous for now: a full
 stomach lasts 40 minutes and full water 30.
 
-Buildings show the tribe's insignia here and there. Each block keeps the insignia it was
-built with: saving a new one starts a new generation for what is built from then on, and
-what already stands stays as it is. The two totems in front of the temple always show the
+Rooms and hallways show the tribe's insignia here and there, and every room's corners its
+corner post. Each block keeps the insignia or the corner post it was built with: saving a
+new one starts a new generation for what is built from then on, and what already stands
+stays as it is. The two totems in front of the temple always show the
 current design. Generations last for the game, as the buildings do, and a tribe has up to
 16 of them. After that, each new design replaces the last generation.
 
@@ -75,6 +109,7 @@ one purpose, which the editor shows while you work:
 | Judge's Crown | 3D: voxels on the head of a figure of your tribe | Your judge wears it. |
 | Military Cap, Merchant's Cap, Head Wrap | 3D, as the crown | Your Military, Economic and Religious agents wear them. |
 | Tribal Insignia | 2D: a 64 x 64 pixel block face | It is carved into the two totems in front of your temple and set into the buildings your agents put up. |
+| Corner Post | 2D: a 64 x 64 pixel block face | Your agents set it at every corner of every room they build, a floor high. Each tribe's starts as a fluted column with its colors. |
 
 A voxel or a pixel in the editor is the same size as a pixel of every block texture
 and model in the world. Each design starts from your tribe's template. You can start
@@ -95,6 +130,27 @@ are back the next time you play.
 | Right drag or `W` `A` `S` `D` | Turn the figure (3D); a right press that moves erases nothing |
 | Mouse wheel | Zoom (3D) |
 | `Tab` or Back | Leave the editor without saving |
+
+## Time
+
+A day and night passes in 10 minutes of play, from an overcast morning to a dim night. The
+world counts its time in a calendar of its own:
+
+| Unit | Length |
+| --- | --- |
+| Day | 24 hours of 60 minutes of 60 seconds |
+| Week | 8 days |
+| Month | 4 weeks: 32 days, so every month starts a week |
+| Year | 13 months, then the New Year Month: 1 day, 2 in every 4th year, outside the weeks |
+
+The months and the days of the week have placeholder names for now. A game begins at 07:00
+on the first day of Year 1.
+
+The Time page of the menu shows the date and fast forwards to a time you pick: set the year,
+month, day and hour of the target and press Fast Forward. The world runs ahead without being
+drawn, as fast as the machine allows (a short jump takes at least 2 seconds, so it can be
+followed), and a plain screen shows the time now, the target, the speed and what is left.
+`Tab` stops the run wherever it is. Either way the world is drawn again as it now stands.
 
 ## Building
 
@@ -126,13 +182,12 @@ Open `TAGS` with `M-x visit-tags-table`.
 | `W` `A` `S` `D` | Move |
 | Mouse | Look |
 | `Space` | Jump |
-| `Tab` | Open or close the menu |
-| `1` `2` `3` `4` | Menu pages: Judge, Rule, System, Design |
+| `Tab` | Open or close the menu; stop a fast forward run |
+| `1` `2` `3` `4` `5` | Menu pages: Judge, Rule, Design, Time, System |
 | Left click | Press a menu button |
 | `F` | Switch between the judge and a free-flying camera |
 | `~` | Show or hide the debug text and lines |
 | `E` / `Q` | Climb up / down a ladder you are touching; fly up / down (free camera) |
-| `Esc` | Quit |
 
 ## Documentation
 

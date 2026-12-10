@@ -29,19 +29,25 @@
 // ----------------------------------------------------------------------------
 typedef struct Population
 {
-    Random random;                  // Random stream of the population, seeded with POPULATION_SEED.
+    // Random stream of the population, seeded with POPULATION_SEED.
+    Random random;
     // [FK -> ActorTable.actor_id] The judge the player embodies; TABLE_KEY_NONE
     // before population_init.
     s32 judge_id;
-    ActorTable actor;               // Every actor.
-    TaskTable tasks;                // What each actor that steers itself is doing and means to do.
-    PathTable path;                 // The route of each actor that steers itself.
+    // Every actor.
+    ActorTable actor;
+    // What each actor that steers itself is doing and means to do.
+    TaskTable tasks;
+    // The route of each actor that steers itself.
+    PathTable path;
     // The items each agent carries.
     InventoryTable inventory;
     // The items each actor wears.
     EquipmentTable equipment;
-    NavigationSearch search;        // Scratch storage of the path searches.
-    u8 nation_rule[NATION_TYPE_COUNT];  // RuleType each nation is under, keyed by NationType.
+    // Scratch storage of the path searches.
+    NavigationSearch search;
+    // RuleType each nation is under, keyed by NationType.
+    u8 nation_rule[NATION_TYPE_COUNT];
     // How fed, watered and rested each agent is.
     NeedTable need;
     // The trading ship of each nation.
@@ -52,6 +58,9 @@ typedef struct Population
     Dialog dialog;
     // Parameter of the Scavenge rule: the lowest floor each nation's agents go to.
     s32 nation_scavenge_floor[NATION_TYPE_COUNT];
+    // Simulation steps each nation waits, having found nowhere left to build, before it
+    // looks again; 0 when it is ready to build.
+    s32 nation_construction_wait[NATION_TYPE_COUNT];
     // Rations in each nation's storage block.
     s32 nation_rations[NATION_TYPE_COUNT];
     // Water in each nation's storage block.
@@ -63,6 +72,9 @@ typedef struct Population
     // Block each nation sets into what it builds now: the generation of its insignia in
     // use, kept up to date by whoever gives it a new design.
     BlockType nation_insignia_block[NATION_TYPE_COUNT];
+    // Block each nation sets at the corners of the rooms it builds now: the generation
+    // of its corner post in use.
+    BlockType nation_corner_post_block[NATION_TYPE_COUNT];
     // The buildings each nation has planned.
     StructureTable structure;
     // The vertical slices those buildings are made of.
@@ -71,6 +83,9 @@ typedef struct Population
     s32 nation_components[NATION_TYPE_COUNT];
     // [derived] Components in each nation's stash piles, as judge_update last counted.
     s32 nation_pile_value[NATION_TYPE_COUNT];
+    // [derived] Non-zero for each nation whose yard has no spot left to start a new
+    // pile on, as judge_update last looked.
+    u8 nation_yard_is_full[NATION_TYPE_COUNT];
     // Non-zero for each nation whose judge decides for itself: all but the player's.
     u8 nation_judge_is_ai[NATION_TYPE_COUNT];
     // Simulation steps each judge has let its current rule stand.

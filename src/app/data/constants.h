@@ -16,8 +16,10 @@
 // Constants: tolerances
 // Purpose:   Thresholds below which a floating point quantity counts as zero.
 // ----------------------------------------------------------------------------
-#define EPSILON 1e-5f                           // Tolerance for lengths and input deltas.
-#define EPSILON_SQUARED 1e-10f                  // Tolerance for squared lengths.
+// Tolerance for lengths and input deltas.
+#define EPSILON 1e-5f
+// Tolerance for squared lengths.
+#define EPSILON_SQUARED 1e-10f
 
 // ----------------------------------------------------------------------------
 // Constants: random seeds
@@ -25,20 +27,78 @@
 //            from PRIMARY_SEED, so changing that one value reseeds the whole
 //            simulation.
 // ----------------------------------------------------------------------------
-#define PRIMARY_SEED 1388u                      // Root seed of the simulation.
-#define WORLD_SEED (PRIMARY_SEED + 0u)          // Seed of World.random (world generation).
-#define POPULATION_SEED (PRIMARY_SEED + 1u)     // Seed of Population.random (spawning, decisions).
-#define WORK_SEED (PRIMARY_SEED + 2u)           // Seed of Action.random (scheduled work).
+// Root seed of the simulation.
+#define PRIMARY_SEED 1388u
+// Seed of World.random (world generation).
+#define WORLD_SEED (PRIMARY_SEED + 0u)
+// Seed of Population.random (spawning, decisions).
+#define POPULATION_SEED (PRIMARY_SEED + 1u)
+// Seed of Action.random (scheduled work).
+#define WORK_SEED (PRIMARY_SEED + 2u)
 
 // ----------------------------------------------------------------------------
 // Constants: timing
 // Purpose:   The simulation advances in fixed steps that are decoupled from
 //            the rendering frame rate.
 // ----------------------------------------------------------------------------
-#define FRAMES_PER_SECOND 30.0                          // Simulation steps per second.
-#define FRAME_TIME_MAX 0.25                             // Longest frame time, in seconds, fed to the simulation.
-#define FIXED_FRAME_TIME_64 (1.0 / FRAMES_PER_SECOND)   // Length of one simulation step, in seconds, as f64.
-#define FIXED_FRAME_TIME_32 ((f32)FIXED_FRAME_TIME_64)  // Length of one simulation step, in seconds, as f32.
+// Simulation steps per second.
+#define FRAMES_PER_SECOND 30.0
+// Longest frame time, in seconds, fed to the simulation.
+#define FRAME_TIME_MAX 0.25
+// Length of one simulation step, in seconds, as f64.
+#define FIXED_FRAME_TIME_64 (1.0 / FRAMES_PER_SECOND)
+// Length of one simulation step, in seconds, as f32.
+#define FIXED_FRAME_TIME_32 ((f32)FIXED_FRAME_TIME_64)
+
+// ----------------------------------------------------------------------------
+// Constants: day
+// Purpose:   How long the world's day lasts when the simulation runs in real
+//            time.
+// ----------------------------------------------------------------------------
+// Length of a whole day and night, in seconds: 10 minutes.
+#define DAY_LENGTH_SECONDS 600
+// Simulation steps in a whole day and night.
+#define DAY_STEPS ((s32)(DAY_LENGTH_SECONDS * FRAMES_PER_SECOND))
+
+// ----------------------------------------------------------------------------
+// Constants: calendar
+// Purpose:   How the world counts its time. A day has hours, minutes and
+//            seconds as usual. A week has 8 days and a month 4 weeks, so that
+//            every month starts on the first day of a week. A year has 13
+//            such months and then the New Year Month, its 14th: one day long,
+//            two in a leap year, standing outside the weeks.
+// ----------------------------------------------------------------------------
+// Seconds in a minute.
+#define CALENDAR_SECONDS_PER_MINUTE 60
+// Minutes in an hour.
+#define CALENDAR_MINUTES_PER_HOUR 60
+// Hours in a day.
+#define CALENDAR_HOURS_PER_DAY 24
+// Seconds in a day.
+#define CALENDAR_SECONDS_PER_DAY (CALENDAR_SECONDS_PER_MINUTE * CALENDAR_MINUTES_PER_HOUR * CALENDAR_HOURS_PER_DAY)
+// Days in a week.
+#define CALENDAR_DAYS_PER_WEEK 8
+// Weeks in each of the ordinary months.
+#define CALENDAR_WEEKS_PER_MONTH 4
+// Days in each of the ordinary months.
+#define CALENDAR_DAYS_PER_MONTH (CALENDAR_DAYS_PER_WEEK * CALENDAR_WEEKS_PER_MONTH)
+// Ordinary months in a year: every month but the New Year Month.
+#define CALENDAR_ORDINARY_MONTH_COUNT 13
+// Months in a year, the New Year Month last.
+#define CALENDAR_MONTH_COUNT (CALENDAR_ORDINARY_MONTH_COUNT + 1)
+// Month number of the New Year Month, counting from 0.
+#define CALENDAR_NEW_YEAR_MONTH CALENDAR_ORDINARY_MONTH_COUNT
+// Days of the New Year Month in an ordinary year.
+#define CALENDAR_NEW_YEAR_DAYS 1
+// Every this many years is a leap year, whose New Year Month has a day more.
+#define CALENDAR_LEAP_YEAR_INTERVAL 4
+// Days in an ordinary year.
+#define CALENDAR_DAYS_PER_YEAR (CALENDAR_ORDINARY_MONTH_COUNT * CALENDAR_DAYS_PER_MONTH + CALENDAR_NEW_YEAR_DAYS)
+// Number of the first year.
+#define CALENDAR_FIRST_YEAR 1
+// Hour of the first day of the first year at which a game begins: early in the
+// overcast morning.
+#define CALENDAR_START_HOUR 7
 
 // ----------------------------------------------------------------------------
 // Constants: debug view
@@ -53,25 +113,34 @@
 #define DEBUG_TOOLS_ENABLED 1
 // Non-zero starts the game in debug mode.
 #define DEBUG_VISIBLE_AT_START 0
-#define DEBUG_CONTROL_SPEED 10.0f               // Free camera speed, in cells per second.
+// Free camera speed, in cells per second.
+#define DEBUG_CONTROL_SPEED 10.0f
 
 // ----------------------------------------------------------------------------
 // Constants: camera
 // Purpose:   Mouse look tuning.
 // ----------------------------------------------------------------------------
-#define CAMERA_SENSITIVITY_X 0.22f              // Degrees of yaw per unit of horizontal pointer motion.
-#define CAMERA_SENSITIVITY_Y 0.22f              // Degrees of pitch per unit of vertical pointer motion.
-#define CAMERA_PITCH_LIMIT 89.0f                // Largest pitch, in degrees, up or down.
+// Degrees of yaw per unit of horizontal pointer motion.
+#define CAMERA_SENSITIVITY_X 0.22f
+// Degrees of pitch per unit of vertical pointer motion.
+#define CAMERA_SENSITIVITY_Y 0.22f
+// Largest pitch, in degrees, up or down.
+#define CAMERA_PITCH_LIMIT 89.0f
 
 // ----------------------------------------------------------------------------
 // Constants: population
 // Purpose:   Initial population layout.
 // ----------------------------------------------------------------------------
-#define INITIAL_POPULATION_SIZE (1 << 3)        // Agents spawned per nation.
-#define NATION_HOME_OFFSET 80                   // Distance of each nation's home from the world center.
-#define WANDER_PAUSE_STEPS_MIN 40               // Fewest simulation steps an agent under Rest pauses between walks.
-#define WANDER_PAUSE_STEPS_MAX 200              // Most simulation steps an agent under Rest pauses between walks.
-#define NATION_WANDER_RADIUS 6                  // Farthest an agent under Rest wanders from its nation's home along each axis.
+// Agents spawned per nation.
+#define INITIAL_POPULATION_SIZE (1 << 3)
+// Distance of each nation's home from the world center.
+#define NATION_HOME_OFFSET 80
+// Fewest simulation steps an agent under Rest pauses between walks.
+#define WANDER_PAUSE_STEPS_MIN 40
+// Most simulation steps an agent under Rest pauses between walks.
+#define WANDER_PAUSE_STEPS_MAX 200
+// Farthest an agent under Rest wanders from its nation's home along each axis.
+#define NATION_WANDER_RADIUS 6
 // How many floors below the roof a nation scavenges until its judge says otherwise.
 #define SCAVENGE_FLOOR_RANGE 5
 // Farthest an agent can see, in cells: the length of the shots of its view.
@@ -82,16 +151,23 @@
 #define VIEW_SHOT_COUNT 15
 // How close to facing the other way, in degrees, an agent must be to look again.
 #define VIEW_TURN_TOLERANCE 5.0f
-#define SCAVENGE_SCAN_STEPS 15                  // Simulation steps between two looks around.
-#define AGENT_TECHNICAL_ABILITY 1               // Gathering work an agent does per simulation step.
+// Simulation steps between two looks around.
+#define SCAVENGE_SCAN_STEPS 15
+// Simulation steps an agent with a block and no room for it at home waits before it
+// looks again: 3 seconds.
+#define STASH_WAIT_STEPS 90
+// Gathering work an agent does per simulation step.
+#define AGENT_TECHNICAL_ABILITY 1
 // How much harder a block is to gather at the bottom of the tower than just below the
 // roof, in quarters of the work it takes there.
 #define GATHER_DEPTH_QUARTERS 5
 // Units a task's gathering counter gains per point of work, so that a weakened agent
 // makes partial progress.
 #define GATHER_WORK_UNITS 100
-#define HELD_BLOCK_GAP 0.10f                    // Gap between an actor's collider and the block it holds.
-#define HELD_BLOCK_HEIGHT 0.10f                 // Height of a held block's center above the actor's center.
+// Gap between an actor's collider and the block it holds.
+#define HELD_BLOCK_GAP 0.10f
+// Height of a held block's center above the actor's center.
+#define HELD_BLOCK_HEIGHT 0.10f
 // Highest pile of items on one spot at home.
 #define STASH_HEIGHT_MAX (FLOOR_HEIGHT - 1)
 // Rows of stash spots in a nation's yard, from back to front.
@@ -225,9 +301,10 @@
 // from its center, touches the outer edge of the platform, and its deck, one cell above
 // its bottom, is level with it.
 #define SHIP_DOCK_DEPTH (PLATFORM_SIZE_Y + 4)
-// How far along the platform's edge a ship starts and ends its flight: past the corner
-// of the tower, on either side.
-#define SHIP_FLIGHT_DISTANCE 150.0f
+// How far along the platform's edge a ship starts and ends its flight: far down the
+// street beside the tower, so far that it is lost in the haze even from the corner of
+// the roof nearest to it.
+#define SHIP_FLIGHT_DISTANCE (SKYLINE_HAZE_END + (f32)(TOWER_SIZE / 2))
 // How far above its dock a ship starts and ends its flight.
 #define SHIP_FLIGHT_HEIGHT 12.0f
 // Share of the walk the trader spends standing still in the hold.
@@ -260,6 +337,9 @@
 #define CONSTRUCTION_RAISE_STEPS 60
 // Simulation steps it takes to recover plating from a server block.
 #define CONSTRUCTION_RECOVER_STEPS 90
+// Plating an agent takes in one trip to the station when its slice is a block of
+// floor, so that it lays that many blocks before it goes back.
+#define CONSTRUCTION_FLOOR_BATCH 16
 // Simulation steps it takes to form the parts of a slice from plating.
 #define CONSTRUCTION_FORM_STEPS 30
 // Simulation steps an agent takes over each block or cell of ladder of a slice.
@@ -270,36 +350,84 @@
 #define CONSTRUCTION_WAIT_MAX 8
 // Simulation steps an agent with nothing to do on a building waits before it looks again.
 #define CONSTRUCTION_IDLE_STEPS 45
-// Plots near its temple on which a nation builds, one building to a plot.
-#define CONSTRUCTION_PLOT_COUNT 4
-// Edge of a plot: exactly one area of the roof, so that routes around and through a
-// building never leave the area they are searched in.
-#define CONSTRUCTION_PLOT_SIZE (TOWER_SIZE / 8)
-// Width of the clear strip kept around a building, inside its plot.
-#define CONSTRUCTION_PLOT_MARGIN 2
-// Rooms in a building, at most, on the roof.
-#define CONSTRUCTION_ROOM_MAX 3
-// Smallest edge of the first room of a building, walls included.
-#define CONSTRUCTION_FIRST_ROOM_MIN 6
-// Largest edge of the first room of a building, walls included.
-#define CONSTRUCTION_FIRST_ROOM_MAX 7
-// Smallest edge of a room added on to a building, walls included.
+// Smallest edge of a room, walls included.
 #define CONSTRUCTION_ROOM_MIN 6
-// Largest edge of a room added on to a building, walls included.
-#define CONSTRUCTION_ROOM_MAX_SIZE 7
-// Fewest interior cells two rooms must share along a wall to have a door in it.
-#define CONSTRUCTION_ROOM_OVERLAP_MIN 4
-// Attempts made to fit each room added on to a building.
-#define CONSTRUCTION_ROOM_ATTEMPTS 24
+// Largest edge of a room, walls included.
+#define CONSTRUCTION_ROOM_MAX_SIZE 9
+// Floors of rooms a building reaches, at most, the roof of the tower among them: its
+// top stays far below the towers of the city around.
+#define CONSTRUCTION_STOREY_MAX 12
+// Rooms a nation builds on to its first room before it grows in any other way.
+#define CONSTRUCTION_CORE_ROOMS 3
+// Weight, among the ways a nation's buildings grow, of a room built on to one on the
+// roof.
+#define CONSTRUCTION_GROUND_ROOM_WEIGHT 25
+// Weight of a room built on the roof of a room.
+#define CONSTRUCTION_UPPER_ROOM_WEIGHT 42
+// Weight of a hallway between two rooms.
+#define CONSTRUCTION_HALLWAY_WEIGHT 25
+// Weight of a room on its own, the start of a new building.
+#define CONSTRUCTION_NEW_BUILDING_WEIGHT 8
+// Simulation steps a nation that has found nowhere to build waits before it looks
+// again: a day.
+#define CONSTRUCTION_RETRY_STEPS DAY_STEPS
+// Layouts tried for each way of growing before the next is tried.
+#define CONSTRUCTION_ATTEMPTS 24
+// Chance, in percent, that a room on the roof of a room covers it exactly, as the
+// floors of a building do.
+#define CONSTRUCTION_UPPER_SAME_PERCENT 70
+// Chance, in percent, that it reaches out past one side of the room below; otherwise it
+// stops short of one side, leaving a patio there.
+#define CONSTRUCTION_UPPER_EXTEND_PERCENT 8
+// How far, at most, a room on the roof of a room reaches past a side of the room below.
+#define CONSTRUCTION_OVERHANG 2
+// How deep, at most, the patio is that a room on the roof of a room leaves along one
+// side.
+#define CONSTRUCTION_PATIO_DEPTH_MAX 3
+// Cells every building keeps clear around itself, at every height, of every other
+// building, as the crowns of trees do; a hallway that joins two makes them one.
+#define CONSTRUCTION_CROWN_GAP 3
+// Chance, in percent, that a room built on to one on the roof is a wing, standing a short
+// gap apart from it, to be joined to it by a hallway.
+#define CONSTRUCTION_WING_PERCENT 35
+// Chance, in percent, that a nation with a wing no hallway joins yet tries to join it
+// before it grows in any other way.
+#define CONSTRUCTION_WING_JOIN_PERCENT 60
+// Widest gap between a wing and the room it is built on to.
+#define CONSTRUCTION_WING_GAP_MAX 6
+// Longest gap a hallway crosses.
+#define CONSTRUCTION_HALLWAY_MAX 14
+// Width of a hallway: two walls and a walkway as wide as a door, under a ceiling as high
+// as a door.
+#define CONSTRUCTION_HALLWAY_WIDTH 4
+// Cells past the wall a door is walked through, on either side: a hallway is at least
+// this long.
+#define CONSTRUCTION_DOOR_DEPTH 2
+// How far an agent sees the rooms it may build on to.
+#define CONSTRUCTION_SIGHT 40
+// Cells kept clear of the edge of the tower.
+#define CONSTRUCTION_EDGE_MARGIN 3
+// Nearest a building comes to the middle of the roof, along its nation's direction: clear
+// of the elevator's shaft.
+#define CONSTRUCTION_DEPTH_MIN (ELEVATOR_SIZE / 2 + CONSTRUCTION_GROUND_MARGIN)
+// Cells kept clear of the edge of a nation's quarter of the roof, where it meets the
+// next nation's.
+#define CONSTRUCTION_TERRITORY_MARGIN 4
+// Half the width of the path kept open down the middle of a nation's quarter, from the
+// elevator's shaft to its temple and on to its platform: 6 cells wide.
+#define CONSTRUCTION_PATH_HALF_WIDTH 3
+// Cells kept clear around a nation's temple, yard, station, store and totems.
+#define CONSTRUCTION_GROUND_MARGIN 3
+// How far around a room above the roof the floor is checked for anything it would cut
+// off.
+#define CONSTRUCTION_CONNECT_WINDOW 24
 // Height of a door; what is left of the wall above it is still built.
 #define CONSTRUCTION_DOOR_HEIGHT 3
 // Width of a door.
 #define CONSTRUCTION_DOOR_WIDTH 2
 // Height above a floor's walkable layer at which an insignia is set into a wall.
 #define CONSTRUCTION_INSIGNIA_LAYER 2
-// Chance, in percent, that a building has an upper room.
-#define CONSTRUCTION_UPPER_ROOM_PERCENT 30
-// Chance, in percent, that a room after the first shows the insignia.
+// Chance, in percent, that a room after the first of its building shows the insignia.
 #define CONSTRUCTION_INSIGNIA_PERCENT 50
 
 // ----------------------------------------------------------------------------
@@ -322,25 +450,44 @@
 //            unit. All sizes are powers of two so that coordinates can be
 //            split with shifts and masks.
 // ----------------------------------------------------------------------------
-#define CELL_SIZE 1.0f                                                          // Edge length of a cell in world units.
-#define SECTOR_SIZE_IN_CELLS_LOG2 5                                             // log2 of the sector edge length.
-#define SECTOR_SIZE_IN_CELLS (1 << (1 * SECTOR_SIZE_IN_CELLS_LOG2))             // Sector edge length along X and Y.
-#define SECTOR_HEIGHT_IN_CELLS_LOG2 8                                           // log2 of the sector height.
-#define SECTOR_HEIGHT_IN_CELLS (1 << (1 * SECTOR_HEIGHT_IN_CELLS_LOG2))         // Sector (and world) height along Z.
-#define SECTOR_AREA_IN_CELLS (1 << (2 * SECTOR_SIZE_IN_CELLS_LOG2))             // Cells in one horizontal slice of a sector.
-#define SECTOR_VOLUME_IN_CELLS (SECTOR_AREA_IN_CELLS * SECTOR_HEIGHT_IN_CELLS)  // Cells in one sector.
-#define WORLD_SIZE_IN_SECTORS_LOG2 3                                            // log2 of the world edge length in sectors.
-#define WORLD_SIZE_IN_SECTORS (1 << (1 * WORLD_SIZE_IN_SECTORS_LOG2))           // World edge length in sectors.
-#define WORLD_AREA_IN_SECTORS (1 << (2 * WORLD_SIZE_IN_SECTORS_LOG2))           // Number of sectors in the world.
-#define WORLD_SIZE_IN_CELLS_LOG2 (SECTOR_SIZE_IN_CELLS_LOG2 + WORLD_SIZE_IN_SECTORS_LOG2) // log2 of the world edge length.
-#define WORLD_SIZE_IN_CELLS (1 << (1 * WORLD_SIZE_IN_CELLS_LOG2))               // World edge length along X and Y.
-#define WORLD_AREA_IN_CELLS (1 << (2 * WORLD_SIZE_IN_CELLS_LOG2))               // Cells in one horizontal slice of the world.
-#define WORLD_VOLUME_IN_CELLS (WORLD_AREA_IN_CELLS * SECTOR_HEIGHT_IN_CELLS)    // Rows of the cell table.
-#define WORLD_STRIDE_X 1                                                        // Cell index distance between X neighbours.
-#define WORLD_STRIDE_Y WORLD_SIZE_IN_CELLS                                      // Cell index distance between Y neighbours.
-#define WORLD_STRIDE_Z WORLD_AREA_IN_CELLS                                      // Cell index distance between Z neighbours.
-#define WORLD_CENTER_S32 (WORLD_SIZE_IN_CELLS / 2)                              // Center coordinate along X and Y, as s32.
-#define WORLD_CENTER_F32 ((f32)WORLD_SIZE_IN_CELLS / 2.0f)                      // Center coordinate along X and Y, as f32.
+// Edge length of a cell in world units.
+#define CELL_SIZE 1.0f
+// log2 of the sector edge length.
+#define SECTOR_SIZE_IN_CELLS_LOG2 5
+// Sector edge length along X and Y.
+#define SECTOR_SIZE_IN_CELLS (1 << (1 * SECTOR_SIZE_IN_CELLS_LOG2))
+// log2 of the sector height.
+#define SECTOR_HEIGHT_IN_CELLS_LOG2 8
+// Sector (and world) height along Z.
+#define SECTOR_HEIGHT_IN_CELLS (1 << (1 * SECTOR_HEIGHT_IN_CELLS_LOG2))
+// Cells in one horizontal slice of a sector.
+#define SECTOR_AREA_IN_CELLS (1 << (2 * SECTOR_SIZE_IN_CELLS_LOG2))
+// Cells in one sector.
+#define SECTOR_VOLUME_IN_CELLS (SECTOR_AREA_IN_CELLS * SECTOR_HEIGHT_IN_CELLS)
+// log2 of the world edge length in sectors.
+#define WORLD_SIZE_IN_SECTORS_LOG2 3
+// World edge length in sectors.
+#define WORLD_SIZE_IN_SECTORS (1 << (1 * WORLD_SIZE_IN_SECTORS_LOG2))
+// Number of sectors in the world.
+#define WORLD_AREA_IN_SECTORS (1 << (2 * WORLD_SIZE_IN_SECTORS_LOG2))
+// log2 of the world edge length.
+#define WORLD_SIZE_IN_CELLS_LOG2 (SECTOR_SIZE_IN_CELLS_LOG2 + WORLD_SIZE_IN_SECTORS_LOG2)
+// World edge length along X and Y.
+#define WORLD_SIZE_IN_CELLS (1 << (1 * WORLD_SIZE_IN_CELLS_LOG2))
+// Cells in one horizontal slice of the world.
+#define WORLD_AREA_IN_CELLS (1 << (2 * WORLD_SIZE_IN_CELLS_LOG2))
+// Rows of the cell table.
+#define WORLD_VOLUME_IN_CELLS (WORLD_AREA_IN_CELLS * SECTOR_HEIGHT_IN_CELLS)
+// Cell index distance between X neighbours.
+#define WORLD_STRIDE_X 1
+// Cell index distance between Y neighbours.
+#define WORLD_STRIDE_Y WORLD_SIZE_IN_CELLS
+// Cell index distance between Z neighbours.
+#define WORLD_STRIDE_Z WORLD_AREA_IN_CELLS
+// Center coordinate along X and Y, as s32.
+#define WORLD_CENTER_S32 (WORLD_SIZE_IN_CELLS / 2)
+// Center coordinate along X and Y, as f32.
+#define WORLD_CENTER_F32 ((f32)WORLD_SIZE_IN_CELLS / 2.0f)
 
 // ----------------------------------------------------------------------------
 // Constants: floors
@@ -352,7 +499,8 @@
 // Distance between two floors: the open height and the one slab that is the ceiling of
 // the floor below and the floor of the floor above.
 #define FLOOR_SIZE_Z (FLOOR_HEIGHT + 1)
-#define FLOOR_COUNT (SECTOR_HEIGHT_IN_CELLS / FLOOR_SIZE_Z) // Number of floors in the world.
+// Number of floors in the world.
+#define FLOOR_COUNT (SECTOR_HEIGHT_IN_CELLS / FLOOR_SIZE_Z)
 
 // ----------------------------------------------------------------------------
 // Constants: tower
@@ -361,30 +509,46 @@
 //            outer hall, a quadrant of rooms, the center hall, a second
 //            quadrant and the opposite outer hall.
 // ----------------------------------------------------------------------------
-#define TOWER_BORDER 16                                     // Gap between the world edge and the tower.
+// Gap between the world edge and the tower.
+#define TOWER_BORDER 16
 // Number of floors inside the tower.
 #define TOWER_FLOOR_COUNT 16
-#define TOWER_SIZE (WORLD_SIZE_IN_CELLS - 2 * TOWER_BORDER) // Tower edge length along X and Y.
-#define TOWER_CENTER_HALL_SIZE 24                           // Width of the hall through the tower center.
-#define TOWER_OUTER_HALL_SIZE 6                             // Width of the hall along the tower walls.
-#define TOWER_QUADRANT_SIZE (TOWER_SIZE / 2 - TOWER_OUTER_HALL_SIZE - TOWER_CENTER_HALL_SIZE / 2) // Edge length of a room quadrant.
-#define AREA_EXPANSION_ITERATIONS 5                         // Rounds of splitting applied to the room areas.
-#define AREA_EXPANSION_SIZE_MIN 8                           // Shortest edge a room may have and still be split.
+// Tower edge length along X and Y.
+#define TOWER_SIZE (WORLD_SIZE_IN_CELLS - 2 * TOWER_BORDER)
+// Width of the hall through the tower center.
+#define TOWER_CENTER_HALL_SIZE 24
+// Width of the hall along the tower walls.
+#define TOWER_OUTER_HALL_SIZE 6
+// Edge length of a room quadrant.
+#define TOWER_QUADRANT_SIZE (TOWER_SIZE / 2 - TOWER_OUTER_HALL_SIZE - TOWER_CENTER_HALL_SIZE / 2)
+// Rounds of splitting applied to the room areas.
+#define AREA_EXPANSION_ITERATIONS 5
+// Shortest edge a room may have and still be split.
+#define AREA_EXPANSION_SIZE_MIN 8
 
 // ----------------------------------------------------------------------------
 // Constants: roof
 // Purpose:   Layout of the roof, the open floor on top of the tower where
 //            the nations have their temples and platforms.
 // ----------------------------------------------------------------------------
-#define ROOF_Z (TOWER_FLOOR_COUNT * FLOOR_SIZE_Z)           // Z coordinate of the roof floor.
-#define ROOF_FLOOR_COUNT (FLOOR_COUNT - TOWER_FLOOR_COUNT)  // Number of floors from the roof upwards.
-#define ROOF_FLOOR_NUMBER TOWER_FLOOR_COUNT                 // Floor number of the roof.
-#define ROOF_CENTER_PATH_SIZE 18                            // Width of the paths crossing the roof.
-#define PLATFORM_SIZE_X 24                                  // Long edge of a nation's platform.
-#define PLATFORM_SIZE_Y 16                                  // Short edge of a nation's platform.
-#define TEMPLE_SIZE_X 30                                    // Long edge of a nation's temple.
-#define TEMPLE_SIZE_Y 20                                    // Short edge of a nation's temple.
-#define TEMPLE_BORDER_OFFSET 24                             // Distance of a temple from the tower edge.
+// Z coordinate of the roof floor.
+#define ROOF_Z (TOWER_FLOOR_COUNT * FLOOR_SIZE_Z)
+// Number of floors from the roof upwards.
+#define ROOF_FLOOR_COUNT (FLOOR_COUNT - TOWER_FLOOR_COUNT)
+// Floor number of the roof.
+#define ROOF_FLOOR_NUMBER TOWER_FLOOR_COUNT
+// Width of the paths crossing the roof.
+#define ROOF_CENTER_PATH_SIZE 18
+// Long edge of a nation's platform.
+#define PLATFORM_SIZE_X 24
+// Short edge of a nation's platform.
+#define PLATFORM_SIZE_Y 16
+// Long edge of a nation's temple.
+#define TEMPLE_SIZE_X 30
+// Short edge of a nation's temple.
+#define TEMPLE_SIZE_Y 20
+// Distance of a temple from the tower edge.
+#define TEMPLE_BORDER_OFFSET 24
 // Storeys of a temple. Each stands on the one below.
 #define TEMPLE_FLOOR_COUNT 3
 // How much smaller a temple storey is than the one below, on every side: the width of the
@@ -397,8 +561,10 @@
 // How much closer to the middle the ladders of each storey are than those below, so that
 // they do not run into one another.
 #define TEMPLE_LADDER_ALONG_STEP 4
-#define ELEVATOR_SIZE 16                                    // Edge length of the elevator shaft.
-#define ELEVATOR_SHAFT_INSET 3                              // Width of the rim between the elevator's walls and its open shaft.
+// Edge length of the elevator shaft.
+#define ELEVATOR_SIZE 16
+// Width of the rim between the elevator's walls and its open shaft.
+#define ELEVATOR_SHAFT_INSET 3
 // Access points of the elevator shaft: one on each side, each with a ladder and a
 // vertical link for every floor transition.
 #define ELEVATOR_ACCESS_COUNT 4
@@ -410,46 +576,89 @@
 #define ELEVATOR_LINK_X WORLD_CENTER_S32
 // Column along Y of the south access point: the first row of the shaft.
 #define ELEVATOR_LINK_Y ELEVATOR_SHAFT_MIN
-#define PLACE_ROOM_CONTENT 1                                // Non-zero scatters stacks of server blocks through the tower's rooms.
+// Non-zero scatters stacks of server blocks through the tower's rooms.
+#define PLACE_ROOM_CONTENT 1
 // Bands of the tower by how valuable the content of their rooms is.
 #define CONTENT_LEVEL_COUNT 3
 // Tallest stack of server blocks in a tower room, low enough for an agent to reach.
 #define ROOM_CONTENT_HEIGHT_MAX (FLOOR_HEIGHT - 2)
 
 // ----------------------------------------------------------------------------
+// Constants: skyline
+// Purpose:   The city around the tower: eight towers on a three by three grid with
+//            the tower in its middle square, and the streets between them. They
+//            dwarf the tower above and below and hide the distance. They are only
+//            ever seen: nothing stands on them, runs into them or knows of them.
+//            Distances along X and Y are from the edge of the tower, in cells.
+// ----------------------------------------------------------------------------
+// Width of the streets between the tower and the towers around it: room enough for a
+// ship docked at a platform and for the ships flying in along them.
+#define SKYLINE_STREET_WIDTH 48
+// Depth of each tower around the tower, away from it. The towers on the corners are
+// this wide both ways.
+#define SKYLINE_BLOCK_DEPTH 320
+// Z of the bottom of every tower of the skyline, and of the base of the tower below
+// its lowest floor: so far down that the streets are lost in the haze.
+#define SKYLINE_BOTTOM_Z (-1200)
+// Distance from the eye at which the haze starts: past the farthest the eye can be
+// from any block of the tower while standing on the roof, so that only the city and
+// the ships fade into it.
+#define SKYLINE_HAZE_START 360.0f
+// Distance from the eye at which the haze hides everything in the color of the sky.
+#define SKYLINE_HAZE_END 1100.0f
+
+// ----------------------------------------------------------------------------
 // Constants: walkability
 // Purpose:   What navigation requires of the cells an agent stands in and of
 //            the borders it passes through.
 // ----------------------------------------------------------------------------
-#define WALK_CLEARANCE_Z 2                                  // Empty cells an agent needs above the floor it stands on.
-#define ROOM_LINK_BORDER_MIN 3                              // Shortest shared border through which a room door opens into both areas.
-#define WALK_RADIUS 0.40f                                   // Horizontal half extent of the collider a route must leave room for.
+// Empty cells an agent needs above the floor it stands on.
+#define WALK_CLEARANCE_Z 2
+// Shortest shared border through which a room door opens into both areas.
+#define ROOM_LINK_BORDER_MIN 3
+// Horizontal half extent of the collider a route must leave room for.
+#define WALK_RADIUS 0.40f
 
 // ----------------------------------------------------------------------------
 // Constants: navigation
 // Purpose:   Tuning of the route search and of movement between floors.
 // ----------------------------------------------------------------------------
-#define NAVIGATION_EXPANSION_BUDGET 20000                   // Search nodes after which no new search starts in a simulation step.
+// Search nodes after which no new search starts in a simulation step.
+#define NAVIGATION_EXPANSION_BUDGET 20000
 // Route cost of one floor change: the cells climbed, as on par with walking them.
 #define NAVIGATION_FLOOR_COST ((f32)FLOOR_SIZE_Z)
+// Simulation steps an agent stands still after it finds it cannot get where it was
+// going, before it decides again what to do: 2 seconds. A search that fails costs
+// the most of any, so an agent that cannot reach its goal must not ask again at
+// once.
+#define NAVIGATION_FAILED_PAUSE_STEPS 60
+// Cells a link's crossing keeps clear on each side of its line, along the border:
+// room for an agent to pass through it.
+#define NAVIGATION_CROSSING_CLEARANCE 1
 
 // ----------------------------------------------------------------------------
 // Constants: actors
 // Purpose:   Default movement tuning of actors.
 // ----------------------------------------------------------------------------
-#define ACTOR_DEFAULT_MOVE_SPEED 3.0f           // Agent walking speed, in cells per second.
-#define ACTOR_DEFAULT_TURN_SPEED 5.0f           // Agent turning rate (exponential smoothing rate).
-#define ACTOR_DEFAULT_JUMP_SPEED 28.0f          // Upward speed given by a jump, in cells per second.
+// Agent walking speed, in cells per second.
+#define ACTOR_DEFAULT_MOVE_SPEED 3.0f
+// Agent turning rate (exponential smoothing rate).
+#define ACTOR_DEFAULT_TURN_SPEED 5.0f
+// Upward speed given by a jump, in cells per second.
+#define ACTOR_DEFAULT_JUMP_SPEED 28.0f
 // Speed of climbing a ladder, in cells per second.
 #define LADDER_CLIMB_SPEED 6.0f
-#define JUDGE_DEFAULT_MOVE_SPEED 12.0f          // Judge walking speed, in cells per second.
-#define JUDGE_DEFAULT_TURN_SPEED 12.0f          // Judge turning rate (exponential smoothing rate).
+// Judge walking speed, in cells per second.
+#define JUDGE_DEFAULT_MOVE_SPEED 12.0f
+// Judge turning rate (exponential smoothing rate).
+#define JUDGE_DEFAULT_TURN_SPEED 12.0f
 
 // ----------------------------------------------------------------------------
 // Constants: textures and voxel geometry
 // Purpose:   Fixed properties of the art assets and of cube geometry.
 // ----------------------------------------------------------------------------
-#define FACE_TEXTURE_SIZE 64                    // Edge length of a block face texture, in pixels.
+// Edge length of a block face texture, in pixels.
+#define FACE_TEXTURE_SIZE 64
 // Pixels along one edge of a cell: the grid that the shape and the texture of every
 // ladder, item and actor model lie on, so that all their pixels render at one size.
 #define CELL_SIZE_IN_PIXELS FACE_TEXTURE_SIZE
@@ -461,17 +670,24 @@
 #define ITEM_TEXTURE_SIZE 128
 // Edge length of the ship texture, in pixels.
 #define SHIP_TEXTURE_SIZE 256
-#define FACE_COUNT_PER_VOXEL 6                  // Faces of a cube; equals DIRECTION_COUNT.
-#define VERTEX_COUNT_PER_FACE 4                 // Corners of a cube face.
-#define COORDINATES_PER_VERTEX 3                // Coordinates of a corner.
+// Faces of a cube; equals DIRECTION_COUNT.
+#define FACE_COUNT_PER_VOXEL 6
+// Corners of a cube face.
+#define VERTEX_COUNT_PER_FACE 4
+// Coordinates of a corner.
+#define COORDINATES_PER_VERTEX 3
 
 // ----------------------------------------------------------------------------
 // Constants: physics
 // Purpose:   Tuning of actor motion under gravity.
 // ----------------------------------------------------------------------------
-#define MAX_VELOCITY 200.0f                     // Largest vertical speed, in cells per second.
-#define GRAVITY (-70.0f)                        // Vertical acceleration, in cells per second squared.
-#define RISING_GRAVITY_MODIFIER 1.0f            // Gravity multiplier while moving upwards.
-#define FALLING_GRAVITY_MODIFIER 1.7f           // Gravity multiplier while moving downwards.
+// Largest vertical speed, in cells per second.
+#define MAX_VELOCITY 200.0f
+// Vertical acceleration, in cells per second squared.
+#define GRAVITY (-70.0f)
+// Gravity multiplier while moving upwards.
+#define RISING_GRAVITY_MODIFIER 1.0f
+// Gravity multiplier while moving downwards.
+#define FALLING_GRAVITY_MODIFIER 1.7f
 
 #endif

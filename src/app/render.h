@@ -28,7 +28,8 @@
 // Constants: render limits
 // Purpose:   Fixed sizes of the renderer's reference tables.
 // ----------------------------------------------------------------------------
-#define RENDER_VERTEX_ATTRIBUTE_COUNT 11     // Rows of RENDER_VERTEX_ATTRIBUTE_TABLE.
+// Rows of RENDER_VERTEX_ATTRIBUTE_TABLE.
+#define RENDER_VERTEX_ATTRIBUTE_COUNT 15
 
 // ----------------------------------------------------------------------------
 // Enum:    RenderPipelineType
@@ -37,12 +38,22 @@
 // ----------------------------------------------------------------------------
 typedef enum RenderPipelineType
 {
-    RENDER_PIPELINE_DEBUG,          // Debug overlay lines.
-    RENDER_PIPELINE_SECTOR,         // Voxel world.
-    RENDER_PIPELINE_MODEL,          // Actor models.
-    RENDER_PIPELINE_UI,             // Screen panels.
-    RENDER_PIPELINE_TEXT,           // Screen text.
-    RENDER_PIPELINE_COUNT           // Number of pipelines.
+    // The clouded sky behind everything.
+    RENDER_PIPELINE_SKY,
+    // Debug overlay lines.
+    RENDER_PIPELINE_DEBUG,
+    // Voxel world.
+    RENDER_PIPELINE_SECTOR,
+    // The skyline around the tower.
+    RENDER_PIPELINE_SKYLINE,
+    // Actor models.
+    RENDER_PIPELINE_MODEL,
+    // Screen panels.
+    RENDER_PIPELINE_UI,
+    // Screen text.
+    RENDER_PIPELINE_TEXT,
+    // Number of pipelines.
+    RENDER_PIPELINE_COUNT
 } RenderPipelineType;
 
 // ----------------------------------------------------------------------------
@@ -52,16 +63,26 @@ typedef enum RenderPipelineType
 // ----------------------------------------------------------------------------
 typedef struct RenderPipelineRecord
 {
-    const char *shader_name;                    // Base name of the shader pair: <name>.vert and <name>.frag.
-    SDL_GPUPrimitiveType primitive_type;        // How vertices are assembled into primitives.
-    u32 vertex_pitch;                           // Size of one vertex, in bytes.
-    int depth_enabled;                          // Whether the pipeline tests and writes depth.
-    int cull_enabled;                           // Whether back faces are culled.
-    int blend_enabled;                          // Whether output is alpha-blended onto the target.
-    u32 fragment_sampler_count;                 // Samplers used by the fragment shader: 0 or 1.
-    u32 vertex_uniform_count;                   // Uniform buffers used by the vertex shader.
-    u32 fragment_uniform_count;                 // Uniform buffers used by the fragment shader.
-    SDL_GPUSamplerAddressMode address_mode;     // Texture addressing of the pipeline's sampler, when it has one.
+    // Base name of the shader pair: <name>.vert and <name>.frag.
+    const char *shader_name;
+    // How vertices are assembled into primitives.
+    SDL_GPUPrimitiveType primitive_type;
+    // Size of one vertex, in bytes.
+    u32 vertex_pitch;
+    // Whether the pipeline tests and writes depth.
+    int depth_enabled;
+    // Whether back faces are culled.
+    int cull_enabled;
+    // Whether output is alpha-blended onto the target.
+    int blend_enabled;
+    // Samplers used by the fragment shader: 0 or 1.
+    u32 fragment_sampler_count;
+    // Uniform buffers used by the vertex shader.
+    u32 vertex_uniform_count;
+    // Uniform buffers used by the fragment shader.
+    u32 fragment_uniform_count;
+    // Texture addressing of the pipeline's sampler, when it has one.
+    SDL_GPUSamplerAddressMode address_mode;
 } RenderPipelineRecord;
 
 // ----------------------------------------------------------------------------
@@ -71,10 +92,14 @@ typedef struct RenderPipelineRecord
 // ----------------------------------------------------------------------------
 typedef struct RenderVertexAttributeRecord
 {
-    RenderPipelineType pipeline_type;           // Pipeline the attribute belongs to.
-    u32 location;                               // Shader input location.
-    SDL_GPUVertexElementFormat format;          // Data type of the attribute.
-    u32 offset;                                 // Offset of the attribute within the vertex, in bytes.
+    // Pipeline the attribute belongs to.
+    RenderPipelineType pipeline_type;
+    // Shader input location.
+    u32 location;
+    // Data type of the attribute.
+    SDL_GPUVertexElementFormat format;
+    // Offset of the attribute within the vertex, in bytes.
+    u32 offset;
 } RenderVertexAttributeRecord;
 
 // ----------------------------------------------------------------------------
@@ -105,23 +130,49 @@ extern const RenderVertexAttributeRecord RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VE
 // ----------------------------------------------------------------------------
 typedef struct Render
 {
-    Debug debug;                                                // The debug overlay's geometry.
-    Screen screen;                                              // The heads-up display's labels.
-    Color clear_color;                                          // Color the frame is cleared to: the sky.
-    SDL_Window *window;                                         // Window drawn into; owned by Platform.
-    SDL_GPUDevice *device;                                      // The GPU device; NULL before render_init.
-    SDL_GPUTexture *depth_texture;                              // Depth buffer matching the drawable size.
-    SDL_GPUTextureFormat depth_format;                          // Format of the depth buffer.
-    SDL_GPUShaderFormat shader_format;                          // Shader formats the device accepts.
-    u32 drawable_width;                                         // Width the depth buffer was created for, in pixels.
-    u32 drawable_height;                                        // Height the depth buffer was created for, in pixels.
-    SDL_GPUGraphicsPipeline *pipeline[RENDER_PIPELINE_COUNT];   // Graphics pipeline; keyed by RenderPipelineType.
-    SDL_GPUSampler *sampler[RENDER_PIPELINE_COUNT];             // Sampler of the pipeline, or NULL; keyed by RenderPipelineType.
-    DebugContext debug_context;                                 // GPU resources of the debug overlay.
-    VoxelContext voxel_context;                                 // GPU resources of the voxel world.
-    ModelContext model_context;                                 // GPU resources of the actor models.
-    UiContext ui_context;                                       // GPU resources of the screen panels.
-    TextContext text_context;                                   // GPU resources of the screen text.
+    // The debug overlay's geometry.
+    Debug debug;
+    // The heads-up display's labels.
+    Screen screen;
+    // Color the frame is cleared to: that of the haze far away.
+    Color clear_color;
+    // Daylight of the frame, from the world's clock.
+    Daylight daylight;
+    // How far each cloud layer has drifted this frame, in texture repeats: the first
+    // layer in 0 and 1, the second in 2 and 3.
+    f32 cloud_drift[4];
+    // Window drawn into; owned by Platform.
+    SDL_Window *window;
+    // The GPU device; NULL before render_init.
+    SDL_GPUDevice *device;
+    // Depth buffer matching the drawable size.
+    SDL_GPUTexture *depth_texture;
+    // Format of the depth buffer.
+    SDL_GPUTextureFormat depth_format;
+    // Shader formats the device accepts.
+    SDL_GPUShaderFormat shader_format;
+    // Width the depth buffer was created for, in pixels.
+    u32 drawable_width;
+    // Height the depth buffer was created for, in pixels.
+    u32 drawable_height;
+    // Graphics pipeline; keyed by RenderPipelineType.
+    SDL_GPUGraphicsPipeline *pipeline[RENDER_PIPELINE_COUNT];
+    // Sampler of the pipeline, or NULL; keyed by RenderPipelineType.
+    SDL_GPUSampler *sampler[RENDER_PIPELINE_COUNT];
+    // GPU resources of the debug overlay.
+    DebugContext debug_context;
+    // GPU resources of the voxel world.
+    VoxelContext voxel_context;
+    // GPU resources of the skyline.
+    SkylineContext skyline_context;
+    // GPU resources of the sky.
+    SkyContext sky_context;
+    // GPU resources of the actor models.
+    ModelContext model_context;
+    // GPU resources of the screen panels.
+    UiContext ui_context;
+    // GPU resources of the screen text.
+    TextContext text_context;
     // GPU resources of the tribes' designs and of the design editor.
     DesignContext design_context;
 } Render;
@@ -164,6 +215,7 @@ void render_init(Render *render,
 //           population - actors and routes to draw
 //           culture    - the designs each nation wears and shows
 //           editor     - the design editor
+//           fast_forward - the fast forward target, which the Time page shows
 // Returns:  nothing
 // Reads:    control.view_matrix, control.projection_matrix,
 //           control.position; actor.nation_type, actor.position,
@@ -177,7 +229,24 @@ void render_update(Render *render,
                    World *world,
                    const Population *population,
                    const Culture *culture,
-                   const Editor *editor);
+                   const Editor *editor,
+                   const FastForward *fast_forward);
+
+// ----------------------------------------------------------------------------
+// Function: render_update_fast_forward
+// Purpose:  Draws one frame of a fast forward run: its status in text on a black
+//           screen and nothing else. The world is not drawn, and the sectors it
+//           changes are re-meshed once it is drawn again.
+// Params:   render       - render state
+//           fast_forward - the run
+//           world        - source of the clock
+// Returns:  nothing
+// Reads:    fast_forward, world.clock
+// Writes:   render: screen, staging tables, dynamic buffers
+// ----------------------------------------------------------------------------
+void render_update_fast_forward(Render *render,
+                                const FastForward *fast_forward,
+                                const World *world);
 
 // ----------------------------------------------------------------------------
 // Function: render_quit

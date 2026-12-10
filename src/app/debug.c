@@ -136,6 +136,7 @@ debug_init(Debug *debug,
     debug->is_typing = false;
     debug->command[0] = '\0';
     debug->reply[0] = '\0';
+    debug->time_request = -1.0f;
 
     for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
     {
@@ -402,9 +403,28 @@ debug_run_command(Debug *debug,
         return;
     }
 
+    if (SDL_strcasecmp(word[0], "time") == 0)
+    {
+        char *end = NULL;
+        const f64 share = word_count == 2 ? SDL_strtod(word[1], &end) : -1.0;
+
+        if (word_count != 2 || end == word[1] || *end != '\0' || share < 0.0 || share >= 1.0)
+        {
+            SDL_strlcpy(debug->reply, "Usage: time <share of the day, 0 midnight up to 1>", sizeof(debug->reply));
+
+            return;
+        }
+
+        debug->time_request = (f32)share;
+
+        SDL_snprintf(debug->reply, sizeof(debug->reply), "time %.2f", share);
+
+        return;
+    }
+
     if (SDL_strcasecmp(word[0], "help") == 0 && word_count == 1)
     {
-        SDL_strlcpy(debug->reply, "Commands: set <option> 0|1, list, help", sizeof(debug->reply));
+        SDL_strlcpy(debug->reply, "Commands: set <option> 0|1, list, time <share>, help", sizeof(debug->reply));
 
         return;
     }

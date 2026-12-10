@@ -6,6 +6,8 @@
 
 #include "app/trade.h"
 
+#include "app/construction.h"
+
 #include "app/data/direction.h"
 #include "app/held_block.h"
 #include "app/navigation.h"
@@ -477,6 +479,9 @@ trade_plan(World *world,
     const s32 inventory_row = inventory_table_find_row(inventory, actor->actor_id[actor_row]);
     const int has_room = inventory_row != TABLE_ROW_NONE && inventory_table_count_quantity(inventory, inventory_row) < INVENTORY_CAPACITY;
 
+    // Plating left over from building goes back to the nation's.
+    construction_return_load(population, row, actor_row);
+
     if (trade_agent_carries_provisions(population, actor->actor_id[actor_row]))
     {
         trade_append_store_tasks(world, population, row, actor_row);
@@ -487,7 +492,11 @@ trade_plan(World *world,
     // A block with no components in it is no use to the trader, so it goes home.
     if (actor->held_block[actor_row] != BLOCK_TYPE_NONE && block_get_components(actor->held_block[actor_row]) == 0)
     {
-        scavenge_append_stash_tasks(population, row, actor_row);
+        if (!scavenge_append_stash_tasks(world, population, row, actor_row))
+        {
+            task_table_append(&population->tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, STASH_WAIT_STEPS);
+        }
+
         return;
     }
 

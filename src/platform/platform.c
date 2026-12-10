@@ -27,6 +27,7 @@ const KeyBindingRecord PLATFORM_KEY_BINDING_TABLE[PLATFORM_KEY_BINDING_COUNT] =
     { SDL_SCANCODE_2,      BUTTON_TYPE_2 },
     { SDL_SCANCODE_3,      BUTTON_TYPE_3 },
     { SDL_SCANCODE_4,      BUTTON_TYPE_4 },
+    { SDL_SCANCODE_5,      BUTTON_TYPE_5 },
     { SDL_SCANCODE_Q,      BUTTON_TYPE_Q },
     { SDL_SCANCODE_S,      BUTTON_TYPE_S },
     { SDL_SCANCODE_SPACE,  BUTTON_TYPE_SPACE },
@@ -343,12 +344,6 @@ platform_begin_frame(Platform *platform)
         platform->pointer_delta_x = 0.0;
         platform->pointer_delta_y = 0.0;
         platform->ignore_pointer_delta = false;
-    }
-
-    // While text is typed, Escape stops the typing instead.
-    if (!platform->is_text_input && platform_button_is_pressed(platform, BUTTON_TYPE_ESCAPE))
-    {
-        platform->active = false;
     }
 }
 

@@ -35,9 +35,12 @@
 // ----------------------------------------------------------------------------
 typedef struct DebugVertexTable
 {
-    s32 row_count;                  // Number of vertices stored; always even.
-    s32 row_capacity;               // Number of vertices the column can hold.
-    DebugVertex *vertex;            // End point position and color, in GPU layout.
+    // Number of vertices stored; always even.
+    s32 row_count;
+    // Number of vertices the column can hold.
+    s32 row_capacity;
+    // End point position and color, in GPU layout.
+    DebugVertex *vertex;
 } DebugVertexTable;
 
 // ----------------------------------------------------------------------------
@@ -94,8 +97,10 @@ extern const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT];
 // ----------------------------------------------------------------------------
 typedef struct Debug
 {
-    DebugVertexTable line;          // The lines of the overlay.
-    s32 static_row_count;           // Rows of line that debug_init filled and debug_update keeps.
+    // The lines of the overlay.
+    DebugVertexTable line;
+    // Rows of line that debug_init filled and debug_update keeps.
+    s32 static_row_count;
     // Non-zero while in debug mode.
     int is_visible;
     // Non-zero for each option that is on, keyed by DebugOption. Options keep
@@ -107,6 +112,10 @@ typedef struct Debug
     char command[DEBUG_COMMAND_CAPACITY];
     // What the last command answered, null-terminated UTF-8.
     char reply[DEBUG_REPLY_CAPACITY];
+    // Time of day the "time" command asked for, as a share of the day from 0 up to
+    // 1, or negative when none is waiting. The application moves the world's clock
+    // to it and clears it.
+    f32 time_request;
 } Debug;
 
 // ----------------------------------------------------------------------------
@@ -153,7 +162,8 @@ void debug_update_input(Debug *debug,
 // Function: debug_run_command
 // Purpose:  Carries out one command and answers it in debug.reply:
 //           "set <option> 0|1" turns an option off or on, "list" reports every
-//           option, "help" names the commands. Words are separated by spaces and
+//           option, "time <share>" asks for the time of day to move on to a
+//           share of the day from 0 (midnight) up to 1, "help" names the commands. Words are separated by spaces and
 //           are not case sensitive; an empty command does nothing.
 // Params:   debug   - debug state
 //           command - the command

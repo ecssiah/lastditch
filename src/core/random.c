@@ -14,11 +14,16 @@
 // Purpose:   Parameters of the MT19937 recurrence and tempering transform,
 //            as published by Matsumoto and Nishimura.
 // ----------------------------------------------------------------------------
-#define RANDOM_SHIFT_COUNT 397              // Distance of the recurrence's middle term.
-#define RANDOM_MATRIX_A 0x9908B0DFu         // Coefficients of the twist matrix.
-#define RANDOM_UPPER_MASK 0x80000000u       // Most significant bit of a state word.
-#define RANDOM_LOWER_MASK 0x7FFFFFFFu       // Remaining 31 bits of a state word.
-#define RANDOM_SEED_MULTIPLIER 1812433253u  // Multiplier of the seeding recurrence.
+// Distance of the recurrence's middle term.
+#define RANDOM_SHIFT_COUNT 397
+// Coefficients of the twist matrix.
+#define RANDOM_MATRIX_A 0x9908B0DFu
+// Most significant bit of a state word.
+#define RANDOM_UPPER_MASK 0x80000000u
+// Remaining 31 bits of a state word.
+#define RANDOM_LOWER_MASK 0x7FFFFFFFu
+// Multiplier of the seeding recurrence.
+#define RANDOM_SEED_MULTIPLIER 1812433253u
 
 // ----------------------------------------------------------------------------
 // Function: random_refill

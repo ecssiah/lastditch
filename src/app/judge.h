@@ -90,13 +90,15 @@ JudgeNationView judge_view_nation(const struct Population *population,
 // Purpose:  Decides what a judge wants its nation to do now: Rest when agents are
 //           worn out, Trade when the ship is near, the store is short and there is
 //           something to pay with, Rest while they can eat or are not yet rested,
-//           and otherwise Scavenge.
+//           and otherwise Develop or Scavenge. A judge whose yard has no room left
+//           does not send its agents to scavenge: it builds, or with nothing to
+//           build lets them rest.
 // Params:   population - population database
 //           nation     - nation to decide for
 //           view       - what the judge sees of it
 // Returns:  The rule the judge wants.
 // Reads:    JUDGE_TEMPERAMENT_TABLE, population.nation_rule, the nation's store,
-//           piles and ship
+//           piles, yard and ship
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 RuleType judge_choose_rule(const struct Population *population,

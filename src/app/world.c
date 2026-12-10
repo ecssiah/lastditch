@@ -388,6 +388,53 @@ world_is_ladder(const World *world,
 
 // Documented in src/app/world.h.
 int
+world_is_on_crossing(const World *world,
+                     const s32 x,
+                     const s32 y,
+                     const s32 floor_number)
+{
+    const LinkTable *link = &world->link;
+    const s32 cell[AXIS_COUNT] = { x, y, 0 };
+    const s32 area_row = world_find_area(world, x, y, floor_number);
+
+    if (area_row == TABLE_ROW_NONE)
+    {
+        return false;
+    }
+
+    // A crossing lies within the two areas its link joins, so the links of the
+    // cell's own area are the only ones it can lie on.
+    s32 link_count;
+    const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, &world->area, link, area_row, &link_count);
+
+    for (s32 index = 0; index < link_count; ++index)
+    {
+        const s32 row = link_rows[index];
+
+        if (link->link_type[row] != LINK_TYPE_WALK)
+        {
+            continue;
+        }
+
+        const s32 along = link->axis[row];
+        const s32 across = along == AXIS_X ? AXIS_Y : AXIS_X;
+        const s32 offset_across = cell[across] - link->position[across][row];
+        const s32 offset_along = cell[along] - link->position[along][row];
+
+        // The crossing runs from the cell before the border to the cell after it:
+        // the lower cell across is the one at the link's position.
+        if (offset_across >= -1 && offset_across <= 2 &&
+            offset_along >= -NAVIGATION_CROSSING_CLEARANCE && offset_along <= NAVIGATION_CROSSING_CLEARANCE)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Documented in src/app/world.h.
+int
 world_is_standable(const World *world,
                    const s32 x,
                    const s32 y,
@@ -429,6 +476,18 @@ world_link_is_walkable(const World *world,
         return
             world_is_standable(world, x, y, floor_number) &&
             world_is_standable(world, x, y, world->area.floor_number[other_row]);
+    }
+
+    // A door is walked through from a cell before it to a cell after it; an open border
+    // between two open floors only needs a cell to stand on either side of it.
+    const s32 other_row = area_table_find_row(&world->area, link->area_2_id[link_row]);
+
+    if (world->area.area_type[area_row] != AREA_TYPE_ROOM && world->area.area_type[other_row] != AREA_TYPE_ROOM)
+    {
+        const s32 step_x = link->axis[link_row] == AXIS_Y ? 1 : 0;
+        const s32 step_y = link->axis[link_row] == AXIS_X ? 1 : 0;
+
+        return world_is_standable(world, x, y, floor_number) && world_is_standable(world, x + step_x, y + step_y, floor_number);
     }
 
     return world_crossing_is_walkable(world, x, y, link->axis[link_row], floor_number);
@@ -794,6 +853,270 @@ world_add_floor_above(World *world,
     world_add_vertical_link(world, x, y, lower_floor, direction);
 
     area_link_index_build(&world->area_link_index, &world->area, &world->link);
+}
+
+// Documented in src/app/world.h.
+int
+world_join_areas(World *world,
+                 const s32 area_1,
+                 const s32 area_2)
+{
+    const AreaRecord record_1 = area_table_get_record(&world->area, area_1);
+    const AreaRecord record_2 = area_table_get_record(&world->area, area_2);
+
+    assert(record_1.floor_number == record_2.floor_number);
+
+    const Border border = world_calculate_border(&record_1, &record_2);
+    const IVec2 border_size = ibounds2_size(border.bounds);
+
+    if (border_size.x <= 0 || border_size.y <= 0)
+    {
+        return false;
+    }
+
+    const LinkRecord link = world_calculate_link(world, &border);
+
+    world_add_link(world, &link);
+
+    area_link_index_build(&world->area_link_index, &world->area, &world->link);
+
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// Function: world_areas_are_linked
+// Purpose:  Tests whether two areas are joined by a link already.
+// Params:   world   - world to read
+//           area_1  - row of one area
+//           area_2  - row of the other
+// Returns:  true when a link joins them.
+// Reads:    world.link, world.area_link_index
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+world_areas_are_linked(const World *world,
+                       const s32 area_1,
+                       const s32 area_2)
+{
+    const s32 id_2 = world->area.area_id[area_2];
+    s32 link_count;
+    const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, &world->area, &world->link, area_1, &link_count);
+
+    for (s32 index = 0; index < link_count; ++index)
+    {
+        if (world->link.area_1_id[link_rows[index]] == id_2 || world->link.area_2_id[link_rows[index]] == id_2)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Documented in src/app/world.h.
+void
+world_join_neighbors(World *world,
+                     const s32 row)
+{
+    const s32 id = world->area.area_id[row];
+    const s32 floor_number = world->area.floor_number[row];
+
+    if (world->area.area_type[row] != AREA_TYPE_FREE)
+    {
+        return;
+    }
+
+    s32 row_count;
+    const s32 *row_array = area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &row_count);
+
+    for (s32 index = 0; index < row_count; ++index)
+    {
+        const s32 here = area_table_find_row(&world->area, id);
+        const s32 other = row_array[index];
+
+        if (other == here || world->area.area_type[other] != AREA_TYPE_FREE || world_areas_are_linked(world, here, other))
+        {
+            continue;
+        }
+
+        world_join_areas(world, here, other);
+    }
+}
+
+// Documented in src/app/world.h.
+void
+world_add_door_link(World *world,
+                    const s32 area_1,
+                    const s32 area_2,
+                    const s32 x,
+                    const s32 y,
+                    const s32 axis)
+{
+    LinkRecord record;
+    record.link_id = sequence_next(&world->link.id_sequence);
+    record.area_1_id = world->area.area_id[area_1];
+    record.area_2_id = world->area.area_id[area_2];
+    record.link_type = LINK_TYPE_WALK;
+    record.axis = (Axis)axis;
+    record.position = ivec2_make(x, y);
+
+    world_add_link(world, &record);
+
+    area_link_index_build(&world->area_link_index, &world->area, &world->link);
+}
+
+// ----------------------------------------------------------------------------
+// Constants: carving
+// Purpose:   Room the carving of an area keeps for what it cuts.
+// ----------------------------------------------------------------------------
+// Most open areas one new area can cover.
+#define WORLD_CARVE_AREA_MAX 16
+// Most pieces left of them.
+#define WORLD_CARVE_PIECE_MAX (WORLD_CARVE_AREA_MAX * IBOUNDS2_LIST_CAPACITY)
+
+// Documented in src/app/world.h.
+s32
+world_carve_area(World *world,
+                 const IBounds2 bounds,
+                 const s32 floor_number,
+                 const AreaType area_type)
+{
+    AreaTable *area = &world->area;
+    LinkTable *link = &world->link;
+    s32 old_id[WORLD_CARVE_AREA_MAX];
+    IBounds2 old_bounds[WORLD_CARVE_AREA_MAX];
+    s32 old_count = 0;
+    s32 piece_id[WORLD_CARVE_PIECE_MAX];
+    IBounds2 piece_bounds[WORLD_CARVE_PIECE_MAX];
+    s32 piece_old[WORLD_CARVE_PIECE_MAX];
+    s32 piece_count = 0;
+
+    for (s32 row = 0; row < area->row_count; ++row)
+    {
+        const IBounds2 test_bounds = area_table_get_bounds(area, row);
+
+        if (area->floor_number[row] == floor_number && ibounds2_overlaps(test_bounds, bounds))
+        {
+            assert(area->area_type[row] != AREA_TYPE_ROOM && old_count < WORLD_CARVE_AREA_MAX);
+
+            old_id[old_count] = area->area_id[row];
+            old_bounds[old_count] = test_bounds;
+            ++old_count;
+        }
+    }
+
+    for (s32 old = 0; old < old_count; ++old)
+    {
+        const IBounds2List list = ibounds2_subtract(old_bounds[old], bounds);
+        const AreaType old_type = (AreaType)area->area_type[area_table_find_row(area, old_id[old])];
+
+        for (s32 index = 0; index < list.count; ++index)
+        {
+            AreaRecord record;
+
+            assert(piece_count < WORLD_CARVE_PIECE_MAX);
+
+            record.area_id = sequence_next(&area->id_sequence);
+            record.area_type = old_type;
+            record.floor_number = floor_number;
+            record.bounds = list.values[index];
+
+            area_table_insert(area, &record);
+
+            piece_id[piece_count] = record.area_id;
+            piece_bounds[piece_count] = record.bounds;
+            piece_old[piece_count] = old;
+            ++piece_count;
+        }
+    }
+
+    AreaRecord record;
+    record.area_id = sequence_next(&area->id_sequence);
+    record.area_type = area_type;
+    record.floor_number = floor_number;
+    record.bounds = bounds;
+
+    area_table_insert(area, &record);
+
+    // Each link of a covered area moves to the piece its own side of the crossing is in.
+    for (s32 row = link->row_count - 1; row >= 0; --row)
+    {
+        int is_lost = false;
+
+        for (s32 end = 0; end < 2; ++end)
+        {
+            s32 *end_id = end == 0 ? &link->area_1_id[row] : &link->area_2_id[row];
+
+            for (s32 old = 0; old < old_count; ++old)
+            {
+                if (*end_id != old_id[old])
+                {
+                    continue;
+                }
+
+                s32 cell[AXIS_COUNT] = { link->position[AXIS_X][row], link->position[AXIS_Y][row], 0 };
+
+                if (link->link_type[row] == LINK_TYPE_WALK)
+                {
+                    const s32 across = link->axis[row] == AXIS_X ? AXIS_Y : AXIS_X;
+                    const IBounds2 own = old_bounds[old];
+                    const s32 low = across == AXIS_X ? own.min.x : own.min.y;
+                    const s32 high = across == AXIS_X ? own.max.x : own.max.y;
+
+                    cell[across] += cell[across] >= low && cell[across] < high ? 0 : 1;
+                }
+
+                s32 moved_to = TABLE_ROW_NONE;
+
+                for (s32 piece = 0; piece < piece_count; ++piece)
+                {
+                    const IBounds2 b = piece_bounds[piece];
+
+                    if (piece_old[piece] == old && cell[AXIS_X] >= b.min.x && cell[AXIS_X] < b.max.x && cell[AXIS_Y] >= b.min.y && cell[AXIS_Y] < b.max.y)
+                    {
+                        moved_to = piece_id[piece];
+                    }
+                }
+
+                // A ladder that comes up inside the new area now comes up into it: a room
+                // built right over the room below is reached by that room's ladder.
+                if (moved_to == TABLE_ROW_NONE && link->link_type[row] == LINK_TYPE_VERTICAL &&
+                    cell[AXIS_X] >= bounds.min.x && cell[AXIS_X] < bounds.max.x && cell[AXIS_Y] >= bounds.min.y && cell[AXIS_Y] < bounds.max.y)
+                {
+                    moved_to = record.area_id;
+                }
+
+                if (moved_to == TABLE_ROW_NONE)
+                {
+                    is_lost = true;
+                }
+                else
+                {
+                    *end_id = moved_to;
+                }
+            }
+        }
+
+        if (is_lost)
+        {
+            link_table_delete(link, link->link_id[row]);
+        }
+    }
+
+    for (s32 old = 0; old < old_count; ++old)
+    {
+        area_table_delete(area, old_id[old]);
+    }
+
+    area_floor_index_build(&world->area_floor_index, area);
+    area_link_index_build(&world->area_link_index, area, link);
+
+    for (s32 piece = 0; piece < piece_count; ++piece)
+    {
+        world_join_neighbors(world, area_table_find_row(area, piece_id[piece]));
+    }
+
+    return area_table_find_row(area, record.area_id);
 }
 
 // Documented in src/app/world.h.
@@ -1723,6 +2046,7 @@ void
 world_init(World *world)
 {
     random_seed(&world->random, WORLD_SEED);
+    clock_init(&world->clock);
 
     cell_table_init(&world->cell);
 

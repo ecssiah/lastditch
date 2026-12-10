@@ -181,6 +181,132 @@ mesh_encode_face_texture_index(const FaceType face_type)
     return texture_layer + 1;
 }
 
+// ----------------------------------------------------------------------------
+// Function: mesh_cloud_lattice
+// Purpose:  Gives the value of one point of a lattice of the cloud noise.
+// Params:   x      - column of the point, wrapped into the lattice
+//           y      - row of the point, wrapped into the lattice
+//           octave - lattice the point belongs to
+// Returns:  A value from 0.0 to 1.0, the same for the same arguments.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static f32
+mesh_cloud_lattice(const u32 x,
+                   const u32 y,
+                   const u32 octave)
+{
+    u32 hash = x * 374761393u + y * 668265263u + octave * 2246822519u;
+
+    hash = (hash ^ (hash >> 13)) * 1274126177u;
+    hash ^= hash >> 16;
+
+    return (f32)(hash & 0xFFFFu) / 65535.0f;
+}
+
+// Documented in src/app/mesh.h.
+void
+mesh_build_cloud_texels(u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_SIZE * 4])
+{
+    // Lattice points across the texture of the coarsest billows; each finer octave
+    // has twice as many, so that every octave tiles with the texture.
+    const u32 first_period = 4;
+    const u32 octave_count = 5;
+
+    for (s32 y = 0; y < MESH_CLOUD_TEXTURE_SIZE; ++y)
+    {
+        for (s32 x = 0; x < MESH_CLOUD_TEXTURE_SIZE; ++x)
+        {
+            f32 value = 0.0f;
+            f32 amplitude = 0.5f;
+            f32 amplitude_total = 0.0f;
+            u32 period = first_period;
+
+            for (u32 octave = 0; octave < octave_count; ++octave)
+            {
+                const f32 cell = (f32)MESH_CLOUD_TEXTURE_SIZE / (f32)period;
+                const f32 lattice_x = (f32)x / cell;
+                const f32 lattice_y = (f32)y / cell;
+                const u32 x0 = (u32)lattice_x;
+                const u32 y0 = (u32)lattice_y;
+                const u32 x1 = (x0 + 1) % period;
+                const u32 y1 = (y0 + 1) % period;
+                f32 along_x = lattice_x - (f32)x0;
+                f32 along_y = lattice_y - (f32)y0;
+
+                along_x = along_x * along_x * (3.0f - 2.0f * along_x);
+                along_y = along_y * along_y * (3.0f - 2.0f * along_y);
+
+                const f32 bottom = mesh_cloud_lattice(x0, y0, octave) + (mesh_cloud_lattice(x1, y0, octave) - mesh_cloud_lattice(x0, y0, octave)) * along_x;
+                const f32 top = mesh_cloud_lattice(x0, y1, octave) + (mesh_cloud_lattice(x1, y1, octave) - mesh_cloud_lattice(x0, y1, octave)) * along_x;
+
+                value += amplitude * (bottom + (top - bottom) * along_y);
+                amplitude_total += amplitude;
+                amplitude *= 0.5f;
+                period *= 2;
+            }
+
+            value /= amplitude_total;
+
+            // Stretch the contrast, which averaging the octaves flattened.
+            value = (value - 0.5f) * 1.8f + 0.5f;
+            value = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+
+            u8 *texel = &texels[((size_t)y * MESH_CLOUD_TEXTURE_SIZE + (size_t)x) * 4];
+            const u8 gray = (u8)(value * 255.0f + 0.5f);
+
+            texel[0] = gray;
+            texel[1] = gray;
+            texel[2] = gray;
+            texel[3] = 255;
+        }
+    }
+}
+
+// Documented in src/app/mesh.h.
+void
+mesh_build_skyline(SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT])
+{
+    s32 row = 0;
+
+    for (s32 box = 0; box < SKYLINE_BOX_COUNT; ++box)
+    {
+        Vec3 min;
+        Vec3 max;
+        Color tone;
+        skyline_get_box(box, &min, &max, &tone);
+
+        const f32 low[AXIS_COUNT] = { min.x, min.y, min.z };
+        const f32 size[AXIS_COUNT] = { max.x - min.x, max.y - min.y, max.z - min.z };
+
+        for (s32 direction = 0; direction < FACE_COUNT_PER_VOXEL; ++direction)
+        {
+            if (direction == DIRECTION_DOWN)
+            {
+                continue;
+            }
+
+            for (s32 index = 0; index < SECTOR_VERTEX_COUNT_PER_QUAD; ++index)
+            {
+                const s32 *corner = VOXEL_VERTEX_TABLE[direction][VOXEL_VERTEX_INDEX_TABLE[index]];
+                SkylineVertex *out = &vertex[row++];
+
+                for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+                {
+                    out->position[axis] = low[axis] + (f32)corner[axis] * size[axis];
+                    out->normal[axis] = (f32)DIRECTION_NORMAL[direction][axis];
+                }
+
+                out->color[0] = tone.r;
+                out->color[1] = tone.g;
+                out->color[2] = tone.b;
+            }
+        }
+    }
+
+    assert(row == MESH_SKYLINE_VERTEX_COUNT);
+}
+
 // Documented in src/app/mesh.h.
 void
 mesh_build_sector_vertices(const SectorQuadTable *quad,

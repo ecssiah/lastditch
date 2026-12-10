@@ -145,18 +145,6 @@ IVec3 nation_get_storage_cell(NationType nation_type);
 IVec3 nation_get_plating_station_cell(NationType nation_type);
 
 // ----------------------------------------------------------------------------
-// Function: nation_get_plot_bounds
-// Purpose:  Finds one of the plots on which a nation builds, either side of its
-//           temple. Each is one whole area of the roof, and no two nations' plots
-//           overlap.
-// Params:   nation_type - nation to query
-//           plot        - which plot, 0 <= plot < CONSTRUCTION_PLOT_COUNT; those on the
-//                         plating station's side of the temple come first, and on each
-//                         side the one level with the yard comes first
-// Returns:  The plot's bounds.
-// Reads:    NATION_DIRECTION, DIRECTION_NORMAL
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 IBounds2 nation_get_plot_bounds(NationType nation_type,
                                 s32 plot);
 

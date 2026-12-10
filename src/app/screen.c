@@ -20,10 +20,14 @@
 // Constants: menu text
 // Purpose:   Where text sits inside the menu's panels, in screen pixels.
 // ----------------------------------------------------------------------------
-#define SCREEN_MENU_TAB_GAP 3.0f            // Gap around each tab.
-#define SCREEN_MENU_TEXT_INSET 18.0f        // Distance of text from the top edge of a tab or button.
-#define SCREEN_MENU_PADDING 28.0f           // Distance of text from the left edge of its panel.
-#define SCREEN_MENU_RULE_TEXT_X 180.0f      // Distance of the current rule's text from the left edge of the page.
+// Gap around each tab.
+#define SCREEN_MENU_TAB_GAP 3.0f
+// Distance of text from the top edge of a tab or button.
+#define SCREEN_MENU_TEXT_INSET 18.0f
+// Distance of text from the left edge of its panel.
+#define SCREEN_MENU_PADDING 28.0f
+// Distance of the current rule's text from the left edge of the page.
+#define SCREEN_MENU_RULE_TEXT_X 180.0f
 // Distance of the Judge page's first line from the top edge of the page.
 #define SCREEN_MENU_JUDGE_TOP 84.0f
 // Distance between the lines of the Judge page.
@@ -41,6 +45,18 @@
 #define SCREEN_MENU_PAIR_LABEL_GAP 16.0f
 // Distance between the lines of the Rule page's status.
 #define SCREEN_MENU_STATUS_LINE 24.0f
+// Distance of the Time page's target from the top edge of the page: below its four
+// rows of paired buttons and its Fast Forward button.
+#define SCREEN_MENU_TIME_TOP 456.0f
+
+// ----------------------------------------------------------------------------
+// Constants: fast forward screen
+// Purpose:   Where the status of a fast forward run sits, in screen pixels.
+// ----------------------------------------------------------------------------
+// Width of the column of status lines, which is centered on the screen.
+#define SCREEN_FAST_FORWARD_WIDTH 760.0f
+// Distance between the status lines.
+#define SCREEN_FAST_FORWARD_LINE 40.0f
 
 // ----------------------------------------------------------------------------
 // Constants: messages
@@ -612,6 +628,62 @@ screen_draw_rule_status(Screen *screen,
 }
 
 // ----------------------------------------------------------------------------
+// Function: screen_draw_time_page
+// Purpose:  Adds the Time page: the date now, each field of the fast forward
+//           target beside the buttons that move it, and the whole target below.
+// Params:   screen - screen state
+//           layout - where the page lies
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    screen.clock, screen.fast_forward, CALENDAR_MONTH_NAME
+// Writes:   screen.label
+// ----------------------------------------------------------------------------
+static void
+screen_draw_time_page(Screen *screen,
+                      const MenuLayout *layout,
+                      const f32 width,
+                      const f32 height)
+{
+    char text[SCREEN_LABEL_TEXT_CAPACITY];
+    char date[CALENDAR_TEXT_CAPACITY];
+
+    if (screen->clock != NULL)
+    {
+        calendar_format(clock_get_date(screen->clock), date, sizeof(date));
+        SDL_snprintf(text, sizeof(text), "Now: %s", date);
+        screen_draw_text(screen, text, layout->page.x + SCREEN_MENU_RULE_TEXT_X, layout->page.y + SCREEN_MENU_PADDING);
+    }
+
+    if (screen->fast_forward == NULL)
+    {
+        return;
+    }
+
+    const CalendarDate target = screen->fast_forward->target;
+
+    SDL_snprintf(text, sizeof(text), "Year %d", (int)target.year);
+    screen_draw_pair_label(screen, MENU_ACTION_TARGET_YEAR_LATER, text, width, height);
+
+    screen_draw_pair_label(screen, MENU_ACTION_TARGET_MONTH_LATER, CALENDAR_MONTH_NAME[target.month], width, height);
+
+    SDL_snprintf(text, sizeof(text), "Day %d of %d", (int)target.day + 1, (int)calendar_get_month_days(target.year, target.month));
+    screen_draw_pair_label(screen, MENU_ACTION_TARGET_DAY_LATER, text, width, height);
+
+    SDL_snprintf(text, sizeof(text), "%02d:00", (int)target.hour);
+    screen_draw_pair_label(screen, MENU_ACTION_TARGET_HOUR_LATER, text, width, height);
+
+    calendar_format(target, date, sizeof(date));
+    SDL_snprintf(text, sizeof(text), "Target: %s", date);
+    screen_draw_text(screen, text, layout->page.x + SCREEN_MENU_PADDING, layout->page.y + SCREEN_MENU_TIME_TOP);
+
+    screen_draw_text(
+        screen, "The world runs ahead unseen. Tab stops it.",
+        layout->page.x + SCREEN_MENU_PADDING, layout->page.y + SCREEN_MENU_TIME_TOP + SCREEN_MENU_STATUS_LINE + SCREEN_MENU_STATUS_LINE
+    );
+}
+
+// ----------------------------------------------------------------------------
 // Function: screen_draw_menu
 // Purpose:  Adds the primary menu: a frame centered on the screen, a row of
 //           tabs with the current page's tab highlighted and joined to the page
@@ -659,7 +731,7 @@ screen_draw_menu(Screen *screen,
     }
 
     screen_draw_text(screen, MENU_PAGE_TABLE[menu->page].name, layout.page.x + SCREEN_MENU_PADDING, layout.page.y + SCREEN_MENU_PADDING);
-    screen_draw_text(screen, "1 2 3 4  change page     Tab  close", layout.page.x + SCREEN_MENU_PADDING, layout.page.y + layout.page.height - layout.tabs.height);
+    screen_draw_text(screen, "1 - 5  change page     Tab  close", layout.page.x + SCREEN_MENU_PADDING, layout.page.y + layout.page.height - layout.tabs.height);
 
     if (menu->page == MENU_PAGE_JUDGE)
     {
@@ -674,6 +746,11 @@ screen_draw_menu(Screen *screen,
 
         screen_draw_text(screen, rule_text, layout.page.x + SCREEN_MENU_RULE_TEXT_X, layout.page.y + SCREEN_MENU_PADDING);
         screen_draw_rule_status(screen, &layout, population, width, height);
+    }
+
+    if (menu->page == MENU_PAGE_TIME)
+    {
+        screen_draw_time_page(screen, &layout, width, height);
     }
 
     if (menu->page == MENU_PAGE_DESIGN)
@@ -1083,6 +1160,33 @@ screen_draw_debug_command_line(Screen *screen,
         screen, line, line_count, line_count == 2 ? keeps_end : keeps_end + 1,
         SCREEN_TEXT_PANEL_MARGIN, -1.0f, SCREEN_DEBUG_WIDTH_MIN, width, height
     );
+}
+
+// Documented in src/app/screen.h.
+void
+screen_update_fast_forward(Screen *screen,
+                           const FastForward *fast_forward,
+                           const Clock *clock,
+                           const f32 width,
+                           const f32 height)
+{
+    char line[FAST_FORWARD_STATUS_LINE_COUNT][FAST_FORWARD_STATUS_LINE_CAPACITY];
+
+    screen->label.row_count = 0;
+    screen->panel.row_count = 0;
+
+    fast_forward_format_status(fast_forward, clock, line);
+
+    const f32 x = f32_max(SCREEN_MENU_PADDING, (width - SCREEN_FAST_FORWARD_WIDTH) / 2.0f);
+    const f32 top = (height - (f32)FAST_FORWARD_STATUS_LINE_COUNT * SCREEN_FAST_FORWARD_LINE) / 2.0f;
+
+    for (s32 row = 0; row < FAST_FORWARD_STATUS_LINE_COUNT; ++row)
+    {
+        // The heading and the key that stops the run stand a line apart from the rest.
+        const f32 gap = row == 0 ? 0.0f : (row == FAST_FORWARD_STATUS_LINE_COUNT - 1 ? 2.0f : 1.0f);
+
+        screen_draw_text(screen, line[row], x, top + ((f32)row + gap) * SCREEN_FAST_FORWARD_LINE);
+    }
 }
 
 // Documented in src/app/screen.h.
