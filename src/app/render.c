@@ -2347,6 +2347,15 @@ render_update_designs(Render *render,
                 render, render->voxel_context.texture, mesh_encode_face_texture_index(face_type) - 1u,
                 PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, culture->pattern[DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].slot][nation].pixel, true
             );
+
+            // Only the generation in use can have changed. Blocks of the older ones
+            // keep the layers they were built with.
+            const FaceType generation_face = design_get_insignia_generation_face((NationType)nation, culture->generation[DESIGN_TARGET_INSIGNIA][nation]);
+
+            render_upload_texture_layer(
+                render, render->voxel_context.texture, mesh_encode_face_texture_index(generation_face) - 1u,
+                PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, culture->pattern[DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].slot][nation].pixel, true
+            );
         }
     }
 

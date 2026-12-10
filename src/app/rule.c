@@ -8,6 +8,7 @@
 
 #include <assert.h>
 
+#include "app/construction.h"
 #include "app/need.h"
 #include "app/population.h"
 #include "app/scavenge.h"
@@ -108,12 +109,37 @@ rule_plan_trade(World *world,
     }
 }
 
+// ----------------------------------------------------------------------------
+// Function: rule_plan_develop
+// Purpose:  What Develop asks of an agent with no tasks: take the next step in putting
+//           up the nation's buildings, or rest if none is left to put up.
+// Params:   world      - the world to read
+//           population - population database
+//           row        - row of the agent in the task table
+//           actor_row  - row of the agent in the actor table
+// Returns:  nothing
+// Reads:    see construction_plan and rule_plan_rest
+// Writes:   see construction_plan and rule_plan_rest
+// ----------------------------------------------------------------------------
+static void
+rule_plan_develop(World *world,
+                  Population *population,
+                  const s32 row,
+                  const s32 actor_row)
+{
+    if (!construction_plan(world, population, row, actor_row))
+    {
+        rule_plan_rest(world, population, row, actor_row);
+    }
+}
+
 const RuleRecord RULE_TABLE[RULE_COUNT] =
 {
-    // name         plan             rest per step
-    { "Rest",       rule_plan_rest,  1.0f / (f32)NEED_REST_ENERGY_STEPS },
-    { "Scavenge",   scavenge_plan,   -1.0f / (f32)NEED_SCAVENGE_ENERGY_STEPS },
-    { "Trade",      rule_plan_trade, -1.0f / (f32)NEED_TRADE_ENERGY_STEPS }
+    // name         plan               rest per step
+    { "Rest",       rule_plan_rest,    1.0f / (f32)NEED_REST_ENERGY_STEPS },
+    { "Scavenge",   scavenge_plan,     -1.0f / (f32)NEED_SCAVENGE_ENERGY_STEPS },
+    { "Trade",      rule_plan_trade,   -1.0f / (f32)NEED_TRADE_ENERGY_STEPS },
+    { "Develop",    rule_plan_develop, -1.0f / (f32)NEED_DEVELOP_ENERGY_STEPS }
 };
 
 // ----------------------------------------------------------------------------
@@ -258,7 +284,7 @@ rule_set_nation_scavenge_floor(World *world,
             continue;
         }
 
-        if (population->nation_rule[nation] == RULE_SCAVENGE && (actor_floor < lowest || tasks->floor_number[row * TASK_CAPACITY] < lowest))
+        if ((population->nation_rule[nation] == RULE_SCAVENGE || population->nation_rule[nation] == RULE_DEVELOP) && (actor_floor < lowest || tasks->floor_number[row * TASK_CAPACITY] < lowest))
         {
             task_interrupt(world, population, row);
         }

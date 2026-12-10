@@ -162,10 +162,12 @@ table: each row names a system, how often it runs and with which phase.
 | --- | --- | --- | --- | --- |
 | `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic`, `held_block` [FK → block types], `technical_ability`, `specialization`, `strength` [derived], `climb_direction` | Everything that moves. An actor holds at most one block, drawn in front of it. |
 | `TaskTable` | Table | `actor_id` [FK → actor] | `task_count`; per task: `type`, `phase`, `x`, `y`, `floor_number`, `counter` | The ordered tasks of each actor that steers itself. Membership replaces a type test: judges have no row, so the task system never sees them. |
-| `InventoryTable` | Table | `actor_id` [FK → actor] | `item_count`; `INVENTORY_CAPACITY` entries of `item` per row | What each actor carries, in the order it was picked up. Every actor has a row, the judges too. |
+| `InventoryTable` | Table | `actor_id` [FK → actor] | `item_count`; `INVENTORY_CAPACITY` entries of `item` per row | What each actor carries, in the order it was picked up. Items alike in everything else stack in one entry, with a `quantity`. Every actor has a row, the judges too. |
 | `EquipmentTable` | Table | `actor_id` [FK → actor] | `EQUIPMENT_SLOT_COUNT` entries of `is_worn` and `item` per row | What each actor wears, by slot. Every actor has a row, the judges too. |
 | `MessageTable` | Table | row number, oldest first | `text`, `age` | What the game has told the player lately. Fixed capacity, and never allocates. |
 | `NeedTable` | Table | `actor_id` [FK → actor] | `food`, `water`, `energy` | How fed, watered and rested each agent is. Judges have no row and never weaken. |
+| `StructureTable` | Table | `structure_id` (surrogate, clustered, append-only) | `nation_type` [FK → nation], `first_slice`, `slice_count`, `is_complete`, `top_min_x`, `top_min_y`, `top_max_x`, `top_max_y`, `has_upper_room`, `upper_min_x`, `upper_min_y`, `upper_max_x`, `upper_max_y` | The buildings each nation has planned, one to a plot. |
+| `StructureSliceTable` | Table | row number, grouped by building | `structure` [FK → structure], `kind`, `x`, `y`, `z_min`, `height`, `stand_floor`, `stage`, `base_block` [FK → block types], `block_type` [FK → block types], `insignia_z`, `insignia_block` [FK → block types], `ladder_direction` [FK → direction], `is_built` | The vertical slices of each building, the unit of building work: an agent takes the parts for a whole slice (its `height`) and builds it from the bottom up. Walls, then a ladder, then the floor above, block by block. A slice showing the insignia takes its block when that cell is set, so it keeps that generation. |
 | `ShipTable` | Table | row number, the nation served | `phase`, `steps_left`, `ration_stock`, `water_stock`, `next_ticket`, `yaw`, `position[x,y,z]`, `trader_position[x,y,z]` | The trading ship of each nation and its trader. |
 | `PathTable` | Table | `actor_id` [FK → actor] | status, stage, goal, corridor of links, waypoints, floor change and progress state | One route per actor that steers itself. The waypoints are consolidated from the corridor; they are what the actor walks and what the overlay draws. |
 
@@ -185,7 +187,7 @@ freely.
 
 | State | Kind | Key | Columns | Notes |
 | --- | --- | --- | --- | --- |
-| `Culture` | State | – | `voxel[slot][nation]` (`VoxelDesign`), `pattern[slot][nation]` (`PatternDesign`), `revision[target][nation]` | The designs each tribe has adopted, one copy per nation, so one tribe's design never changes another's. A target's slot is in `DESIGN_TARGET_TABLE`. A revision counts up on every adoption, which is how the renderer knows to upload a design again. |
+| `Culture` | State | – | `voxel[slot][nation]` (`VoxelDesign`), `pattern[slot][nation]` (`PatternDesign`), `revision[target][nation]`, `generation[target][nation]`, `pattern_generation[slot][nation][generation]` | The designs each tribe has adopted, one copy per nation, so one tribe's design never changes another's. A target's slot is in `DESIGN_TARGET_TABLE`. A revision counts up on every adoption, which is how the renderer knows to upload a design again. A pattern's generations keep what was built with it as it was: adopting writes the generation in use, and `culture_begin_generation` starts another. Each generation has its own face and block type, so a cell keeps its look just by keeping its block. A design that later needs generations of its own gets an archive like `pattern_generation` and its own way of showing an old one. |
 | `VoxelDesign` | Record | voxel coordinate, implicit | `voxel` (color number per voxel, 0 empty), `color_count`, `color` | A model, one voxel to a pixel of the block grid, in a volume around the point it stands on. |
 | `PatternDesign` | Record | pixel coordinate, implicit | `pixel` (RGBA, top row first) | One block face, 64 pixels to a side. |
 | `Editor` | State | – | the open `target` and `nation_type`, a working copy of the design, `revision`, `view_revision`, `is_modified`, color and its hue, saturation and value, swatch, `palette`, tool, camera, hover, buttons, and the history: `history_voxel` / `history_pattern`, `history_first`, `history_count`, `history_cursor` | The design editor. It works on a copy, which the tribe takes on only when it is saved. The history is a ring of up to `EDITOR_HISTORY_CAPACITY` states of the copy for undo and redo; a state is kept when the press that changed the copy is let go, so a stroke is one step. The palette is the player's own, starts as `DESIGN_PALETTE`, and is kept in `palette.txt` in the player's directory. |
@@ -330,10 +332,12 @@ floor change costs and takes the same as walking that many cells, so an agent cr
 each cell at the same speed vertically as horizontally. No link stores a height.
 The actor is interpolated between the two levels. The elevator has four access points,
 `ELEVATOR_ACCESS_TABLE`: one on each side of the open shaft, one cell into it, each a
-quarter turn of the last about the world center. Each has six such links, so every floor
+quarter turn of the last about the world center. Each has a link for every floor, so every floor
 transition has four. They are the only links between the lower floors and between those
 floors and the roof. A route takes whichever is cheapest, and an agent changing floors
-heads for the rim of the one nearest to it, `world_find_nearest_elevator_access`.
+heads for the rim of the one nearest to it, `world_find_nearest_elevator_access`. Above
+the roof, vertical links join the storeys of each temple and those of the buildings nations
+put up.
 
 ### Ladders
 
@@ -400,7 +404,7 @@ to face the other way and shoots again. If there is still nowhere to go, the sea
 becomes `TASK_TYPE_IDLE`: the agent stands still until a new rule is given. It keeps no
 memory of where it has been.
 
-Putting a block away means walking to the temple's entrance and then choosing a spot,
+Putting a block away means walking along the main path to the middle of the yard behind the temple and then choosing a spot,
 looking along `scavenge_get_stash_spot`, backmost row first. The agent joins the
 first pile of the same block that it can see and that is below `STASH_HEIGHT_MAX`. If
 there is none it starts a pile on the backmost empty spot no other agent has chosen,
@@ -409,10 +413,10 @@ nation's direction, with walkable lanes between them.
 
 ### Ruling
 
-A judge chooses among three rules for its nation, with one parameter:
+A judge chooses among four rules for its nation, with one parameter:
 
 - **Scavenge** sends agents to floors from the roof down to `nation_scavenge_floor`,
-  to recover server blocks and pile them in the temple. Raising that floor interrupts
+  to recover server blocks and pile them in the yard behind the temple. Raising that floor interrupts
   agents working below it, through `rule_set_nation_scavenge_floor`.
 - **Trade** has economic agents carry blocks to the trader on the platform, from the two
   stacks that stand there at the start and then from the piles. The trader credits their
@@ -421,7 +425,10 @@ A judge chooses among three rules for its nation, with one parameter:
 - **Rest** has agents wander near home, recover, and consume from the storage block when
   food or water is below `NEED_CONSUME_BELOW`.
 
-The storage block, `nation_get_storage_cell`, is one `BLOCK_TYPE_STORAGE` in each temple.
+- **Develop** has every agent see to what its nation's buildings lack, in vertical slices:
+  see `app/construction.h`.
+
+The storage block, `nation_get_storage_cell`, is one `BLOCK_TYPE_STORAGE` in the yard behind each temple.
 Its contents are the counts `nation_rations` and `nation_water`, which start at
 `NATION_RATIONS_START` and `NATION_WATER_START`. `trade_get_pile_value` counts the
 components in a nation's stash piles and on its platform.
@@ -561,7 +568,7 @@ short description, and an amount and a quality that `item_make` holds between
 0.0 and 1.0. New items start with both at 1.0. Models of usable items are small enough to pass for things
 carried on the person: each fits inside `ITEM_FOOTPRINT_RADIUS` and `ITEM_MODEL_HEIGHT_MAX`.
 Every actor can carry `INVENTORY_CAPACITY` items in `InventoryTable`, each
-taking one entry. Items are unique and never stack: two of a kind take two entries. This is entirely
+taking one entry. Usable items alike in everything else stack in one entry, with a `quantity`; what is worn never stacks. This is entirely
 separate from `held_block`: an agent can carry four items and hold a block.
 
 Every actor has a body with `EQUIPMENT_SLOT_COUNT` slots in `EquipmentTable`; the only

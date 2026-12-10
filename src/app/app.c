@@ -7,6 +7,7 @@
 
 #include "app/app.h"
 
+#include "app/construction.h"
 #include "app/data/constants.h"
 #include "app/interact.h"
 #include "app/rule.h"
@@ -57,7 +58,17 @@ app_save_design(App *app)
     Editor *editor = &app->editor;
     int is_kept = false;
 
+    // Once the tribe has built with an insignia, what it built keeps that generation,
+    // and the new design starts the next. Until then there is nothing to keep it for.
+    if (editor->target == DESIGN_TARGET_INSIGNIA &&
+        construction_block_is_built(&app->population, culture_get_insignia_block(&app->culture, editor->nation_type)))
+    {
+        culture_begin_generation(&app->culture, editor->target, editor->nation_type);
+    }
+
     culture_adopt(&app->culture, editor->target, editor->nation_type, &editor->voxel, &editor->pattern);
+
+    app->population.nation_insignia_block[editor->nation_type] = culture_get_insignia_block(&app->culture, editor->nation_type);
 
     if (app->platform.pref_path != NULL)
     {
@@ -180,6 +191,10 @@ app_update(App *app)
 
         case MENU_ACTION_RULE_TRADE:
             rule_set_judge_rule(&app->world, &app->population, RULE_TRADE);
+            break;
+
+        case MENU_ACTION_RULE_DEVELOP:
+            rule_set_judge_rule(&app->world, &app->population, RULE_DEVELOP);
             break;
 
         case MENU_ACTION_FLOOR_DEEPER:

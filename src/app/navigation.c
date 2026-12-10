@@ -495,14 +495,26 @@ navigation_append_detour(const World *world,
         return false;
     }
 
-    // The search stays near the area it starts in, and always includes the
-    // target, which can lie just across a border.
+    // The search stays near the areas it starts and ends in. The target can lie just
+    // across a border, and the way to it can lead right around something built there.
     s32 min_x = s32_min(start_x, target_x);
     s32 min_y = s32_min(start_y, target_y);
     s32 max_x = s32_max(start_x, target_x);
     s32 max_y = s32_max(start_y, target_y);
 
     s32 area_row = world_find_area(world, start_x, start_y, floor_number);
+
+    if (area_row != TABLE_ROW_NONE)
+    {
+        const IBounds2 bounds = area_table_get_bounds(&world->area, area_row);
+
+        min_x = s32_min(min_x, bounds.min.x);
+        min_y = s32_min(min_y, bounds.min.y);
+        max_x = s32_max(max_x, bounds.max.x - 1);
+        max_y = s32_max(max_y, bounds.max.y - 1);
+    }
+
+    area_row = world_find_area(world, target_x, target_y, floor_number);
 
     if (area_row != TABLE_ROW_NONE)
     {

@@ -448,6 +448,29 @@ void world_add_vertical_link(World *world,
                              u8 direction);
 
 // ----------------------------------------------------------------------------
+// Function: world_add_floor_above
+// Purpose:  Makes the floor above part of a building walkable in the running world,
+//           once a ladder has gone up to it: gives it an area, and joins that to the
+//           floor below by the ladder's vertical link.
+// Params:   world       - world to edit
+//           bounds      - outer edge of the floor above
+//           x           - column of the ladder along X, inside bounds
+//           y           - column of the ladder along Y, inside bounds
+//           lower_floor - floor the ladder starts on
+//           direction   - side of its cell the ladder is mounted on
+// Returns:  nothing
+// Reads:    world.area, world.area_floor_index
+// Writes:   world.area, world.area_floor_index, world.link, world.area_link_index,
+//           world.ladder
+// ----------------------------------------------------------------------------
+void world_add_floor_above(World *world,
+                           IBounds2 bounds,
+                           s32 x,
+                           s32 y,
+                           s32 lower_floor,
+                           u8 direction);
+
+// ----------------------------------------------------------------------------
 // Function: world_get_elevator_rim
 // Purpose:  Finds the cell of the rim next to an access point of the elevator,
 //           where an actor steps on and off its ladder. It is walkable on every

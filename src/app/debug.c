@@ -30,18 +30,10 @@ const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
 
 // ----------------------------------------------------------------------------
 // Constants: debug overlay size
-// Purpose:   Row count of DEBUG_FLOOR_TABLE.
+// Purpose:   How much of the world the overlay covers.
 // ----------------------------------------------------------------------------
-#define DEBUG_FLOOR_COUNT 7         // Rows of DEBUG_FLOOR_TABLE.
-
-// ----------------------------------------------------------------------------
-// Reference: DEBUG_FLOOR_TABLE
-// Purpose:   The floors whose areas and links the overlay shows.
-// Key:       the floor number itself
-// Order:     drawing order
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
-static const s32 DEBUG_FLOOR_TABLE[DEBUG_FLOOR_COUNT] = { 0, 1, 2, 3, 4, 5, 6 };
+// Floors the overlay shows: every floor of the tower, the roof and the temples above it.
+#define DEBUG_FLOOR_COUNT (ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT)
 
 // ----------------------------------------------------------------------------
 // Function: debug_add_line
@@ -150,9 +142,8 @@ debug_init(Debug *debug,
         debug->option[option] = DEBUG_OPTION_TABLE[option].is_on_at_start;
     }
 
-    for (s32 floor_row = 0; floor_row < DEBUG_FLOOR_COUNT; ++floor_row)
+    for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
     {
-        const s32 floor_number = DEBUG_FLOOR_TABLE[floor_row];
         s32 area_count;
         const s32 *area_row_array =
             area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &area_count);

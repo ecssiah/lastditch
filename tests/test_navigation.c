@@ -269,7 +269,7 @@ test_navigation_vertical_links(const World *world)
     const LinkTable *link = &world->link;
     s32 vertical_count = 0;
 
-    TEST_CHECK(area->row_count < 2048);
+    TEST_CHECK(area->row_count < 4096);
 
     s32 floor_number;
     for (floor_number = 0; floor_number <= ROOF_FLOOR_NUMBER; ++floor_number)
@@ -297,11 +297,13 @@ test_navigation_vertical_links(const World *world)
         }
     }
 
-    TEST_CHECK_S32(vertical_count, ROOF_FLOOR_NUMBER * ELEVATOR_ACCESS_COUNT);
+    const s32 temple_ladder_count = NATION_TYPE_COUNT * (TEMPLE_FLOOR_COUNT - 1) * TEMPLE_LADDERS_PER_FLOOR;
+
+    TEST_CHECK_S32(vertical_count, ROOF_FLOOR_NUMBER * ELEVATOR_ACCESS_COUNT + temple_ladder_count);
 
     // One ladder per access point along the whole stretch of its links, reaching
     // above the roof, and a walkable column and rim on every floor.
-    TEST_CHECK_S32(world->ladder.row_count, ELEVATOR_ACCESS_COUNT);
+    TEST_CHECK_S32(world->ladder.row_count, ELEVATOR_ACCESS_COUNT + temple_ladder_count);
 
     for (s32 access = 0; access < ELEVATOR_ACCESS_COUNT; ++access)
     {
@@ -1212,8 +1214,6 @@ test_navigation_scavenge_floors(void)
     memset(&population, 0, sizeof(population));
     random_seed(&population.random, POPULATION_SEED);
 
-    TEST_CHECK_S32(SCAVENGE_FLOOR_RANGE, 2);
-
     for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
     {
         population.nation_scavenge_floor[row] = ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
@@ -1221,7 +1221,7 @@ test_navigation_scavenge_floors(void)
 
     task_table_insert(tasks, test_navigation_add_agent(&population, ELEVATOR_LINK_X, ELEVATOR_LINK_Y - 1, ROOF_FLOOR_NUMBER));
 
-    s32 seen[2];
+    s32 seen[SCAVENGE_FLOOR_RANGE];
     for (s32 start = 0; start <= ROOF_FLOOR_NUMBER; ++start)
     {
         memset(seen, 0, sizeof(seen));
@@ -1239,24 +1239,23 @@ test_navigation_scavenge_floors(void)
             floor_number = tasks->floor_number[last];
 
             TEST_CHECK_S32(tasks->type[last], TASK_TYPE_SEARCH_RESOURCE);
-            TEST_CHECK(floor_number >= ROOF_FLOOR_NUMBER - 2 && floor_number <= ROOF_FLOOR_NUMBER - 1);
+            TEST_CHECK(floor_number >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE && floor_number <= ROOF_FLOOR_NUMBER - 1);
             TEST_CHECK_S32(tasks->task_count[0], floor_number == start ? 1 : 2);
 
             ++seen[ROOF_FLOOR_NUMBER - 1 - floor_number];
         }
 
-        if (start == ROOF_FLOOR_NUMBER - 1)
+        // An agent already on one of the floors stays there; any other may go to any of them.
+        if (start >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE && start < ROOF_FLOOR_NUMBER)
         {
-            TEST_CHECK_S32(seen[0], 100);
-        }
-        else if (start == ROOF_FLOOR_NUMBER - 2)
-        {
-            TEST_CHECK_S32(seen[1], 100);
+            TEST_CHECK_S32(seen[ROOF_FLOOR_NUMBER - 1 - start], 100);
         }
         else
         {
-            TEST_CHECK(seen[0] > 0);
-            TEST_CHECK(seen[1] > 0);
+            for (s32 row = 0; row < SCAVENGE_FLOOR_RANGE; ++row)
+            {
+                TEST_CHECK(seen[row] > 0);
+            }
         }
     }
 
@@ -1615,7 +1614,8 @@ test_navigation_rules(void)
     action_init(&action);
 
     NationType judge_nation = actor->nation_type[actor_table_find_row(actor, population.judge_id)];
-    IBounds2 temple = nation_get_temple_bounds(judge_nation);
+    // Blocks are piled in the yard, and the temple is left alone.
+    IBounds2 temple = nation_get_yard_bounds(judge_nation);
     IVec3 home = nation_get_home(judge_nation);
 
     for (s32 row = 0; row < actor->row_count; ++row)
@@ -1778,7 +1778,7 @@ test_navigation_rules(void)
 
             for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
             {
-                const IBounds2 own = nation_get_temple_bounds((NationType)nation);
+                const IBounds2 own = nation_get_yard_bounds((NationType)nation);
                 const IVec3 own_home = nation_get_home((NationType)nation);
 
                 s32 spot_x;

@@ -79,9 +79,16 @@ item_format_inventory(const InventoryTable *inventory,
     {
         const Item *item = &inventory->item[row * INVENTORY_CAPACITY + index];
 
-        length += (size_t)SDL_snprintf(
-            buffer + length, capacity - length, "\n    %s: amount %.2f, quality %.2f",
-            item->name, (double)item->amount, (double)item->quality
-        );
+        length += (size_t)SDL_snprintf(buffer + length, capacity - length, "\n    %s", item->name);
+
+        if (item->quantity > 1 && length < capacity)
+        {
+            length += (size_t)SDL_snprintf(buffer + length, capacity - length, " x%i", (int)item->quantity);
+        }
+
+        if (length < capacity)
+        {
+            length += (size_t)SDL_snprintf(buffer + length, capacity - length, ": amount %.2f, quality %.2f", (double)item->amount, (double)item->quality);
+        }
     }
 }

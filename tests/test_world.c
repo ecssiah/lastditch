@@ -23,13 +23,13 @@
 //            them means world generation no longer produces the same world.
 // ----------------------------------------------------------------------------
 // Rows of the area table.
-#define TEST_WORLD_AREA_COUNT 1011
+#define TEST_WORLD_AREA_COUNT 2549
 // Rows of the link table.
-#define TEST_WORLD_LINK_COUNT 2574
+#define TEST_WORLD_LINK_COUNT 6557
 // FNV-1a hash of cell.block_type.
-#define TEST_WORLD_BLOCK_HASH 0x8C1AE6A942FA3CC9ULL
+#define TEST_WORLD_BLOCK_HASH 0x34C59D9B1A64C1BAULL
 // FNV-1a hash of cell.direction_mask.
-#define TEST_WORLD_MASK_HASH 0xC7C3AB0BF2AA4612ULL
+#define TEST_WORLD_MASK_HASH 0xB0DDC83B3F49571FULL
 
 // ----------------------------------------------------------------------------
 // Function: test_world_coordinates
@@ -84,7 +84,7 @@ test_world_coordinates(void)
     TEST_CHECK_S32(world_get_height(ROOF_FLOOR_NUMBER), ROOF_Z);
 
     TEST_CHECK_S32(world_get_content_level(0), 3);
-    TEST_CHECK_S32(world_get_content_level(2 * FLOOR_SIZE_Z), 2);
+    TEST_CHECK_S32(world_get_content_level(8 * FLOOR_SIZE_Z), 2);
     TEST_CHECK_S32(world_get_content_level(ROOF_Z - 1), 1);
     TEST_CHECK_S32(world_get_content_level(ROOF_Z), 0);
 }
@@ -348,7 +348,7 @@ test_world_generated_areas(const World *world)
         TEST_CHECK(area->bounds_min[AXIS_X][row] < area->bounds_max[AXIS_X][row]);
         TEST_CHECK(area->bounds_min[AXIS_Y][row] < area->bounds_max[AXIS_Y][row]);
         TEST_CHECK(area->area_type[row] < AREA_TYPE_COUNT);
-        TEST_CHECK(area->floor_number[row] >= 0 && area->floor_number[row] <= ROOF_FLOOR_NUMBER);
+        TEST_CHECK(area->floor_number[row] >= 0 && area->floor_number[row] < ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT);
     }
 
     for (floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
@@ -386,6 +386,11 @@ test_world_generated_areas(const World *world)
         {
             TEST_CHECK_S32(floor_area, TOWER_SIZE * TOWER_SIZE + 4 * PLATFORM_SIZE_X * PLATFORM_SIZE_Y);
         }
+        else if (floor_number < ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT)
+        {
+            // A temple's upper storeys are an area each.
+            TEST_CHECK_S32(row_count, NATION_TYPE_COUNT);
+        }
         else
         {
             TEST_CHECK_S32(row_count, 0);
@@ -417,7 +422,8 @@ test_world_generated_areas(const World *world)
                          link->position[AXIS_Y][row] == ELEVATOR_ACCESS_TABLE[access].y);
                 }
 
-                TEST_CHECK(is_access);
+                // The rest are the ladders up the temples.
+                TEST_CHECK(is_access || area->floor_number[area_1_row] >= ROOF_FLOOR_NUMBER);
             }
             TEST_CHECK_S32(area->floor_number[area_2_row], area->floor_number[area_1_row] + 1);
             continue;
@@ -567,8 +573,8 @@ test_world_generated_cells(const World *world)
     // The elevator shaft: metal corners, a door opening in every side and
     // an open shaft through the floors.
     TEST_CHECK_S32(world_get_block_type(world, elevator_min, elevator_min, 5), BLOCK_TYPE_METAL2);
-    TEST_CHECK_S32(world_get_block_type(world, elevator_min + 5, elevator_min, 5), BLOCK_TYPE_NONE);
-    TEST_CHECK_S32(world_get_block_type(world, elevator_min, elevator_min + 5, 5), BLOCK_TYPE_NONE);
+    TEST_CHECK_S32(world_get_block_type(world, elevator_min + 5, elevator_min, 2), BLOCK_TYPE_NONE);
+    TEST_CHECK_S32(world_get_block_type(world, elevator_min, elevator_min + 5, 2), BLOCK_TYPE_NONE);
     TEST_CHECK_S32(world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, FLOOR_SIZE_Z - 1), BLOCK_TYPE_NONE);
     TEST_CHECK_S32(world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, 3 * FLOOR_SIZE_Z), BLOCK_TYPE_NONE);
     TEST_CHECK_S32(world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, 0), BLOCK_TYPE_METAL2);
@@ -936,7 +942,7 @@ test_world_content(void)
                 int is_inside =
                     x > room_bounds.min.x && x < room_bounds.max.x - 1 &&
                     y > room_bounds.min.y && y < room_bounds.max.y - 1 &&
-                    z >= 1 && z <= FLOOR_SIZE_Z - 6;
+                    z >= 1 && z <= ROOM_CONTENT_HEIGHT_MAX;
 
                 // Floor 0 has content level 3: server3 to server7.
                 int is_level_block = block_type >= BLOCK_TYPE_SERVER3 && block_type <= BLOCK_TYPE_SERVER7;

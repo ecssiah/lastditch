@@ -61,8 +61,12 @@ const SectionRecord SECTION_TABLE[SECTION_TYPE_COUNT] =
 // ----------------------------------------------------------------------------
 #define CUBE STRUCTURE_SHAPE_CUBE                   // Solid region.
 #define BOX STRUCTURE_SHAPE_BOX                     // Shell of the region.
-#define FLOOR_TOP (FLOOR_SIZE_Z - 1)                // Offset of a floor's topmost layer.
-#define SHAFT_Z (FLOOR_SIZE_Z - 4)                  // Height of an elevator door opening.
+// Upright faces of the region.
+#define WALLS STRUCTURE_SHAPE_WALLS
+// Offset of the slab above a floor.
+#define CAP_Z FLOOR_SIZE_Z
+// Height of an elevator door opening.
+#define SHAFT_Z (FLOOR_HEIGHT - 1)
 
 const ElevatorAccessRecord ELEVATOR_ACCESS_TABLE[ELEVATOR_ACCESS_COUNT] =
 {
@@ -74,29 +78,31 @@ const ElevatorAccessRecord ELEVATOR_ACCESS_TABLE[ELEVATOR_ACCESS_COUNT] =
 
 const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT] =
 {
-    // area type                shape  offset x, y, z      scale   extent x, y, z                                     block
-    // A room is a hollow shell with a distinct floor rim.
-    { AREA_TYPE_ROOM,           BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_SMOOTH4 },
-    { AREA_TYPE_ROOM,           BOX,   0,  0, 0,           1, 1,   0,  0, 1,                                          BLOCK_TYPE_SMOOTH3 },
+    // area type                shape  offset x, y, z      scale   extent x, y, z   block
+    // A room is walls and a floor. Its ceiling is the floor of whatever lies above it.
+    { AREA_TYPE_ROOM,           WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT, BLOCK_TYPE_SMOOTH4 },
+    { AREA_TYPE_ROOM,           BOX,   0,  0, 0,           1, 1,   0,  0, 1,            BLOCK_TYPE_SMOOTH3 },
 
-    // Elevator segments are metal shells with a door opening on each side.
-    // The top segment is open at the bottom, the base is open at the top
-    // and a middle segment is open at both ends.
-    { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
+    // Elevator segments are metal walls and a floor with a door opening on each side.
+    // The base floor is whole; every floor above it is cut through to the shaft below,
+    // and the top segment on the roof has a ceiling of its own.
+    { AREA_TYPE_ELEVATOR_TOP,   WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT, BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, 0,           1, 1,   0,  0, 1,            BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, CAP_Z,       1, 1,   0,  0, 1,            BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_TOP,   WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,      BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_TOP,   WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,      BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,            BLOCK_TYPE_NONE },
 
-    { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, FLOOR_TOP,   1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_MID,   WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT, BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  0, 0,           1, 1,   0,  0, 1,            BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_MID,   WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,      BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_MID,   WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,      BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,            BLOCK_TYPE_NONE },
 
-    { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  0, 0,           1, 1,   0,  0, FLOOR_SIZE_Z,                               BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_BASE,  BOX,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,                                    BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,                                    BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_BASE,  BOX,   3,  3, FLOOR_TOP,   1, 1,  -6, -6, 1,                                          BLOCK_TYPE_NONE }
+    { AREA_TYPE_ELEVATOR_BASE,  WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT, BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  0, 0,           1, 1,   0,  0, 1,            BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_BASE,  WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,      BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_BASE,  WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,      BLOCK_TYPE_NONE }
 };
 
 const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT] =
@@ -165,5 +171,6 @@ const ContentBlockRecord CONTENT_BLOCK_TABLE[CONTENT_BLOCK_COUNT] =
 #undef HALL
 #undef CUBE
 #undef BOX
-#undef FLOOR_TOP
+#undef WALLS
+#undef CAP_Z
 #undef SHAFT_Z

@@ -74,8 +74,9 @@ block_get_gather_work(const BlockType block_type,
                       const s32 floor_number)
 {
     const s32 depth = ROOF_FLOOR_NUMBER - floor_number;
+    const s32 scale = (TOWER_FLOOR_COUNT - 1) * 4;
 
-    return block_get_gather_cost(block_type) * (depth + 3) / 4;
+    return block_get_gather_cost(block_type) * (scale + (depth - 1) * GATHER_DEPTH_QUARTERS) / scale;
 }
 
 // Documented in src/app/data/block_reference.h.

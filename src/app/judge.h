@@ -41,6 +41,9 @@ typedef struct JudgeTemperamentRecord
     s32 shift_yield;
     // Fewest simulation steps a rule stands before the judge changes its mind.
     s32 rule_steps_min;
+    // Share of the game the judge gives to building while its stores are short, from
+    // 0.0 to 1.0.
+    f32 develop_share;
     // Agents the judge makes each specialization, out of INITIAL_POPULATION_SIZE.
     s32 specialization_count[SPECIALIZATION_COUNT];
 } JudgeTemperamentRecord;

@@ -180,6 +180,17 @@ void test_world_run(void);
 void test_navigation_run(void);
 
 // ----------------------------------------------------------------------------
+// Function: test_construction_run
+// Purpose:  Tests the plating station, the buildings nations put up under the Develop
+//           rule, and the generations of the insignia they show.
+// Params:   none
+// Returns:  nothing
+// Reads:    the code under test
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+void test_construction_run(void);
+
+// ----------------------------------------------------------------------------
 // Function: test_ruling_run
 // Purpose:  Runs the checks of the ruling system: server block values, needs, the
 //           trading ships, the Trade and Rest rules and the judges' minds.

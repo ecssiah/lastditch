@@ -22,14 +22,9 @@
 #define SCAVENGE_LINE_SAMPLE_STEP 0.25f
 // Shortest shot, along its longer axis, that gives an agent somewhere to walk.
 #define SCAVENGE_GOAL_DISTANCE_MIN 2
-// Distance of the back row of stash spots from the world center.
-#define STASH_BACK_DEPTH 84
-// Position of the first spot of each row along the temple.
-#define STASH_FIRST_ALONG (-11)
-// Distance between stash spots; the lanes between them stay walkable.
-#define STASH_SPACING 2
-// Distance from the world center of the cell an agent enters its temple through.
-#define TEMPLE_ENTRANCE_DEPTH 69
+// Distance from the world center of the cell on the main path from where an agent looks
+// over its yard.
+#define YARD_ENTRANCE_DEPTH 100
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_choose_floor
@@ -181,7 +176,7 @@ scavenge_find_top_resource(const World *world,
 {
     const s32 floor_z = world_get_height(floor_number);
 
-    for (s32 z = floor_z + FLOOR_SIZE_Z - 2; z > floor_z; --z)
+    for (s32 z = floor_z + FLOOR_HEIGHT; z > floor_z; --z)
     {
         if (block_get_gather_cost(world_get_block_type(world, x, y, z)) > 0)
         {
@@ -264,16 +259,19 @@ scavenge_get_stash_spot(const NationType nation_type,
 {
     const s32 row = spot / STASH_COLUMN_COUNT;
     const s32 column = spot % STASH_COLUMN_COUNT;
-    const s32 depth = STASH_BACK_DEPTH - row * STASH_SPACING;
-    const s32 along = STASH_FIRST_ALONG + column * STASH_SPACING;
+    const s32 half = STASH_COLUMN_COUNT / 2;
+    const s32 depth = YARD_BACK_DEPTH - row * YARD_SPACING;
+
+    // Half the columns lie on one side of the main path, and half on the other.
+    const s32 along = column < half
+        ? -YARD_PATH_CLEARANCE - 1 - (half - 1 - column) * YARD_SPACING
+        : YARD_PATH_CLEARANCE + (column - half) * YARD_SPACING;
     const IBounds2 cell = nation_get_layout_bounds(nation_type, depth, depth + 1, along, along + 1);
-    const IVec3 home = nation_get_home(nation_type);
 
     *x = cell.min.x;
     *y = cell.min.y;
 
-    // Home is where agents gather, and the cell they fall back to.
-    return *x < home.x - 1 || *x > home.x + 1 || *y < home.y - 1 || *y > home.y + 1;
+    return true;
 }
 
 // ----------------------------------------------------------------------------
@@ -313,7 +311,7 @@ scavenge_spot_is_reserved(const Population *population,
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_choose_stash
-// Purpose:  Decides where an agent inside its temple places its held block. It
+// Purpose:  Decides where an agent in its yard places its held block. It
 //           looks first for a pile of the same block that it can see and that
 //           has room, backmost first, and joins it. If there is none it starts a
 //           pile on the backmost spot that is empty and that nobody else has
@@ -389,8 +387,8 @@ scavenge_append_stash_tasks(Population *population,
 {
     const IBounds2 entrance = nation_get_layout_bounds(
         population->actor.nation_type[actor_row],
-        TEMPLE_ENTRANCE_DEPTH,
-        TEMPLE_ENTRANCE_DEPTH + 1,
+        YARD_ENTRANCE_DEPTH,
+        YARD_ENTRANCE_DEPTH + 1,
         0,
         1
     );

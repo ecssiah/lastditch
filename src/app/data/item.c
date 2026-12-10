@@ -14,17 +14,18 @@
 // tools/head_items.py.
 const char *const ITEM_TYPE_NAME[ITEM_TYPE_COUNT] =
 {
-    "ration", "water", "fuel", "military_cap", "merchant_cap", "head_wrap", "judge_crown"
+    "ration", "water", "fuel", "plating", "military_cap", "merchant_cap", "head_wrap", "judge_crown"
 };
 const char *const ITEM_DISPLAY_NAME[ITEM_TYPE_COUNT] =
 {
-    "Ration", "Water", "Fuel", "Military Cap", "Merchant's Cap", "Head Wrap", "Judge's Crown"
+    "Ration", "Water", "Fuel", "Metal Plating", "Military Cap", "Merchant's Cap", "Head Wrap", "Judge's Crown"
 };
 const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =
 {
     "A meal sealed in a glass package.",
     "A bottle of clean drinking water.",
     "A compact energy cell.",
+    "A stack of metal plating, recovered from server parts, for building with.",
     "A flat-topped cap with a short peak, worn by those who serve as soldiers.",
     "A soft cap with a fur band, worn by those who deal for their nation.",
     "A length of linen wound about the head, worn by those who keep the faith.",
@@ -32,6 +33,7 @@ const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =
 };
 const ItemCategory ITEM_CATEGORY[ITEM_TYPE_COUNT] =
 {
+    ITEM_CATEGORY_USABLE,
     ITEM_CATEGORY_USABLE,
     ITEM_CATEGORY_USABLE,
     ITEM_CATEGORY_USABLE,
@@ -45,6 +47,7 @@ const EquipmentSlot ITEM_EQUIPMENT_SLOT[ITEM_TYPE_COUNT] =
     EQUIPMENT_SLOT_NONE,
     EQUIPMENT_SLOT_NONE,
     EQUIPMENT_SLOT_NONE,
+    EQUIPMENT_SLOT_NONE,
     EQUIPMENT_SLOT_HEAD,
     EQUIPMENT_SLOT_HEAD,
     EQUIPMENT_SLOT_HEAD,
@@ -55,6 +58,7 @@ const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
     "ration",
     "water",
     "fuel",
+    "plating",
     "military_cap",
     "merchant_cap",
     "head_wrap",
@@ -82,6 +86,7 @@ item_make(const ItemType type,
     item.description = ITEM_DESCRIPTION[type];
     item.amount = f32_clamp(amount, 0.0f, 1.0f);
     item.quality = f32_clamp(quality, 0.0f, 1.0f);
+    item.quantity = 1;
 
     return item;
 }
@@ -236,6 +241,18 @@ inventory_table_add(InventoryTable *table,
                     const s32 row,
                     const Item item)
 {
+    for (s32 index = 0; index < table->item_count[row]; ++index)
+    {
+        Item *stack = &table->item[row * INVENTORY_CAPACITY + index];
+
+        if (ITEM_CATEGORY[item.type] == ITEM_CATEGORY_USABLE && stack->type == item.type && stack->nation_type == item.nation_type && stack->amount == item.amount && stack->quality == item.quality)
+        {
+            stack->quantity += item.quantity;
+
+            return true;
+        }
+    }
+
     if (table->item_count[row] >= INVENTORY_CAPACITY)
     {
         return false;
@@ -246,6 +263,38 @@ inventory_table_add(InventoryTable *table,
     ++table->item_count[row];
 
     return true;
+}
+
+// Documented in src/app/data/item.h.
+s32
+inventory_table_find_type(const InventoryTable *table,
+                          const s32 row,
+                          const ItemType type)
+{
+    for (s32 index = 0; index < table->item_count[row]; ++index)
+    {
+        if (table->item[row * INVENTORY_CAPACITY + index].type == type)
+        {
+            return index;
+        }
+    }
+
+    return TABLE_ROW_NONE;
+}
+
+// Documented in src/app/data/item.h.
+s32
+inventory_table_count_quantity(const InventoryTable *table,
+                               const s32 row)
+{
+    s32 quantity = 0;
+
+    for (s32 index = 0; index < table->item_count[row]; ++index)
+    {
+        quantity += table->item[row * INVENTORY_CAPACITY + index].quantity;
+    }
+
+    return quantity;
 }
 
 // Documented in src/app/data/item.h.

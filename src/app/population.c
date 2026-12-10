@@ -7,6 +7,7 @@
 
 #include "app/population.h"
 
+#include "app/data/design.h"
 #include "app/data/direction.h"
 #include "app/judge.h"
 #include "app/trade.h"
@@ -221,7 +222,7 @@ population_init_agents(Population *population)
             IVec3 position;
             position.x = home.x - 6 + random_uniform_s32(&population->random, 0, 11);
             position.y = home.y - 6 + random_uniform_s32(&population->random, 0, 11);
-            position.z = home.z + 4;
+            position.z = home.z;
 
             IVec3 rotation;
             rotation.x = 0;
@@ -297,6 +298,7 @@ population_init(Population *population)
         population->nation_scavenge_floor[row] = is_ai ? JUDGE_TEMPERAMENT_TABLE[row].first_floor : ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
         population->nation_rations[row] = NATION_RATIONS_START;
         population->nation_water[row] = NATION_WATER_START;
+        population->nation_insignia_block[row] = design_get_insignia_generation_block((NationType)row, 0);
     }
 
     LOG_INFO("POPULATION INIT");
@@ -314,6 +316,8 @@ population_quit(Population *population)
     need_table_free(&population->need);
     ship_table_free(&population->ship);
     navigation_search_free(&population->search);
+    structure_table_free(&population->structure);
+    structure_slice_table_free(&population->structure_slice);
 
     population->judge_id = TABLE_KEY_NONE;
 }

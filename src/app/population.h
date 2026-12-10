@@ -11,6 +11,7 @@
 #include "app/data/actor.h"
 #include "app/data/task.h"
 #include "app/data/constants.h"
+#include "app/data/construction.h"
 #include "app/data/dialog.h"
 #include "app/data/item.h"
 #include "app/data/message.h"
@@ -55,6 +56,17 @@ typedef struct Population
     s32 nation_rations[NATION_TYPE_COUNT];
     // Water in each nation's storage block.
     s32 nation_water[NATION_TYPE_COUNT];
+    // Metal plating each nation has recovered and not yet used.
+    s32 nation_plating[NATION_TYPE_COUNT];
+    // Server blocks worked into each nation's plating station so far, while it is raised.
+    s32 nation_station_parts[NATION_TYPE_COUNT];
+    // Block each nation sets into what it builds now: the generation of its insignia in
+    // use, kept up to date by whoever gives it a new design.
+    BlockType nation_insignia_block[NATION_TYPE_COUNT];
+    // The buildings each nation has planned.
+    StructureTable structure;
+    // The vertical slices those buildings are made of.
+    StructureSliceTable structure_slice;
     // Components each nation has credited with its trader and not yet spent.
     s32 nation_components[NATION_TYPE_COUNT];
     // [derived] Components in each nation's stash piles, as judge_update last counted.
@@ -63,6 +75,10 @@ typedef struct Population
     u8 nation_judge_is_ai[NATION_TYPE_COUNT];
     // Simulation steps each judge has let its current rule stand.
     s32 judge_rule_steps[NATION_TYPE_COUNT];
+    // Simulation steps each judge has ruled so far.
+    s32 judge_total_steps[NATION_TYPE_COUNT];
+    // Simulation steps each judge has had its nation under Develop so far.
+    s32 judge_develop_steps[NATION_TYPE_COUNT];
     // What each nation's piles were worth when its current scavenging shift began.
     s32 judge_shift_wealth[NATION_TYPE_COUNT];
 } Population;

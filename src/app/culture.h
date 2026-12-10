@@ -29,7 +29,9 @@
 //          every design, so a design one tribe adopts changes nothing of another's.
 //          Each design has a revision, counted up whenever the tribe adopts a new
 //          one, by which those who show the design (the renderer) know to show it
-//          anew.
+//          anew. A pattern also has generations: adopting a design writes the current
+//          generation, and starting a new generation leaves the older ones as they
+//          are, so what was built with them keeps its look.
 // ----------------------------------------------------------------------------
 typedef struct Culture
 {
@@ -41,6 +43,12 @@ typedef struct Culture
     PatternDesign pattern[DESIGN_PATTERN_SLOT_COUNT][NATION_TYPE_COUNT];
     // Revision of each design; keyed by DesignTarget, then NationType.
     s32 revision[DESIGN_TARGET_COUNT][NATION_TYPE_COUNT];
+    // Generation of each design now in use, from 0; keyed by DesignTarget, then
+    // NationType.
+    s32 generation[DESIGN_TARGET_COUNT][NATION_TYPE_COUNT];
+    // Each generation each nation has of each pattern; keyed by the target's slot, then
+    // NationType, then generation.
+    PatternDesign pattern_generation[DESIGN_PATTERN_SLOT_COUNT][NATION_TYPE_COUNT][DESIGN_GENERATION_CAPACITY];
 } Culture;
 
 // ----------------------------------------------------------------------------
@@ -155,6 +163,35 @@ int culture_load_saved(Culture *culture,
                        DesignTarget target,
                        NationType nation_type,
                        const char *save_directory);
+
+// ----------------------------------------------------------------------------
+// Function: culture_begin_generation
+// Purpose:  Retires the generation of a pattern now in use, so that the next design
+//           adopted starts a new generation and leaves the retired one as it is. A
+//           nation that has used all of its generations stays on the last.
+// Params:   culture     - culture to edit
+//           target      - design to retire; a voxel design has no generations
+//           nation_type - nation whose design it is
+// Returns:  true when a new generation was started.
+// Reads:    culture.generation, DESIGN_TARGET_TABLE
+// Writes:   culture.generation
+// ----------------------------------------------------------------------------
+int culture_begin_generation(Culture *culture,
+                             DesignTarget target,
+                             NationType nation_type);
+
+// ----------------------------------------------------------------------------
+// Function: culture_get_insignia_block
+// Purpose:  Finds the block a nation sets into what it builds now: the generation of
+//           its insignia in use.
+// Params:   culture     - culture to read
+//           nation_type - nation to query
+// Returns:  The block.
+// Reads:    culture.generation
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+BlockType culture_get_insignia_block(const Culture *culture,
+                                     NationType nation_type);
 
 // ----------------------------------------------------------------------------
 // Function: culture_get_insignia_face_type

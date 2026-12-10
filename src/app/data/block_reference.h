@@ -129,9 +129,10 @@ s32 block_get_gather_cost(BlockType block_type);
 
 // ----------------------------------------------------------------------------
 // Function: block_get_gather_work
-// Purpose:  Finds how much gathering work a block takes where it stands. Each floor
-//           further down the tower adds a quarter of the cost it has just below the
-//           roof, on top of the costlier types that deep floors hold.
+// Purpose:  Finds how much gathering work a block takes where it stands. It grows evenly
+//           with depth, to GATHER_DEPTH_QUARTERS more quarters of the cost it has just
+//           below the roof at the bottom of the tower, on top of the costlier types that
+//           deep floors hold.
 // Params:   block_type   - block to query
 //           floor_number - floor the block stands on
 // Returns:  The work, or 0 for a block that cannot be gathered.

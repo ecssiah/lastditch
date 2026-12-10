@@ -33,6 +33,8 @@ typedef enum ItemType
     ITEM_TYPE_WATER,
     // Fuel.
     ITEM_TYPE_FUEL,
+    // A stack of metal plating carried to a building site, enough for one vertical slice.
+    ITEM_TYPE_PLATING,
     // The cap that marks a military agent.
     ITEM_TYPE_MILITARY_CAP,
     // The cap that marks an economic agent.
@@ -52,7 +54,7 @@ typedef enum ItemType
 //            are also the bounds of a loop over each group.
 // ----------------------------------------------------------------------------
 // Number of usable item types.
-#define ITEM_USABLE_TYPE_COUNT (ITEM_TYPE_FUEL + 1)
+#define ITEM_USABLE_TYPE_COUNT (ITEM_TYPE_PLATING + 1)
 // Layers of the item texture array: one per item type, and one more per nation
 // beyond the first for the judge's crown, which is the last type.
 #define ITEM_TEXTURE_LAYER_COUNT (ITEM_TYPE_JUDGE_CROWN + NATION_TYPE_COUNT)
@@ -86,8 +88,7 @@ typedef enum EquipmentSlot
 
 // ----------------------------------------------------------------------------
 // Record:  Item
-// Purpose: One unique item, wherever it is: items never stack, so two of a kind are
-//          two items. This is a fat struct: every item has every
+// Purpose: One item or stack of like items, wherever it is. This is a fat struct: every item has every
 //          stat, whatever its type, and a stat that means nothing to a type
 //          stays zero. A new characteristic is a new member here, with no
 //          per-type variants, so an item moves between tables by plain copy.
@@ -104,6 +105,9 @@ typedef struct Item
     f32 amount;
     // How good it is, from 0.0 to 1.0.
     f32 quality;
+    // How many of the item there are, at least 1. Usable items alike in every other way
+    // stack in an inventory, where a stack takes up one entry. What is worn never stacks.
+    s32 quantity;
     // Nation the item belongs to. Only a judge's crown has one, which sets its color
     // when it is drawn from its item model; a worn crown, like a worn hat, is the
     // design of its wearer's nation (app/culture.h).
@@ -362,17 +366,44 @@ s32 inventory_table_find_row(const InventoryTable *table,
 
 // ----------------------------------------------------------------------------
 // Function: inventory_table_add
-// Purpose:  Adds an item to what an agent carries.
+// Purpose:  Adds an item to what an agent carries: to a stack of the same item if it is
+//           usable and the agent has one, or else as a new entry.
 // Params:   table - table to edit
 //           row   - row of the agent
 //           item  - the item
-// Returns:  false, changing nothing, when the agent's inventory is full.
-// Reads:    table.item_count
+// Returns:  false, changing nothing, when it needs a new entry and the inventory is full.
+// Reads:    the agent's item entries, table.item_count
 // Writes:   the agent's item entries, table.item_count
 // ----------------------------------------------------------------------------
 int inventory_table_add(InventoryTable *table,
                         s32 row,
                         Item item);
+
+// ----------------------------------------------------------------------------
+// Function: inventory_table_find_type
+// Purpose:  Finds the first entry of a type of item in what an agent carries.
+// Params:   table - table to read
+//           row   - row of the agent
+//           type  - type to find
+// Returns:  The entry, or TABLE_ROW_NONE when it carries none.
+// Reads:    the agent's item entries, table.item_count
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 inventory_table_find_type(const InventoryTable *table,
+                              s32 row,
+                              ItemType type);
+
+// ----------------------------------------------------------------------------
+// Function: inventory_table_count_quantity
+// Purpose:  Adds up how many items an agent carries, counting every one in a stack.
+// Params:   table - table to read
+//           row   - row of the agent
+// Returns:  The number of items.
+// Reads:    the agent's item entries, table.item_count
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+s32 inventory_table_count_quantity(const InventoryTable *table,
+                                   s32 row);
 
 // ----------------------------------------------------------------------------
 // Function: inventory_table_remove

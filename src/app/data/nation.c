@@ -74,6 +74,59 @@ nation_get_temple_bounds(const NationType nation_type)
 }
 
 // Documented in src/app/data/nation.h.
+IBounds2
+nation_get_temple_floor_bounds(const NationType nation_type,
+                               const s32 level)
+{
+    const s32 depth_max = TOWER_SIZE / 2 - TEMPLE_BORDER_OFFSET;
+    const s32 inset = level * TEMPLE_FLOOR_INSET;
+
+    return nation_get_layout_bounds(
+        nation_type,
+        depth_max - TEMPLE_SIZE_Y + inset,
+        depth_max - inset,
+        -TEMPLE_SIZE_X / 2 + inset,
+        TEMPLE_SIZE_X / 2 - inset
+    );
+}
+
+// Documented in src/app/data/nation.h.
+void
+nation_get_temple_ladder(const NationType nation_type,
+                         const s32 level,
+                         const s32 index,
+                         s32 *x,
+                         s32 *y,
+                         u8 *direction)
+{
+    const s32 depth = TOWER_SIZE / 2 - TEMPLE_BORDER_OFFSET - TEMPLE_SIZE_Y / 2;
+    const s32 offset = TEMPLE_LADDER_ALONG - level * TEMPLE_LADDER_ALONG_STEP;
+
+    // The cells -offset - 1 and offset lie the same distance either side of the middle.
+    const s32 along = index == 0 ? -offset - 1 : offset;
+    const IBounds2 cell = nation_get_layout_bounds(nation_type, depth, depth + 1, along, along + 1);
+
+    *x = cell.min.x;
+    *y = cell.min.y;
+    *direction = (u8)NATION_DIRECTION[nation_type];
+}
+
+// Documented in src/app/data/nation.h.
+IBounds2
+nation_get_yard_bounds(const NationType nation_type)
+{
+    const s32 half = YARD_PATH_CLEARANCE + STASH_COLUMN_COUNT / 2 * YARD_SPACING;
+
+    return nation_get_layout_bounds(
+        nation_type,
+        YARD_BACK_DEPTH - (STASH_ROW_COUNT - 1) * YARD_SPACING,
+        YARD_BACK_DEPTH + 1,
+        -half,
+        half
+    );
+}
+
+// Documented in src/app/data/nation.h.
 IVec3
 nation_get_storage_cell(const NationType nation_type)
 {
@@ -86,6 +139,34 @@ nation_get_storage_cell(const NationType nation_type)
     );
 
     return ivec3_make(cell.min.x, cell.min.y, ROOF_Z + 1);
+}
+
+// Documented in src/app/data/nation.h.
+IVec3
+nation_get_plating_station_cell(const NationType nation_type)
+{
+    const IBounds2 cell = nation_get_layout_bounds(
+        nation_type,
+        PLATING_STATION_DEPTH,
+        PLATING_STATION_DEPTH + 1,
+        PLATING_STATION_ALONG,
+        PLATING_STATION_ALONG + 1
+    );
+
+    return ivec3_make(cell.min.x, cell.min.y, ROOF_Z + 1);
+}
+
+// Documented in src/app/data/nation.h.
+IBounds2
+nation_get_plot_bounds(const NationType nation_type,
+                       const s32 plot)
+{
+    // Plots lie two to a row, on either side of the temple, with the areas of the roof
+    // that hold the temple between them.
+    const s32 depth = (3 - plot % 2) * CONSTRUCTION_PLOT_SIZE;
+    const s32 along = plot < CONSTRUCTION_PLOT_COUNT / 2 ? -2 * CONSTRUCTION_PLOT_SIZE : CONSTRUCTION_PLOT_SIZE;
+
+    return nation_get_layout_bounds(nation_type, depth, depth + CONSTRUCTION_PLOT_SIZE, along, along + CONSTRUCTION_PLOT_SIZE);
 }
 
 // Documented in src/app/data/nation.h.

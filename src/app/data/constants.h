@@ -73,7 +73,7 @@
 #define WANDER_PAUSE_STEPS_MAX 200              // Most simulation steps an agent under Rest pauses between walks.
 #define NATION_WANDER_RADIUS 6                  // Farthest an agent under Rest wanders from its nation's home along each axis.
 // How many floors below the roof a nation scavenges until its judge says otherwise.
-#define SCAVENGE_FLOOR_RANGE 2
+#define SCAVENGE_FLOOR_RANGE 5
 // Farthest an agent can see, in cells: the length of the shots of its view.
 #define SCAVENGE_SIGHT_RADIUS 14
 // How far to either side of its heading an agent can see, in degrees.
@@ -84,14 +84,27 @@
 #define VIEW_TURN_TOLERANCE 5.0f
 #define SCAVENGE_SCAN_STEPS 15                  // Simulation steps between two looks around.
 #define AGENT_TECHNICAL_ABILITY 1               // Gathering work an agent does per simulation step.
+// How much harder a block is to gather at the bottom of the tower than just below the
+// roof, in quarters of the work it takes there.
+#define GATHER_DEPTH_QUARTERS 5
 // Units a task's gathering counter gains per point of work, so that a weakened agent
 // makes partial progress.
 #define GATHER_WORK_UNITS 100
 #define HELD_BLOCK_GAP 0.10f                    // Gap between an actor's collider and the block it holds.
 #define HELD_BLOCK_HEIGHT 0.10f                 // Height of a held block's center above the actor's center.
-#define STASH_HEIGHT_MAX (FLOOR_SIZE_Z - 2)     // Highest pile of items on one spot at home.
-#define STASH_ROW_COUNT 7                       // Rows of stash spots in a temple, from back to front.
-#define STASH_COLUMN_COUNT 12                   // Stash spots in each row.
+// Highest pile of items on one spot at home.
+#define STASH_HEIGHT_MAX (FLOOR_HEIGHT - 1)
+// Rows of stash spots in a nation's yard, from back to front.
+#define STASH_ROW_COUNT 7
+// Stash spots in each row, half on either side of the main path.
+#define STASH_COLUMN_COUNT 12
+// Distance from the world center of the back row of stash spots.
+#define YARD_BACK_DEPTH 106
+// Distance between stash spots; the lanes between them stay walkable.
+#define YARD_SPACING 2
+// Position along the yard of the stash column nearest the main path, on each side: clear
+// of the path, which runs ROOF_CENTER_PATH_SIZE wide down the middle of the roof.
+#define YARD_PATH_CLEARANCE 10
 // Half the edge of the square every item model fits inside.
 #define ITEM_FOOTPRINT_RADIUS 0.15f
 // Tallest an item model can be, so that it passes for something carried.
@@ -111,14 +124,16 @@
 // Purpose:   How food, water and rest run down and what they do to an agent. A need
 //            runs from 0.0, nothing left, to 1.0, full.
 // ----------------------------------------------------------------------------
-// Simulation steps for a full stomach to run empty: 8 minutes.
-#define NEED_FOOD_EMPTY_STEPS 14400
-// Simulation steps for full water to run out: 5 minutes.
-#define NEED_WATER_EMPTY_STEPS 9000
+// Simulation steps for a full stomach to run empty: 40 minutes.
+#define NEED_FOOD_EMPTY_STEPS 72000
+// Simulation steps for full water to run out: 30 minutes.
+#define NEED_WATER_EMPTY_STEPS 54000
 // Simulation steps of scavenging for a rested agent to wear out: 4 minutes.
 #define NEED_SCAVENGE_ENERGY_STEPS 7200
 // Simulation steps of waiting at the trader for a rested agent to wear out: 16 minutes.
 #define NEED_TRADE_ENERGY_STEPS 28800
+// Simulation steps of developing for a rested agent to wear out: 8 minutes.
+#define NEED_DEVELOP_ENERGY_STEPS 14400
 // Simulation steps of resting for a worn out agent to recover: 1 minute.
 #define NEED_REST_ENERGY_STEPS 1800
 // How much of its rest an agent gets with food or water at nothing.
@@ -159,10 +174,10 @@
 #define NATION_RATIONS_START 16
 // Water in a nation's storage block at the start.
 #define NATION_WATER_START 16
-// Distance from the world center of the row of a nation's storage block.
-#define NATION_STORAGE_DEPTH 78
-// Position of a nation's storage block along its temple: past the last stash column.
-#define NATION_STORAGE_ALONG 13
+// Distance from the world center of the row of a nation's storage block, in its yard.
+#define NATION_STORAGE_DEPTH 100
+// Position of a nation's storage block along its yard: past the last stash column.
+#define NATION_STORAGE_ALONG 25
 // Totems that stand in front of each nation's temple, showing its insignia.
 #define TOTEM_COUNT 2
 // Distance from the world center of the row of a nation's totems: three cells in
@@ -223,11 +238,80 @@
 #define TRADER_CENTER_HEIGHT 0.90625f
 
 // ----------------------------------------------------------------------------
+// Constants: construction
+// Purpose:   What a nation's plating station takes and gives, how an agent works
+//            with it and the shape of the buildings a nation raises. Exchange
+//            rates are generous, so that a little scavenging goes a long way.
+// ----------------------------------------------------------------------------
+// Distance from the world center of the row of a nation's plating station, in its yard.
+#define PLATING_STATION_DEPTH 100
+// Position of a nation's plating station along its yard: past the first stash column,
+// opposite the storage block.
+#define PLATING_STATION_ALONG (-26)
+// Server blocks it takes to raise a plating station.
+#define PLATING_STATION_PARTS 2
+// Metal plating recovered per server component of a server block.
+#define PLATING_PER_COMPONENT 32
+// Metal plating one block of a building takes, whichever metal it is.
+#define PLATING_PER_BLOCK 1
+// Agents of a nation that fetch server blocks at once while there are blocks to fetch.
+#define CONSTRUCTION_FETCHERS_MAX 3
+// Simulation steps it takes to work a server block into a new plating station.
+#define CONSTRUCTION_RAISE_STEPS 60
+// Simulation steps it takes to recover plating from a server block.
+#define CONSTRUCTION_RECOVER_STEPS 90
+// Simulation steps it takes to form the parts of a slice from plating.
+#define CONSTRUCTION_FORM_STEPS 30
+// Simulation steps an agent takes over each block or cell of ladder of a slice.
+#define CONSTRUCTION_SET_STEPS 20
+// Simulation steps an agent waits for someone standing where a block goes.
+#define CONSTRUCTION_WAIT_STEPS 15
+// Times an agent waits for a cell before it chooses another.
+#define CONSTRUCTION_WAIT_MAX 8
+// Simulation steps an agent with nothing to do on a building waits before it looks again.
+#define CONSTRUCTION_IDLE_STEPS 45
+// Plots near its temple on which a nation builds, one building to a plot.
+#define CONSTRUCTION_PLOT_COUNT 4
+// Edge of a plot: exactly one area of the roof, so that routes around and through a
+// building never leave the area they are searched in.
+#define CONSTRUCTION_PLOT_SIZE (TOWER_SIZE / 8)
+// Width of the clear strip kept around a building, inside its plot.
+#define CONSTRUCTION_PLOT_MARGIN 2
+// Rooms in a building, at most, on the roof.
+#define CONSTRUCTION_ROOM_MAX 3
+// Smallest edge of the first room of a building, walls included.
+#define CONSTRUCTION_FIRST_ROOM_MIN 6
+// Largest edge of the first room of a building, walls included.
+#define CONSTRUCTION_FIRST_ROOM_MAX 7
+// Smallest edge of a room added on to a building, walls included.
+#define CONSTRUCTION_ROOM_MIN 6
+// Largest edge of a room added on to a building, walls included.
+#define CONSTRUCTION_ROOM_MAX_SIZE 7
+// Fewest interior cells two rooms must share along a wall to have a door in it.
+#define CONSTRUCTION_ROOM_OVERLAP_MIN 4
+// Attempts made to fit each room added on to a building.
+#define CONSTRUCTION_ROOM_ATTEMPTS 24
+// Height of a door; what is left of the wall above it is still built.
+#define CONSTRUCTION_DOOR_HEIGHT 3
+// Width of a door.
+#define CONSTRUCTION_DOOR_WIDTH 2
+// Height above a floor's walkable layer at which an insignia is set into a wall.
+#define CONSTRUCTION_INSIGNIA_LAYER 2
+// Chance, in percent, that a building has an upper room.
+#define CONSTRUCTION_UPPER_ROOM_PERCENT 30
+// Chance, in percent, that a room after the first shows the insignia.
+#define CONSTRUCTION_INSIGNIA_PERCENT 50
+
+// ----------------------------------------------------------------------------
 // Constants: judges
 // Purpose:   How the judges the player does not embody think.
 // ----------------------------------------------------------------------------
 // Simulation steps between a judge's decisions.
 #define JUDGE_DECISION_STEPS 150
+// While its stores are short, how much building time a judge must be owed before it
+// starts a building shift, long enough to fetch server blocks and build with them:
+// 2 minutes.
+#define JUDGE_DEVELOP_SHIFT_STEPS 3600
 // How long before its trader opens a judge sends agents to the platform: 45 seconds.
 #define JUDGE_TRADE_LEAD_STEPS 1350
 
@@ -263,7 +347,11 @@
 // Purpose:   The world is divided vertically into floors of equal height.
 //            Floor numbers key the floor index of the area table.
 // ----------------------------------------------------------------------------
-#define FLOOR_SIZE_Z 16                                     // Height of one floor.
+// Cells of open height on a floor, from the slab it stands on up to the slab above it.
+#define FLOOR_HEIGHT 5
+// Distance between two floors: the open height and the one slab that is the ceiling of
+// the floor below and the floor of the floor above.
+#define FLOOR_SIZE_Z (FLOOR_HEIGHT + 1)
 #define FLOOR_COUNT (SECTOR_HEIGHT_IN_CELLS / FLOOR_SIZE_Z) // Number of floors in the world.
 
 // ----------------------------------------------------------------------------
@@ -274,7 +362,8 @@
 //            quadrant and the opposite outer hall.
 // ----------------------------------------------------------------------------
 #define TOWER_BORDER 16                                     // Gap between the world edge and the tower.
-#define TOWER_FLOOR_COUNT 6                                 // Number of floors inside the tower.
+// Number of floors inside the tower.
+#define TOWER_FLOOR_COUNT 16
 #define TOWER_SIZE (WORLD_SIZE_IN_CELLS - 2 * TOWER_BORDER) // Tower edge length along X and Y.
 #define TOWER_CENTER_HALL_SIZE 24                           // Width of the hall through the tower center.
 #define TOWER_OUTER_HALL_SIZE 6                             // Width of the hall along the tower walls.
@@ -296,6 +385,18 @@
 #define TEMPLE_SIZE_X 30                                    // Long edge of a nation's temple.
 #define TEMPLE_SIZE_Y 20                                    // Short edge of a nation's temple.
 #define TEMPLE_BORDER_OFFSET 24                             // Distance of a temple from the tower edge.
+// Storeys of a temple. Each stands on the one below.
+#define TEMPLE_FLOOR_COUNT 3
+// How much smaller a temple storey is than the one below, on every side: the width of the
+// patio around it.
+#define TEMPLE_FLOOR_INSET 3
+// Ladders inside a temple storey, up through its ceiling to the next.
+#define TEMPLE_LADDERS_PER_FLOOR 2
+// Distance of the ladders from the middle of the temple along it, on the lowest storey.
+#define TEMPLE_LADDER_ALONG 8
+// How much closer to the middle the ladders of each storey are than those below, so that
+// they do not run into one another.
+#define TEMPLE_LADDER_ALONG_STEP 4
 #define ELEVATOR_SIZE 16                                    // Edge length of the elevator shaft.
 #define ELEVATOR_SHAFT_INSET 3                              // Width of the rim between the elevator's walls and its open shaft.
 // Access points of the elevator shaft: one on each side, each with a ladder and a
@@ -310,6 +411,10 @@
 // Column along Y of the south access point: the first row of the shaft.
 #define ELEVATOR_LINK_Y ELEVATOR_SHAFT_MIN
 #define PLACE_ROOM_CONTENT 1                                // Non-zero scatters stacks of server blocks through the tower's rooms.
+// Bands of the tower by how valuable the content of their rooms is.
+#define CONTENT_LEVEL_COUNT 3
+// Tallest stack of server blocks in a tower room, low enough for an agent to reach.
+#define ROOM_CONTENT_HEIGHT_MAX (FLOOR_HEIGHT - 2)
 
 // ----------------------------------------------------------------------------
 // Constants: walkability

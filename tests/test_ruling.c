@@ -24,6 +24,9 @@
 // ----------------------------------------------------------------------------
 // Simulation steps of the whole-game run: 40 minutes.
 #define TEST_RULING_GAME_STEPS 72000
+// Length of the game in which the judges are watched, long enough for a tribe nobody rules
+// to run out of food and water: 2 hours.
+#define TEST_RULING_JUDGE_GAME_STEPS 216000
 // Components a nation has on its platform at the start: two stacks of eight blocks.
 #define TEST_RULING_PLATFORM_VALUE (8 * 3 + 8 * 5)
 
@@ -278,8 +281,8 @@ test_ruling_storage(void)
         s32 open_side_count = 0;
 
         TEST_CHECK_S32(world_get_block_type(world, storage.x, storage.y, storage.z), BLOCK_TYPE_STORAGE);
-        TEST_CHECK(storage.x >= temple.min.x && storage.x < temple.max.x);
-        TEST_CHECK(storage.y >= temple.min.y && storage.y < temple.max.y);
+        // The temple is holy ground, so the store stands out in the yard behind it.
+        TEST_CHECK(storage.x < temple.min.x || storage.x >= temple.max.x || storage.y < temple.min.y || storage.y >= temple.max.y);
 
         for (s32 direction = 0; direction < DIRECTION_UP; ++direction)
         {
@@ -343,7 +346,7 @@ test_ruling_trade(void)
     s32 y;
     TEST_CHECK(scavenge_get_stash_spot(nation, 0, &x, &y));
 
-    for (s32 level = 0; level < 6; ++level)
+    for (s32 level = 0; level < STASH_HEIGHT_MAX; ++level)
     {
         world_edit_block(&world, x, y, ROOF_Z + 1 + level, BLOCK_TYPE_SERVER7);
     }
@@ -352,7 +355,7 @@ test_ruling_trade(void)
     const s32 rations_before = population.nation_rations[nation];
     const s32 water_before = population.nation_water[nation];
 
-    TEST_CHECK_S32(pile_value, 6 * block_get_components(BLOCK_TYPE_SERVER7) + TEST_RULING_PLATFORM_VALUE);
+    TEST_CHECK_S32(pile_value, STASH_HEIGHT_MAX * block_get_components(BLOCK_TYPE_SERVER7) + TEST_RULING_PLATFORM_VALUE);
 
     rule_set_judge_rule(&world, &population, RULE_TRADE);
 
@@ -392,10 +395,10 @@ test_ruling_trade(void)
 
         for (s32 index = 0; index < population.inventory.item_count[row]; ++index)
         {
-            const ItemType type = population.inventory.item[row * INVENTORY_CAPACITY + index].type;
+            const Item *item = &population.inventory.item[row * INVENTORY_CAPACITY + index];
 
-            carried_rations += type == ITEM_TYPE_RATION;
-            carried_water += type == ITEM_TYPE_WATER;
+            carried_rations += item->type == ITEM_TYPE_RATION ? item->quantity : 0;
+            carried_water += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
         }
     }
 
@@ -1035,11 +1038,11 @@ test_ruling_judge_choice(void)
     TEST_CHECK_S32(view.agent_count, INITIAL_POPULATION_SIZE);
     TEST_CHECK_F32(view.energy, 1.0f, 0.0f);
 
-    // Well and with a store: to work.
+    // Well and with a store: to work, and with its stores seen to, to building.
     population.nation_rations[nation] = 1000;
     population.nation_water[nation] = 1000;
     population.nation_rule[nation] = RULE_REST;
-    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_SCAVENGE);
+    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_DEVELOP);
 
     // Worn out: home.
     population.nation_rule[nation] = RULE_SCAVENGE;
@@ -1113,7 +1116,7 @@ test_ruling_judges_rule(void)
 
     TEST_CHECK(!population.nation_judge_is_ai[player]);
 
-    for (s32 step = 0; step < TEST_RULING_GAME_STEPS; ++step)
+    for (s32 step = 0; step < TEST_RULING_JUDGE_GAME_STEPS; ++step)
     {
         action_update(&action, &world, &population);
 
@@ -1135,7 +1138,7 @@ test_ruling_judges_rule(void)
     {
         if ((NationType)nation == player)
         {
-            TEST_CHECK_S32(rule_seen[nation][RULE_REST], TEST_RULING_GAME_STEPS);
+            TEST_CHECK_S32(rule_seen[nation][RULE_REST], TEST_RULING_JUDGE_GAME_STEPS);
             continue;
         }
 
@@ -1144,8 +1147,15 @@ test_ruling_judges_rule(void)
         TEST_CHECK(rule_seen[nation][RULE_TRADE] > 0);
         TEST_CHECK(population.nation_scavenge_floor[nation] >= JUDGE_TEMPERAMENT_TABLE[nation].deepest_floor);
 
-        // Ruling must beat doing nothing, as the player's unruled nation does.
+        // With needs this generous, a ruled tribe should be well off most of the time, however
+        // much else its judge has it doing.
+        TEST_CHECK(fed_steps[nation] * 2 > agent_steps[nation]);
+
+        // And ruling must beat doing nothing, as the player's unruled nation does, in a game
+        // long enough for that nation's stores to run out.
         TEST_CHECK((s64)fed_steps[nation] * agent_steps[player] > (s64)fed_steps[player] * agent_steps[nation]);
+
+        TEST_CHECK(rule_seen[nation][RULE_DEVELOP] > 0);
     }
 
     population_quit(&population);

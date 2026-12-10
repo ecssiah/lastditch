@@ -105,6 +105,13 @@ culture_init(Culture *culture,
                 culture_get_pattern_design(culture, (DesignTarget)target, (NationType)nation)
             ) && is_complete;
 
+            const PatternDesign *pattern = culture_get_pattern_design(culture, (DesignTarget)target, (NationType)nation);
+
+            if (pattern != NULL)
+            {
+                memcpy(&culture->pattern_generation[DESIGN_TARGET_TABLE[target].slot][nation][0], pattern, sizeof(*pattern));
+            }
+
             culture->revision[target][nation] = 1;
         }
     }
@@ -134,6 +141,11 @@ culture_adopt(Culture *culture,
     if (own_pattern != NULL && pattern != NULL)
     {
         memcpy(own_pattern, pattern, sizeof(*own_pattern));
+        memcpy(
+            &culture->pattern_generation[DESIGN_TARGET_TABLE[target].slot][nation_type][culture->generation[target][nation_type]],
+            pattern,
+            sizeof(*own_pattern)
+        );
     }
 
     culture->revision[target][nation_type] += 1;
@@ -201,6 +213,30 @@ culture_load_saved(Culture *culture,
     LOG_INFO("Loaded saved design: %s", path);
 
     return true;
+}
+
+// Documented in src/app/culture.h.
+int
+culture_begin_generation(Culture *culture,
+                         const DesignTarget target,
+                         const NationType nation_type)
+{
+    if (DESIGN_TARGET_TABLE[target].kind != DESIGN_KIND_PATTERN || culture->generation[target][nation_type] >= DESIGN_GENERATION_CAPACITY - 1)
+    {
+        return false;
+    }
+
+    culture->generation[target][nation_type] += 1;
+
+    return true;
+}
+
+// Documented in src/app/culture.h.
+BlockType
+culture_get_insignia_block(const Culture *culture,
+                           const NationType nation_type)
+{
+    return design_get_insignia_generation_block(nation_type, culture->generation[DESIGN_TARGET_INSIGNIA][nation_type]);
 }
 
 // Documented in src/app/culture.h.

@@ -32,6 +32,9 @@ typedef enum RuleType
     // Economic agents carry server blocks to the trader and bring back food and water.
     // The others rest.
     RULE_TRADE,
+    // Raise a plating station, recover plating from server blocks and put up buildings
+    // near the temple. With nothing left to build, agents rest.
+    RULE_DEVELOP,
     RULE_COUNT                      // Number of rules.
 } RuleType;
 

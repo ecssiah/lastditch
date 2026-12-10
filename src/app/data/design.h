@@ -13,6 +13,8 @@
 #ifndef APP_DATA_DESIGN_H
 #define APP_DATA_DESIGN_H
 
+#include "app/data/actor_reference.h"
+#include "app/data/block_reference.h"
 #include "app/data/constants.h"
 #include "app/data/direction.h"
 #include "app/data/item.h"
@@ -66,6 +68,10 @@
 #define DESIGN_VOXEL_SLOT_COUNT 4
 // Targets whose designs are patterns: the slots of Culture.pattern.
 #define DESIGN_PATTERN_SLOT_COUNT 1
+// Generations of a pattern a tribe keeps: what it has built with an older generation
+// goes on showing that generation. The insignia block and face types of
+// data/block_types.def and data/face_types.def hold this many rows per nation.
+#define DESIGN_GENERATION_CAPACITY 16
 
 // ----------------------------------------------------------------------------
 // Enum:    DesignKind
@@ -460,5 +466,29 @@ int pattern_design_load(PatternDesign *pattern,
 // ----------------------------------------------------------------------------
 int pattern_design_save(const PatternDesign *pattern,
                         const char *path);
+
+// ----------------------------------------------------------------------------
+// Function: design_get_insignia_generation_face
+// Purpose:  Finds the face type that shows one generation of a nation's insignia.
+// Params:   nation_type - nation to query
+//           generation  - the generation, 0 <= generation < DESIGN_GENERATION_CAPACITY
+// Returns:  FACE_TYPE_INSIGNIA_<nation>_G<generation + 1>.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+FaceType design_get_insignia_generation_face(NationType nation_type,
+                                             s32 generation);
+
+// ----------------------------------------------------------------------------
+// Function: design_get_insignia_generation_block
+// Purpose:  Finds the block that shows one generation of a nation's insignia.
+// Params:   nation_type - nation to query
+//           generation  - the generation, 0 <= generation < DESIGN_GENERATION_CAPACITY
+// Returns:  BLOCK_TYPE_INSIGNIA_<nation>_G<generation + 1>.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+BlockType design_get_insignia_generation_block(NationType nation_type,
+                                               s32 generation);
 
 #endif

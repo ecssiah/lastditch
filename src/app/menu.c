@@ -11,24 +11,32 @@
 // Purpose:   Proportions of the primary menu, in screen pixels unless a name
 //            says otherwise.
 // ----------------------------------------------------------------------------
-#define MENU_MARGIN 0.12f               // Gap around the menu, as a fraction of the screen size.
-#define MENU_BORDER 6.0f                // Width of the menu's frame.
-#define MENU_TAB_HEIGHT 64.0f           // Height of the row of tabs.
-#define MENU_CONTENT_INSET 28.0f        // Distance of a page's content from its left edge.
-#define MENU_CONTENT_TOP 84.0f          // Distance of a page's first button from its top edge, below its title.
-#define MENU_BUTTON_WIDTH 280.0f        // Width of a button.
-#define MENU_BUTTON_HEIGHT 60.0f        // Height of a button.
-#define MENU_BUTTON_GAP 12.0f           // Gap between the buttons of a page.
+// Gap around the menu, as a fraction of the screen size.
+#define MENU_MARGIN        0.12f
+// Width of the menu's frame.
+#define MENU_BORDER        6.0f
+// Height of the row of tabs.
+#define MENU_TAB_HEIGHT    64.0f
+// Distance of a page's content from its left edge.
+#define MENU_CONTENT_INSET 28.0f
+// Distance of a page's first button from its top edge, below its title.
+#define MENU_CONTENT_TOP   84.0f
+// Width of a button.
+#define MENU_BUTTON_WIDTH  280.0f
+// Height of a button.
+#define MENU_BUTTON_HEIGHT 60.0f
+// Gap between the buttons of a page.
+#define MENU_BUTTON_GAP    12.0f
 // Gap between the columns of a page.
-#define MENU_COLUMN_GAP 28.0f
+#define MENU_COLUMN_GAP    28.0f
 
 const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
 {
-    // name      tab text       button
+    // name     tab text       button
     { "Judge",  "1  Judge",    BUTTON_TYPE_1 },
     { "Rule",   "2  Rule",     BUTTON_TYPE_2 },
-    { "System", "3  System",   BUTTON_TYPE_3 },
-    { "Design", "4  Design",   BUTTON_TYPE_4 }
+    { "Design", "3  Design",   BUTTON_TYPE_3 },
+    { "System", "4  System",   BUTTON_TYPE_4 }
 };
 
 const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
@@ -38,6 +46,7 @@ const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
     { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Rest",     MENU_ACTION_RULE_REST },
     { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Scavenge", MENU_ACTION_RULE_SCAVENGE },
     { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Trade",    MENU_ACTION_RULE_TRADE },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Develop",  MENU_ACTION_RULE_DEVELOP },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "Deeper",   MENU_ACTION_FLOOR_DEEPER },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "Higher",   MENU_ACTION_FLOOR_HIGHER },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_MILITARY_FEWER },
@@ -132,9 +141,23 @@ menu_get_button_rect(const s32 button,
     }
 
     MenuRect rect;
-    rect.x = layout.page.x + MENU_CONTENT_INSET + (f32)MENU_BUTTON_TABLE[button].column * (MENU_BUTTON_WIDTH + MENU_COLUMN_GAP);
-    rect.y = layout.page.y + MENU_CONTENT_TOP + (f32)position * (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
-    rect.width = MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_WHOLE ? MENU_BUTTON_WIDTH : (MENU_BUTTON_WIDTH - MENU_BUTTON_GAP) / 2.0f;
+    rect.x =
+        layout.page.x +
+        MENU_CONTENT_INSET +
+        (f32)MENU_BUTTON_TABLE[button].column *
+        (MENU_BUTTON_WIDTH + MENU_COLUMN_GAP);
+    
+    rect.y =
+        layout.page.y +
+        MENU_CONTENT_TOP +
+        (f32)position *
+        (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
+    
+    rect.width =
+        MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_WHOLE
+        ? MENU_BUTTON_WIDTH
+        : (MENU_BUTTON_WIDTH - MENU_BUTTON_GAP) / 2.0f;
+    
     rect.height = MENU_BUTTON_HEIGHT;
 
     if (MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_RIGHT)
@@ -163,7 +186,8 @@ menu_find_hover_button(const Menu *menu,
     {
         if (MENU_BUTTON_TABLE[row].page == menu->page)
         {
-            const MenuRect rect = menu_get_button_rect(row, (f32)platform->window_width, (f32)platform->window_height);
+            const MenuRect rect =
+                menu_get_button_rect(row, (f32)platform->window_width, (f32)platform->window_height);
 
             if (platform->pointer_x >= rect.x && platform->pointer_x < rect.x + rect.width &&
                 platform->pointer_y >= rect.y && platform->pointer_y < rect.y + rect.height)

@@ -6,6 +6,7 @@
 
 #include "app/judge.h"
 
+#include "app/construction.h"
 #include "app/data/constants.h"
 #include "app/population.h"
 #include "app/trade.h"
@@ -15,15 +16,15 @@
 const JudgeTemperamentRecord JUDGE_TEMPERAMENT_TABLE[NATION_TYPE_COUNT] =
 {
     // rest below, until, hunger below, stock per agent, first floor, deepest, yield,
-    // steps, then agents made military, religious, economic
+    // steps, share of time to build, then agents made military, religious, economic
     // Bear: cautious, keeps a big store and stays near the surface.
-    { 0.40f, 0.85f, 0.50f, 4, 5, 3, 5, 900, { 2, 1, 5 } },
+    { 0.40f, 0.85f, 0.50f, 2, 13, 8, 5, 900, 0.50f, { 2, 1, 5 } },
     // Eagle: bold, pushes its agents hard and deep.
-    { 0.22f, 0.65f, 0.35f, 2, 3, 1, 14, 900, { 2, 1, 5 } },
+    { 0.22f, 0.65f, 0.35f, 1, 8, 2, 14, 900, 0.40f, { 2, 1, 5 } },
     // Lion: rules this way only when the player does not embody it.
-    { 0.30f, 0.75f, 0.40f, 3, 4, 1, 10, 900, { 2, 2, 4 } },
+    { 0.30f, 0.75f, 0.40f, 2, 10, 2, 10, 900, 0.35f, { 2, 2, 4 } },
     // Wolf: steady, keeps its agents working in moderation.
-    { 0.35f, 0.80f, 0.45f, 3, 4, 2, 8, 900, { 1, 2, 5 } }
+    { 0.35f, 0.80f, 0.45f, 2, 10, 5, 8, 900, 0.35f, { 1, 2, 5 } }
 };
 
 // Documented in src/app/judge.h.
@@ -119,7 +120,23 @@ judge_choose_rule(const Population *population,
         }
     }
 
-    return RULE_SCAVENGE;
+    // Rest, feeding and the trader have all had their say by now, so what is left is
+    // scavenging and building. With its stores seen to, a judge builds.
+    if (!construction_nation_has_work(population, nation))
+    {
+        return RULE_SCAVENGE;
+    }
+
+    if (!store_is_short)
+    {
+        return RULE_DEVELOP;
+    }
+
+    // Stores short: building gets its share of the game and no more, however often the
+    // other rules break in. A shift, once begun, runs until it has made up what was owed.
+    const f32 owed = temperament->develop_share * (f32)population->judge_total_steps[nation] - (f32)population->judge_develop_steps[nation];
+
+    return owed >= (rule == RULE_DEVELOP ? 0.0f : (f32)JUDGE_DEVELOP_SHIFT_STEPS) ? RULE_DEVELOP : RULE_SCAVENGE;
 }
 
 // ----------------------------------------------------------------------------
@@ -163,6 +180,12 @@ judge_update(World *world,
 
         population->nation_pile_value[nation] = trade_get_pile_value(world, nation);
         population->judge_rule_steps[nation] += steps;
+        population->judge_total_steps[nation] += steps;
+
+        if (population->nation_rule[nation] == RULE_DEVELOP)
+        {
+            population->judge_develop_steps[nation] += steps;
+        }
 
         if (!population->nation_judge_is_ai[nation] || population->judge_rule_steps[nation] < JUDGE_TEMPERAMENT_TABLE[nation].rule_steps_min)
         {

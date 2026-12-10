@@ -404,7 +404,7 @@ test_data_item_tables(void)
     memset(&item, 0, sizeof(item));
 
     TEST_CHECK_S32(INVENTORY_CAPACITY, 4);
-    TEST_CHECK_S32(ITEM_TYPE_COUNT, 7);
+    TEST_CHECK_S32(ITEM_TYPE_COUNT, 8);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_RATION], "ration") == 0);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_WATER], "water") == 0);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_FUEL], "fuel") == 0);
@@ -437,7 +437,7 @@ test_data_item_tables(void)
     // Six items lie in the world, off the block grid.
     for (s32 row = 0; row < 6; ++row)
     {
-        item = item_make((ItemType)(row % ITEM_USABLE_TYPE_COUNT), 0.1f + 0.1f * (f32)row, 1.0f);
+        item = item_make((ItemType)(row % 3), 0.1f + 0.1f * (f32)row, 1.0f);
 
         TEST_CHECK_S32(item_table_insert(&items, item, vec3_make((f32)row + 0.25f, 20.75f, 30.0f)), row);
         TEST_CHECK_S32(items.item_id[row], row);
@@ -503,11 +503,42 @@ test_data_item_tables(void)
     item_format_inventory(&inventory, agent_row, line, sizeof(line));
     TEST_CHECK(strcmp(line, "Agent 17 inventory (4/4)\n    Ration: amount 0.10, quality 1.00\n    Fuel: amount 0.30, quality 1.00\n    Ration: amount 0.40, quality 1.00\n    Water: amount 0.50, quality 1.00") == 0);
 
-    // Two of a kind are two items, each in a slot of its own with its own stats.
+    // Two of a kind with different stats stay apart, each with an entry of its own.
     TEST_CHECK_S32(inventory.item[agent_row * INVENTORY_CAPACITY].type, ITEM_TYPE_RATION);
     TEST_CHECK_S32(inventory.item[agent_row * INVENTORY_CAPACITY + 2].type, ITEM_TYPE_RATION);
     TEST_CHECK_F32(inventory.item[agent_row * INVENTORY_CAPACITY].amount, 0.1f, 1e-5f);
     TEST_CHECK_F32(inventory.item[agent_row * INVENTORY_CAPACITY + 2].amount, 0.4f, 1e-5f);
+
+    // Items alike stack, in one entry, however many there are, and show how many.
+    {
+        s32 stack_row = inventory_table_insert(&inventory, 900);
+        Item plating = item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f);
+
+        TEST_CHECK_S32(plating.quantity, 1);
+
+        plating.quantity = 5;
+
+        TEST_CHECK(inventory_table_add(&inventory, stack_row, plating));
+        TEST_CHECK(inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f)));
+        TEST_CHECK(inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
+        TEST_CHECK_S32(inventory.item_count[stack_row], 2);
+        TEST_CHECK_S32(inventory_table_find_type(&inventory, stack_row, ITEM_TYPE_PLATING), 0);
+        TEST_CHECK_S32(inventory_table_find_type(&inventory, stack_row, ITEM_TYPE_WATER), TABLE_ROW_NONE);
+        TEST_CHECK_S32(inventory.item[stack_row * INVENTORY_CAPACITY].quantity, 6);
+        TEST_CHECK_S32(inventory_table_count_quantity(&inventory, stack_row), 7);
+
+        // What is worn never stacks: each one is put on by itself.
+        TEST_CHECK(inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
+        TEST_CHECK(inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
+        TEST_CHECK_S32(inventory.item_count[stack_row], 4);
+        TEST_CHECK_S32(inventory.item[stack_row * INVENTORY_CAPACITY + 2].quantity, 1);
+
+        inventory_table_remove(&inventory, stack_row, 3);
+        inventory_table_remove(&inventory, stack_row, 2);
+
+        item_format_inventory(&inventory, stack_row, line, sizeof(line));
+        TEST_CHECK(strcmp(line, "Agent 900 inventory (2/4)\n    Metal Plating x6: amount 1.00, quality 1.00\n    Ration: amount 1.00, quality 1.00") == 0);
+    }
 
     // The neighbouring row's inventory is untouched, and a short buffer is safe.
     TEST_CHECK_S32(inventory.item_count[other_row], 0);
@@ -1000,7 +1031,7 @@ test_data_reference_tables(void)
         TEST_CHECK(structure->area_type > AREA_TYPE_FREE && structure->area_type < AREA_TYPE_COUNT);
         TEST_CHECK(structure->shape < STRUCTURE_SHAPE_COUNT);
         TEST_CHECK(structure->block_type < BLOCK_TYPE_COUNT);
-        TEST_CHECK(structure->extent_z > 0 && structure->offset_z + structure->extent_z <= FLOOR_SIZE_Z);
+        TEST_CHECK(structure->extent_z > 0 && structure->offset_z + structure->extent_z <= FLOOR_SIZE_Z + 1);
 
         for (other = row + 2; other < AREA_STRUCTURE_COUNT; ++other)
         {

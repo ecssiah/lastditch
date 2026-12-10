@@ -465,10 +465,20 @@ screen_draw_judge_page(Screen *screen,
         {
             const Item *item = &inventory->item[inventory_row * INVENTORY_CAPACITY + index];
 
-            SDL_snprintf(
-                text, sizeof(text), "%i: %s, amount %.2f, quality %.2f",
-                (int)index + 1, item->name, (double)item->amount, (double)item->quality
-            );
+            if (item->quantity > 1)
+            {
+                SDL_snprintf(
+                    text, sizeof(text), "%i: %s x%i, amount %.2f, quality %.2f",
+                    (int)index + 1, item->name, (int)item->quantity, (double)item->amount, (double)item->quality
+                );
+            }
+            else
+            {
+                SDL_snprintf(
+                    text, sizeof(text), "%i: %s, amount %.2f, quality %.2f",
+                    (int)index + 1, item->name, (double)item->amount, (double)item->quality
+                );
+            }
         }
         else
         {

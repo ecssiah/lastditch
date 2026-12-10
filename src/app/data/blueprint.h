@@ -26,7 +26,7 @@
 //            given by an enum.
 // ----------------------------------------------------------------------------
 // Rows of AREA_STRUCTURE_TABLE.
-#define AREA_STRUCTURE_COUNT 15
+#define AREA_STRUCTURE_COUNT 17
 #define TERRITORY_COUNT 4           // Rows of TERRITORY_TABLE.
 #define PLATFORM_STAMP_COUNT 4      // Rows of PLATFORM_STAMP_TABLE.
 #define TEST_BLOCK_COUNT 9          // Rows of TEST_BLOCK_TABLE.
@@ -77,6 +77,8 @@ typedef enum StructureShape
 {
     STRUCTURE_SHAPE_CUBE,           // Every cell of the region.
     STRUCTURE_SHAPE_BOX,            // The six faces of the region; the interior is left alone.
+    // The four upright faces of the region; its top and bottom are left alone.
+    STRUCTURE_SHAPE_WALLS,
     STRUCTURE_SHAPE_WIREFRAME,      // The twelve edges of the region.
     STRUCTURE_SHAPE_COUNT           // Number of shapes.
 } StructureShape;

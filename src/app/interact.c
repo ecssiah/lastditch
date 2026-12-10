@@ -8,6 +8,7 @@
 
 #include <SDL3/SDL_stdinc.h>
 
+#include "app/construction.h"
 #include "app/data/constants.h"
 
 // ----------------------------------------------------------------------------
@@ -189,6 +190,14 @@ interact_talk(Population *population,
         if (need_row != TABLE_ROW_NONE)
         {
             text = interact_describe_needs(need->food[need_row], need->water[need_row], need->energy[need_row]);
+
+            // With nothing troubling it, an agent speaks of the work in its hands.
+            const char *work = construction_describe_work(population, actor->actor_id[row]);
+
+            if (text == INTERACT_LINE_WELL && work != NULL)
+            {
+                text = work;
+            }
         }
     }
 

@@ -42,6 +42,17 @@ typedef enum TaskType
     TASK_TYPE_OFFER,
     // Put the provisions an agent carries into the storage block.
     TASK_TYPE_STORE_PROVISIONS,
+    // Work the server block an agent holds into the nation's new plating station.
+    TASK_TYPE_RAISE_STATION,
+    // Recover metal plating at the plating station from the server block an agent holds.
+    TASK_TYPE_RECOVER_PLATING,
+    // Form the parts of one vertical slice at the plating station from the nation's metal
+    // plating. Its x is the slice.
+    TASK_TYPE_FORM_SLICE,
+    // Build one vertical slice with the parts an agent carries, from the bottom up. Its x
+    // is the slice, its y how long it has waited for its first cell, and its counter how
+    // many cells of the slice are done.
+    TASK_TYPE_BUILD_SLICE,
     TASK_TYPE_COUNT                 // Number of task types.
 } TaskType;
 

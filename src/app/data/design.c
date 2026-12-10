@@ -685,3 +685,24 @@ pattern_design_save(const PatternDesign *pattern,
 
     return is_saved;
 }
+
+// The generation rows of each nation lie together, in NationType order, with no others
+// among them.
+typedef char DesignGenerationFaceCheck[FACE_TYPE_INSIGNIA_WOLF_G16 - FACE_TYPE_INSIGNIA_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
+typedef char DesignGenerationBlockCheck[BLOCK_TYPE_INSIGNIA_WOLF_G16 - BLOCK_TYPE_INSIGNIA_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
+
+// Documented in src/app/data/design.h.
+FaceType
+design_get_insignia_generation_face(const NationType nation_type,
+                                    const s32 generation)
+{
+    return (FaceType)(FACE_TYPE_INSIGNIA_BEAR_G01 + nation_type * DESIGN_GENERATION_CAPACITY + generation);
+}
+
+// Documented in src/app/data/design.h.
+BlockType
+design_get_insignia_generation_block(const NationType nation_type,
+                                     const s32 generation)
+{
+    return (BlockType)(BLOCK_TYPE_INSIGNIA_BEAR_G01 + nation_type * DESIGN_GENERATION_CAPACITY + generation);
+}

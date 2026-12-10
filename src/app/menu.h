@@ -23,10 +23,12 @@ typedef enum MenuPageType
 {
     MENU_PAGE_JUDGE,                // The judge page.
     MENU_PAGE_RULE,                 // The rule page.
-    MENU_PAGE_SYSTEM,               // The system page.
     // The design page: the tribe's designs, each opened in the editor.
     MENU_PAGE_DESIGN,
-    MENU_PAGE_COUNT                 // Number of pages.
+    // The system page. It is always the final tab: add new pages before it.
+    MENU_PAGE_SYSTEM,
+    // Number of pages.
+    MENU_PAGE_COUNT
 } MenuPageType;
 
 // ----------------------------------------------------------------------------
@@ -63,6 +65,8 @@ typedef enum MenuAction
     MENU_ACTION_RULE_SCAVENGE,
     // Put the judge's nation under Trade.
     MENU_ACTION_RULE_TRADE,
+    // Put the judge's nation under Develop.
+    MENU_ACTION_RULE_DEVELOP,
     // Let the judge's agents scavenge one floor deeper.
     MENU_ACTION_FLOOR_DEEPER,
     // Keep the judge's agents one floor higher.
@@ -97,7 +101,7 @@ typedef enum MenuAction
 //            by an enum.
 // ----------------------------------------------------------------------------
 // Rows of MENU_BUTTON_TABLE.
-#define MENU_BUTTON_COUNT 17
+#define MENU_BUTTON_COUNT 18
 
 // ----------------------------------------------------------------------------
 // Enum:    MenuButtonSlot

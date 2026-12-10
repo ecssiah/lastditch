@@ -7,6 +7,7 @@
 
 #include "app/task.h"
 
+#include "app/construction.h"
 #include "app/navigation.h"
 #include "app/need.h"
 #include "app/population.h"
@@ -179,7 +180,11 @@ const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
     { "Consume",          need_update_consume,    false },
     { "Take block",       trade_update_take_block, false },
     { "Offer",            trade_update_offer,     false },
-    { "Store provisions", trade_update_store,     true }
+    { "Store provisions", trade_update_store,     true },
+    { "Raise station",    construction_update_raise, false },
+    { "Recover plating",  construction_update_recover, false },
+    { "Form slice",       construction_update_form, false },
+    { "Build slice",      construction_update_build, true }
 };
 
 // ----------------------------------------------------------------------------
@@ -221,6 +226,8 @@ task_step_agent(World *world,
     }
     else if (status == TASK_STATUS_FAILED)
     {
+        construction_return_load(population, row, actor_row);
+
         tasks->task_count[row] = 0;
     }
 }

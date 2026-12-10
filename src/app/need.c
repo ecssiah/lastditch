@@ -37,8 +37,13 @@ need_update(Population *population)
     {
         const s32 actor_row = actor_table_find_row(actor, need->actor_id[row]);
         const RuleType nation_rule = (RuleType)population->nation_rule[actor->nation_type[actor_row]];
+        
         // Only economic agents work under Trade. The others rest, and recover as such.
-        const RuleType rule = nation_rule == RULE_TRADE && actor->specialization[actor_row] != SPECIALIZATION_ECONOMIC ? RULE_REST : nation_rule;
+        const RuleType rule =
+            nation_rule == RULE_TRADE && actor->specialization[actor_row] != SPECIALIZATION_ECONOMIC
+            ? RULE_REST
+            : nation_rule;
+
         const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
         f32 energy_change = RULE_TABLE[rule].energy_per_step;
 
@@ -60,7 +65,8 @@ need_update(Population *population)
 
         need->energy[row] = need_clamp(need->energy[row] + energy_change);
 
-        actor->strength[actor_row] = need_get_strength(need->food[row], need->water[row], need->energy[row]);
+        actor->strength[actor_row] =
+            need_get_strength(need->food[row], need->water[row], need->energy[row]);
     }
 }
 
@@ -81,8 +87,10 @@ need_append_consume_tasks(const World *world,
         return false;
     }
 
-    const int wants_food = need->food[need_row] < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0;
-    const int wants_water = need->water[need_row] < NEED_CONSUME_BELOW && population->nation_water[nation] > 0;
+    const int wants_food =
+        need->food[need_row] < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0;
+    const int wants_water =
+        need->water[need_row] < NEED_CONSUME_BELOW && population->nation_water[nation] > 0;
 
     if (!wants_food && !wants_water)
     {
@@ -93,7 +101,18 @@ need_append_consume_tasks(const World *world,
 
     s32 beside_x;
     s32 beside_y;
-    if (!scavenge_find_beside(world, actor, actor_row, storage.x, storage.y, ROOF_FLOOR_NUMBER, &beside_x, &beside_y))
+
+    const int can_scavenge_beside =
+        scavenge_find_beside(world,
+                             actor,
+                             actor_row,
+                             storage.x,
+                             storage.y,
+                             ROOF_FLOOR_NUMBER,
+                             &beside_x,
+                             &beside_y);
+    
+    if (!can_scavenge_beside)
     {
         return false;
     }

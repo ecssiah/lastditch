@@ -18,8 +18,8 @@
 //           Vertical links that join end to end in one column share a row.
 // Key:      row number
 // Order:    the order in which the ladders were added
-// Lifetime: filled by world_add_vertical_link; read-only afterwards; released by
-//           ladder_table_free
+// Lifetime: filled at world generation by world_add_vertical_link, and a cell at a time
+//           by the agents who build a ladder; released by ladder_table_free
 // ----------------------------------------------------------------------------
 typedef struct LadderTable
 {

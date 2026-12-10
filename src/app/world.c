@@ -28,6 +28,8 @@ static const s32 STRUCTURE_SHAPE_BOUNDARY_COUNT[STRUCTURE_SHAPE_COUNT] =
 {
     0,
     1,
+    // Only the upright faces count for this shape: see world_set_shape.
+    1,
     2
 };
 
@@ -183,7 +185,7 @@ world_get_content_level(const s32 z)
 
     s32 floor_number = z / FLOOR_SIZE_Z;
 
-    return (TOWER_FLOOR_COUNT - 1 - floor_number) / 2 + 1;
+    return (TOWER_FLOOR_COUNT - 1 - floor_number) * CONTENT_LEVEL_COUNT / TOWER_FLOOR_COUNT + 1;
 }
 
 // Documented in src/app/world.h.
@@ -584,7 +586,7 @@ world_set_shape(World *world,
                     boundary_count++;
                 }
 
-                if (cell_z == origin.z || cell_z == max.z - 1)
+                if (shape != STRUCTURE_SHAPE_WALLS && (cell_z == origin.z || cell_z == max.z - 1))
                 {
                     boundary_count++;
                 }
@@ -770,6 +772,31 @@ world_add_vertical_link(World *world,
 }
 
 // Documented in src/app/world.h.
+void
+world_add_floor_above(World *world,
+                      const IBounds2 bounds,
+                      const s32 x,
+                      const s32 y,
+                      const s32 lower_floor,
+                      const u8 direction)
+{
+    AreaRecord record;
+
+    record.area_id = sequence_next(&world->area.id_sequence);
+    record.area_type = AREA_TYPE_FREE;
+    record.floor_number = lower_floor + 1;
+    record.bounds = bounds;
+
+    area_table_insert(&world->area, &record);
+
+    area_floor_index_build(&world->area_floor_index, &world->area);
+
+    world_add_vertical_link(world, x, y, lower_floor, direction);
+
+    area_link_index_build(&world->area_link_index, &world->area, &world->link);
+}
+
+// Documented in src/app/world.h.
 IVec2
 world_get_elevator_rim(const s32 access)
 {
@@ -896,7 +923,7 @@ world_place_content(World *world,
         {
             const s32 stack_x = bounds.min.x + 2 + 2 * random_uniform_s32(&world->random, 0, (size.x - 5) / 2);
             const s32 stack_y = bounds.min.y + 2 + 2 * random_uniform_s32(&world->random, 0, (size.y - 5) / 2);
-            const s32 stack_size_z = random_uniform_s32(&world->random, 1, FLOOR_SIZE_Z - 6);
+            const s32 stack_size_z = random_uniform_s32(&world->random, 1, ROOM_CONTENT_HEIGHT_MAX);
             const s32 block_index = random_uniform_s32(&world->random, 0, content_count - 1);
 
             world_set_cube(
@@ -928,7 +955,7 @@ world_construct_wall_panel(World *world,
                            const s32 y,
                            const s32 floor_z)
 {
-    const s32 offset = random_uniform_s32(&world->random, 0, FLOOR_SIZE_Z - 3);
+    const s32 offset = random_uniform_s32(&world->random, 0, FLOOR_HEIGHT - 1);
 
     s32 position_z;
     s32 size_z;
@@ -940,7 +967,7 @@ world_construct_wall_panel(World *world,
     else
     {
         position_z = floor_z + 1 + offset;
-        size_z = FLOOR_SIZE_Z - 2 - offset;
+        size_z = FLOOR_HEIGHT - offset;
     }
 
     world_set_cube(world, x, y, position_z, 1, 1, size_z, BLOCK_TYPE_PANEL2);
@@ -948,9 +975,10 @@ world_construct_wall_panel(World *world,
 
 // ----------------------------------------------------------------------------
 // Function: world_construct_tower_frame
-// Purpose:  Builds the fixed skeleton of the tower: the slab, ceiling, edge
-//           frame, hall flooring and randomly panelled outer walls of every
-//           tower floor, and the roof slab with its two crossing paths.
+// Purpose:  Builds the fixed skeleton of the tower: the slab, edge frame, hall
+//           flooring and randomly panelled outer walls of every tower floor, and
+//           the roof slab with its two crossing paths. A floor's slab is also the
+//           ceiling of the floor below it.
 // Params:   world - world to edit
 // Returns:  nothing
 // Reads:    nothing
@@ -970,13 +998,6 @@ world_construct_tower_frame(World *world)
         world_set_cube(
             world,
             TOWER_BORDER, TOWER_BORDER, floor_z,
-            TOWER_SIZE, TOWER_SIZE, 1,
-            BLOCK_TYPE_SMOOTH2
-        );
-
-        world_set_cube(
-            world,
-            TOWER_BORDER, TOWER_BORDER, floor_z + FLOOR_SIZE_Z - 1,
             TOWER_SIZE, TOWER_SIZE, 1,
             BLOCK_TYPE_SMOOTH2
         );
@@ -1310,43 +1331,50 @@ world_layout_territory(World *world,
 
     world_place_area(world, &record);
 
-    // Floor and ceiling: a slab of the nation's stone with a smooth inlay.
-    for (s32 layer = 0; layer < 2; ++layer)
+    world_set_cube(world, temple_origin.x, temple_origin.y, ROOF_Z, temple_size.x, temple_size.y, 1, territory->stone_block_type);
+    world_set_cube(world, temple_origin.x + 1, temple_origin.y + 1, ROOF_Z, temple_size.x - 2, temple_size.y - 2, 1, BLOCK_TYPE_SMOOTH4);
+
+    // Each storey is a ceiling of the nation's stone on a pillar in each corner, standing on
+    // the ceiling of the storey below. That ceiling reaches beyond it, as a patio.
+    for (s32 level = 0; level < TEMPLE_FLOOR_COUNT; ++level)
     {
-        const s32 layer_z = layer == 0 ? ROOF_Z : ROOF_Z + FLOOR_SIZE_Z - 1;
+        const IBounds2 storey = nation_get_temple_floor_bounds(territory->nation_type, level);
+        const IVec2 storey_size = ibounds2_size(storey);
+        const s32 floor_z = ROOF_Z + level * FLOOR_SIZE_Z;
 
-        world_set_cube(
-            world,
-            temple_origin.x, temple_origin.y, layer_z,
-            temple_size.x, temple_size.y, 1,
-            territory->stone_block_type
-        );
+        world_set_cube(world, storey.min.x, storey.min.y, floor_z + FLOOR_SIZE_Z, storey_size.x, storey_size.y, 1, territory->stone_block_type);
+        world_set_cube(world, storey.min.x + 1, storey.min.y + 1, floor_z + FLOOR_SIZE_Z, storey_size.x - 2, storey_size.y - 2, 1, BLOCK_TYPE_SMOOTH4);
 
-        world_set_cube(
-            world,
-            temple_origin.x + 1, temple_origin.y + 1, layer_z,
-            temple_size.x - 2, temple_size.y - 2, 1,
-            BLOCK_TYPE_SMOOTH4
-        );
-    }
+        for (s32 corner = 0; corner < 4; ++corner)
+        {
+            const s32 pillar_x = (corner & 1) == 0 ? storey.min.x + pillar_offset : storey.max.x - pillar_offset - 1;
+            const s32 pillar_y = (corner & 2) == 0 ? storey.min.y + pillar_offset : storey.max.y - pillar_offset - 1;
 
-    // One pillar in each corner, reaching from the floor through the ceiling.
-    for (s32 corner = 0; corner < 4; ++corner)
-    {
-        const s32 pillar_x = (corner & 1) == 0
-            ? temple_origin.x + pillar_offset
-            : temple_origin.x + temple_size.x - pillar_offset - 1;
+            world_set_cube(world, pillar_x, pillar_y, floor_z + 1, 1, 1, FLOOR_HEIGHT, territory->symbol_block_type);
+        }
 
-        const s32 pillar_y = (corner & 2) == 0
-            ? temple_origin.y + pillar_offset
-            : temple_origin.y + temple_size.y - pillar_offset - 1;
+        // The top of this storey is one area of the floor above, reached by ladders that
+        // come up through openings in it.
+        if (level + 1 < TEMPLE_FLOOR_COUNT)
+        {
+            record.area_id = sequence_next(&world->area.id_sequence);
+            record.area_type = AREA_TYPE_FREE;
+            record.floor_number = ROOF_FLOOR_NUMBER + level + 1;
+            record.bounds = storey;
 
-        world_set_cube(
-            world,
-            pillar_x, pillar_y, ROOF_Z + 1,
-            1, 1, FLOOR_SIZE_Z - 1,
-            territory->symbol_block_type
-        );
+            world_place_area(world, &record);
+
+            for (s32 index = 0; index < TEMPLE_LADDERS_PER_FLOOR; ++index)
+            {
+                s32 ladder_x;
+                s32 ladder_y;
+                u8 direction;
+
+                nation_get_temple_ladder(territory->nation_type, level, index, &ladder_x, &ladder_y, &direction);
+
+                world_set_cube(world, ladder_x, ladder_y, floor_z + FLOOR_SIZE_Z, 1, 1, 1, BLOCK_TYPE_NONE);
+            }
+        }
     }
 
     // The nation's food and water are kept in one block on the temple floor.
@@ -1621,6 +1649,35 @@ world_calculate_elevator_links(World *world)
     }
 }
 
+// ----------------------------------------------------------------------------
+// Function: world_calculate_temple_links
+// Purpose:  Joins the storeys of every temple: each has its ladders up to the next.
+// Params:   world - world to edit
+// Returns:  nothing
+// Reads:    world.area, world.area_floor_index, TERRITORY_TABLE
+// Writes:   world.link, world.ladder
+// ----------------------------------------------------------------------------
+static void
+world_calculate_temple_links(World *world)
+{
+    for (s32 row = 0; row < TERRITORY_COUNT; ++row)
+    {
+        for (s32 level = 0; level + 1 < TEMPLE_FLOOR_COUNT; ++level)
+        {
+            for (s32 index = 0; index < TEMPLE_LADDERS_PER_FLOOR; ++index)
+            {
+                s32 x;
+                s32 y;
+                u8 direction;
+
+                nation_get_temple_ladder(TERRITORY_TABLE[row].nation_type, level, index, &x, &y, &direction);
+
+                world_add_vertical_link(world, x, y, ROOF_FLOOR_NUMBER + level, direction);
+            }
+        }
+    }
+}
+
 // Documented in src/app/world.h.
 void
 world_calculate_direction_masks(World *world)
@@ -1691,6 +1748,7 @@ world_init(World *world)
 
     world_resolve_links(world);
     world_calculate_elevator_links(world);
+    world_calculate_temple_links(world);
 
     if (PLACE_ROOM_CONTENT)
     {

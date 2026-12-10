@@ -396,19 +396,8 @@ trade_append_walk_to_platform(Population *population,
     task_table_append(&population->tasks, row, TASK_TYPE_WALK, cell.min.x, cell.min.y, ROOF_FLOOR_NUMBER, 0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_find_platform_stock
-// Purpose:  Finds a column of server blocks standing on a nation's platform: the
-//           stock it starts with, a few steps from the trader.
-// Params:   world   - the world to read
-//           nation  - nation whose platform is meant
-//           found_x - receives the column along X
-//           found_y - receives the column along Y
-// Returns:  false when none is left.
-// Reads:    world.cell.block_type
-// Writes:   found_x, found_y
-// ----------------------------------------------------------------------------
-static int
+// Documented in src/app/trade.h.
+int
 trade_find_platform_stock(const World *world,
                           const NationType nation,
                           s32 *found_x,
@@ -438,7 +427,7 @@ trade_find_platform_stock(const World *world,
 // Purpose:  Finds the stash pile of a nation whose top block is worth the most, so
 //           that agents bring what buys the most for one trip.
 // Params:   world   - the world to read
-//           nation  - nation whose temple is meant
+//           nation  - nation whose yard is meant
 //           found_x - receives the spot along X
 //           found_y - receives the spot along Y
 // Returns:  false when the nation has no server blocks in its piles.
@@ -486,7 +475,7 @@ trade_plan(World *world,
     const NationType nation = actor->nation_type[actor_row];
     const InventoryTable *inventory = &population->inventory;
     const s32 inventory_row = inventory_table_find_row(inventory, actor->actor_id[actor_row]);
-    const int has_room = inventory_row != TABLE_ROW_NONE && inventory->item_count[inventory_row] < INVENTORY_CAPACITY;
+    const int has_room = inventory_row != TABLE_ROW_NONE && inventory_table_count_quantity(inventory, inventory_row) < INVENTORY_CAPACITY;
 
     if (trade_agent_carries_provisions(population, actor->actor_id[actor_row]))
     {
@@ -495,6 +484,13 @@ trade_plan(World *world,
     }
 
     // With credit in hand there is no need to fetch another block.
+    // A block with no components in it is no use to the trader, so it goes home.
+    if (actor->held_block[actor_row] != BLOCK_TYPE_NONE && block_get_components(actor->held_block[actor_row]) == 0)
+    {
+        scavenge_append_stash_tasks(population, row, actor_row);
+        return;
+    }
+
     if (has_room && (actor->held_block[actor_row] != BLOCK_TYPE_NONE || population->nation_components[nation] >= TRADE_PRICE_WATER))
     {
         task_table_append(&population->tasks, row, TASK_TYPE_OFFER, 0, 0, ROOF_FLOOR_NUMBER, 0);
@@ -644,7 +640,7 @@ trade_deal(Population *population,
 
     int bought = true;
 
-    while (bought && population->inventory.item_count[inventory_row] < INVENTORY_CAPACITY)
+    while (bought && inventory_table_count_quantity(&population->inventory, inventory_row) < INVENTORY_CAPACITY)
     {
         // Counting what this agent already carries spreads one trip across both.
         s32 carried_rations = population->nation_rations[nation];
@@ -652,10 +648,10 @@ trade_deal(Population *population,
 
         for (s32 index = 0; index < population->inventory.item_count[inventory_row]; ++index)
         {
-            const ItemType type = population->inventory.item[inventory_row * INVENTORY_CAPACITY + index].type;
+            const Item *item = &population->inventory.item[inventory_row * INVENTORY_CAPACITY + index];
 
-            carried_rations += type == ITEM_TYPE_RATION;
-            carried_water += type == ITEM_TYPE_WATER;
+            carried_rations += item->type == ITEM_TYPE_RATION ? item->quantity : 0;
+            carried_water += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
         }
 
         const ItemType first = carried_water <= carried_rations ? ITEM_TYPE_WATER : ITEM_TYPE_RATION;
@@ -775,8 +771,8 @@ trade_update_store(World *world,
 
         if (trade_item_is_provision(item))
         {
-            population->nation_rations[nation] += item->type == ITEM_TYPE_RATION;
-            population->nation_water[nation] += item->type == ITEM_TYPE_WATER;
+            population->nation_rations[nation] += item->type == ITEM_TYPE_RATION ? item->quantity : 0;
+            population->nation_water[nation] += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
 
             inventory_table_remove(inventory, inventory_row, index);
         }

@@ -101,6 +101,23 @@ void trade_append_store_tasks(const struct World *world,
                               s32 actor_row);
 
 // ----------------------------------------------------------------------------
+// Function: trade_find_platform_stock
+// Purpose:  Finds a column of server blocks standing on a nation's platform: the
+//           stock it starts with, a few steps from the trader.
+// Params:   world   - the world to read
+//           nation  - nation whose platform is meant
+//           found_x - receives the column along X
+//           found_y - receives the column along Y
+// Returns:  false when none is left.
+// Reads:    world.cell.block_type
+// Writes:   found_x, found_y
+// ----------------------------------------------------------------------------
+int trade_find_platform_stock(const struct World *world,
+                              NationType nation,
+                              s32 *found_x,
+                              s32 *found_y);
+
+// ----------------------------------------------------------------------------
 // Function: trade_plan
 // Purpose:  What the Trade rule asks of an agent with no tasks: store the
 //           provisions it carries, or else join the trader's line with its held block

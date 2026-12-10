@@ -2,9 +2,9 @@
 // File:    src/app/scavenge.h
 // Layer:   app
 // Purpose: The tasks of scavenging: agents go down the elevator, wander a floor
-//          until they see a resource, pick it up, carry it to their temple and
-//          stack it with similar blocks they can see there, or start a new pile
-//          in the backmost free spot.
+//          until they see a resource, pick it up, carry it to their yard behind the
+//          temple and stack it with similar blocks they can see there, or start a new
+//          pile in the backmost free spot.
 // ============================================================================
 
 #ifndef APP_SCAVENGE_H
@@ -63,9 +63,9 @@ void scavenge_plan(struct World *world,
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_append_stash_tasks
-// Purpose:  Adds the tasks that put a held block away: walking to the temple's
-//           entrance, from where the agent can see what is stacked inside, and
-//           then choosing a spot and placing the block there.
+// Purpose:  Adds the tasks that put a held block away: walking along the main path to
+//           the middle of the yard, from where the agent can see what is stacked there,
+//           and then choosing a spot and placing the block there.
 // Params:   population - population database
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
@@ -278,16 +278,16 @@ int scavenge_find_beside(const struct World *world,
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_get_stash_spot
-// Purpose:  Finds a stash spot of a nation's temple. Spots are one layout
-//           rotated to face the nation's direction, numbered from the back row,
-//           farthest from the elevator, to the front. They lie two cells apart,
-//           so the lanes between them stay walkable however high piles grow.
-// Params:   nation_type - nation whose temple is meant
+// Purpose:  Finds a stash spot of a nation's yard. Spots are one layout rotated to face
+//           the nation's direction, numbered from the back row, farthest from the
+//           elevator, to the front, on either side of the main path. They lie two cells
+//           apart, so the lanes between them stay walkable however high piles grow.
+// Params:   nation_type - nation whose yard is meant
 //           spot        - number of the spot,
 //                         0 <= spot < STASH_ROW_COUNT * STASH_COLUMN_COUNT
 //           x           - receives the spot along X
 //           y           - receives the spot along Y
-// Returns:  false for a spot kept clear because it is at the nation's home.
+// Returns:  true when the spot can be used, which at present they all can.
 // Reads:    NATION_DIRECTION
 // Writes:   x, y
 // ----------------------------------------------------------------------------

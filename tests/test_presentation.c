@@ -27,9 +27,9 @@
 //            world values they are platform independent.
 // ----------------------------------------------------------------------------
 // Vertices of all sector meshes together.
-#define TEST_MESH_VERTEX_COUNT 10924224
+#define TEST_MESH_VERTEX_COUNT 15776808
 // Lines of the debug overlay.
-#define TEST_DEBUG_LINE_COUNT 73908
+#define TEST_DEBUG_LINE_COUNT 187956
 // Vertices of assets/model/actor.obj.
 #define TEST_MODEL_VERTEX_COUNT 228
 #define TEST_PATH_SIZE 1100                 // Size of the buffers that hold asset paths.
@@ -139,6 +139,12 @@ test_presentation_menu(void)
     TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_RULE].name, "Rule") == 0);
     TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_SYSTEM].name, "System") == 0);
     TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_DESIGN].name, "Design") == 0);
+
+    // Design is the third tab, and System is always the final tab.
+    TEST_CHECK_S32(MENU_PAGE_DESIGN, 2);
+    TEST_CHECK_S32(MENU_PAGE_SYSTEM, MENU_PAGE_COUNT - 1);
+    TEST_CHECK_S32(MENU_PAGE_TABLE[MENU_PAGE_DESIGN].button, BUTTON_TYPE_3);
+    TEST_CHECK_S32(MENU_PAGE_TABLE[MENU_PAGE_SYSTEM].button, BUTTON_TYPE_4);
 
     // The Design page opens every design, each from one button.
     for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
@@ -478,7 +484,7 @@ test_presentation_menu(void)
         TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
 
         // Nor does it do anything with the menu closed.
-        test_presentation_press(&platform, BUTTON_TYPE_3);
+        test_presentation_press(&platform, BUTTON_TYPE_4);
         menu_update(&menu, &platform);
         test_presentation_press(&platform, BUTTON_TYPE_TAB);
         menu_update(&menu, &platform);
@@ -521,26 +527,26 @@ test_presentation_screen(void)
     Menu menu;
     menu_init(&menu);
 
-    control.position = vec3_make(128.0f, 116.0f, 98.6f);
+    control.position = vec3_make(128.0f, 116.0f, (f32)ROOF_Z + 2.6f);
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK_S32(screen.label.row_count, 4 + 1);
     TEST_CHECK(strcmp(screen.label.text[0], "Position 128.0 116.0 98.6") == 0);
     TEST_CHECK(strcmp(screen.label.text[1], "Cell 128 116 98") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 4 3") == 0);
-    TEST_CHECK(strcmp(screen.label.text[3], "Floor R-6") == 0);
+    TEST_CHECK(strcmp(screen.label.text[3], "Floor R-16") == 0);
     TEST_CHECK_F32(screen.label.x[0], 20.0f, 0.0f);
     TEST_CHECK_F32(screen.label.y[0], 20.0f, 0.0f);
     TEST_CHECK_F32(screen.label.y[1], 42.0f, 0.0f);
     TEST_CHECK_F32(screen.label.y[2], 64.0f, 0.0f);
     TEST_CHECK_F32(screen.label.y[3], 86.0f, 0.0f);
 
-    control.position = vec3_make(40.25f, 200.75f, 50.0f);
+    control.position = vec3_make(40.25f, 200.75f, 20.0f);
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK_S32(screen.label.row_count, 4 + 1);
-    TEST_CHECK(strcmp(screen.label.text[0], "Position 40.2 200.8 50.0") == 0 || strcmp(screen.label.text[0], "Position 40.3 200.8 50.0") == 0);
-    TEST_CHECK(strcmp(screen.label.text[1], "Cell 40 200 50") == 0);
+    TEST_CHECK(strcmp(screen.label.text[0], "Position 40.2 200.8 20.0") == 0 || strcmp(screen.label.text[0], "Position 40.3 200.8 20.0") == 0);
+    TEST_CHECK(strcmp(screen.label.text[1], "Cell 40 200 20") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 1 6") == 0);
     TEST_CHECK(strcmp(screen.label.text[3], "Floor T-3") == 0);
 
