@@ -94,16 +94,9 @@ navigation_heap_push(NavigationSearch *search,
                      const f32 g,
                      const s32 id)
 {
-    const s32 capacity = table_grow_capacity(search->heap_capacity, search->heap_count + 1);
-    s32 index = search->heap_count++;
+    table_require_room("navigation heap", search->heap_count + 1, search->heap_capacity);
 
-    if (capacity != search->heap_capacity)
-    {
-        search->heap_key = (f32 *)column_resize(search->heap_key, sizeof(f32), capacity);
-        search->heap_g = (f32 *)column_resize(search->heap_g, sizeof(f32), capacity);
-        search->heap_id = (s32 *)column_resize(search->heap_id, sizeof(s32), capacity);
-        search->heap_capacity = capacity;
-    }
+    s32 index = search->heap_count++;
 
     while (index > 0)
     {
@@ -226,36 +219,13 @@ navigation_search_prepare(const World *world,
     const LinkTable *link = &world->link;
     const s32 state_count = 2 * link->row_count;
 
-    if (search->grid_g == NULL)
-    {
-        search->grid_g = (s32 *)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
-        search->grid_parent = (s32 *)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
-        search->grid_stamp = (u32 *)column_resize(NULL, sizeof(u32), WORLD_AREA_IN_CELLS);
-        search->grid_route = (s32 *)column_resize(NULL, sizeof(s32), WORLD_AREA_IN_CELLS);
-        search->grid_stamp_value = 0;
-
-        memset(search->grid_stamp, 0, sizeof(u32) * WORLD_AREA_IN_CELLS);
-    }
-
-    if (search->state_x != NULL &&
-        search->area_revision == world->area.revision &&
+    if (search->area_revision == world->area.revision &&
         search->link_revision == link->revision)
     {
         return;
     }
 
-    if (state_count + 1 > search->state_capacity)
-    {
-        const s32 capacity = table_grow_capacity(search->state_capacity, state_count + 1);
-
-        search->state_x = (f32 *)column_resize(search->state_x, sizeof(f32), capacity);
-        search->state_y = (f32 *)column_resize(search->state_y, sizeof(f32), capacity);
-        search->state_area_row = (s32 *)column_resize(search->state_area_row, sizeof(s32), capacity);
-        search->state_g = (f32 *)column_resize(search->state_g, sizeof(f32), capacity);
-        search->state_parent = (s32 *)column_resize(search->state_parent, sizeof(s32), capacity);
-        search->state_stamp = (u32 *)column_resize(search->state_stamp, sizeof(u32), capacity);
-        search->state_capacity = capacity;
-    }
+    table_require_room("navigation states", state_count + 1, search->state_capacity);
 
     for (s32 row = 0; row < link->row_count; ++row)
     {

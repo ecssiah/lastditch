@@ -8,64 +8,31 @@
 #include "core/table.h"
 
 #include <assert.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "core/log.h"
 
 // Documented in src/core/table.h.
 void *
-column_resize(void *column,
-              const size_t element_size,
-              const s32 row_capacity)
+column_reserve(MemoryArena *arena,
+               const size_t element_size,
+               const s32 row_capacity)
 {
-    assert(element_size > 0);
     assert(row_capacity >= 0);
 
-    size_t byte_count = element_size * (size_t)row_capacity;
-
-    if (byte_count == 0)
-    {
-        // realloc(p, 0) may free p and return NULL; keep one byte so that a
-        // valid column is never represented by a null pointer.
-        byte_count = 1;
-    }
-
-    void *resized = realloc(column, byte_count);
-
-    if (resized == NULL)
-    {
-        LOG_FATAL("Out of memory resizing a column to %d rows", (int)row_capacity);
-    }
-
-    return resized;
+    return memory_arena_push(arena, element_size, row_capacity);
 }
 
 // Documented in src/core/table.h.
 void
-column_free(void *column)
+table_require_room(const char *table_name,
+                   const s32 row_required,
+                   const s32 row_capacity)
 {
-    free(column);
-}
-
-// Documented in src/core/table.h.
-s32
-table_grow_capacity(const s32 row_capacity,
-                    const s32 row_required)
-{
-    if (row_capacity >= row_required && row_capacity >= TABLE_CAPACITY_MIN)
+    if (row_required > row_capacity)
     {
-        return row_capacity;
+        LOG_FATAL("The %s table is full: it holds %d rows", table_name, (int)row_capacity);
     }
-
-    s32 capacity = row_capacity < TABLE_CAPACITY_MIN ? TABLE_CAPACITY_MIN : row_capacity;
-
-    while (capacity < row_required)
-    {
-        capacity *= 2;
-    }
-
-    return capacity;
 }
 
 // Documented in src/core/table.h.

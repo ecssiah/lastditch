@@ -10,46 +10,90 @@
 #include <assert.h>
 #include <string.h>
 
+#include "app/data/constants.h"
+
+// Documented in src/app/data/path.h.
+void
+path_table_delete_row(PathTable *table,
+                      const s32 row)
+{
+    assert(row >= 0 && row < table->row_count);
+    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
+    column_close_row(table->status, sizeof(u8), table->row_count, row);
+    column_close_row(table->stage, sizeof(u8), table->row_count, row);
+    column_close_row(table->goal_x, sizeof(s32), table->row_count, row);
+    column_close_row(table->goal_y, sizeof(s32), table->row_count, row);
+    column_close_row(table->goal_floor, sizeof(s32), table->row_count, row);
+    column_close_row(table->corridor_count, sizeof(s32), table->row_count, row);
+    column_close_row(table->corridor_link_id, sizeof(s32) * PATH_CORRIDOR_CAPACITY, table->row_count, row);
+    column_close_row(table->corridor_area_id, sizeof(s32) * PATH_CORRIDOR_CAPACITY, table->row_count, row);
+    column_close_row(table->waypoint_floor, sizeof(s32) * PATH_WAYPOINT_CAPACITY, table->row_count, row);
+    column_close_row(table->waypoint_kind, sizeof(u8) * PATH_WAYPOINT_CAPACITY, table->row_count, row);
+    column_close_row(table->waypoint_count, sizeof(s32), table->row_count, row);
+    column_close_row(table->waypoint_index, sizeof(s32), table->row_count, row);
+    column_close_row(table->climb_step, sizeof(s32), table->row_count, row);
+    column_close_row(table->climb_step_count, sizeof(s32), table->row_count, row);
+    column_close_row(table->climb_from_floor, sizeof(s32), table->row_count, row);
+    column_close_row(table->climb_to_floor, sizeof(s32), table->row_count, row);
+    column_close_row(table->stuck_step, sizeof(s32), table->row_count, row);
+    column_close_row(table->replan_count, sizeof(s32), table->row_count, row);
+    for (s32 axis = 0; axis < 2; ++axis)
+    {
+        column_close_row(table->waypoint[axis], sizeof(f32) * PATH_WAYPOINT_CAPACITY, table->row_count, row);
+        column_close_row(table->stuck_position[axis], sizeof(f32), table->row_count, row);
+    }
+
+    table->row_count -= 1;
+}
+
+// Documented in src/app/data/path.h.
+void
+path_table_init(PathTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->status = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->stage = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->goal_x = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->goal_y = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->goal_floor = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->corridor_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->corridor_link_id = (s32 *)column_reserve(arena, sizeof(s32) * PATH_CORRIDOR_CAPACITY, capacity);
+    table->corridor_area_id = (s32 *)column_reserve(arena, sizeof(s32) * PATH_CORRIDOR_CAPACITY, capacity);
+    table->waypoint_floor = (s32 *)column_reserve(arena, sizeof(s32) * PATH_WAYPOINT_CAPACITY, capacity);
+    table->waypoint_kind = (u8 *)column_reserve(arena, sizeof(u8) * PATH_WAYPOINT_CAPACITY, capacity);
+    table->waypoint_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->waypoint_index = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->climb_step = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->climb_step_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->climb_from_floor = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->climb_to_floor = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->stuck_step = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->replan_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+
+    for (s32 axis = 0; axis < 2; ++axis)
+    {
+        table->waypoint[axis] = (f32 *)column_reserve(arena, sizeof(f32) * PATH_WAYPOINT_CAPACITY, capacity);
+        table->stuck_position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    }
+
+
+    table->row_capacity = capacity;
+}
+
 // Documented in src/app/data/path.h.
 s32
 path_table_insert(PathTable *table,
                   const s32 actor_id)
 {
     const s32 row = table->row_count;
-    const s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
 
     assert(row == 0 || table->actor_id[row - 1] < actor_id);
 
-    if (capacity != table->row_capacity)
-    {
-        table->actor_id = (s32 *)column_resize(table->actor_id, sizeof(s32), capacity);
-        table->status = (u8 *)column_resize(table->status, sizeof(u8), capacity);
-        table->stage = (u8 *)column_resize(table->stage, sizeof(u8), capacity);
-        table->goal_x = (s32 *)column_resize(table->goal_x, sizeof(s32), capacity);
-        table->goal_y = (s32 *)column_resize(table->goal_y, sizeof(s32), capacity);
-        table->goal_floor = (s32 *)column_resize(table->goal_floor, sizeof(s32), capacity);
-        table->corridor_count = (s32 *)column_resize(table->corridor_count, sizeof(s32), capacity);
-        table->corridor_link_id = (s32 *)column_resize(table->corridor_link_id, sizeof(s32) * PATH_CORRIDOR_CAPACITY, capacity);
-        table->corridor_area_id = (s32 *)column_resize(table->corridor_area_id, sizeof(s32) * PATH_CORRIDOR_CAPACITY, capacity);
-        table->waypoint_floor = (s32 *)column_resize(table->waypoint_floor, sizeof(s32) * PATH_WAYPOINT_CAPACITY, capacity);
-        table->waypoint_kind = (u8 *)column_resize(table->waypoint_kind, sizeof(u8) * PATH_WAYPOINT_CAPACITY, capacity);
-        table->waypoint_count = (s32 *)column_resize(table->waypoint_count, sizeof(s32), capacity);
-        table->waypoint_index = (s32 *)column_resize(table->waypoint_index, sizeof(s32), capacity);
-        table->climb_step = (s32 *)column_resize(table->climb_step, sizeof(s32), capacity);
-        table->climb_step_count = (s32 *)column_resize(table->climb_step_count, sizeof(s32), capacity);
-        table->climb_from_floor = (s32 *)column_resize(table->climb_from_floor, sizeof(s32), capacity);
-        table->climb_to_floor = (s32 *)column_resize(table->climb_to_floor, sizeof(s32), capacity);
-        table->stuck_step = (s32 *)column_resize(table->stuck_step, sizeof(s32), capacity);
-        table->replan_count = (s32 *)column_resize(table->replan_count, sizeof(s32), capacity);
-
-        for (s32 axis = 0; axis < 2; ++axis)
-        {
-            table->waypoint[axis] = (f32 *)column_resize(table->waypoint[axis], sizeof(f32) * PATH_WAYPOINT_CAPACITY, capacity);
-            table->stuck_position[axis] = (f32 *)column_resize(table->stuck_position[axis], sizeof(f32), capacity);
-        }
-
-        table->row_capacity = capacity;
-    }
+    table_require_room("path", row + 1, table->row_capacity);
 
     table->actor_id[row] = actor_id;
     table->status[row] = (u8)PATH_STATUS_IDLE;
@@ -87,54 +131,32 @@ path_table_find_row(const PathTable *table,
 
 // Documented in src/app/data/path.h.
 void
-path_table_free(PathTable *table)
+navigation_search_init(NavigationSearch *search,
+                       MemoryArena *arena,
+                       const s32 link_capacity)
 {
-    column_free(table->actor_id);
-    column_free(table->status);
-    column_free(table->stage);
-    column_free(table->goal_x);
-    column_free(table->goal_y);
-    column_free(table->goal_floor);
-    column_free(table->corridor_count);
-    column_free(table->corridor_link_id);
-    column_free(table->corridor_area_id);
-    column_free(table->waypoint_floor);
-    column_free(table->waypoint_kind);
-    column_free(table->waypoint_count);
-    column_free(table->waypoint_index);
-    column_free(table->climb_step);
-    column_free(table->climb_step_count);
-    column_free(table->climb_from_floor);
-    column_free(table->climb_to_floor);
-    column_free(table->stuck_step);
-    column_free(table->replan_count);
-
-    for (s32 axis = 0; axis < 2; ++axis)
-    {
-        column_free(table->waypoint[axis]);
-        column_free(table->stuck_position[axis]);
-    }
-
-    memset(table, 0, sizeof(*table));
-}
-
-// Documented in src/app/data/path.h.
-void
-navigation_search_free(NavigationSearch *search)
-{
-    column_free(search->state_x);
-    column_free(search->state_y);
-    column_free(search->state_area_row);
-    column_free(search->state_g);
-    column_free(search->state_parent);
-    column_free(search->state_stamp);
-    column_free(search->heap_key);
-    column_free(search->heap_g);
-    column_free(search->heap_id);
-    column_free(search->grid_g);
-    column_free(search->grid_parent);
-    column_free(search->grid_stamp);
-    column_free(search->grid_route);
-
     memset(search, 0, sizeof(*search));
+
+    // Two directed states per link, and the goal.
+    search->state_capacity = 2 * link_capacity + 1;
+    search->state_x = (f32 *)column_reserve(arena, sizeof(f32), search->state_capacity);
+    search->state_y = (f32 *)column_reserve(arena, sizeof(f32), search->state_capacity);
+    search->state_area_row = (s32 *)column_reserve(arena, sizeof(s32), search->state_capacity);
+    search->state_g = (f32 *)column_reserve(arena, sizeof(f32), search->state_capacity);
+    search->state_parent = (s32 *)column_reserve(arena, sizeof(s32), search->state_capacity);
+    search->state_stamp = (u32 *)column_reserve(arena, sizeof(u32), search->state_capacity);
+
+    search->heap_capacity = NAVIGATION_HEAP_CAPACITY;
+    search->heap_key = (f32 *)column_reserve(arena, sizeof(f32), search->heap_capacity);
+    search->heap_g = (f32 *)column_reserve(arena, sizeof(f32), search->heap_capacity);
+    search->heap_id = (s32 *)column_reserve(arena, sizeof(s32), search->heap_capacity);
+
+    search->grid_g = (s32 *)column_reserve(arena, sizeof(s32), WORLD_AREA_IN_CELLS);
+    search->grid_parent = (s32 *)column_reserve(arena, sizeof(s32), WORLD_AREA_IN_CELLS);
+    search->grid_stamp = (u32 *)column_reserve(arena, sizeof(u32), WORLD_AREA_IN_CELLS);
+    search->grid_route = (s32 *)column_reserve(arena, sizeof(s32), WORLD_AREA_IN_CELLS);
+
+    // No revision of the world matches, so the first search builds its states.
+    search->area_revision = (u32)-1;
+    search->link_revision = (u32)-1;
 }

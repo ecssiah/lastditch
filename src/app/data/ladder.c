@@ -10,6 +10,23 @@
 #include <string.h>
 
 // Documented in src/app/data/ladder.h.
+void
+ladder_table_init(LadderTable *table,
+                  MemoryArena *arena,
+                  const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->x = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->y = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->z_min = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->z_max = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->direction = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/data/ladder.h.
 s32
 ladder_table_add_span(LadderTable *table,
                       const s32 x,
@@ -30,17 +47,8 @@ ladder_table_add_span(LadderTable *table,
         }
     }
 
-    s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
 
-    if (capacity != table->row_capacity)
-    {
-        table->x = (s32 *)column_resize(table->x, sizeof(s32), capacity);
-        table->y = (s32 *)column_resize(table->y, sizeof(s32), capacity);
-        table->z_min = (s32 *)column_resize(table->z_min, sizeof(s32), capacity);
-        table->z_max = (s32 *)column_resize(table->z_max, sizeof(s32), capacity);
-        table->direction = (u8 *)column_resize(table->direction, sizeof(u8), capacity);
-        table->row_capacity = capacity;
-    }
+    table_require_room("ladder", row + 1, table->row_capacity);
 
     table->x[row] = x;
     table->y[row] = y;
@@ -76,15 +84,3 @@ ladder_table_find_touching(const LadderTable *table,
     return TABLE_ROW_NONE;
 }
 
-// Documented in src/app/data/ladder.h.
-void
-ladder_table_free(LadderTable *table)
-{
-    column_free(table->x);
-    column_free(table->y);
-    column_free(table->z_min);
-    column_free(table->z_max);
-    column_free(table->direction);
-
-    memset(table, 0, sizeof(*table));
-}

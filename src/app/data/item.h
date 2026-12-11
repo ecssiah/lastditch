@@ -185,7 +185,8 @@ extern const char *const EQUIPMENT_SLOT_NAME[EQUIPMENT_SLOT_COUNT];
 // Key:      item_id, a surrogate key issued by id_sequence
 // Order:    clustered on item_id, ascending
 // Lifetime: starts empty, and nothing adds to it at present; a row is deleted when
-//           item_pick_up moves the item to an inventory; released by item_table_free
+//           item_pick_up moves the item to an inventory; room set up by
+//           item_table_init from the world's arena, which releases it
 // ----------------------------------------------------------------------------
 typedef struct ItemTable
 {
@@ -211,8 +212,8 @@ typedef struct ItemTable
 // Key:      actor_id
 // Order:    clustered on actor_id, ascending; rows are only ever appended
 // Lifetime: filled by population_init; updated by the trader's deals, by storing
-//           provisions and by the functions of app/item.h; released by
-//           inventory_table_free
+//           provisions, by looting and by the functions of app/item.h; room set up
+//           by inventory_table_init from the population's arena, which releases it
 // Notes:    The item column holds INVENTORY_CAPACITY entries per row, starting at
 //           row * INVENTORY_CAPACITY, in the order they were picked up. Every
 //           actor has a row.
@@ -238,8 +239,9 @@ typedef struct InventoryTable
 // Key:      actor_id
 // Order:    clustered on actor_id, ascending; rows are only ever appended
 // Lifetime: filled by population_init; updated by equipment_table_wear and
-//           equipment_table_take_off, as when an agent's class changes; released
-//           by equipment_table_free
+//           equipment_table_take_off, as when an agent's class changes; room set
+//           up by equipment_table_init from the population's arena, which releases
+//           it
 // Notes:    The is_worn and item columns hold EQUIPMENT_SLOT_COUNT entries per row,
 //           starting at row * EQUIPMENT_SLOT_COUNT, in EquipmentSlot order. Every
 //           actor has a row, the judge too.
@@ -344,14 +346,19 @@ void item_table_delete_row(ItemTable *table,
                            s32 row);
 
 // ----------------------------------------------------------------------------
-// Function: item_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: item_table_init
+// Purpose:  Sets up an empty item table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void item_table_free(ItemTable *table);
+void item_table_init(ItemTable *table,
+                     MemoryArena *arena,
+                     s32 capacity);
 
 // ----------------------------------------------------------------------------
 // Function: inventory_table_insert
@@ -435,14 +442,31 @@ void inventory_table_remove(InventoryTable *table,
                             s32 index);
 
 // ----------------------------------------------------------------------------
-// Function: inventory_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: inventory_table_init
+// Purpose:  Sets up an empty inventory table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void inventory_table_free(InventoryTable *table);
+void inventory_table_init(InventoryTable *table,
+                          MemoryArena *arena,
+                          s32 capacity);
+
+// ----------------------------------------------------------------------------
+// Function: inventory_table_delete_row
+// Purpose:  Removes one row, the actor's inventory, keeping the order of the rest.
+// Params:   table - table to edit
+//           row   - row to remove, 0 <= row < row_count
+// Returns:  nothing
+// Reads:    table.row_count
+// Writes:   table: every column, row_count
+// ----------------------------------------------------------------------------
+void inventory_table_delete_row(InventoryTable *table,
+                                s32 row);
 
 // ----------------------------------------------------------------------------
 // Function: equipment_table_insert
@@ -513,13 +537,30 @@ const Item *equipment_table_get_worn(const EquipmentTable *table,
                                      EquipmentSlot slot);
 
 // ----------------------------------------------------------------------------
-// Function: equipment_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: equipment_table_init
+// Purpose:  Sets up an empty equipment table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void equipment_table_free(EquipmentTable *table);
+void equipment_table_init(EquipmentTable *table,
+                          MemoryArena *arena,
+                          s32 capacity);
+
+// ----------------------------------------------------------------------------
+// Function: equipment_table_delete_row
+// Purpose:  Removes one row, the actor's equipment, keeping the order of the rest.
+// Params:   table - table to edit
+//           row   - row to remove, 0 <= row < row_count
+// Returns:  nothing
+// Reads:    table.row_count
+// Writes:   table: every column, row_count
+// ----------------------------------------------------------------------------
+void equipment_table_delete_row(EquipmentTable *table,
+                                s32 row);
 
 #endif

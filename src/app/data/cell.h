@@ -10,6 +10,7 @@
 #include "app/data/block_reference.h"
 
 #include "app/data/constants.h"
+#include "core/memory.h"
 #include "core/types.h"
 
 // ----------------------------------------------------------------------------
@@ -20,7 +21,7 @@
 // Key:      cell index, implicit: the row number. The cell at coordinate
 //           (x, y, z) is row x + y * WORLD_STRIDE_Y + z * WORLD_STRIDE_Z.
 // Order:    by cell index; the table always has WORLD_VOLUME_IN_CELLS rows
-// Lifetime: allocated by cell_table_init, released by cell_table_free;
+// Lifetime: set up by cell_table_init from the world's arena, which releases it;
 //           written during world generation, read-only afterwards
 // ----------------------------------------------------------------------------
 typedef struct CellTable
@@ -33,22 +34,15 @@ typedef struct CellTable
 
 // ----------------------------------------------------------------------------
 // Function: cell_table_init
-// Purpose:  Allocates the cell table and makes every cell empty.
-// Params:   table - table to initialise; must not hold storage already
+// Purpose:  Takes the cell table's columns from an arena, a row for every cell
+//           of the world, and makes every cell empty.
+// Params:   table - table to initialise
+//           arena - arena of the world
 // Returns:  nothing
 // Reads:    nothing
-// Writes:   table, all rows of block_type and direction_mask
+// Writes:   table, all rows of block_type and direction_mask; arena.used
 // ----------------------------------------------------------------------------
-void cell_table_init(CellTable *table);
-
-// ----------------------------------------------------------------------------
-// Function: cell_table_free
-// Purpose:  Releases the storage of the cell table.
-// Params:   table - table to release
-// Returns:  nothing
-// Reads:    table
-// Writes:   table; its columns become NULL
-// ----------------------------------------------------------------------------
-void cell_table_free(CellTable *table);
+void cell_table_init(CellTable *table,
+                     MemoryArena *arena);
 
 #endif

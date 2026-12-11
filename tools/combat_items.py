@@ -4,12 +4,12 @@
 # Purpose: Generates the assets of the fighting in the tower: the models and
 #          textures of the firearm, held at the right side, and of the personal
 #          shield, a belt with an emitter buckled about the waist, and the texture
-#          the scavengers wear on the actor model.
+#          the raiders wear on the actor model.
 #
 #          The items are built as tools/head_items.py builds what is worn on the
 #          head, from boxes on the pixel grid of the blocks, and its code is used to
 #          write them. Each stands on its slot, EQUIPMENT_SLOT_HEIGHT, and +X is the
-#          way the actor faces. The scavengers' texture is one of the nations'
+#          way the actor faces. The raiders' texture is one of the nations'
 #          actor textures, its colors turned to the drab, rusted grey of the
 #          unaffiliated, with the eyes left as they are.
 #
@@ -17,7 +17,7 @@
 #          Run from the repository root. Writes assets/model/firearm.obj,
 #          assets/model/shield.obj, assets/textures/item/firearm.png,
 #          assets/textures/item/shield.png and
-#          assets/textures/actor/scavenger.png.
+#          assets/textures/actor/raider.png.
 # =============================================================================
 
 import os
@@ -60,8 +60,8 @@ ITEMS = {
     "shield": (SHIELD, {"belt": (52, 50, 46), "housing": (96, 100, 108), "lens": (110, 200, 236)}),
 }
 
-# The scavengers' look: a drab grey, rusted towards brown.
-SCAVENGER_COLOR = (118, 104, 88)
+# The raiders' look: a drab grey, rusted towards brown.
+RAIDER_COLOR = (118, 104, 88)
 
 
 def build(boxes):
@@ -149,11 +149,11 @@ def write_rgba_png(path, width, height, rows):
         out.write(chunk(b"IEND", b""))
 
 
-def write_scavenger_texture():
-    """Recolors the wolf's actor texture: every texel takes the scavengers' color at its
+def write_raider_texture():
+    """Recolors the wolf's actor texture: every texel takes the raiders' color at its
     own brightness, but for the near-greys and the black, the eyes and the unused."""
     width, height, rows = read_png("assets/textures/actor/agent_wolf.png")
-    # The brightest of the wolf's own color, which maps to the scavengers' color.
+    # The brightest of the wolf's own color, which maps to the raiders' color.
     reference = max(max(row[index] for index in range(0, len(row), 4)) for row in rows) or 1
 
     for row in rows:
@@ -167,9 +167,9 @@ def write_scavenger_texture():
             scale = red / reference
 
             for channel in range(3):
-                row[index + channel] = max(0, min(255, round(SCAVENGER_COLOR[channel] * scale * 1.15)))
+                row[index + channel] = max(0, min(255, round(RAIDER_COLOR[channel] * scale * 1.15)))
 
-    write_rgba_png("assets/textures/actor/scavenger.png", width, height, rows)
+    write_rgba_png("assets/textures/actor/raider.png", width, height, rows)
 
 
 def main():
@@ -187,7 +187,7 @@ def main():
 
         head_items.write_png("assets/textures/item/%s.png" % name, swatches, placed, colors, seed + 16)
 
-    write_scavenger_texture()
+    write_raider_texture()
 
 
 if __name__ == "__main__":

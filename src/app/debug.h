@@ -8,7 +8,7 @@
 //          overlay lines of the areas and links and of the routes, and the text
 //          that says where the camera is. It also spawns what the camera looks at
 //          ("spawn agent lion military"): any block, any station, a tribe's agent
-//          of any class, or a scavenger of any level, so that what they do can be
+//          of any class, or a raider of any level, so that what they do can be
 //          watched without waiting for it to happen in play. Nothing here is
 //          reached without DEBUG_TOOLS_ENABLED.
 // ============================================================================
@@ -33,8 +33,9 @@
 //           rebuilt every frame.
 // Key:      row number; line L owns rows 2L and 2L + 1
 // Order:    the order in which the lines were added
-// Lifetime: filled by debug_init and debug_update; read by the renderer
-//           every frame; released by debug_quit
+// Lifetime: storage taken from the renderer's arena by debug_init, which also
+//           fills the lines of the areas; debug_update refills the routes every
+//           frame, leaving out what does not fit; read by the renderer every frame
 // ----------------------------------------------------------------------------
 typedef struct DebugVertexTable
 {
@@ -71,8 +72,11 @@ typedef enum DebugSpawnKind
     DEBUG_SPAWN_KIND_STATION,
     // An agent of a tribe, standing on the floor looked at.
     DEBUG_SPAWN_KIND_AGENT,
-    // A scavenger, standing on the floor looked at.
-    DEBUG_SPAWN_KIND_SCAVENGER
+    // A raider, standing on the floor looked at.
+    DEBUG_SPAWN_KIND_RAIDER,
+    // A raider riding in on a hoverbike, to the breach nearest where the camera
+    // looks.
+    DEBUG_SPAWN_KIND_HOVERBIKE
 } DebugSpawnKind;
 
 // ----------------------------------------------------------------------------
@@ -90,9 +94,9 @@ typedef struct DebugSpawnRequest
     NationType nation;
     // SpecializationType of an agent, or SPECIALIZATION_NONE.
     u8 specialization;
-    // Level of a scavenger, or 0 for the level of the floor it is put on.
+    // Level of a raider, or 0 for the level of the floor it is put on.
     s32 level;
-    // Non-zero for an agent or scavenger that holds its ground where it is put.
+    // Non-zero for an agent or raider that holds its ground where it is put.
     u8 stays_put;
 } DebugSpawnRequest;
 
@@ -110,6 +114,9 @@ typedef enum DebugOption
     DEBUG_OPTION_ROUTES,
     // Show where the camera is, at the top left of the screen.
     DEBUG_OPTION_INFO,
+    // Mark the breaches in the tower's outer walls, and every hoverbike on its way to
+    // or from one, with a line to its breach.
+    DEBUG_OPTION_BREACHES,
     // Number of options.
     DEBUG_OPTION_COUNT
 } DebugOption;
@@ -171,13 +178,17 @@ typedef struct Debug
 //           area of the floors listed in DEBUG_FLOOR_TABLE and a cyan box at every
 //           link that touches such an area.
 // Params:   debug - debug state to fill
+//           arena - arena of the renderer, which the overlay's lines are taken from:
+//                   as many as the boxes need, and DEBUG_ROUTE_VERTEX_CAPACITY
+//                   more for the routes
 //           world - world whose areas and links are visualised
 // Returns:  nothing
 // Reads:    world.area, world.link, world.area_floor_index,
 //           world.area_link_index
-// Writes:   debug
+// Writes:   debug; arena.used
 // ----------------------------------------------------------------------------
 void debug_init(Debug *debug,
+                MemoryArena *arena,
                 const World *world);
 
 // ----------------------------------------------------------------------------
@@ -216,10 +227,11 @@ void debug_update_input(Debug *debug,
 //             spawn block <name>                       any block, by its name
 //             spawn station storage|plating            a station's block
 //             spawn agent <nation> [class] [free]      a tribe's agent
-//             spawn scavenger [level] [free]           a scavenger
-//           An agent or scavenger holds its ground where it is put, watching every
+//             spawn raider [level] [free]              a raider
+//             spawn hoverbike                          a raider riding in
+//           An agent or raider holds its ground where it is put, watching every
 //           way, unless "free" is given, when it goes about its business as any
-//           other does. A scavenger's level is its floor's unless one is given.
+//           other does. A raider's level is its floor's unless one is given.
 // Params:   debug   - debug state
 //           command - the command
 // Returns:  nothing
@@ -235,8 +247,10 @@ void debug_run_command(Debug *debug,
 // Purpose:  Puts what the "spawn" command asked for where the camera looks, and says
 //           in debug.reply what came of it. A block or station goes in the empty
 //           cell in front of the first block the camera's ray meets; an agent or
-//           scavenger stands in that cell, which must be one an actor can stand
-//           in, facing the camera. A scavenger keeps to the floor it is put on.
+//           raider stands in that cell, which must be one an actor can stand
+//           in, facing the camera. A raider keeps to the floor it is put on. A
+//           hoverbike is sent to the breach nearest that cell, on its floor, with a
+//           new raider of the floor aboard, even to a floor that is full.
 // Params:   debug      - debug state; its request is cleared
 //           world      - the world to put it in
 //           population - population database
@@ -245,7 +259,7 @@ void debug_run_command(Debug *debug,
 // Returns:  nothing
 // Reads:    debug.spawn_request, world.cell.block_type, actor.position
 // Writes:   debug.spawn_request, debug.reply; world blocks, or the new actor's rows
-//           (see population_spawn_agent and scavenger_spawn_at_level)
+//           (see population_spawn_agent and raider_spawn_at_level)
 // ----------------------------------------------------------------------------
 void debug_apply_spawn(Debug *debug,
                        World *world,
@@ -279,22 +293,27 @@ s32 debug_get_first_line_row(const Debug *debug);
 
 // ----------------------------------------------------------------------------
 // Function: debug_update
-// Purpose:  Rebuilds the route lines for this frame. While the routes option acts,
-//           every route in progress is drawn through the waypoints its
-//           actor really follows: yellow straight lines for walking, green for
-//           floor changes, and a magenta box at its goal.
+// Purpose:  Rebuilds the lines of this frame that move. While the breaches option
+//           acts, every breach in the outer walls has an orange box about its
+//           opening, and every hoverbike in flight a white box about it and a line
+//           to its breach. While the routes option acts, every route in progress is
+//           drawn through the waypoints its actor really follows: yellow straight
+//           lines for walking, green for floor changes, and a magenta box at its
+//           goal.
 // Params:   debug      - debug state
-//           population - population whose routes are drawn
+//           world      - world whose breaches are drawn
+//           population - population whose hoverbikes and routes are drawn
 // Returns:  nothing
-// Reads:    population.path, actor.position
+// Reads:    world.breach, population.hoverbike, population.path, actor.position
 // Writes:   debug.line
 // ----------------------------------------------------------------------------
 void debug_update(Debug *debug,
+                  const World *world,
                   const Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: debug_quit
-// Purpose:  Releases the storage of the overlay.
+// Purpose:  Resets debug mode; the overlay's storage goes with the renderer's arena.
 // Params:   debug - debug state
 // Returns:  nothing
 // Reads:    debug

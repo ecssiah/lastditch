@@ -17,6 +17,7 @@
 
 #include "app/data/actor.h"
 #include "app/data/constants.h"
+#include "app/data/direction.h"
 #include "app/held_block.h"
 #include "app/mesh.h"
 #include "core/geometry.h"
@@ -39,6 +40,21 @@
 #define RENDER_SECTOR_REBUILDS_PER_FRAME 4
 // Bytes per texel of an RGBA8 texture.
 #define RENDER_BYTES_PER_PIXEL 4
+// Size of the renderer's block: the staging tables of meshing, of the models, of the
+// screen's text and panels, and of the debug overlay, which take about 61 MB.
+#define RENDER_MEMORY_BYTES ((size_t)72 << 20)
+// Most glyphs on screen at once: every label full.
+#define RENDER_TEXT_GLYPH_CAPACITY (SCREEN_LABEL_CAPACITY * SCREEN_LABEL_TEXT_CAPACITY)
+// Most text vertices a frame holds: four a glyph, and the four of a pattern's canvas.
+#define RENDER_TEXT_VERTEX_CAPACITY (4 * RENDER_TEXT_GLYPH_CAPACITY + 4)
+// Most text indices a frame holds: six a glyph, and the six of a pattern's canvas.
+#define RENDER_TEXT_INDEX_CAPACITY (6 * RENDER_TEXT_GLYPH_CAPACITY + 6)
+// Most text draw batches a frame holds: one a glyph at worst, and the canvas's.
+#define RENDER_TEXT_BATCH_CAPACITY (RENDER_TEXT_GLYPH_CAPACITY + 1)
+// Most panel vertices a frame holds: six a panel.
+#define RENDER_UI_VERTEX_CAPACITY (SCREEN_PANEL_CAPACITY * 6)
+// Granularity of a reusable vertex buffer's size, in bytes.
+#define RENDER_BUFFER_STEP 65536u
 // Height of a body's middle above the floor it lies on: half the actor model's width,
 // 18 pixels of the block grid.
 #define RENDER_BODY_HEIGHT 0.28125f
@@ -211,29 +227,6 @@ const RenderVertexAttributeRecord RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VERTEX_AT
     { RENDER_PIPELINE_TEXT,   0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(TextVertex, position) },
     { RENDER_PIPELINE_TEXT,   1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(TextVertex, uv) }
 };
-
-// ----------------------------------------------------------------------------
-// Function: render_grow_dynamic_capacity
-// Purpose:  Chooses the size a dynamic GPU buffer should have to hold a
-//           required number of bytes.
-// Params:   required - number of bytes that must fit
-// Returns:  The smallest power-of-two multiple of
-//           RENDER_DYNAMIC_CAPACITY_MIN that is at least required.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static size_t
-render_grow_dynamic_capacity(const size_t required)
-{
-    size_t capacity = RENDER_DYNAMIC_CAPACITY_MIN;
-
-    while (capacity < required)
-    {
-        capacity *= 2;
-    }
-
-    return capacity;
-}
 
 // ----------------------------------------------------------------------------
 // Function: render_load_shader
@@ -827,6 +820,129 @@ render_upload_texture_layer(const Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_create_dynamic_buffer
+// Purpose:  Makes a dynamic GPU buffer and its transfer buffer, once, with room
+//           for the most a frame will ever put in it.
+// Params:   render   - render state
+//           target   - dynamic buffer to make
+//           capacity - size of both buffers, in bytes
+//           usage    - how the buffer is bound: as vertices or as indices
+// Returns:  nothing
+// Reads:    render.device
+// Writes:   target
+// ----------------------------------------------------------------------------
+static void
+render_create_dynamic_buffer(const Render *render,
+                             DynamicGpuBuffer *target,
+                             const size_t capacity,
+                             const SDL_GPUBufferUsageFlags usage)
+{
+    assert(capacity > 0 && capacity <= 0xFFFFFFFFu);
+
+    SDL_GPUBufferCreateInfo buffer_info;
+    SDL_zero(buffer_info);
+    buffer_info.usage = usage;
+    buffer_info.size = (u32)capacity;
+
+    SDL_GPUTransferBufferCreateInfo transfer_info;
+    SDL_zero(transfer_info);
+    transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    transfer_info.size = (u32)capacity;
+
+    target->buffer = SDL_CreateGPUBuffer(render->device, &buffer_info);
+    target->transfer = SDL_CreateGPUTransferBuffer(render->device, &transfer_info);
+    target->capacity = capacity;
+
+    assert(target->buffer != NULL && target->transfer != NULL);
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_upload_mesh
+// Purpose:  Puts a mesh in a vertex buffer that is kept and refilled in place
+//           whenever the mesh is rebuilt. The buffer is made, or made again, only
+//           when the mesh outgrows it, with a quarter more room than it needs, so
+//           that a mesh rebuilt as blocks are set rarely needs a new one. The data
+//           goes through the renderer's one upload buffer.
+// Params:   render   - render state
+//           buffer   - the vertex buffer, or NULL for none yet
+//           capacity - size of the buffer, in bytes
+//           data     - vertex data to upload
+//           size     - size of the data in bytes; nothing is uploaded for 0
+// Returns:  nothing
+// Reads:    data; render.device, render.upload_transfer
+// Writes:   buffer, capacity
+// ----------------------------------------------------------------------------
+static void
+render_upload_mesh(const Render *render,
+                   SDL_GPUBuffer **buffer,
+                   u32 *capacity,
+                   const void *data,
+                   const size_t size)
+{
+    if (size == 0)
+    {
+        return;
+    }
+
+    if (size > render->upload_capacity)
+    {
+        LOG_FATAL("A mesh of %u bytes does not fit the upload buffer of %u", (unsigned)size, (unsigned)render->upload_capacity);
+    }
+
+    if (*buffer == NULL || size > *capacity)
+    {
+        // The device keeps a released buffer alive until frames using it end.
+        if (*buffer != NULL)
+        {
+            SDL_ReleaseGPUBuffer(render->device, *buffer);
+        }
+
+        const size_t wanted = size + size / 4;
+        const size_t rounded = (wanted + RENDER_BUFFER_STEP - 1) / RENDER_BUFFER_STEP * RENDER_BUFFER_STEP;
+
+        SDL_GPUBufferCreateInfo buffer_info;
+        SDL_zero(buffer_info);
+        buffer_info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+        buffer_info.size = (u32)rounded;
+
+        *buffer = SDL_CreateGPUBuffer(render->device, &buffer_info);
+        *capacity = (u32)rounded;
+
+        assert(*buffer != NULL);
+    }
+
+    void *mapped = SDL_MapGPUTransferBuffer(render->device, render->upload_transfer, true);
+
+    assert(mapped != NULL);
+
+    memcpy(mapped, data, size);
+
+    SDL_UnmapGPUTransferBuffer(render->device, render->upload_transfer);
+
+    SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(render->device);
+    SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(commands);
+
+    SDL_GPUTransferBufferLocation source;
+    SDL_zero(source);
+    source.transfer_buffer = render->upload_transfer;
+
+    SDL_GPUBufferRegion destination;
+    SDL_zero(destination);
+    destination.buffer = *buffer;
+    destination.size = (u32)size;
+
+    // The buffer may still be drawn from by a frame in flight: it is cycled.
+    SDL_UploadToGPUBuffer(copy, &source, &destination, true);
+    SDL_EndGPUCopyPass(copy);
+
+    if (!SDL_SubmitGPUCommandBuffer(commands))
+    {
+        LOG_ERROR("GPU mesh upload submission failed: %s", SDL_GetError());
+        assert(0 && "GPU mesh upload submission failed");
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_upload_dynamic_buffer
 // Purpose:  Replaces the contents of a dynamic GPU buffer, growing the
 //           buffer first when the data does not fit.
@@ -853,34 +969,12 @@ render_upload_dynamic_buffer(const Render *render,
         return;
     }
 
-    if (target->capacity < size)
+    (void)usage;
+
+    // The buffer was made with room for the most a frame holds.
+    if (size > target->capacity)
     {
-        if (target->buffer != NULL)
-        {
-            SDL_ReleaseGPUBuffer(render->device, target->buffer);
-        }
-
-        if (target->transfer != NULL)
-        {
-            SDL_ReleaseGPUTransferBuffer(render->device, target->transfer);
-        }
-
-        target->capacity = render_grow_dynamic_capacity(size);
-
-        SDL_GPUBufferCreateInfo buffer_info;
-        SDL_zero(buffer_info);
-        buffer_info.usage = usage;
-        buffer_info.size = (u32)target->capacity;
-
-        SDL_GPUTransferBufferCreateInfo transfer_info;
-        SDL_zero(transfer_info);
-        transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-        transfer_info.size = (u32)target->capacity;
-
-        target->buffer = SDL_CreateGPUBuffer(render->device, &buffer_info);
-        target->transfer = SDL_CreateGPUTransferBuffer(render->device, &transfer_info);
-
-        assert(target->buffer != NULL && target->transfer != NULL);
+        LOG_FATAL("A frame's %u bytes do not fit a dynamic buffer of %u", (unsigned)size, (unsigned)target->capacity);
     }
 
     void *mapped = SDL_MapGPUTransferBuffer(render->device, target->transfer, true);
@@ -1016,7 +1110,7 @@ render_load_face_textures(Render *render,
 // ----------------------------------------------------------------------------
 // Function: render_load_actor_textures
 // Purpose:  Loads the actor texture array: one layer per look, the nations' in
-//           NationTypeId order and then the scavengers'.
+//           NationTypeId order and then the raiders'.
 // Params:   render   - render state
 //           platform - locates the image files
 // Returns:  nothing
@@ -1079,7 +1173,7 @@ render_load_model_file(Render *render,
 // Params:   render            - render state
 //           platform          - locates the model file
 //           nation_type_index - look whose row of ModelGpuTable is filled: a nation,
-//                               or NATION_TYPE_NONE for the scavengers
+//                               or NATION_TYPE_NONE for the raiders
 // Returns:  nothing
 // Reads:    the model file
 // Writes:   render.model_context.model, render.model_context.vertex
@@ -1134,13 +1228,16 @@ render_load_items(Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_load_ship
-// Purpose:  Loads the trading ship's texture and model, and the trader's texture.
+// Purpose:  Loads the trading ship's texture and model, the trader's texture, and
+//           the raiders' hoverbike's texture and model.
 //           The trader wears it on the actor model.
 // Params:   render   - render state
 //           platform - locates the asset files
 // Returns:  nothing
 // Reads:    the asset files
-// Writes:   render.model_context.ship_texture, render.model_context.ship_buffer,
+// Writes:   render.model_context.hoverbike_texture, hoverbike_buffer and
+//           hoverbike_vertex_count, render.model_context.ship_texture,
+//           render.model_context.ship_buffer,
 //           render.model_context.ship_vertex_count,
 //           render.model_context.trader_texture, render.model_context.vertex
 // ----------------------------------------------------------------------------
@@ -1168,6 +1265,20 @@ render_load_ship(Render *render,
     render_load_model_file(
         render, platform, "assets/model/ship.obj",
         &render->model_context.ship_buffer, &render->model_context.ship_vertex_count
+    );
+
+    static const char *const hoverbike_name_array[1] = { "hoverbike" };
+
+    render->model_context.hoverbike_texture = render_create_texture_array(
+        render, platform,
+        HOVERBIKE_TEXTURE_SIZE, HOVERBIKE_TEXTURE_SIZE, 1,
+        "hoverbike", hoverbike_name_array,
+        true
+    );
+
+    render_load_model_file(
+        render, platform, "assets/model/hoverbike.obj",
+        &render->model_context.hoverbike_buffer, &render->model_context.hoverbike_vertex_count
     );
 }
 
@@ -1203,6 +1314,65 @@ render_load_ladder(Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_init_staging
+// Purpose:  Takes the renderer's one block and sets up from it every staging
+//           table, each with room for the most it will ever hold; makes the upload
+//           buffer every mesh goes through, with room for the largest a sector's
+//           mesh can be; and makes every dynamic buffer a frame fills, with room
+//           for the most a frame puts in it. Nothing of this grows after.
+// Params:   render - render state
+// Returns:  nothing
+// Reads:    render.device
+// Writes:   render.memory, render.upload_transfer, render.upload_capacity, the
+//           staging tables and dynamic buffers of every context
+// ----------------------------------------------------------------------------
+static void
+render_init_staging(Render *render)
+{
+    MemoryArena *memory = &render->memory;
+    TextContext *text = &render->text_context;
+
+    memory_arena_init(memory, "render", RENDER_MEMORY_BYTES);
+
+    sector_quad_table_init(&render->voxel_context.quad, memory, MESH_SECTOR_QUAD_CAPACITY);
+    voxel_vertex_table_init(&render->voxel_context.vertex, memory, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
+    model_vertex_table_init(&render->model_context.vertex, memory, MESH_MODEL_VERTEX_CAPACITY, MESH_MODEL_SOURCE_CAPACITY);
+
+    text->vertex.vertex = (TextVertex *)column_reserve(memory, sizeof(TextVertex), RENDER_TEXT_VERTEX_CAPACITY);
+    text->vertex.row_capacity = RENDER_TEXT_VERTEX_CAPACITY;
+    text->index.index = (u32 *)column_reserve(memory, sizeof(u32), RENDER_TEXT_INDEX_CAPACITY);
+    text->index.row_capacity = RENDER_TEXT_INDEX_CAPACITY;
+    text->batch.index_count = (u32 *)column_reserve(memory, sizeof(u32), RENDER_TEXT_BATCH_CAPACITY);
+    text->batch.first_index = (u32 *)column_reserve(memory, sizeof(u32), RENDER_TEXT_BATCH_CAPACITY);
+    text->batch.vertex_offset = (s32 *)column_reserve(memory, sizeof(s32), RENDER_TEXT_BATCH_CAPACITY);
+    text->batch.texture = (SDL_GPUTexture **)column_reserve(memory, sizeof(SDL_GPUTexture *), RENDER_TEXT_BATCH_CAPACITY);
+    text->batch.row_capacity = RENDER_TEXT_BATCH_CAPACITY;
+
+    render->ui_context.vertex.vertex = (UiVertex *)column_reserve(memory, sizeof(UiVertex), RENDER_UI_VERTEX_CAPACITY);
+    render->ui_context.vertex.row_capacity = RENDER_UI_VERTEX_CAPACITY;
+
+    // Every mesh fits it: a sector's, which is the largest there can be, or a model's.
+    const size_t sector_bytes = (size_t)MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD * sizeof(VoxelVertex);
+    const size_t model_bytes = (size_t)MESH_MODEL_VERTEX_CAPACITY * sizeof(ModelVertex);
+
+    SDL_GPUTransferBufferCreateInfo transfer_info;
+    SDL_zero(transfer_info);
+    transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    transfer_info.size = (u32)(sector_bytes > model_bytes ? sector_bytes : model_bytes);
+
+    render->upload_transfer = SDL_CreateGPUTransferBuffer(render->device, &transfer_info);
+    render->upload_capacity = transfer_info.size;
+
+    assert(render->upload_transfer != NULL);
+
+    render_create_dynamic_buffer(render, &render->ui_context.vertex_buffer, RENDER_UI_VERTEX_CAPACITY * sizeof(UiVertex), SDL_GPU_BUFFERUSAGE_VERTEX);
+    render_create_dynamic_buffer(render, &text->vertex_buffer, RENDER_TEXT_VERTEX_CAPACITY * sizeof(TextVertex), SDL_GPU_BUFFERUSAGE_VERTEX);
+    render_create_dynamic_buffer(render, &text->index_buffer, RENDER_TEXT_INDEX_CAPACITY * sizeof(u32), SDL_GPU_BUFFERUSAGE_INDEX);
+    render_create_dynamic_buffer(render, &render->design_context.line_buffer, DESIGN_LINE_VERTEX_CAPACITY * sizeof(DebugVertex), SDL_GPU_BUFFERUSAGE_VERTEX);
+    render_create_dynamic_buffer(render, &render->design_context.face_buffer, DESIGN_FACE_VERTEX_COUNT * sizeof(ModelVertex), SDL_GPU_BUFFERUSAGE_VERTEX);
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_init_voxel_render
 // Purpose:  Loads the block textures, then meshes and uploads every sector
 //           of the world.
@@ -1227,17 +1397,12 @@ render_init_voxel_render(Render *render,
         mesh_build_sector_quads(world, sector_index, &context->quad);
         mesh_build_sector_vertices(&context->quad, &context->vertex);
 
-        context->sector.buffer[sector_index] = NULL;
         context->sector.vertex_count[sector_index] = (u32)context->vertex.row_count;
 
-        if (context->vertex.row_count > 0)
-        {
-            context->sector.buffer[sector_index] = render_create_static_buffer(
-                render,
-                context->vertex.vertex,
-                (size_t)context->vertex.row_count * sizeof(VoxelVertex)
-            );
-        }
+        render_upload_mesh(
+            render, &context->sector.buffer[sector_index], &context->sector.capacity[sector_index],
+            context->vertex.vertex, (size_t)context->vertex.row_count * sizeof(VoxelVertex)
+        );
     }
 
     for (s32 block_type = 0; block_type < BLOCK_TYPE_COUNT; ++block_type)
@@ -1292,23 +1457,13 @@ render_update_sector_meshes(Render *render,
         mesh_build_sector_quads(world, sector_index, &context->quad);
         mesh_build_sector_vertices(&context->quad, &context->vertex);
 
-        // The device keeps a released buffer alive until frames using it end.
-        if (context->sector.buffer[sector_index] != NULL)
-        {
-            SDL_ReleaseGPUBuffer(render->device, context->sector.buffer[sector_index]);
-            context->sector.buffer[sector_index] = NULL;
-        }
-
+        // The sector's buffer is refilled in place.
         context->sector.vertex_count[sector_index] = (u32)context->vertex.row_count;
 
-        if (context->vertex.row_count > 0)
-        {
-            context->sector.buffer[sector_index] = render_create_static_buffer(
-                render,
-                context->vertex.vertex,
-                (size_t)context->vertex.row_count * sizeof(VoxelVertex)
-            );
-        }
+        render_upload_mesh(
+            render, &context->sector.buffer[sector_index], &context->sector.capacity[sector_index],
+            context->vertex.vertex, (size_t)context->vertex.row_count * sizeof(VoxelVertex)
+        );
     }
 }
 
@@ -1491,6 +1646,23 @@ render_init_text_render(Render *render,
     }
 
     assert(context->engine != NULL);
+
+    // A text object for every label there can be, made now and kept, so that no
+    // frame makes or destroys one.
+    for (s32 row = 0; row < SCREEN_LABEL_CAPACITY; ++row)
+    {
+        context->cache.ttf_text[row] = TTF_CreateText(context->engine, context->font, "", 0);
+        context->cache.text[row][0] = '\0';
+
+        if (context->cache.ttf_text[row] == NULL)
+        {
+            LOG_ERROR("Failed to create SDL_ttf text: %s", SDL_GetError());
+        }
+
+        assert(context->cache.ttf_text[row] != NULL);
+    }
+
+    context->cache.row_count = SCREEN_LABEL_CAPACITY;
 }
 
 // ----------------------------------------------------------------------------
@@ -1517,30 +1689,6 @@ render_prepare_text_geometry(Render *render,
     TextIndexTable *index = &context->index;
     DrawBatchTable *batch = &context->batch;
 
-    // Match the number of cached text objects to the number of labels.
-    while (cache->row_count < label->row_count)
-    {
-        TTF_Text *text = TTF_CreateText(context->engine, context->font, "", 0);
-
-        if (text == NULL)
-        {
-            LOG_ERROR("Failed to create SDL_ttf text: %s", SDL_GetError());
-        }
-
-        assert(text != NULL);
-
-        cache->ttf_text[cache->row_count] = text;
-        cache->text[cache->row_count][0] = '\0';
-        cache->row_count++;
-    }
-
-    while (cache->row_count > label->row_count)
-    {
-        cache->row_count--;
-        TTF_DestroyText(cache->ttf_text[cache->row_count]);
-        cache->ttf_text[cache->row_count] = NULL;
-    }
-
     vertex->row_count = 0;
     index->row_count = 0;
     batch->row_count = 0;
@@ -1551,21 +1699,6 @@ render_prepare_text_geometry(Render *render,
         static const f32 corner_v[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
         static const u32 corner_index[6] = { 0, 1, 2, 0, 2, 3 };
 
-        vertex->row_capacity = table_grow_capacity(vertex->row_capacity, 4);
-        vertex->vertex = (TextVertex *)column_resize(vertex->vertex, sizeof(TextVertex), vertex->row_capacity);
-        index->row_capacity = table_grow_capacity(index->row_capacity, 6);
-        index->index = (u32 *)column_resize(index->index, sizeof(u32), index->row_capacity);
-
-        const s32 capacity = table_grow_capacity(batch->row_capacity, 1);
-
-        if (capacity != batch->row_capacity)
-        {
-            batch->index_count = (u32 *)column_resize(batch->index_count, sizeof(u32), capacity);
-            batch->first_index = (u32 *)column_resize(batch->first_index, sizeof(u32), capacity);
-            batch->vertex_offset = (s32 *)column_resize(batch->vertex_offset, sizeof(s32), capacity);
-            batch->texture = (SDL_GPUTexture **)column_resize(batch->texture, sizeof(SDL_GPUTexture *), capacity);
-            batch->row_capacity = capacity;
-        }
 
         for (s32 corner = 0; corner < 4; ++corner)
         {
@@ -1633,13 +1766,7 @@ render_prepare_text_geometry(Render *render,
             assert(sequence->image_type != TTF_IMAGE_SDF);
             assert(sequence->num_vertices >= 0 && sequence->num_indices >= 0);
 
-            s32 capacity = table_grow_capacity(vertex->row_capacity, vertex->row_count + sequence->num_vertices);
-
-            if (capacity != vertex->row_capacity)
-            {
-                vertex->vertex = (TextVertex *)column_resize(vertex->vertex, sizeof(TextVertex), capacity);
-                vertex->row_capacity = capacity;
-            }
+            table_require_room("text vertex", vertex->row_count + sequence->num_vertices, vertex->row_capacity);
 
             for (s32 element = 0; element < sequence->num_vertices; ++element)
             {
@@ -1653,13 +1780,7 @@ render_prepare_text_geometry(Render *render,
                 text_vertex->uv[1] = sequence->uv[element].y;
             }
 
-            capacity = table_grow_capacity(index->row_capacity, index->row_count + sequence->num_indices);
-
-            if (capacity != index->row_capacity)
-            {
-                index->index = (u32 *)column_resize(index->index, sizeof(u32), capacity);
-                index->row_capacity = capacity;
-            }
+            table_require_room("text index", index->row_count + sequence->num_indices, index->row_capacity);
 
             for (s32 element = 0; element < sequence->num_indices; ++element)
             {
@@ -1668,16 +1789,7 @@ render_prepare_text_geometry(Render *render,
                 index->index[index->row_count++] = (u32)sequence->indices[element];
             }
 
-            capacity = table_grow_capacity(batch->row_capacity, batch->row_count + 1);
-
-            if (capacity != batch->row_capacity)
-            {
-                batch->index_count = (u32 *)column_resize(batch->index_count, sizeof(u32), capacity);
-                batch->first_index = (u32 *)column_resize(batch->first_index, sizeof(u32), capacity);
-                batch->vertex_offset = (s32 *)column_resize(batch->vertex_offset, sizeof(s32), capacity);
-                batch->texture = (SDL_GPUTexture **)column_resize(batch->texture, sizeof(SDL_GPUTexture *), capacity);
-                batch->row_capacity = capacity;
-            }
+            table_require_room("text batch", batch->row_count + 1, batch->row_capacity);
 
             s32 batch_row = batch->row_count++;
 
@@ -1703,13 +1815,7 @@ render_prepare_panel_geometry(Render *render)
 {
     const ScreenPanelTable *panel = &render->screen.panel;
     UiVertexTable *vertex = &render->ui_context.vertex;
-    const s32 capacity = table_grow_capacity(vertex->row_capacity, panel->row_count * 6);
-
-    if (capacity != vertex->row_capacity)
-    {
-        vertex->vertex = (UiVertex *)column_resize(vertex->vertex, sizeof(UiVertex), capacity);
-        vertex->row_capacity = capacity;
-    }
+    table_require_room("panel vertex", panel->row_count * 6, vertex->row_capacity);
 
     vertex->row_count = 0;
 
@@ -1904,7 +2010,7 @@ render_draw_voxels(const Render *render,
     {
         const IVec2 coordinate = world_sector_index_to_coordinate(sector_index);
 
-        if (sector->buffer[sector_index] == NULL)
+        if (sector->buffer[sector_index] == NULL || sector->vertex_count[sector_index] == 0)
         {
             continue;
         }
@@ -1968,7 +2074,7 @@ render_draw_skyline(const Render *render,
 // ----------------------------------------------------------------------------
 // Function: render_draw_models
 // Purpose:  Draws every actor with the model and texture layer of its
-//           nation, or the scavengers', at its position and heading; the dead lie
+//           nation, or the raiders', at its position and heading; the dead lie
 //           on the floor.
 // Params:   render     - render state
 //           pass       - render pass of the frame
@@ -2004,7 +2110,7 @@ render_draw_models(const Render *render,
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        // A nation's look, or the scavengers', which is kept at NATION_TYPE_NONE.
+        // A nation's look, or the raiders', which is kept at NATION_TYPE_NONE.
         const s32 model_row = actor->nation_type[row];
         const int is_dead = actor->condition[row] != ACTOR_CONDITION_ALIVE;
         Vec3 position = actor_table_get_position(actor, row);
@@ -2249,7 +2355,7 @@ render_draw_equipment(const Render *render,
             const u32 vertex_count = is_designed ? design->voxel.vertex_count[design_slot][nation] : item_model->vertex_count[item->type];
 
             // A design with no voxels leaves its wearer bare.
-            if (buffer == NULL)
+            if (buffer == NULL || vertex_count == 0)
             {
                 continue;
             }
@@ -2446,67 +2552,47 @@ render_draw_projectiles(const Render *render,
 }
 
 // ----------------------------------------------------------------------------
-// Function: render_draw_drop_ships
-// Purpose:  Draws every drop ship on its trip, a small one of the trading ship's
-//           model, DROP_SHIP_SCALE of its size.
+// Function: render_draw_hoverbikes
+// Purpose:  Draws every hoverbike on its trip, facing the way it is turned. A
+//           raider riding one is shut inside it, out of sight.
 // Params:   render     - render state
 //           pass       - render pass of the frame
 //           commands   - command buffer of the frame
 //           control    - source of the camera matrices
-//           population - drop ships to draw
+//           population - hoverbikes to draw
 // Returns:  nothing
-// Reads:    population.drop_ship; render.model_context, render.pipeline,
+// Reads:    population.hoverbike; render.model_context, render.pipeline,
 //           render.sampler
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static void
-render_draw_drop_ships(const Render *render,
+render_draw_hoverbikes(const Render *render,
                        SDL_GPURenderPass *pass,
                        SDL_GPUCommandBuffer *commands,
                        const Control *control,
                        const Population *population)
 {
     const ModelContext *context = &render->model_context;
-    const DropShipTable *ship = &population->drop_ship;
+    const HoverbikeTable *hoverbike = &population->hoverbike;
 
     render_push_camera(render, commands, control);
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
 
-    SDL_GPUTextureSamplerBinding sampler_binding;
-    SDL_zero(sampler_binding);
-    sampler_binding.texture = context->ship_texture;
-    sampler_binding.sampler = render->sampler[RENDER_PIPELINE_MODEL];
-
-    SDL_BindGPUFragmentSamplers(pass, 0, &sampler_binding, 1);
-
-    SDL_GPUBufferBinding binding;
-    SDL_zero(binding);
-    binding.buffer = context->ship_buffer;
-
-    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-
-    for (s32 slot = 0; slot < DROP_SHIP_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
     {
-        if (!ship->is_active[slot])
+        if (!hoverbike->is_active[slot])
         {
             continue;
         }
 
-        ObjectUniform object;
-        object.model = mat4_translate(
-            mat4_diagonal(1.0f),
-            vec3_make(ship->position[AXIS_X][slot], ship->position[AXIS_Y][slot], ship->position[AXIS_Z][slot])
+        const Vec3 position = vec3_make(hoverbike->position[AXIS_X][slot], hoverbike->position[AXIS_Y][slot], hoverbike->position[AXIS_Z][slot]);
+        const f32 yaw = hoverbike->yaw[slot];
+
+        render_draw_ship_model(
+            render, pass, commands, context->hoverbike_texture, context->hoverbike_buffer, context->hoverbike_vertex_count,
+            position, yaw
         );
-        object.model = mat4_rotate(object.model, f32_to_radians(ship->yaw[slot]), vec3_make(0.0f, 0.0f, 1.0f));
-        object.model = mat4_scale(object.model, vec3_make(DROP_SHIP_SCALE, DROP_SHIP_SCALE, DROP_SHIP_SCALE));
-
-        LayerUniform layer;
-        SDL_zero(layer);
-
-        SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
-        SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
-        SDL_DrawGPUPrimitives(pass, context->ship_vertex_count, 1, 0, 0);
     }
 }
 
@@ -2708,6 +2794,7 @@ render_upload_voxel_design(Render *render,
                            const VoxelDesign *design,
                            const u32 layer,
                            SDL_GPUBuffer **buffer,
+                           u32 *capacity,
                            u32 *vertex_count)
 {
     static u8 texels[MESH_DESIGN_TEXTURE_WIDTH * MESH_DESIGN_TEXTURE_HEIGHT * RENDER_BYTES_PER_PIXEL];
@@ -2716,19 +2803,10 @@ render_upload_voxel_design(Render *render,
     mesh_build_voxel_design(design, vertex);
     mesh_build_voxel_design_texels(design, texels);
 
-    // The device keeps a released buffer alive until frames using it end.
-    if (*buffer != NULL)
-    {
-        SDL_ReleaseGPUBuffer(render->device, *buffer);
-        *buffer = NULL;
-    }
-
+    // The design's buffer is refilled in place.
     *vertex_count = (u32)vertex->row_count;
 
-    if (vertex->row_count > 0)
-    {
-        *buffer = render_create_static_buffer(render, vertex->vertex, (size_t)vertex->row_count * sizeof(ModelVertex));
-    }
+    render_upload_mesh(render, buffer, capacity, vertex->vertex, (size_t)vertex->row_count * sizeof(ModelVertex));
 
     render_upload_texture_layer(
         render, render->design_context.texture, layer,
@@ -2773,7 +2851,7 @@ render_update_designs(Render *render,
 
             render_upload_voxel_design(
                 render, &culture->voxel[slot][nation], (u32)(slot * NATION_TYPE_COUNT + nation),
-                &context->voxel.buffer[slot][nation], &context->voxel.vertex_count[slot][nation]
+                &context->voxel.buffer[slot][nation], &context->voxel.capacity[slot][nation], &context->voxel.vertex_count[slot][nation]
             );
         }
 
@@ -2819,7 +2897,7 @@ render_update_designs(Render *render,
 
         render_upload_voxel_design(
             render, &editor->voxel, DESIGN_EDITOR_TEXTURE_LAYER,
-            &context->editor_buffer, &context->editor_vertex_count
+            &context->editor_buffer, &context->editor_capacity, &context->editor_vertex_count
         );
     }
 
@@ -2916,7 +2994,7 @@ render_push_box_lines(Render *render,
 // ----------------------------------------------------------------------------
 static void
 render_prepare_editor_guides(Render *render,
-                            const Editor *editor)
+                             const Editor *editor)
 {
     // Pixels the highlight stands off the side it marks.
     const f32 lift = 0.2f;
@@ -3033,7 +3111,7 @@ render_draw_editor_view(const Render *render,
         SDL_DrawGPUPrimitives(pass, model->vertex_count[editor->nation_type], 1, 0, 0);
     }
 
-    if (context->editor_buffer != NULL)
+    if (context->editor_buffer != NULL && context->editor_vertex_count > 0)
     {
         SDL_GPUTextureSamplerBinding texture;
         SDL_zero(texture);
@@ -3174,6 +3252,7 @@ render_init(Render *render,
         }
     }
 
+    render_init_staging(render);
     render_init_voxel_render(render, platform, world);
     render_init_skyline_render(render);
     render_init_sky_render(render);
@@ -3194,9 +3273,15 @@ render_init(Render *render,
     render->screen.measure_text = render_measure_text;
     render->screen.measure_context = render->text_context.font;
 
-    debug_init(&render->debug, world);
+    debug_init(&render->debug, &render->memory, world);
 
-    LOG_INFO("RENDER INIT");
+    // The overlay's buffer holds every line the overlay has room for.
+    render_create_dynamic_buffer(
+        render, &render->debug_context.vertex_buffer,
+        (size_t)render->debug.line.row_capacity * sizeof(DebugVertex), SDL_GPU_BUFFERUSAGE_VERTEX
+    );
+
+    LOG_INFO("RENDER INIT: %.1f MB of %.1f MB", (double)render->memory.used / (1024.0 * 1024.0), (double)render->memory.capacity / (1024.0 * 1024.0));
 }
 
 // Documented in src/app/render.h.
@@ -3224,7 +3309,7 @@ render_update(Render *render,
 
     if (render->debug.is_visible)
     {
-        debug_update(&render->debug, population);
+        debug_update(&render->debug, world, population);
     }
 
     render_update_sector_meshes(render, world);
@@ -3374,7 +3459,7 @@ render_update(Render *render,
         render_draw_equipment(render, pass, commands, control, population);
         render_draw_ladders(render, pass, commands, control, world);
         render_draw_ships(render, pass, commands, control, population);
-        render_draw_drop_ships(render, pass, commands, control, population);
+        render_draw_hoverbikes(render, pass, commands, control, population);
         render_draw_projectiles(render, pass, commands, control, population);
     }
 
@@ -3509,13 +3594,6 @@ render_quit(Render *render)
 
     text->cache.row_count = 0;
 
-    column_free(text->batch.index_count);
-    column_free(text->batch.first_index);
-    column_free(text->batch.vertex_offset);
-    column_free(text->batch.texture);
-    column_free(text->vertex.vertex);
-    column_free(text->index.index);
-
     memset(&text->batch, 0, sizeof(text->batch));
     memset(&text->vertex, 0, sizeof(text->vertex));
     memset(&text->index, 0, sizeof(text->index));
@@ -3637,15 +3715,19 @@ render_quit(Render *render)
         render->model_context.ladder_buffer = NULL;
     }
 
-    sector_quad_table_free(&render->voxel_context.quad);
-    voxel_vertex_table_free(&render->voxel_context.vertex);
-    model_vertex_table_free(&render->model_context.vertex);
-
     render_release_dynamic_buffer(render, &render->debug_context.vertex_buffer);
     render_release_dynamic_buffer(render, &render->ui_context.vertex_buffer);
-    column_free(render->ui_context.vertex.vertex);
     render_release_dynamic_buffer(render, &text->vertex_buffer);
     render_release_dynamic_buffer(render, &text->index_buffer);
+
+    if (render->upload_transfer != NULL)
+    {
+        SDL_ReleaseGPUTransferBuffer(render->device, render->upload_transfer);
+        render->upload_transfer = NULL;
+    }
+
+    // The staging tables go with the renderer's block.
+    memory_arena_quit(&render->memory);
 
     for (s32 row = 0; row < RENDER_PIPELINE_COUNT; ++row)
     {
@@ -3672,6 +3754,18 @@ render_quit(Render *render)
     {
         SDL_ReleaseGPUTexture(render->device, render->model_context.item_texture);
         render->model_context.item_texture = NULL;
+    }
+
+    if (render->model_context.hoverbike_texture != NULL)
+    {
+        SDL_ReleaseGPUTexture(render->device, render->model_context.hoverbike_texture);
+        render->model_context.hoverbike_texture = NULL;
+    }
+
+    if (render->model_context.hoverbike_buffer != NULL)
+    {
+        SDL_ReleaseGPUBuffer(render->device, render->model_context.hoverbike_buffer);
+        render->model_context.hoverbike_buffer = NULL;
     }
 
     if (render->model_context.ship_texture != NULL)

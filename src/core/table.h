@@ -2,7 +2,8 @@
 // File:    src/core/table.h
 // Layer:   core
 // Purpose: Storage primitives for the application's column-oriented tables:
-//          column allocation, capacity growth, key sequences and key lookup.
+//          column storage taken once from an arena, the capacity check of an
+//          insert, key sequences and key lookup.
 //          Every runtime table in src/app is built from these pieces, so the
 //          conventions documented here (and in docs/data_model.md) apply to
 //          all of them.
@@ -11,6 +12,7 @@
 #ifndef CORE_TABLE_H
 #define CORE_TABLE_H
 
+#include "core/memory.h"
 #include "core/types.h"
 
 // ----------------------------------------------------------------------------
@@ -22,8 +24,6 @@
 #define TABLE_KEY_NONE (-1)
 // Row number returned by failed lookups.
 #define TABLE_ROW_NONE (-1)
-// Smallest capacity a growing table takes.
-#define TABLE_CAPACITY_MIN 16
 
 // ----------------------------------------------------------------------------
 // Value:   Sequence
@@ -38,46 +38,37 @@ typedef struct Sequence
 } Sequence;
 
 // ----------------------------------------------------------------------------
-// Function: column_resize
-// Purpose:  Allocates, grows or shrinks the storage of one table column.
-//           Existing rows are preserved up to the smaller of the old and new
-//           capacities. Running out of memory is fatal: it is logged and the
-//           process exits, so callers never see a null column.
-// Params:   column       - current storage, or NULL for a new column
+// Function: column_reserve
+// Purpose:  Takes the storage of one table column from an arena, for every row
+//           the table will ever hold. A table's columns are taken once, when the
+//           table is set up, and are never grown.
+// Params:   arena        - arena of the table's database
 //           element_size - size in bytes of one row of the column
-//           row_capacity - number of rows the column must be able to hold
-// Returns:  Storage for row_capacity rows; replaces the pointer passed in.
-// Reads:    the rows already stored in column
-// Writes:   nothing beyond the returned storage
+//           row_capacity - number of rows the column holds
+// Returns:  Zeroed storage for row_capacity rows; never NULL.
+// Reads:    arena
+// Writes:   arena.used
 // ----------------------------------------------------------------------------
-void *column_resize(void *column,
-                    size_t element_size,
-                    s32 row_capacity);
+void *column_reserve(MemoryArena *arena,
+                     size_t element_size,
+                     s32 row_capacity);
 
 // ----------------------------------------------------------------------------
-// Function: column_free
-// Purpose:  Releases the storage of one table column.
-// Params:   column - storage returned by column_resize, or NULL
+// Function: table_require_room
+// Purpose:  Checks that a table has room for a number of rows. A table is given
+//           room for everything it will ever hold when it is set up, so a full
+//           table is a fault of its capacity: it is logged and the program
+//           exits.
+// Params:   table_name   - name of the table, for the log
+//           row_required - number of rows that must fit
+//           row_capacity - number of rows the table holds
 // Returns:  nothing
-// Reads:    nothing
-// Writes:   nothing; the storage is returned to the allocator
-// ----------------------------------------------------------------------------
-void column_free(void *column);
-
-// ----------------------------------------------------------------------------
-// Function: table_grow_capacity
-// Purpose:  Chooses the capacity a table should grow to so that it can hold
-//           a required number of rows. Capacities double, which keeps the
-//           total cost of repeated single-row inserts linear.
-// Params:   row_capacity - capacity the table has now
-//           row_required - number of rows the table must be able to hold
-// Returns:  A capacity that is at least row_required and TABLE_CAPACITY_MIN;
-//           row_capacity itself when it is already large enough.
 // Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
-s32 table_grow_capacity(s32 row_capacity,
-                        s32 row_required);
+void table_require_room(const char *table_name,
+                        s32 row_required,
+                        s32 row_capacity);
 
 // ----------------------------------------------------------------------------
 // Function: sequence_next

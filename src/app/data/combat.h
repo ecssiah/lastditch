@@ -2,8 +2,8 @@
 // File:    src/app/data/combat.h
 // Layer:   app
 // Purpose: The tables of the fighting in the tower: the projectiles in flight, the
-//          small ships that bring scavengers to the breaches in the outer walls,
-//          and the breaches themselves. Each is a pool of fixed capacity, held
+//          hoverbikes the raiders ride to and from the breaches in the outer
+//          walls, and the breaches themselves. Each is a pool of fixed capacity, held
 //          whole in the database that owns it, so fighting never allocates.
 // ============================================================================
 
@@ -41,43 +41,56 @@ typedef struct ProjectileTable
 } ProjectileTable;
 
 // ----------------------------------------------------------------------------
-// Enum:    DropShipPhase
-// Purpose: Domain of DropShipTable.phase: where a drop ship is in its one trip.
+// Enum:    HoverbikePhase
+// Purpose: Domain of HoverbikeTable.phase: where a hoverbike is in its one trip.
 // ----------------------------------------------------------------------------
-typedef enum DropShipPhase
+typedef enum HoverbikePhase
 {
-    // Flying in from out over the city to a breach.
-    DROP_SHIP_PHASE_ARRIVING,
-    // Hanging at the breach while its scavenger steps out.
-    DROP_SHIP_PHASE_UNLOADING,
-    // Flying away again.
-    DROP_SHIP_PHASE_LEAVING
-} DropShipPhase;
+    // Flying in down the street in front of its breach, and turning in to it.
+    HOVERBIKE_PHASE_ARRIVING,
+    // Hanging at the breach while its rider gets out, or in.
+    HOVERBIKE_PHASE_UNLOADING,
+    // Backing out into the street and flying away down it.
+    HOVERBIKE_PHASE_LEAVING
+} HoverbikePhase;
 
 // ----------------------------------------------------------------------------
-// Table:    DropShipTable
-// Purpose:  One row per small ship bringing a scavenger to a breach in the tower's
-//           outer wall. Each makes one trip: in, a scavenger out, and away.
+// Table:    HoverbikeTable
+// Purpose:  One row per hoverbike on a trip to a breach in the tower's outer wall,
+//           each the raider's own: a small enclosed craft that flies down the street
+//           in front of the breach, among the city's towers, and turns in to it. It
+//           makes one trip, in and away: a new raider rides it in and gets out into
+//           the tower, or it comes in empty for one waiting at the breach, who gets
+//           in and rides it away.
 // Key:      slot number; a slot is free while is_active is zero
 // Order:    none; a new trip takes the first free slot
-// Lifetime: starts empty, all slots free; a slot is taken when a scavenger is sent
-//           for and freed when its ship has flown away; never allocated or released
+// Lifetime: starts empty, all slots free; a slot is taken when a raider is sent
+//           for and freed when its hoverbike has flown away; never allocated or released
 // ----------------------------------------------------------------------------
-typedef struct DropShipTable
+typedef struct HoverbikeTable
 {
-    // Non-zero while the slot holds a ship on its trip.
-    u8 is_active[DROP_SHIP_CAPACITY];
-    // DropShipPhase of the ship.
-    u8 phase[DROP_SHIP_CAPACITY];
+    // Non-zero while the slot holds a hoverbike on its trip.
+    u8 is_active[HOVERBIKE_CAPACITY];
+    // HoverbikePhase of the hoverbike.
+    u8 phase[HOVERBIKE_CAPACITY];
     // Simulation steps left in the phase.
-    s32 steps_left[DROP_SHIP_CAPACITY];
+    s32 steps_left[HOVERBIKE_CAPACITY];
     // [FK -> BreachTable row] Breach it flies to.
-    s32 breach[DROP_SHIP_CAPACITY];
-    // Heading of the ship, in degrees: towards the tower.
-    f32 yaw[DROP_SHIP_CAPACITY];
-    // Bottom center of the ship in world space, one column per axis.
-    f32 position[AXIS_COUNT][DROP_SHIP_CAPACITY];
-} DropShipTable;
+    s32 breach[HOVERBIKE_CAPACITY];
+    // [FK -> ActorTable.actor_id] Raider it comes to take away, or TABLE_KEY_NONE
+    // for a hoverbike that brings a new one.
+    s32 passenger_id[HOVERBIKE_CAPACITY];
+    // Non-zero while a raider rides it: a new one on the way in, or one taken
+    // away on the way out.
+    u8 has_rider[HOVERBIKE_CAPACITY];
+    // Which way down the street in front of its breach the hoverbike comes from, or
+    // goes to: 1 or -1, along the street's axis.
+    s8 street_side[HOVERBIKE_CAPACITY];
+    // Heading of the hoverbike, in degrees, turning smoothly towards the way it flies.
+    f32 yaw[HOVERBIKE_CAPACITY];
+    // Bottom center of the hoverbike in world space, one column per axis.
+    f32 position[AXIS_COUNT][HOVERBIKE_CAPACITY];
+} HoverbikeTable;
 
 // ----------------------------------------------------------------------------
 // Constants: breach capacity
@@ -89,7 +102,7 @@ typedef struct DropShipTable
 // ----------------------------------------------------------------------------
 // Table:    BreachTable
 // Purpose:  The gaps broken through the outer walls of the tower's floors, where
-//           drop ships put scavengers in. Each is BREACH_WIDTH cells wide and open
+//           hoverbikes put raiders in. Each is BREACH_WIDTH cells wide and open
 //           from the floor up to the beam under the floor above.
 // Key:      row number
 // Order:    by floor from the bottom, BREACHES_PER_FLOOR to a floor
@@ -103,7 +116,7 @@ typedef struct BreachTable
     s32 floor_number[BREACH_CAPACITY];
     // [FK -> Direction] Way out through the breach: the side of the tower it is in.
     u8 direction[BREACH_CAPACITY];
-    // Cell just inside the breach along X, where a scavenger steps in.
+    // Cell just inside the breach along X, where a raider steps in.
     s32 x[BREACH_CAPACITY];
     // Cell just inside the breach along Y.
     s32 y[BREACH_CAPACITY];

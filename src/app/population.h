@@ -20,6 +20,7 @@
 #include "app/data/need.h"
 #include "app/data/path.h"
 #include "app/data/ship.h"
+#include "core/memory.h"
 #include "core/random.h"
 #include "core/types.h"
 
@@ -30,6 +31,8 @@
 // ----------------------------------------------------------------------------
 typedef struct Population
 {
+    // The one block every table of the population takes its storage from.
+    MemoryArena memory;
     // Random stream of the population, seeded with POPULATION_SEED.
     Random random;
     // [FK -> ActorTable.actor_id] The judge the player embodies; TABLE_KEY_NONE
@@ -97,22 +100,22 @@ typedef struct Population
     s32 judge_develop_steps[NATION_TYPE_COUNT];
     // What each nation's piles were worth when its current scavenging shift began.
     s32 judge_shift_wealth[NATION_TYPE_COUNT];
-    // Random stream of the scavengers' arrivals and of every shot fired, seeded with
+    // Random stream of the raiders' arrivals and of every shot fired, seeded with
     // HOSTILE_SEED.
     Random hostile_random;
     // The projectiles in flight.
     ProjectileTable projectile;
-    // The drop ships bringing scavengers in.
-    DropShipTable drop_ship;
+    // The hoverbikes bringing raiders in.
+    HoverbikeTable hoverbike;
     // Simulation steps the fighting has run, which staggers the fighters' looks around.
     s32 combat_step;
-    // Simulation steps until the next scavenger is sent for.
-    s32 scavenger_arrival_wait;
-    // Non-zero once the tower's floors have been given their first scavengers.
-    u8 scavengers_are_placed;
-    // Non-zero while scavengers come to the tower at all. Set by population_init; a test
+    // Simulation steps until the next raider is sent for.
+    s32 raider_arrival_wait;
+    // Non-zero once the tower's floors have been given their first raiders.
+    u8 raiders_are_placed;
+    // Non-zero while raiders come to the tower at all. Set by population_init; a test
     // about something else may clear it before the first step.
-    u8 scavengers_are_enabled;
+    u8 raiders_are_enabled;
 } Population;
 
 // ----------------------------------------------------------------------------
@@ -147,6 +150,33 @@ void population_set_specialization(Population *population,
                                    SpecializationType specialization);
 
 // ----------------------------------------------------------------------------
+// Function: population_has_room_for_actor
+// Purpose:  Tells whether one more actor fits: the actor table, and every table
+//           keyed by actor_id with it, hold ACTOR_CAPACITY rows.
+// Params:   population - population database
+// Returns:  true when there is room.
+// Reads:    actor.row_count, actor.row_capacity
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+int population_has_room_for_actor(const Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: population_remove_actor
+// Purpose:  Takes an actor out of the population altogether, as when a raider
+//           leaves the tower: its rows go from the actor table and from every table
+//           keyed by actor_id, so that its room is free for another. Whatever still
+//           names it, an enemy's target or a projectile's shooter, finds no one.
+// Params:   population - population database
+//           actor_id   - the actor
+// Returns:  nothing
+// Reads:    the actor_id columns of the tables
+// Writes:   population.actor, population.tasks, population.path,
+//           population.inventory, population.equipment, population.need
+// ----------------------------------------------------------------------------
+void population_remove_actor(Population *population,
+                             s32 actor_id);
+
+// ----------------------------------------------------------------------------
 // Function: population_spawn_agent
 // Purpose:  Adds an agent of a nation, with no class yet and wearing a personal
 //           shield, and gives it the rows every agent has.
@@ -165,14 +195,27 @@ s32 population_spawn_agent(Population *population,
                            f32 yaw);
 
 // ----------------------------------------------------------------------------
+// Function: population_init_tables
+// Purpose:  Takes the population's one block of POPULATION_MEMORY_BYTES and sets up
+//           every table of the population from it, empty, each with the room it
+//           will ever need. population_init starts with it; a test that puts its
+//           own actors in place calls it alone.
+// Params:   population - population to set up; must be zero-initialised
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   population.memory and every table of the population
+// ----------------------------------------------------------------------------
+void population_init_tables(Population *population);
+
+// ----------------------------------------------------------------------------
 // Function: population_init
 // Purpose:  Spawns the initial population: the player's judge, then
 //           INITIAL_POPULATION_SIZE agents around each nation's home, in
 //           NATION_SPAWN_ORDER order, then the other nations' judges, everyone in a
 //           personal shield. Sets up each nation's ship, its agents' split, each with
 //           the hat of its class and every soldier with a firearm, its store and its
-//           lowest floor. The scavengers come with the first simulation step; see
-//           scavenger_update.
+//           lowest floor. The raiders come with the first simulation step; see
+//           raider_update.
 // Params:   population - population to fill; must be zero-initialised
 // Returns:  nothing
 // Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, NATION_TYPE_NAME,
@@ -185,7 +228,7 @@ void population_init(Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: population_quit
-// Purpose:  Releases every table of the population.
+// Purpose:  Releases every table of the population, returning its block.
 // Params:   population - population to release
 // Returns:  nothing
 // Reads:    population

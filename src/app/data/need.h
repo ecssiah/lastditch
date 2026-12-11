@@ -16,7 +16,8 @@
 // Key:      actor_id
 // Order:    clustered on actor_id, ascending; rows are only ever appended
 // Lifetime: filled by population_init; updated by need_update and when an agent
-//           consumes rations; released by need_table_free
+//           consumes rations; room set up by need_table_init from the population's
+//           arena, which releases it
 // Notes:    An agent has a row here exactly when it steers itself, so judges have
 //           none and never weaken.
 // ----------------------------------------------------------------------------
@@ -78,13 +79,30 @@ f32 need_get_strength(f32 food,
                       f32 energy);
 
 // ----------------------------------------------------------------------------
-// Function: need_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: need_table_init
+// Purpose:  Sets up an empty need table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void need_table_free(NeedTable *table);
+void need_table_init(NeedTable *table,
+                     MemoryArena *arena,
+                     s32 capacity);
+
+// ----------------------------------------------------------------------------
+// Function: need_table_delete_row
+// Purpose:  Removes one row, the agent's needs, keeping the order of the rest.
+// Params:   table - table to edit
+//           row   - row to remove, 0 <= row < row_count
+// Returns:  nothing
+// Reads:    table.row_count
+// Writes:   table: every column, row_count
+// ----------------------------------------------------------------------------
+void need_table_delete_row(NeedTable *table,
+                           s32 row);
 
 #endif

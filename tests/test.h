@@ -112,6 +112,18 @@ u64 test_hash_bytes(u64 hash,
 u64 test_hash_begin(void);
 
 // ----------------------------------------------------------------------------
+// Function: test_get_arena
+// Purpose:  Gives a test an empty arena to set its own tables up from: the one
+//           scratch arena of the test program, taken back whole each time it is
+//           asked for, so that a test's tables never outlive the test.
+// Params:   none
+// Returns:  The arena, empty.
+// Reads:    the test program's state
+// Writes:   the scratch arena
+// ----------------------------------------------------------------------------
+MemoryArena *test_get_arena(void);
+
+// ----------------------------------------------------------------------------
 // Function: test_get_world
 // Purpose:  Provides the generated world shared by the suites. Generating
 //           the world takes about a second, so it is done once, on first
@@ -193,7 +205,7 @@ void test_construction_run(void);
 // ----------------------------------------------------------------------------
 // Function: test_combat_run
 // Purpose:  Tests the fighting in the tower: firearms and shields, the breaches in
-//           the outer walls, the scavengers of each floor and the drop ships that
+//           the outer walls, the raiders of each floor and the hoverbikes that
 //           bring more, fights between them and the tribes' agents, and looting.
 // Params:   none
 // Returns:  nothing

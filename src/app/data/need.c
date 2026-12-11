@@ -12,23 +12,45 @@
 #include "app/data/constants.h"
 
 // Documented in src/app/data/need.h.
+void
+need_table_delete_row(NeedTable *table,
+                      const s32 row)
+{
+    assert(row >= 0 && row < table->row_count);
+    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
+    column_close_row(table->food, sizeof(f32), table->row_count, row);
+    column_close_row(table->water, sizeof(f32), table->row_count, row);
+    column_close_row(table->energy, sizeof(f32), table->row_count, row);
+
+    table->row_count -= 1;
+}
+
+// Documented in src/app/data/need.h.
+void
+need_table_init(NeedTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->food = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    table->water = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    table->energy = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/data/need.h.
 s32
 need_table_insert(NeedTable *table,
                   const s32 actor_id)
 {
     const s32 row = table->row_count;
-    const s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
 
     assert(row == 0 || table->actor_id[row - 1] < actor_id);
 
-    if (capacity != table->row_capacity)
-    {
-        table->actor_id = (s32 *)column_resize(table->actor_id, sizeof(s32), capacity);
-        table->food = (f32 *)column_resize(table->food, sizeof(f32), capacity);
-        table->water = (f32 *)column_resize(table->water, sizeof(f32), capacity);
-        table->energy = (f32 *)column_resize(table->energy, sizeof(f32), capacity);
-        table->row_capacity = capacity;
-    }
+    table_require_room("need", row + 1, table->row_capacity);
 
     table->actor_id[row] = actor_id;
     table->food[row] = 1.0f;
@@ -68,14 +90,3 @@ need_get_strength(const f32 food,
     return NEED_STRENGTH_MIN + (1.0f - NEED_STRENGTH_MIN) * lowest / NEED_WEAK_BELOW;
 }
 
-// Documented in src/app/data/need.h.
-void
-need_table_free(NeedTable *table)
-{
-    column_free(table->actor_id);
-    column_free(table->food);
-    column_free(table->water);
-    column_free(table->energy);
-
-    memset(table, 0, sizeof(*table));
-}

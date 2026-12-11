@@ -25,6 +25,7 @@ WARNINGS := -Wall			\
 CFLAGS ?= -g
 
 SIMULATION_SOURCES := src/core/table.c	\
+	src/core/memory.c					\
 	src/core/log.c						\
 	src/core/random.c					\
 	src/core/color.c					\
@@ -65,7 +66,7 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/construction.c				\
 	src/app/judge.c						\
 	src/app/scavenge.c					\
-	src/app/scavenger.c					\
+	src/app/raider.c					\
 	src/app/combat.c					\
 	src/app/task.c						\
 	src/app/physics.c					\

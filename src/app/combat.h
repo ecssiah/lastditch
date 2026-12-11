@@ -4,8 +4,8 @@
 // Purpose: The fighting in the tower. Fighters carry firearms that fire
 //          projectiles, and everyone wears a personal shield that takes the hits
 //          and loses some of its charge to each. Once it has none left, the next
-//          hit kills. A fighter looks out for its enemies, the scavengers for the
-//          tribes' agents and the tribes' armed agents for the scavengers, and
+//          hit kills. A fighter looks out for its enemies, the raiders for the
+//          tribes' agents and the tribes' armed agents for the raiders, and
 //          shoots at those it sees within range. A tribe's agent with no firearm
 //          runs for the roof instead. The dead keep what they had, and
 //          any agent, of a tribe or not, can take it from them.
@@ -59,7 +59,7 @@ Item *combat_get_worn(struct Population *population,
 
 // ----------------------------------------------------------------------------
 // Function: combat_are_enemies
-// Purpose:  Tests whether two actors fight each other: both alive, one a scavenger
+// Purpose:  Tests whether two actors fight each other: both alive, one a raider
 //           and the other an agent of a tribe. Judges are not fought.
 // Params:   population - population database
 //           row        - row of one actor
@@ -125,8 +125,8 @@ void combat_flee(struct Population *population,
 // Function: combat_update
 // Purpose:  One simulation step of the fighting: every armed fighter keeps its eye
 //           on its enemy, or looks out for one, and fires at it when its firearm
-//           is ready; a tribe's agent with no firearm that sees a scavenger flees;
-//           then every projectile flies on, and strikes what it meets. A scavenger
+//           is ready; a tribe's agent with no firearm that sees a raider flees;
+//           then every projectile flies on, and strikes what it meets. A raider
 //           that finds an enemy drops what it was doing to go after it.
 // Params:   world      - the world to look and shoot through
 //           population - population database

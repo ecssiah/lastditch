@@ -29,7 +29,7 @@
 // Rows of the link table.
 #define TEST_WORLD_LINK_COUNT 6557
 // FNV-1a hash of cell.block_type.
-#define TEST_WORLD_BLOCK_HASH 0x65585877AE980374ULL
+#define TEST_WORLD_BLOCK_HASH 0x03E50ED8402455B4ULL
 // FNV-1a hash of cell.direction_mask.
 #define TEST_WORLD_MASK_HASH 0x30A37AB29F565364ULL
 
@@ -146,8 +146,9 @@ test_world_shapes_and_queries(void)
     const IVec3 around_origin = ivec3_make(9, 19, 29);
     const IVec3 around_size = ivec3_make(7, 8, 9);
 
+    world_quit(&world);
     memset(&world, 0, sizeof(world));
-    cell_table_init(&world.cell);
+    world_init_tables(&world);
 
     TEST_CHECK_S32(world_get_block_type(&world, 0, 0, 0), BLOCK_TYPE_NONE);
     TEST_CHECK(!world_is_solid(&world, 0, 0, 0));
@@ -659,7 +660,7 @@ test_world_walk_through_link(const World *world,
     const f32 target = (f32)link->position[axis][link_row] + 2.5f;
 
     ActorTable actor;
-    memset(&actor, 0, sizeof(actor));
+    actor_table_init(&actor, test_get_arena(), 64);
     ActorRecord record;
     memset(&record, 0, sizeof(record));
 
@@ -690,7 +691,6 @@ test_world_walk_through_link(const World *world,
 
     int passed = actor.position[axis][0] >= target && actor.position[AXIS_Z][0] >= floor_top;
 
-    actor_table_free(&actor);
 
     return passed;
 }
@@ -898,9 +898,10 @@ test_world_content(void)
     s32 content_count = 0;
     s32 stray_count = 0;
 
+    world_quit(&world);
     memset(&world, 0, sizeof(world));
     random_seed(&world.random, WORLD_SEED);
-    cell_table_init(&world.cell);
+    world_init_tables(&world);
 
     AreaRecord record;
     record.area_id = sequence_next(&world.area.id_sequence);

@@ -156,6 +156,20 @@ Vec3 vec3_scale(f32 scalar,
                 Vec3 vector);
 
 // ----------------------------------------------------------------------------
+// Function: vec3_lerp
+// Purpose:  Blends straight from one vector to another.
+// Params:   from   - vector at amount 0
+//           to     - vector at amount 1
+//           amount - how far from one to the other
+// Returns:  from + (to - from) * amount.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+Vec3 vec3_lerp(Vec3 from,
+               Vec3 to,
+               f32 amount);
+
+// ----------------------------------------------------------------------------
 // Function: vec3_min
 // Purpose:  Takes the component-wise minimum of two vectors.
 // Params:   left  - first operand

@@ -24,41 +24,52 @@ blocks on its platform, so it can trade with its first ship.
 
 The Rule page also sets how many of your agents are Military, Religious and Economic.
 Economic agents deal with the trader, and Military agents carry firearms (see
-[Scavengers](#scavengers)).
+[Raiders](#raiders)).
 
-## Scavengers
+## Raiders
 
-The tower's floors are not empty. Unaffiliated scavengers, after the same server parts
+The tower's floors are not empty. Unaffiliated raiders, after the same server parts
 as the tribes, roam the floors below the roof, each keeping to its own floor, and attack
-any tribe's agent they find there. The deeper the floor, the more scavengers it holds
+any tribe's agent they find there. The deeper the floor, the more raiders it holds
 and the tougher they are, so the lower floors are the hardest to scavenge:
 
-| Floor | Scavengers | Level |
+| Floor | Raiders | Level |
 | --- | --- | --- |
 | Just below the roof | 1 | 1 |
 | Each floor further down | one more every second floor | one more per floor |
 | The bottom floor | 8 | 16 |
 
-Every floor's outer wall has two breaches, broken through on different sides. Small
-ships bring new scavengers to them, one about every 45 seconds, to fill back up any
-floor that has lost some.
+Every floor's outer wall has two breaches, broken through on different sides. The
+raiders come and go through them on hoverbikes of their own, so that every floor
+keeps close to its number of them. Each raider stays on its floor for 8 to 16
+minutes, then walks to a breach and waits there for a hoverbike to take it away.
+Every 45 seconds a wave of hoverbikes brings new ones to each floor that is short, up
+to two to a floor, and a newcomer is sent for
+as soon as a raider decides to leave. A floor emptied by a fight fills back up over
+a few waves, and a floor that holds too many sends the extra away.
+
+A hoverbike is a small enclosed craft, its raider riding inside out of sight. It flies
+in from the haze down the street in front of its breach, among the city's towers, at
+the height of the floor it serves, then turns in off the street and hangs nose to the
+breach while its rider gets out into the tower, or the one leaving gets in. Then it
+backs out into the street, turns, and flies off down it, either way.
 
 **Fighting.** The fighting is ranged. Fighters carry firearms that fire projectiles, and
 everyone wears a personal shield. Each hit takes some of the shield's charge, and once
 it has none left the next hit kills. A higher level means a firearm that hits harder and
 truer, and a shield that takes more. Every Military agent is issued a firearm and shoots
-at any scavenger it sees within range, wherever it is going. An agent with no firearm
-runs instead: as soon as it sees a scavenger, or is shot, it drops what it is doing and
+at any raider it sees within range, wherever it is going. An agent with no firearm
+runs instead: as soon as it sees a raider, or is shot, it drops what it is doing and
 heads for the roof, where it rests 20 seconds before going back to work. Every agent and judge wears
 a shield of the tribes' level. Your judge's shows its charge on the Judge page. A
-scavenger goes after the first agent it sees, closes to range and stands and fights.
+raider goes after the first agent it sees, closes to range and stands and fights.
 
 **Looting.** The dead lie where they fell with everything they had. Any agent, a
-tribe's or a scavenger, takes what it can use from a body it sees: a firearm or shield
+tribe's or a raider, takes what it can use from a body it sees: a firearm or shield
 it lacks, or a better one than its own, and whatever the body carried that it has room
 for. Hats and crowns stay with the dead.
 
-For now judges are not fought, and the scavengers do not yet take server blocks away.
+For now judges are not fought, and the raiders do not yet take server blocks away.
 
 ## The temple and the yard
 
@@ -111,8 +122,8 @@ as a building does: most often it covers the room below exactly and is reached b
 room's ladder; sometimes it stops two or three cells short of one side, leaving a patio
 there with a door out on to it; and rarely it reaches a cell or two past one side, over
 the air. Rooms keep to their tribe's quarter of the roof, off its temple, yard, station and
-store and off a path 6 cells wide down the middle of it, from the elevator's shaft past the
-temple, and the tallest reach eleven floors above the roof.
+store and off the smooth paved path 6 cells wide that runs down the middle of it, from the
+elevator's shaft past the temple, and the tallest reach eleven floors above the roof.
 
 **Hallways.** A hallway is a passage as wide and as high as a door, two cells by three,
 between two walls and under a ceiling, straight from one room to another of the same
@@ -237,9 +248,16 @@ meet in play:
 | `spawn block <name>` | Any block, by name (`server3`, `metal1`, ...), in the empty cell in front of the block you look at |
 | `spawn station storage\|plating` | A station: the storage block or a plating station |
 | `spawn agent <nation> [military\|religious\|economic] [free]` | An agent of `bear`, `eagle`, `lion` or `wolf`, standing where you look, facing you |
-| `spawn scavenger [level] [free]` | A scavenger of the given level, or of the floor's; it keeps to that floor |
+| `spawn raider [level] [free]` | A raider of the given level, or of the floor's; it keeps to that floor |
+| `spawn hoverbike` | A new raider riding in on a hoverbike to the breach nearest where you look, on that floor |
 
-A spawned agent or scavenger holds its ground: it goes nowhere, watches every way, fights
+In debug mode an orange box marks every breach in the outer walls, and a white box
+marks every hoverbike in flight, with a line to the breach it is flying to or from;
+`set breaches 0` hides them. Hoverbikes come and go below the roof, down the streets
+beside the tower at the height of the floor they serve, so they are seen best from the
+free camera (`set flying 1`) outside the tower.
+
+A spawned agent or raider holds its ground: it goes nowhere, watches every way, fights
 whatever enemy comes in range from where it stands, and never flees. Add `free` for one
 that goes about its business like any other. A station is only its block for now: what a
 storage block or plating station does is still tied to the one in each nation's yard.

@@ -69,6 +69,19 @@ vec3_scale(const f32 scalar,
 
 // Documented in src/core/geometry/vector.h.
 Vec3
+vec3_lerp(const Vec3 from,
+          const Vec3 to,
+          const f32 amount)
+{
+    return vec3_make(
+        from.x + (to.x - from.x) * amount,
+        from.y + (to.y - from.y) * amount,
+        from.z + (to.z - from.z) * amount
+    );
+}
+
+// Documented in src/core/geometry/vector.h.
+Vec3
 vec3_min(const Vec3 left,
          const Vec3 right)
 {

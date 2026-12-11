@@ -54,7 +54,8 @@ extern const char *const SHIP_PHASE_NAME[SHIP_PHASE_COUNT];
 // Key:      row number, which is the NationType served
 // Order:    rows in NationType order
 // Lifetime: filled by population_init; updated by trade_update_ships and by each
-//           purchase; released by ship_table_free
+//           purchase; room set up by ship_table_init from the population's arena,
+//           which releases it
 // ----------------------------------------------------------------------------
 typedef struct ShipTable
 {
@@ -96,13 +97,18 @@ s32 ship_table_insert(ShipTable *table,
                       f32 yaw);
 
 // ----------------------------------------------------------------------------
-// Function: ship_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: ship_table_init
+// Purpose:  Sets up an empty ship table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void ship_table_free(ShipTable *table);
+void ship_table_init(ShipTable *table,
+                     MemoryArena *arena,
+                     s32 capacity);
 
 #endif

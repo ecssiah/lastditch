@@ -13,7 +13,7 @@
 #include "app/data/constants.h"
 #include "app/data/station.h"
 #include "app/held_block.h"
-#include "app/scavenger.h"
+#include "app/raider.h"
 #include "core/table.h"
 
 // ----------------------------------------------------------------------------
@@ -28,7 +28,8 @@ const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
     { "flying",  0 },
     { "areas",   1 },
     { "routes",  1 },
-    { "info",    1 }
+    { "info",    1 },
+    { "breaches", 1 }
 };
 
 // ----------------------------------------------------------------------------
@@ -37,6 +38,21 @@ const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
 // ----------------------------------------------------------------------------
 // Floors the overlay shows: every floor of the tower, the roof and the temples above it.
 #define DEBUG_FLOOR_COUNT (ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT)
+// Vertices of one box of the overlay: its twelve edges.
+#define DEBUG_BOX_VERTEX_COUNT 24
+// Vertices the overlay keeps for the routes each frame: room for a few hundred
+// routes, past which the rest are left out.
+#define DEBUG_ROUTE_VERTEX_CAPACITY 65536
+
+// ----------------------------------------------------------------------------
+// Reference: overlay colors
+// Purpose:   Colors of the overlay's marks that the shared palette has none for.
+// Key:       name
+// Order:     none
+// Lifetime:  compiled in, read-only
+// ----------------------------------------------------------------------------
+static const Color DEBUG_COLOR_BREACH = { 1.0f, 0.55f, 0.0f, 1.0f };
+static const Color DEBUG_COLOR_HOVERBIKE = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 // ----------------------------------------------------------------------------
 // Function: debug_add_line
@@ -56,16 +72,15 @@ debug_add_line(Debug *debug,
                const Color color)
 {
     DebugVertexTable *line = &debug->line;
-    const s32 capacity = table_grow_capacity(line->row_capacity, line->row_count + 2);
-    DebugVertex *vertex;
 
-    if (capacity != line->row_capacity)
+    // With the overlay full, a line is left out: it is only ever drawn, and a few
+    // missing routes cost nothing.
+    if (line->row_count + 2 > line->row_capacity)
     {
-        line->vertex = (DebugVertex *)column_resize(line->vertex, sizeof(DebugVertex), capacity);
-        line->row_capacity = capacity;
+        return;
     }
 
-    vertex = &line->vertex[line->row_count];
+    DebugVertex *vertex = &line->vertex[line->row_count];
 
     vertex[0].position[0] = a.x;
     vertex[0].position[1] = a.y;
@@ -130,10 +145,33 @@ debug_add_box(Debug *debug,
 // Documented in src/app/debug.h.
 void
 debug_init(Debug *debug,
+           MemoryArena *arena,
            const World *world)
 {
     const AreaTable *area = &world->area;
     const LinkTable *link = &world->link;
+    s32 box_count = 0;
+
+    // A box for every area of the floors shown and for every link it has, each box
+    // of DEBUG_BOX_VERTEX_COUNT vertices, then room for the routes.
+    for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
+    {
+        s32 area_count;
+        const s32 *area_row_array = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &area_count);
+
+        for (s32 area_index = 0; area_index < area_count; ++area_index)
+        {
+            s32 link_count;
+
+            area_link_index_get_rows(&world->area_link_index, area, link, area_row_array[area_index], &link_count);
+
+            box_count += 1 + link_count;
+        }
+    }
+
+    debug->line.row_count = 0;
+    debug->line.row_capacity = box_count * DEBUG_BOX_VERTEX_COUNT + DEBUG_ROUTE_VERTEX_CAPACITY;
+    debug->line.vertex = (DebugVertex *)column_reserve(arena, sizeof(DebugVertex), debug->line.row_capacity);
 
     debug->is_visible = DEBUG_TOOLS_ENABLED && DEBUG_VISIBLE_AT_START;
     debug->is_typing = false;
@@ -396,13 +434,13 @@ debug_parse_spawn(Debug *debug,
             return;
         }
     }
-    else if (SDL_strcasecmp(kind, "agent") == 0 || SDL_strcasecmp(kind, "scavenger") == 0)
+    else if (SDL_strcasecmp(kind, "agent") == 0 || SDL_strcasecmp(kind, "raider") == 0)
     {
         const int is_agent = SDL_strcasecmp(kind, "agent") == 0;
         int is_valid = !is_agent || word_count >= 3;
         s32 next = 2;
 
-        request.kind = (u8)(is_agent ? DEBUG_SPAWN_KIND_AGENT : DEBUG_SPAWN_KIND_SCAVENGER);
+        request.kind = (u8)(is_agent ? DEBUG_SPAWN_KIND_AGENT : DEBUG_SPAWN_KIND_RAIDER);
         request.nation = NATION_TYPE_NONE;
 
         if (is_agent && is_valid)
@@ -451,16 +489,20 @@ debug_parse_spawn(Debug *debug,
         {
             SDL_strlcpy(
                 debug->reply,
-                is_agent ? "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]" : "Usage: spawn scavenger [level] [free]",
+                is_agent ? "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]" : "Usage: spawn raider [level] [free]",
                 sizeof(debug->reply)
             );
 
             return;
         }
     }
+    else if (SDL_strcasecmp(kind, "hoverbike") == 0 && word_count == 2)
+    {
+        request.kind = (u8)DEBUG_SPAWN_KIND_HOVERBIKE;
+    }
     else
     {
-        SDL_strlcpy(debug->reply, "Usage: spawn block|station|agent|scavenger ...", sizeof(debug->reply));
+        SDL_strlcpy(debug->reply, "Usage: spawn block|station|agent|raider|hoverbike ...", sizeof(debug->reply));
 
         return;
     }
@@ -524,6 +566,48 @@ debug_apply_spawn(Debug *debug,
 
     const s32 floor_number = world_get_floor(cell.z);
 
+    if (request.kind == DEBUG_SPAWN_KIND_HOVERBIKE)
+    {
+        // The breach of the floor looked at nearest the cell; below the tower's top
+        // floor only, as there are none higher.
+        const s32 floor_used = floor_number < TOWER_FLOOR_COUNT ? floor_number : TOWER_FLOOR_COUNT - 1;
+        s32 nearest = floor_used * BREACHES_PER_FLOOR;
+        s32 nearest_distance = 0x7FFFFFFF;
+
+        for (s32 row = floor_used * BREACHES_PER_FLOOR; row < (floor_used + 1) * BREACHES_PER_FLOOR; ++row)
+        {
+            const s32 dx = world->breach.x[row] - cell.x;
+            const s32 dy = world->breach.y[row] - cell.y;
+
+            if (dx * dx + dy * dy < nearest_distance)
+            {
+                nearest = row;
+                nearest_distance = dx * dx + dy * dy;
+            }
+        }
+
+        if (!raider_send_hoverbike(world, population, nearest))
+        {
+            SDL_strlcpy(debug->reply, "No hoverbike to send: every one is out, or no room for another actor", sizeof(debug->reply));
+
+            return;
+        }
+
+        SDL_snprintf(
+            debug->reply, sizeof(debug->reply), "Hoverbike on its way to the breach at %d %d on floor %d",
+            (int)world->breach.x[nearest], (int)world->breach.y[nearest], (int)floor_used
+        );
+
+        return;
+    }
+
+    if (!population_has_room_for_actor(population))
+    {
+        SDL_snprintf(debug->reply, sizeof(debug->reply), "No room for another actor: %d is the most", (int)ACTOR_CAPACITY);
+
+        return;
+    }
+
     if (!world_is_standable(world, cell.x, cell.y, floor_number))
     {
         SDL_strlcpy(debug->reply, "Nothing to stand on there", sizeof(debug->reply));
@@ -551,9 +635,9 @@ debug_apply_spawn(Debug *debug,
     }
     else
     {
-        const s32 level = request.level > 0 ? request.level : floor_number < ROOF_FLOOR_NUMBER ? scavenger_get_floor_level(floor_number) : SCAVENGER_LEVEL_BASE;
+        const s32 level = request.level > 0 ? request.level : floor_number < ROOF_FLOOR_NUMBER ? raider_get_floor_level(floor_number) : RAIDER_LEVEL_BASE;
 
-        row = scavenger_spawn_at_level(population, floor_number, cell.x, cell.y, yaw, level);
+        row = raider_spawn_at_level(population, floor_number, cell.x, cell.y, yaw, level);
     }
 
     population->actor.stays_put[row] = request.stays_put;
@@ -569,7 +653,7 @@ debug_apply_spawn(Debug *debug,
     }
     else
     {
-        SDL_snprintf(what, sizeof(what), "level %d scavenger", (int)population->actor.level[row]);
+        SDL_snprintf(what, sizeof(what), "level %d raider", (int)population->actor.level[row]);
     }
 
     SDL_snprintf(
@@ -783,14 +867,72 @@ debug_get_first_line_row(const Debug *debug)
     return debug_option_is_active(debug, DEBUG_OPTION_AREAS) ? 0 : debug->static_row_count;
 }
 
+// ----------------------------------------------------------------------------
+// Function: debug_add_breaches
+// Purpose:  Adds an orange box about the opening of every breach in the outer walls,
+//           and a white box about every hoverbike in flight with a line from it to
+//           the cell just inside its breach.
+// Params:   debug      - debug state
+//           world      - world whose breaches are drawn
+//           population - population whose hoverbikes are drawn
+// Returns:  nothing
+// Reads:    world.breach, population.hoverbike
+// Writes:   debug.line
+// ----------------------------------------------------------------------------
+static void
+debug_add_breaches(Debug *debug,
+                   const World *world,
+                   const Population *population)
+{
+    const BreachTable *breach = &world->breach;
+    const HoverbikeTable *hoverbike = &population->hoverbike;
+
+    for (s32 row = 0; row < breach->row_count; ++row)
+    {
+        const s32 *normal = DIRECTION_NORMAL[breach->direction[row]];
+        const int runs_y = normal[AXIS_X] != 0;
+        const f32 floor_z = (f32)world_get_height(breach->floor_number[row]);
+        const f32 wall_x = (f32)(breach->x[row] + normal[AXIS_X]);
+        const f32 wall_y = (f32)(breach->y[row] + normal[AXIS_Y]);
+
+        debug_add_box(
+            debug,
+            vec3_make(wall_x, wall_y, floor_z + 1.0f),
+            vec3_make(wall_x + (runs_y ? 1.0f : (f32)BREACH_WIDTH), wall_y + (runs_y ? (f32)BREACH_WIDTH : 1.0f), floor_z + (f32)FLOOR_HEIGHT),
+            DEBUG_COLOR_BREACH
+        );
+    }
+
+    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    {
+        if (!hoverbike->is_active[slot])
+        {
+            continue;
+        }
+
+        const s32 row = hoverbike->breach[slot];
+        const Vec3 at = vec3_make(hoverbike->position[AXIS_X][slot], hoverbike->position[AXIS_Y][slot], hoverbike->position[AXIS_Z][slot]);
+        const Vec3 inside = vec3_make((f32)breach->x[row] + 0.5f, (f32)breach->y[row] + 0.5f, (f32)world_get_height(breach->floor_number[row]) + 1.5f);
+
+        debug_add_box(debug, vec3_make(at.x - 1.0f, at.y - 1.0f, at.z), vec3_make(at.x + 1.0f, at.y + 1.0f, at.z + 2.0f), DEBUG_COLOR_HOVERBIKE);
+        debug_add_line(debug, vec3_make(at.x, at.y, at.z + 1.0f), inside, DEBUG_COLOR_HOVERBIKE);
+    }
+}
+
 // Documented in src/app/debug.h.
 void
 debug_update(Debug *debug,
+             const World *world,
              const Population *population)
 {
     const PathTable *path = &population->path;
 
     debug->line.row_count = debug->static_row_count;
+
+    if (debug_option_is_active(debug, DEBUG_OPTION_BREACHES))
+    {
+        debug_add_breaches(debug, world, population);
+    }
 
     if (!debug_option_is_active(debug, DEBUG_OPTION_ROUTES))
     {
@@ -812,7 +954,5 @@ debug_update(Debug *debug,
 void
 debug_quit(Debug *debug)
 {
-    column_free(debug->line.vertex);
-
     memset(debug, 0, sizeof(*debug));
 }

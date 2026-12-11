@@ -19,7 +19,8 @@
 // Key:      row number
 // Order:    the order in which the ladders were added
 // Lifetime: filled at world generation by world_add_vertical_link, and a cell at a time
-//           by the agents who build a ladder; released by ladder_table_free
+//           by the agents who build a ladder; room for LADDER_CAPACITY rows set up
+//           by ladder_table_init from the world's arena, which releases it
 // ----------------------------------------------------------------------------
 typedef struct LadderTable
 {
@@ -85,13 +86,18 @@ s32 ladder_table_find_touching(const LadderTable *table,
                                f32 z_max);
 
 // ----------------------------------------------------------------------------
-// Function: ladder_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: ladder_table_init
+// Purpose:  Sets up an empty ladder table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void ladder_table_free(LadderTable *table);
+void ladder_table_init(LadderTable *table,
+                       MemoryArena *arena,
+                       s32 capacity);
 
 #endif

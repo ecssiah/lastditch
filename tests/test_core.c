@@ -7,6 +7,7 @@
 
 #include "test.h"
 
+#include <stdint.h>
 #include <string.h>
 
 #include "core/color.h"
@@ -16,7 +17,7 @@
 
 // ----------------------------------------------------------------------------
 // Function: test_core_table
-// Purpose:  Checks capacity growth, key sequences, key lookup and the row
+// Purpose:  Checks column storage taken from an arena, key sequences, key lookup and the row
 //           open and close primitives that keep clustered tables sorted.
 // Params:   none
 // Returns:  nothing
@@ -28,12 +29,35 @@ test_core_table(void)
 {
     static const s32 key_array[5] = { 2, 3, 7, 11, 40 };
 
-    TEST_CHECK_S32(table_grow_capacity(0, 0), TABLE_CAPACITY_MIN);
-    TEST_CHECK_S32(table_grow_capacity(0, 1), TABLE_CAPACITY_MIN);
-    TEST_CHECK_S32(table_grow_capacity(16, 16), 16);
-    TEST_CHECK_S32(table_grow_capacity(16, 17), 32);
-    TEST_CHECK_S32(table_grow_capacity(16, 100), 128);
-    TEST_CHECK_S32(table_grow_capacity(64, 3), 64);
+    // A table's columns come out of one block, each aligned, zeroed and apart from
+    // the others, and the block is taken from the system once.
+    MemoryArena arena;
+    memset(&arena, 0, sizeof(arena));
+
+    const u64 block_count = memory_get_block_count();
+
+    memory_arena_init(&arena, "test", 4096);
+
+    TEST_CHECK(memory_get_block_count() == block_count + 1);
+    TEST_CHECK(arena.base != NULL);
+    TEST_CHECK(arena.capacity == 4096);
+
+    u8 *first = (u8 *)column_reserve(&arena, sizeof(u8), 3);
+    s32 *second = (s32 *)column_reserve(&arena, sizeof(s32), 5);
+    u8 *empty = (u8 *)column_reserve(&arena, sizeof(u8), 0);
+
+    TEST_CHECK((uintptr_t)first % MEMORY_ALIGNMENT == 0);
+    TEST_CHECK((uintptr_t)second % MEMORY_ALIGNMENT == 0);
+    TEST_CHECK((u8 *)second >= first + 3);
+    TEST_CHECK(empty != NULL && empty >= (u8 *)(second + 5));
+    TEST_CHECK_S32(second[4], 0);
+    TEST_CHECK(arena.used <= arena.capacity);
+
+    // Taking chunks takes nothing more from the system.
+    TEST_CHECK(memory_get_block_count() == block_count + 1);
+
+    // A table with room for what it is asked to hold carries on.
+    table_require_room("test", 5, 5);
 
     Sequence sequence;
     sequence.next_value = 0;
@@ -55,7 +79,7 @@ test_core_table(void)
     TEST_CHECK_S32(key_column_find_insert_row(key_array, 5, 8), 3);
     TEST_CHECK_S32(key_column_find_insert_row(key_array, 5, 99), 5);
 
-    s32 *column = (s32 *)column_resize(NULL, sizeof(s32), 8);
+    s32 *column = (s32 *)column_reserve(&arena, sizeof(s32), 8);
 
     TEST_CHECK(column != NULL);
 
@@ -76,13 +100,11 @@ test_core_table(void)
     TEST_CHECK_S32(column[1], 5);
     TEST_CHECK_S32(column[4], 40);
 
-    // Growing keeps the rows already stored.
-    column = (s32 *)column_resize(column, sizeof(s32), 1024);
+    // The whole block goes back at once.
+    memory_arena_quit(&arena);
 
-    TEST_CHECK_S32(column[0], 3);
-    TEST_CHECK_S32(column[4], 40);
-
-    column_free(column);
+    TEST_CHECK(arena.base == NULL);
+    TEST_CHECK(arena.used == 0);
 }
 
 // ----------------------------------------------------------------------------

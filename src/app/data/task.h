@@ -65,8 +65,11 @@ typedef enum TaskType
     TASK_TYPE_ENGAGE,
     // Take what the agent would from a body beside it. Its x is the body's actor_id.
     TASK_TYPE_LOOT,
-    // Run from the scavengers to the roof, to a cell at the rim of the elevator.
+    // Run from the raiders to the roof, to a cell at the rim of the elevator.
     TASK_TYPE_FLEE,
+    // Leave the tower: a raider walks to a breach of its floor, its x, and waits
+    // there for a ship to take it away.
+    TASK_TYPE_DEPART,
     // Number of task types.
     TASK_TYPE_COUNT
 } TaskType;
@@ -78,8 +81,8 @@ typedef enum TaskType
 //           asks its nation's rule for more.
 // Key:      actor_id
 // Order:    clustered on actor_id, ascending; rows are only ever appended
-// Lifetime: filled by population_init; updated by the task system; released by
-//           task_table_free
+// Lifetime: filled by population_init; updated by the task system; room set up
+//           by task_table_init from the population's arena, which releases it
 // Notes:    Every per-task column holds TASK_CAPACITY entries per row, starting
 //           at row * TASK_CAPACITY; entry 0 is the current task. An agent has a
 //           row here exactly when it steers itself, so judges have none.
@@ -191,13 +194,30 @@ void task_table_pop_front(TaskTable *table,
                           s32 row);
 
 // ----------------------------------------------------------------------------
-// Function: task_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: task_table_init
+// Purpose:  Sets up an empty task table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void task_table_free(TaskTable *table);
+void task_table_init(TaskTable *table,
+                     MemoryArena *arena,
+                     s32 capacity);
+
+// ----------------------------------------------------------------------------
+// Function: task_table_delete_row
+// Purpose:  Removes one row, the agent's tasks, keeping the order of the rest.
+// Params:   table - table to edit
+//           row   - row to remove, 0 <= row < row_count
+// Returns:  nothing
+// Reads:    table.row_count
+// Writes:   table: every column, row_count
+// ----------------------------------------------------------------------------
+void task_table_delete_row(TaskTable *table,
+                           s32 row);
 
 #endif

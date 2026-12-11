@@ -417,7 +417,7 @@ test_construction_tables(void)
             TEST_CHECK(x < temple.min.x || x >= temple.max.x || y < temple.min.y || y >= temple.max.y);
 
             // Piles stand beside the main path, not on it.
-            const IBounds2 path = nation_get_layout_bounds((NationType)nation, 0, TOWER_SIZE / 2, -ROOF_CENTER_PATH_SIZE / 2, ROOF_CENTER_PATH_SIZE / 2);
+            const IBounds2 path = nation_get_layout_bounds((NationType)nation, 0, TOWER_SIZE / 2, -ROOF_PATH_WIDTH / 2, ROOF_PATH_WIDTH / 2);
 
             TEST_CHECK(x < path.min.x || x >= path.max.x || y < path.min.y || y >= path.max.y);
         }
@@ -688,7 +688,10 @@ test_construction_check_windows(const World *world,
 
         for (s32 other = 0; other < slice->row_count; ++other)
         {
-            if (slice->window_part[other] == WINDOW_PART_INFILL && slice->x[other] == x && slice->y[other] == y)
+            // Stacked rooms share their wall columns, so the fill-in is the one at this
+            // window's height.
+            if (slice->window_part[other] == WINDOW_PART_INFILL && slice->x[other] == x && slice->y[other] == y &&
+                slice->z_min[other] == gap_z)
             {
                 infill = other;
             }
@@ -762,8 +765,8 @@ test_construction_develop(void)
     memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));
 
     // The test is about what the tribe builds, not about the agents it loses below
-    // fetching server blocks: no scavenger gets in the way.
-    population.scavengers_are_enabled = 0;
+    // fetching server blocks: no raider gets in the way.
+    population.raiders_are_enabled = 0;
 
     const ActorTable *actor = &population.actor;
 
@@ -949,7 +952,7 @@ test_construction_develop(void)
 
         // Nothing is built on the temple or in the yard, nor on the roof across the path
         // down the middle of the nation's quarter, from the elevator's shaft to the edge.
-        const IBounds2 path = nation_get_layout_bounds(nation, 0, TOWER_SIZE / 2, -CONSTRUCTION_PATH_HALF_WIDTH, CONSTRUCTION_PATH_HALF_WIDTH);
+        const IBounds2 path = nation_get_layout_bounds(nation, 0, TOWER_SIZE / 2, -ROOF_PATH_WIDTH / 2, ROOF_PATH_WIDTH / 2);
 
         TEST_CHECK(!ibounds2_overlaps(bounds, temple));
         TEST_CHECK(!ibounds2_overlaps(bounds, yard));

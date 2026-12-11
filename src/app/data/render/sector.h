@@ -30,7 +30,8 @@
 // Key:      (local_x, local_y, local_z, direction)
 // Order:    by cell (z, then y, then x), then by Direction
 // Lifetime: staging; emptied and refilled by mesh_build_sector_quads for
-//           each sector, released by sector_quad_table_free
+//           each sector; room for the most a sector can have set up by
+//           sector_quad_table_init from the renderer's arena
 // ----------------------------------------------------------------------------
 typedef struct SectorQuadTable
 {
@@ -57,7 +58,8 @@ typedef struct SectorQuadTable
 // Key:      row number
 // Order:    the order of the quads they were generated from
 // Lifetime: staging; emptied and refilled by mesh_build_sector_vertices for
-//           each sector, released by voxel_vertex_table_free
+//           each sector; room for the most a sector can have set up by
+//           voxel_vertex_table_init from the renderer's arena
 // ----------------------------------------------------------------------------
 typedef struct VoxelVertexTable
 {
@@ -75,8 +77,8 @@ typedef struct VoxelVertexTable
 //           GPU: three consecutive rows per triangle.
 // Key:      row number
 // Order:    the order of the faces in the model file
-// Lifetime: staging; emptied and refilled by mesh_load_model, released by
-//           model_vertex_table_free
+// Lifetime: staging; set up by model_vertex_table_init; emptied and refilled by
+//           mesh_load_model and mesh_build_voxel_design
 // ----------------------------------------------------------------------------
 typedef struct ModelVertexTable
 {
@@ -86,6 +88,15 @@ typedef struct ModelVertexTable
     s32 row_capacity;
     // Vertices, in GPU layout.
     ModelVertex *vertex;
+    // Number of tuples each of the source columns can hold.
+    s32 source_capacity;
+    // Scratch of mesh_load_model: the positions of the file being read, three
+    // values each.
+    f32 *source_position;
+    // Scratch: its normals, three values each.
+    f32 *source_normal;
+    // Scratch: its texture coordinates, two values each.
+    f32 *source_uv;
 } ModelVertexTable;
 
 #endif

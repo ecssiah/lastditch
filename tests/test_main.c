@@ -19,6 +19,8 @@
 // ----------------------------------------------------------------------------
 // Rows of TEST_SUITE_TABLE.
 #define TEST_SUITE_COUNT 9
+// Size of the scratch arena of test_get_arena: room for a world's cells and more.
+#define TEST_ARENA_BYTES ((size_t)64 << 20)
 // Longest asset directory, with terminator.
 #define TEST_PATH_CAPACITY 1024
 
@@ -48,6 +50,8 @@ typedef struct TestState
     int world_is_generated;
     // The shared world fixture.
     World world;
+    // Scratch arena the tests set their own tables up from; see test_get_arena.
+    MemoryArena arena;
     // Asset directory, ending with a separator.
     char asset_directory[TEST_PATH_CAPACITY];
 } TestState;
@@ -170,6 +174,22 @@ test_get_world(void)
     }
 
     return &test_state.world;
+}
+
+// Documented in tests/test.h.
+MemoryArena *
+test_get_arena(void)
+{
+    if (test_state.arena.base == NULL)
+    {
+        memory_arena_init(&test_state.arena, "test", TEST_ARENA_BYTES);
+    }
+    else
+    {
+        memory_arena_reset(&test_state.arena);
+    }
+
+    return &test_state.arena;
 }
 
 // Documented in tests/test.h.

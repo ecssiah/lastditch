@@ -72,8 +72,8 @@ typedef struct AreaRecord
 // Order:    clustered on area_id, ascending; lookups by key are binary
 //           searches and scans visit areas in key order
 // Lifetime: filled and edited by world generation through area_table_* and
-//           AreaChangeSet; read-only once world_init returns; released by
-//           area_table_free
+//           AreaChangeSet, and as projects are built; room for AREA_CAPACITY rows
+//           set up by area_table_init, from the world's arena, which releases it
 // ----------------------------------------------------------------------------
 typedef struct AreaTable
 {
@@ -140,8 +140,9 @@ typedef struct LinkRecord
 // Key:      link_id, a surrogate key issued by id_sequence
 // Order:    clustered on link_id, ascending
 // Lifetime: filled by world_calculate_links and corrected by
-//           world_resolve_links; read-only afterwards; released by
-//           link_table_free
+//           world_resolve_links, and as projects are built; room for
+//           LINK_CAPACITY rows set up by link_table_init, from the world's arena,
+//           which releases it
 // ----------------------------------------------------------------------------
 typedef struct LinkTable
 {
@@ -243,7 +244,8 @@ typedef struct AreaLinkIndex
 // Order:    staged inserts are clustered on area_id; staged deletes are in
 //           the order they were staged
 // Lifetime: empty between uses; filled by area_change_set_stage_*; emptied
-//           by area_change_set_apply; released by area_change_set_free
+//           by area_change_set_apply; room set up by area_change_set_init, from the
+//           world's arena, which releases it
 // ----------------------------------------------------------------------------
 typedef struct AreaChangeSet
 {
@@ -331,14 +333,19 @@ IBounds2 area_table_get_bounds(const AreaTable *table,
 void area_table_clear(AreaTable *table);
 
 // ----------------------------------------------------------------------------
-// Function: area_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: area_table_init
+// Purpose:  Sets up an empty area table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void area_table_free(AreaTable *table);
+void area_table_init(AreaTable *table,
+                     MemoryArena *arena,
+                     s32 capacity);
 
 // ----------------------------------------------------------------------------
 // Function: link_table_insert
@@ -391,14 +398,66 @@ LinkRecord link_table_get_record(const LinkTable *table,
                                  s32 row);
 
 // ----------------------------------------------------------------------------
-// Function: link_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: link_table_init
+// Purpose:  Sets up an empty link table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void link_table_free(LinkTable *table);
+void link_table_init(LinkTable *table,
+                     MemoryArena *arena,
+                     s32 capacity);
+
+// ----------------------------------------------------------------------------
+// Function: area_floor_index_init
+// Purpose:  Sets up an empty floor index with room for every area the world will
+//           ever have, taken from an arena.
+// Params:   index         - index to set up
+//           arena         - arena of the world
+//           area_capacity - most areas the area table holds
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   index; arena.used
+// ----------------------------------------------------------------------------
+void area_floor_index_init(AreaFloorIndex *index,
+                           MemoryArena *arena,
+                           s32 area_capacity);
+
+// ----------------------------------------------------------------------------
+// Function: area_link_index_init
+// Purpose:  Sets up an empty link index with room for every area and link the
+//           world will ever have, taken from an arena.
+// Params:   index         - index to set up
+//           arena         - arena of the world
+//           area_capacity - most areas the area table holds
+//           link_capacity - most links the link table holds
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   index; arena.used
+// ----------------------------------------------------------------------------
+void area_link_index_init(AreaLinkIndex *index,
+                          MemoryArena *arena,
+                          s32 area_capacity,
+                          s32 link_capacity);
+
+// ----------------------------------------------------------------------------
+// Function: area_change_set_init
+// Purpose:  Sets up an empty change set with room for a number of staged inserts
+//           and as many staged deletes, taken from an arena.
+// Params:   change_set - change set to set up
+//           arena      - arena of the world
+//           capacity   - most inserts, and most deletes, one batch stages
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   change_set; arena.used
+// ----------------------------------------------------------------------------
+void area_change_set_init(AreaChangeSet *change_set,
+                          MemoryArena *arena,
+                          s32 capacity);
 
 // ----------------------------------------------------------------------------
 // Function: area_floor_index_build
@@ -429,16 +488,6 @@ const s32 *area_floor_index_get_rows(const AreaFloorIndex *index,
                                      const AreaTable *table,
                                      s32 floor_number,
                                      s32 *row_count);
-
-// ----------------------------------------------------------------------------
-// Function: area_floor_index_free
-// Purpose:  Releases the storage of the index and resets it to empty.
-// Params:   index - index to release
-// Returns:  nothing
-// Reads:    index
-// Writes:   index
-// ----------------------------------------------------------------------------
-void area_floor_index_free(AreaFloorIndex *index);
 
 // ----------------------------------------------------------------------------
 // Function: area_link_index_build
@@ -473,16 +522,6 @@ const s32 *area_link_index_get_rows(const AreaLinkIndex *index,
                                     const LinkTable *link_table,
                                     s32 area_row,
                                     s32 *row_count);
-
-// ----------------------------------------------------------------------------
-// Function: area_link_index_free
-// Purpose:  Releases the storage of the index and resets it to empty.
-// Params:   index - index to release
-// Returns:  nothing
-// Reads:    index
-// Writes:   index
-// ----------------------------------------------------------------------------
-void area_link_index_free(AreaLinkIndex *index);
 
 // ----------------------------------------------------------------------------
 // Function: area_change_set_stage_insert
@@ -520,15 +559,5 @@ void area_change_set_stage_delete(AreaChangeSet *change_set,
 // ----------------------------------------------------------------------------
 void area_change_set_apply(AreaChangeSet *change_set,
                            AreaTable *table);
-
-// ----------------------------------------------------------------------------
-// Function: area_change_set_free
-// Purpose:  Releases the storage of the batch and resets it to empty.
-// Params:   change_set - batch to release
-// Returns:  nothing
-// Reads:    change_set
-// Writes:   change_set
-// ----------------------------------------------------------------------------
-void area_change_set_free(AreaChangeSet *change_set);
 
 #endif

@@ -21,6 +21,7 @@
 #include "app/data/item.h"
 #include "app/data/ladder.h"
 #include "core/geometry.h"
+#include "core/memory.h"
 #include "core/random.h"
 #include "core/types.h"
 
@@ -32,6 +33,8 @@
 // ----------------------------------------------------------------------------
 typedef struct World
 {
+    // The one block every table of the world takes its storage from.
+    MemoryArena memory;
     // Random stream of world generation, seeded with WORLD_SEED.
     Random random;
     // The voxel grid.
@@ -59,9 +62,23 @@ typedef struct World
 } World;
 
 // ----------------------------------------------------------------------------
+// Function: world_init_tables
+// Purpose:  Takes the world's one block of WORLD_MEMORY_BYTES and sets up every
+//           table and index of the world from it, empty and with every cell empty,
+//           each with the room it will ever need. world_init starts with it; a test
+//           that builds its own world calls it alone.
+// Params:   world - world to set up; must be zero-initialised
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   world.memory and every table and index of the world
+// ----------------------------------------------------------------------------
+void world_init_tables(World *world);
+
+// ----------------------------------------------------------------------------
 // Function: world_init
-// Purpose:  Generates the world: allocates the tables, runs every layout
-//           and construction pass in order and builds the indexes.
+// Purpose:  Generates the world: takes one block of WORLD_MEMORY_BYTES for all
+//           of its tables, sets each up with the room it will ever need, runs
+//           every layout and construction pass in order and builds the indexes.
 // Params:   world - world to generate; must be zero-initialised
 // Returns:  nothing
 // Reads:    the blueprint reference tables, BLOCK_FACE_TYPE
@@ -73,7 +90,7 @@ void world_init(World *world);
 
 // ----------------------------------------------------------------------------
 // Function: world_quit
-// Purpose:  Releases every table and index of the world.
+// Purpose:  Releases every table and index of the world, returning its block.
 // Params:   world - world to release
 // Returns:  nothing
 // Reads:    world

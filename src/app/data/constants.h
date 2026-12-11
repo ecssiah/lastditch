@@ -38,7 +38,7 @@
 // Seed of the breaches in the tower's outer walls, apart from WORLD_SEED so that the
 // rest of the world is laid out as it was before there were any.
 #define BREACH_SEED (PRIMARY_SEED + 3u)
-// Seed of the scavengers' arrivals and of every shot fired, apart from
+// Seed of the raiders' arrivals and of every shot fired, apart from
 // POPULATION_SEED so that the tribes' own choices do not depend on the fighting.
 #define HOSTILE_SEED (PRIMARY_SEED + 4u)
 
@@ -185,7 +185,7 @@
 // Distance between stash spots; the lanes between them stay walkable.
 #define YARD_SPACING 2
 // Position along the yard of the stash column nearest the main path, on each side: clear
-// of the path, which runs ROOF_CENTER_PATH_SIZE wide down the middle of the roof.
+// of the path, which runs ROOF_PATH_WIDTH wide down the middle of the roof.
 #define YARD_PATH_CLEARANCE 10
 // Half the edge of the square every item model fits inside.
 #define ITEM_FOOTPRINT_RADIUS 0.15f
@@ -422,9 +422,6 @@
 // Cells kept clear of the edge of a nation's quarter of the roof, where it meets the
 // next nation's.
 #define CONSTRUCTION_TERRITORY_MARGIN 4
-// Half the width of the path kept open down the middle of a nation's quarter, from the
-// elevator's shaft to its temple and on to its platform: 6 cells wide.
-#define CONSTRUCTION_PATH_HALF_WIDTH 3
 // Cells kept clear around a nation's temple, yard, station, store and totems.
 #define CONSTRUCTION_GROUND_MARGIN 3
 // How far around a room above the roof the floor is checked for anything it would cut
@@ -552,8 +549,11 @@
 #define ROOF_FLOOR_COUNT (FLOOR_COUNT - TOWER_FLOOR_COUNT)
 // Floor number of the roof.
 #define ROOF_FLOOR_NUMBER TOWER_FLOOR_COUNT
-// Width of the paths crossing the roof.
-#define ROOF_CENTER_PATH_SIZE 18
+// Width of the paths crossing the roof through its middle, in cells: the smooth paving
+// laid down them, and the path kept open down the middle of each nation's quarter, from
+// the elevator's shaft to its temple and on to its platform, where nothing is built.
+// Even, so that the path is centred on the world's middle.
+#define ROOF_PATH_WIDTH 6
 // Long edge of a nation's platform.
 #define PLATFORM_SIZE_X 24
 // Short edge of a nation's platform.
@@ -683,8 +683,11 @@
 #define LADDER_TEXTURE_SIZE 128
 // Edge length of an item texture, in pixels.
 #define ITEM_TEXTURE_SIZE 128
-// Edge length of the ship texture, in pixels.
-#define SHIP_TEXTURE_SIZE 256
+// Edge length of the trading ship's texture, in pixels: every face of the ship has
+// its own texels, one to a pixel of its surface.
+#define SHIP_TEXTURE_SIZE 1024
+// Edge length of the hoverbike's texture, in pixels.
+#define HOVERBIKE_TEXTURE_SIZE 512
 // Faces of a cube; equals DIRECTION_COUNT.
 #define FACE_COUNT_PER_VOXEL 6
 // Corners of a cube face.
@@ -744,49 +747,104 @@
 #define FLEE_REST_STEPS 600
 
 // ----------------------------------------------------------------------------
-// Constants: scavengers
-// Purpose:   The unaffiliated scavengers of the tower's floors. Each keeps to the
+// Constants: raiders
+// Purpose:   The unaffiliated raiders of the tower's floors. Each keeps to the
 //            floor it arrived on. The deeper the floor, the more of them it holds and
-//            the higher their level. Small ships bring new ones to the breaches in
-//            the outer walls, a few at a time, to fill the floors back up.
+//            the higher their level. Each stays a while and then leaves on a hoverbike
+//            from a breach in the outer walls, and hoverbikes bring new ones to the
+//            breaches in waves, so that every floor keeps close to the number it
+//            holds.
 // ----------------------------------------------------------------------------
-// Scavengers the floor just below the roof holds.
-#define SCAVENGER_FLOOR_QUOTA_BASE 1
-// Floors further down for each scavenger more a floor holds.
-#define SCAVENGER_FLOORS_PER_QUOTA 2
-// Level of the scavengers of the floor just below the roof; each floor further down
+// Raiders the floor just below the roof holds.
+#define RAIDER_FLOOR_QUOTA_BASE 1
+// Floors further down for each raider more a floor holds.
+#define RAIDER_FLOORS_PER_QUOTA 2
+// Level of the raiders of the floor just below the roof; each floor further down
 // adds one.
-#define SCAVENGER_LEVEL_BASE 1
-// Simulation steps between two arrivals: 45 seconds.
-#define SCAVENGER_ARRIVAL_STEPS 1350
-// Horizontal speed of a scavenger, as a share of ACTOR_DEFAULT_MOVE_SPEED.
-#define SCAVENGER_SPEED_SHARE 0.9f
-// Fewest simulation steps a scavenger stands between two walks.
-#define SCAVENGER_PAUSE_STEPS_MIN 30
-// Most simulation steps a scavenger stands between two walks.
-#define SCAVENGER_PAUSE_STEPS_MAX 150
-// Breaches in the outer walls of every tower floor, where scavengers come in.
+#define RAIDER_LEVEL_BASE 1
+// Simulation steps between two waves of arrivals, each bringing new raiders to
+// every floor that has fewer than it holds: 45 seconds.
+#define RAIDER_ARRIVAL_STEPS 1350
+// Most new raiders one wave brings to one floor.
+#define RAIDER_ARRIVALS_PER_WAVE 2
+// Fewest simulation steps a raider stays on its floor before it leaves: 8 minutes.
+#define RAIDER_STAY_STEPS_MIN 14400
+// Most simulation steps a raider stays on its floor before it leaves: 16 minutes.
+#define RAIDER_STAY_STEPS_MAX 28800
+// How near its breach a raider must stand for a ship to take it away, in cells.
+#define RAIDER_BOARD_REACH 2.0f
+// Horizontal speed of a raider, as a share of ACTOR_DEFAULT_MOVE_SPEED.
+#define RAIDER_SPEED_SHARE 0.9f
+// Fewest simulation steps a raider stands between two walks.
+#define RAIDER_PAUSE_STEPS_MIN 30
+// Most simulation steps a raider stands between two walks.
+#define RAIDER_PAUSE_STEPS_MAX 150
+// Breaches in the outer walls of every tower floor, where raiders come in.
 #define BREACHES_PER_FLOOR 2
 // Width of a breach, in cells.
 #define BREACH_WIDTH 2
 // Fewest cells a breach keeps from a corner of the tower.
 #define BREACH_CORNER_MARGIN 8
-// Drop ships in flight at once, at most.
-#define DROP_SHIP_CAPACITY 8
-// Simulation steps a drop ship takes to fly in to a breach, and to fly away again.
-#define DROP_SHIP_FLIGHT_STEPS 240
-// Simulation steps a drop ship hangs at a breach while its scavenger steps out.
-#define DROP_SHIP_UNLOAD_STEPS 60
-// How far out from the wall a drop ship hangs, in cells.
-#define DROP_SHIP_STANDOFF 3.0f
-// How far out a drop ship comes from, and goes back to, in cells.
-#define DROP_SHIP_FLIGHT_DISTANCE 60.0f
-// How far above the breach a drop ship comes from, in cells.
-#define DROP_SHIP_FLIGHT_RISE 12.0f
-// Size of a drop ship, as a share of the trading ship's model.
-#define DROP_SHIP_SCALE 0.4f
+// Hoverbikes in flight at once, at most: enough for a wave to every floor and for the
+// raiders leaving them, each trip being two flights down a street.
+#define HOVERBIKE_CAPACITY 64
+// Simulation steps a hoverbike takes to fly in to a breach, and to fly away again:
+// 20 seconds down the street.
+#define HOVERBIKE_FLIGHT_STEPS 600
+// Simulation steps a hoverbike hangs at a breach while its raider gets out, or in.
+#define HOVERBIKE_UNLOAD_STEPS 60
+// How far out from the wall a hoverbike hangs, in cells: its nose just short of it.
+#define HOVERBIKE_STANDOFF 3.0f
+// How far down the street in front of its breach a hoverbike comes from, and goes
+// back to, in cells: out into the haze.
+#define HOVERBIKE_STREET_DISTANCE 480.0f
+// Radius of the turn a hoverbike makes between the street and its breach, in cells.
+#define HOVERBIKE_TURN_RADIUS 8.0f
+// How far above the breach a hoverbike is at the far end of the street, in cells.
+#define HOVERBIKE_FLIGHT_RISE 12.0f
+// Most a hoverbike turns in a simulation step, in degrees.
+#define HOVERBIKE_TURN_DEGREES 6.0f
+// How far ahead along its route a hoverbike looks for the way to face, in cells.
+#define HOVERBIKE_LOOKAHEAD 4.0f
 // Projectiles in flight at once, at most.
 #define PROJECTILE_CAPACITY 256
+
+// ----------------------------------------------------------------------------
+// Constants: memory
+// Purpose:   The room every table of the simulation is given when its database
+//            starts. Each database takes one block for all of its tables, and no
+//            table grows after that, so these are set well above what a long game
+//            needs: a game of hours on end raises a few dozen buildings, carves a
+//            few hundred areas and sees a few hundred raiders come and die. A
+//            full table is a fault of its capacity, logged before the game exits,
+//            except where play itself can fill it, as raiders arriving can fill
+//            the actor table; there, the arrivals stop.
+// ----------------------------------------------------------------------------
+// Most actors there are ever: judges, agents, raiders, living and dead. The tables
+// keyed by actor_id hold as many.
+#define ACTOR_CAPACITY 4096
+// Most projects the nations ever plan, together.
+#define STRUCTURE_CAPACITY 4096
+// Most vertical slices the projects are ever made of.
+#define STRUCTURE_SLICE_CAPACITY (STRUCTURE_CAPACITY * 128)
+// Most areas the world ever has, on every floor together.
+#define AREA_CAPACITY 16384
+// Most links between areas the world ever has.
+#define LINK_CAPACITY 32768
+// Most area inserts, and most area deletes, one batch of area edits stages.
+#define AREA_CHANGE_CAPACITY 4096
+// Most ladders the world ever has.
+#define LADDER_CAPACITY 8192
+// Most items ever lying in the world at once.
+#define ITEM_CAPACITY 1024
+// Most entries the open list of one path search holds.
+#define NAVIGATION_HEAP_CAPACITY (8 * WORLD_AREA_IN_CELLS)
+// Size of the world's block: the cells, then the areas, links, ladders and items,
+// which take about 34 MB.
+#define WORLD_MEMORY_BYTES ((size_t)40 << 20)
+// Size of the population's block: the actors and the tables keyed by them, the
+// buildings, and the scratch storage of the path searches, which take about 44 MB.
+#define POPULATION_MEMORY_BYTES ((size_t)52 << 20)
 
 // ----------------------------------------------------------------------------
 // Constants: physics

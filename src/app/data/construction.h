@@ -87,8 +87,9 @@ typedef enum StructureKind
 //           crowns of trees do.
 // Key:      structure_id, a surrogate key issued by id_sequence
 // Order:    clustered on structure_id, ascending; rows are only ever appended
-// Lifetime: starts empty; a row is added when a nation starts a project; released
-//           by structure_table_free
+// Lifetime: starts empty, with room for STRUCTURE_CAPACITY rows set up by
+//           structure_table_init from the population's arena, which releases it; a
+//           row is added when a nation starts a project
 // ----------------------------------------------------------------------------
 typedef struct StructureTable
 {
@@ -165,8 +166,9 @@ typedef struct StructureTable
 // Key:      row number
 // Order:    grouped by building, in the order of StructureTable; rows are only ever
 //           appended
-// Lifetime: starts empty; rows are added when a nation starts a building; released
-//           by structure_slice_table_free
+// Lifetime: starts empty, with room for STRUCTURE_SLICE_CAPACITY rows set up by
+//           structure_slice_table_init from the population's arena, which releases
+//           it; rows are added when a nation starts a building
 // ----------------------------------------------------------------------------
 typedef struct StructureSliceTable
 {
@@ -226,14 +228,19 @@ s32 structure_table_insert(StructureTable *table,
                            s32 first_slice);
 
 // ----------------------------------------------------------------------------
-// Function: structure_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: structure_table_init
+// Purpose:  Sets up an empty structure table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void structure_table_free(StructureTable *table);
+void structure_table_init(StructureTable *table,
+                          MemoryArena *arena,
+                          s32 capacity);
 
 // ----------------------------------------------------------------------------
 // Function: structure_slice_table_insert
@@ -262,13 +269,18 @@ s32 structure_slice_table_insert(StructureSliceTable *table,
                                  BlockType block_type);
 
 // ----------------------------------------------------------------------------
-// Function: structure_slice_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: structure_slice_table_init
+// Purpose:  Sets up an empty structure slice table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void structure_slice_table_free(StructureSliceTable *table);
+void structure_slice_table_init(StructureSliceTable *table,
+                                MemoryArena *arena,
+                                s32 capacity);
 
 #endif

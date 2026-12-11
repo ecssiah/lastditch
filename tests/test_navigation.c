@@ -28,6 +28,10 @@
 // ----------------------------------------------------------------------------
 // Agents of the large population, the game's maximum.
 #define TEST_NAVIGATION_SOAK_COUNT 500
+// More areas than the generated world has, for the tests that keep a value per area.
+#define TEST_NAVIGATION_AREA_MAX 4096
+// Vertices of route lines a test's debug state has room for.
+#define TEST_NAVIGATION_LINE_CAPACITY 65536
 // Walking speed of test agents, in cells per second.
 #define TEST_NAVIGATION_SPEED 8.0f
 // Simulation steps in which every route must finish.
@@ -38,6 +42,23 @@
 #define TEST_NAVIGATION_REPEAT_STEPS 400
 // Most path rows the rule check keeps goals for.
 #define TEST_NAVIGATION_RULE_ROWS 64
+
+// ----------------------------------------------------------------------------
+// Function: test_navigation_give_lines
+// Purpose:  Gives a debug state of a test, with no lines of the areas, room for
+//           the lines of the routes, from the test program's scratch arena.
+// Params:   debug - debug state to give room to
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   debug.line; the scratch arena
+// ----------------------------------------------------------------------------
+static void
+test_navigation_give_lines(Debug *debug)
+{
+    debug->line.row_count = 0;
+    debug->line.row_capacity = TEST_NAVIGATION_LINE_CAPACITY;
+    debug->line.vertex = (DebugVertex *)column_reserve(test_get_arena(), sizeof(DebugVertex), TEST_NAVIGATION_LINE_CAPACITY);
+}
 
 // ----------------------------------------------------------------------------
 // Function: test_navigation_add_agent
@@ -218,7 +239,9 @@ test_navigation_access_points(const World *world)
 
         TEST_CHECK_S32(world_find_nearest_elevator_access((f32)rim.x + 0.5f, (f32)rim.y + 0.5f), access);
 
+        population_quit(&population);
         memset(&population, 0, sizeof(population));
+        population_init_tables(&population);
         random_seed(&population.random, POPULATION_SEED);
 
         const s32 actor_id = test_navigation_add_agent(&population, rim.x, rim.y, ROOF_FLOOR_NUMBER);
@@ -270,12 +293,18 @@ test_navigation_access_points(const World *world)
 static void
 test_navigation_vertical_links(const World *world)
 {
-    static s32 parent[2048];
+    // A set for every area, the world having fewer than TEST_NAVIGATION_AREA_MAX.
+    static s32 parent[TEST_NAVIGATION_AREA_MAX];
     const AreaTable *area = &world->area;
     const LinkTable *link = &world->link;
     s32 vertical_count = 0;
 
-    TEST_CHECK(area->row_count < 4096);
+    TEST_CHECK(area->row_count < TEST_NAVIGATION_AREA_MAX);
+
+    if (area->row_count >= TEST_NAVIGATION_AREA_MAX)
+    {
+        return;
+    }
 
     s32 floor_number;
     for (floor_number = 0; floor_number <= ROOF_FLOOR_NUMBER; ++floor_number)
@@ -382,7 +411,9 @@ test_navigation_search(const World *world)
     s32 vertical_count = 0;
     s32 previous_floor = 0;
 
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     random_seed(&population.random, POPULATION_SEED);
 
     s32 actor_id = test_navigation_add_agent(&population, far_x, far_y, 0);
@@ -465,8 +496,11 @@ test_navigation_waypoints(const World *world)
     s32 door_count = 0;
     s32 climb_count = 0;
 
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     memset(&debug, 0, sizeof(debug));
+    test_navigation_give_lines(&debug);
 
     // Routes are drawn only in debug mode with their option on.
     debug.is_visible = true;
@@ -486,12 +520,14 @@ test_navigation_waypoints(const World *world)
     TEST_CHECK_F32(path->waypoint[1][0], (f32)(TOWER_BORDER + 184) + 0.5f, 0.0f);
 
     // One line per waypoint and the twelve of the goal's box: nothing else.
-    debug_update(&debug, &population);
+    debug_update(&debug, test_get_world(), &population);
     TEST_CHECK_S32(debug.line.row_count, 2 * (1 + 12));
 
     // From the far side of floor 0 to the far side of the roof.
     population_quit(&population);
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     random_seed(&population.random, POPULATION_SEED);
 
     actor_id = test_navigation_add_agent(&population, TOWER_BORDER + 8, TOWER_BORDER + 8 + 40, 0);
@@ -547,7 +583,9 @@ test_navigation_climb(World *world)
     int was_kinematic = false;
     f32 previous_z = 0.0f;
 
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     random_seed(&population.random, POPULATION_SEED);
     action_init(&action);
 
@@ -632,7 +670,9 @@ test_navigation_soak(World *world)
     s32 unreachable_count = 0;
     s32 pending_after_first = 0;
 
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     Random random;
     random_seed(&population.random, POPULATION_SEED);
     random_seed(&random, WORK_SEED);
@@ -712,7 +752,9 @@ test_navigation_run_scenario(World *world)
     static Action action;
     u64 hash = test_hash_begin();
 
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     Random random;
     random_seed(&population.random, POPULATION_SEED);
     random_seed(&random, WORK_SEED);
@@ -770,13 +812,14 @@ test_navigation_wander(World *world)
 
     memset(&population, 0, sizeof(population));
     memset(&debug, 0, sizeof(debug));
+    test_navigation_give_lines(&debug);
 
     // Routes are drawn only in debug mode with their option on.
     debug.is_visible = true;
     debug.option[DEBUG_OPTION_ROUTES] = true;
     population_init(&population);
-    // Only the tribes wander here: there are no scavengers below.
-    population.scavengers_are_enabled = 0;
+    // Only the tribes wander here: there are no raiders below.
+    population.raiders_are_enabled = 0;
     // These checks follow one nation; the other judges keep theirs at home.
     memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));
     action_init(&action);
@@ -820,7 +863,7 @@ test_navigation_wander(World *world)
 
         if (step == 200)
         {
-            debug_update(&debug, &population);
+            debug_update(&debug, test_get_world(), &population);
             TEST_CHECK(debug.line.row_count > 0);
             TEST_CHECK_S32(debug.line.row_count % 2, 0);
         }
@@ -901,13 +944,14 @@ test_navigation_held_block(void)
     static World world;
     const f32 reach = 0.40f + CELL_SIZE / 2.0f + HELD_BLOCK_GAP;
 
+    world_quit(&world);
     memset(&world, 0, sizeof(world));
     ActorTable actor;
-    memset(&actor, 0, sizeof(actor));
+    actor_table_init(&actor, test_get_arena(), 64);
     ActorRecord record;
     memset(&record, 0, sizeof(record));
 
-    cell_table_init(&world.cell);
+    world_init_tables(&world);
 
     record.actor_id = 0;
     record.collider_radius = vec3_make(0.40f, 0.40f, 0.90f);
@@ -963,8 +1007,7 @@ test_navigation_held_block(void)
     TEST_CHECK_S32(actor.held_block[0], BLOCK_TYPE_NONE);
     TEST_CHECK_S32(world_get_block_type(&world, 12, 12, 10), BLOCK_TYPE_SERVER1);
 
-    actor_table_free(&actor);
-    cell_table_free(&world.cell);
+    world_quit(&world);
 }
 
 // ----------------------------------------------------------------------------
@@ -1148,7 +1191,9 @@ test_navigation_ladder(World *world)
     const s32 rim_y = ELEVATOR_LINK_Y - 1;
     const f32 standing_z = (f32)(ROOF_Z + 1);
 
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     random_seed(&population.random, POPULATION_SEED);
     action_init(&action);
 
@@ -1219,7 +1264,9 @@ test_navigation_scavenge_floors(void)
     static Population population;
     TaskTable *tasks = &population.tasks;
 
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     random_seed(&population.random, POPULATION_SEED);
 
     for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
@@ -1619,8 +1666,8 @@ test_navigation_rules(void)
     population_init(&population);
     // These checks follow one nation; the other judges keep theirs at home.
     memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));
-    // They are about the rules, not the fighting: no scavenger gets in the way.
-    population.scavengers_are_enabled = 0;
+    // They are about the rules, not the fighting: no raider gets in the way.
+    population.raiders_are_enabled = 0;
     action_init(&action);
 
     NationType judge_nation = actor->nation_type[actor_table_find_row(actor, population.judge_id)];

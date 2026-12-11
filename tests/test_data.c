@@ -25,6 +25,13 @@
 #include "app/item.h"
 
 // ----------------------------------------------------------------------------
+// Constants: data test sizes
+// Purpose:   How much the table tests of this file put in.
+// ----------------------------------------------------------------------------
+// Areas the area table test adds, three times over, after its first few.
+#define TEST_DATA_AREA_BATCH 16
+
+// ----------------------------------------------------------------------------
 // Function: test_data_messages
 // Purpose:  Checks the message table: messages arrive newest last, scroll into place,
 //           disappear when their time is up, and the oldest is dropped when it is full.
@@ -137,8 +144,9 @@ test_data_area_table(void)
 {
     static const s32 insert_order[6] = { 5, 1, 9, 3, 7, 0 };
 
+    MemoryArena *arena = test_get_arena();
     AreaTable table;
-    memset(&table, 0, sizeof(table));
+    area_table_init(&table, arena, 5 + 3 * TEST_DATA_AREA_BATCH);
 
     AreaRecord record;
     for (s32 index = 0; index < 6; ++index)
@@ -190,25 +198,20 @@ test_data_area_table(void)
     TEST_CHECK_S32(table.area_type[4], AREA_TYPE_ROOM);
 
     // Growing past the initial capacity keeps the rows.
-    for (s32 index = 100; index < 100 + 3 * TABLE_CAPACITY_MIN; ++index)
+    for (s32 index = 100; index < 100 + 3 * TEST_DATA_AREA_BATCH; ++index)
     {
         record = test_data_make_area(index, 0, index, index, index + 1, index + 1);
         area_table_insert(&table, &record);
     }
 
-    TEST_CHECK_S32(table.row_count, 5 + 3 * TABLE_CAPACITY_MIN);
+    TEST_CHECK_S32(table.row_count, 5 + 3 * TEST_DATA_AREA_BATCH);
     TEST_CHECK_S32(table.area_id[0], 0);
     TEST_CHECK_S32(table.area_id[4], 9);
-    TEST_CHECK_S32(table.bounds_min[AXIS_X][table.row_count - 1], 100 + 3 * TABLE_CAPACITY_MIN - 1);
+    TEST_CHECK_S32(table.bounds_min[AXIS_X][table.row_count - 1], 100 + 3 * TEST_DATA_AREA_BATCH - 1);
 
     area_table_clear(&table);
 
     TEST_CHECK_S32(table.row_count, 0);
-
-    area_table_free(&table);
-
-    TEST_CHECK(table.area_id == NULL);
-    TEST_CHECK_S32(table.row_capacity, 0);
 }
 
 // ----------------------------------------------------------------------------
@@ -223,10 +226,11 @@ test_data_area_table(void)
 static void
 test_data_change_set(void)
 {
+    MemoryArena *arena = test_get_arena();
     AreaTable table;
-    memset(&table, 0, sizeof(table));
+    area_table_init(&table, arena, 64);
     AreaChangeSet change_set;
-    memset(&change_set, 0, sizeof(change_set));
+    area_change_set_init(&change_set, arena, 64);
 
     AreaRecord record;
     s32 area_id;
@@ -257,8 +261,6 @@ test_data_change_set(void)
     TEST_CHECK_S32(change_set.delete_count, 0);
     TEST_CHECK_S32(change_set.insert.row_count, 0);
 
-    area_change_set_free(&change_set);
-    area_table_free(&table);
 }
 
 // ----------------------------------------------------------------------------
@@ -274,14 +276,15 @@ test_data_change_set(void)
 static void
 test_data_link_table_and_indexes(void)
 {
+    MemoryArena *arena = test_get_arena();
     AreaTable area;
-    memset(&area, 0, sizeof(area));
+    area_table_init(&area, arena, 64);
     LinkTable link;
-    memset(&link, 0, sizeof(link));
+    link_table_init(&link, arena, 64);
     AreaFloorIndex floor_index;
-    memset(&floor_index, 0, sizeof(floor_index));
+    area_floor_index_init(&floor_index, arena, 64);
     AreaLinkIndex link_index;
-    memset(&link_index, 0, sizeof(link_index));
+    area_link_index_init(&link_index, arena, 64, 64);
 
     AreaRecord area_record = test_data_make_area(40, 5, 0, 0, 8, 8);
     area_table_insert(&area, &area_record);
@@ -376,10 +379,6 @@ test_data_link_table_and_indexes(void)
 
     TEST_CHECK_S32(row_count, 0);
 
-    area_link_index_free(&link_index);
-    area_floor_index_free(&floor_index);
-    link_table_free(&link);
-    area_table_free(&area);
 }
 
 // ----------------------------------------------------------------------------
@@ -396,10 +395,11 @@ test_data_link_table_and_indexes(void)
 static void
 test_data_item_tables(void)
 {
+    MemoryArena *arena = test_get_arena();
     ItemTable items;
-    memset(&items, 0, sizeof(items));
+    item_table_init(&items, arena, 64);
     InventoryTable inventory;
-    memset(&inventory, 0, sizeof(inventory));
+    inventory_table_init(&inventory, arena, 64);
     Item item;
     memset(&item, 0, sizeof(item));
 
@@ -546,12 +546,6 @@ test_data_item_tables(void)
     char short_line[12];
     item_format_inventory(&inventory, agent_row, short_line, sizeof(short_line));
     TEST_CHECK(strlen(short_line) < sizeof(short_line));
-
-    item_table_free(&items);
-    inventory_table_free(&inventory);
-
-    TEST_CHECK_S32(items.row_count, 0);
-    TEST_CHECK_S32(inventory.row_count, 0);
 }
 
 // ----------------------------------------------------------------------------
@@ -568,10 +562,11 @@ test_data_item_tables(void)
 static void
 test_data_equipment(void)
 {
+    MemoryArena *arena = test_get_arena();
     InventoryTable inventory;
-    memset(&inventory, 0, sizeof(inventory));
+    inventory_table_init(&inventory, arena, 64);
     EquipmentTable equipment;
-    memset(&equipment, 0, sizeof(equipment));
+    equipment_table_init(&equipment, arena, 64);
 
     // A type is equipment exactly when it has a slot, and only the headwear is.
     for (s32 row = 0; row < ITEM_TYPE_COUNT; ++row)
@@ -673,11 +668,6 @@ test_data_equipment(void)
     TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
     TEST_CHECK(equipment_table_wear(&equipment, equipment_row, item_make(ITEM_TYPE_HEAD_WRAP, 1.0f, 1.0f)));
     TEST_CHECK_S32(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD)->type, ITEM_TYPE_HEAD_WRAP);
-
-    inventory_table_free(&inventory);
-    equipment_table_free(&equipment);
-
-    TEST_CHECK_S32(equipment.row_count, 0);
 }
 
 // ----------------------------------------------------------------------------
@@ -694,7 +684,7 @@ test_data_ladder_table(void)
 {
     LadderTable table;
 
-    memset(&table, 0, sizeof(table));
+    ladder_table_init(&table, test_get_arena(), 64);
 
     TEST_CHECK_S32(ladder_table_find_touching(&table, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f), TABLE_ROW_NONE);
 
@@ -722,10 +712,6 @@ test_data_ladder_table(void)
     TEST_CHECK_S32(ladder_table_find_touching(&table, 4.0f, 5.0f, 6.2f, 6.8f, 9.0f, 11.0f), TABLE_ROW_NONE);
     TEST_CHECK_S32(ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 30.0f, 32.0f), TABLE_ROW_NONE);
     TEST_CHECK_S32(ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 6.0f, 8.0f), TABLE_ROW_NONE);
-
-    ladder_table_free(&table);
-
-    TEST_CHECK_S32(table.row_count, 0);
 }
 
 // ----------------------------------------------------------------------------
@@ -741,7 +727,7 @@ static void
 test_data_task_table(void)
 {
     TaskTable tasks;
-    memset(&tasks, 0, sizeof(tasks));
+    task_table_init(&tasks, test_get_arena(), 64);
 
     s32 row;
     for (row = 0; row < 20; ++row)
@@ -785,11 +771,6 @@ test_data_task_table(void)
     // The other agent's list was never touched.
     TEST_CHECK_S32(tasks.task_count[other], 1);
     TEST_CHECK_S32(tasks.type[other * TASK_CAPACITY], TASK_TYPE_STASH_BLOCK);
-
-    task_table_free(&tasks);
-
-    TEST_CHECK_S32(tasks.row_count, 0);
-    TEST_CHECK(tasks.actor_id == NULL);
 }
 
 // ----------------------------------------------------------------------------
@@ -805,7 +786,7 @@ static void
 test_data_actor_tables(void)
 {
     ActorTable actor;
-    memset(&actor, 0, sizeof(actor));
+    actor_table_init(&actor, test_get_arena(), 64);
     ActorRecord record;
     memset(&record, 0, sizeof(record));
 
@@ -856,10 +837,6 @@ test_data_actor_tables(void)
     TEST_CHECK_F32(actor_table_get_rotation_target(&actor, 5).z, 14.0f, 0.0f);
     TEST_CHECK_S32(actor.held_block[17], BLOCK_TYPE_NONE);
     TEST_CHECK_S32(actor.technical_ability[17], AGENT_TECHNICAL_ABILITY);
-
-    actor_table_free(&actor);
-
-    TEST_CHECK(actor.position[AXIS_X] == NULL);
 }
 
 // ----------------------------------------------------------------------------

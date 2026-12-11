@@ -133,17 +133,17 @@ void work_ships(World *world,
                 Population *population);
 
 // ----------------------------------------------------------------------------
-// Function: work_scavengers
-// Purpose:  Scavenger system. Places the tower's first scavengers, and sends and flies
-//           the drop ships that bring more.
+// Function: work_raiders
+// Purpose:  Raider system. Places the tower's first raiders, and sends and flies
+//           the hoverbikes that bring more.
 // Params:   world      - world database, for its floors and breaches
 //           population - population database
 // Returns:  nothing
-// Reads:    see scavenger_update
-// Writes:   see scavenger_update
+// Reads:    see raider_update
+// Writes:   see raider_update
 // ----------------------------------------------------------------------------
-void work_scavengers(World *world,
-                     Population *population);
+void work_raiders(World *world,
+                  Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: work_needs

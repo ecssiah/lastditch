@@ -233,7 +233,7 @@ construction_cell_is_reserved(const NationType nation,
 
     if (depth < 2 * CONSTRUCTION_DEPTH_MIN ||
         depth < along_abs + 2 * CONSTRUCTION_TERRITORY_MARGIN ||
-        along_abs < 2 * CONSTRUCTION_PATH_HALF_WIDTH)
+        along_abs < ROOF_PATH_WIDTH)
     {
         return true;
     }

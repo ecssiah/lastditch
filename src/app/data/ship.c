@@ -32,31 +32,39 @@ const char *const SHIP_PHASE_NAME[SHIP_PHASE_COUNT] =
 };
 
 // Documented in src/app/data/ship.h.
+void
+ship_table_init(ShipTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->phase = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->steps_left = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->ration_stock = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->water_stock = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->next_ticket = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->yaw = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+
+    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+    {
+        table->position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+        table->trader_position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    }
+
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/data/ship.h.
 s32
 ship_table_insert(ShipTable *table,
                   const s32 steps_left,
                   const f32 yaw)
 {
     const s32 row = table->row_count;
-    const s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
 
-    if (capacity != table->row_capacity)
-    {
-        table->phase = (u8 *)column_resize(table->phase, sizeof(u8), capacity);
-        table->steps_left = (s32 *)column_resize(table->steps_left, sizeof(s32), capacity);
-        table->ration_stock = (s32 *)column_resize(table->ration_stock, sizeof(s32), capacity);
-        table->water_stock = (s32 *)column_resize(table->water_stock, sizeof(s32), capacity);
-        table->next_ticket = (s32 *)column_resize(table->next_ticket, sizeof(s32), capacity);
-        table->yaw = (f32 *)column_resize(table->yaw, sizeof(f32), capacity);
-
-        for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-        {
-            table->position[axis] = (f32 *)column_resize(table->position[axis], sizeof(f32), capacity);
-            table->trader_position[axis] = (f32 *)column_resize(table->trader_position[axis], sizeof(f32), capacity);
-        }
-
-        table->row_capacity = capacity;
-    }
+    table_require_room("ship", row + 1, table->row_capacity);
 
     table->phase[row] = (u8)SHIP_PHASE_AWAY;
     table->steps_left[row] = steps_left;
@@ -76,22 +84,3 @@ ship_table_insert(ShipTable *table,
     return row;
 }
 
-// Documented in src/app/data/ship.h.
-void
-ship_table_free(ShipTable *table)
-{
-    column_free(table->phase);
-    column_free(table->steps_left);
-    column_free(table->ration_stock);
-    column_free(table->water_stock);
-    column_free(table->next_ticket);
-    column_free(table->yaw);
-
-    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-    {
-        column_free(table->position[axis]);
-        column_free(table->trader_position[axis]);
-    }
-
-    memset(table, 0, sizeof(*table));
-}

@@ -70,10 +70,11 @@ test_presentation_press(Platform *platform,
 static void
 test_presentation_block_mesh(void)
 {
+    MemoryArena *arena = test_get_arena();
     SectorQuadTable quad;
-    memset(&quad, 0, sizeof(quad));
+    sector_quad_table_init(&quad, arena, MESH_SECTOR_QUAD_CAPACITY);
     VoxelVertexTable vertex;
-    memset(&vertex, 0, sizeof(vertex));
+    voxel_vertex_table_init(&vertex, arena, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
 
     mesh_build_block_quads(BLOCK_TYPE_SYMBOL_WOLF, &quad);
     TEST_CHECK_S32(quad.row_count, DIRECTION_COUNT);
@@ -94,8 +95,6 @@ test_presentation_block_mesh(void)
         TEST_CHECK(((vertex.vertex[row].vertex >> 12u) & 255u) <= 1u);
     }
 
-    sector_quad_table_free(&quad);
-    voxel_vertex_table_free(&vertex);
 }
 
 // ----------------------------------------------------------------------------
@@ -635,7 +634,9 @@ test_presentation_screen(void)
     debug.is_visible = true;
     debug.option[DEBUG_OPTION_INFO] = true;
     memset(&control, 0, sizeof(control));
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     Menu menu;
     menu_init(&menu);
 
@@ -698,7 +699,7 @@ test_presentation_debug(const World *world)
 
     memset(&debug, 0, sizeof(debug));
 
-    debug_init(&debug, world);
+    debug_init(&debug, test_get_arena(), world);
 
     TEST_CHECK_S32(debug.line.row_count, 2 * TEST_DEBUG_LINE_COUNT);
 
@@ -739,9 +740,11 @@ test_presentation_debug(const World *world)
         static Population population;
         const s32 static_row_count = debug.line.row_count;
 
+        population_quit(&population);
         memset(&population, 0, sizeof(population));
+        population_init_tables(&population);
 
-        debug_update(&debug, &population);
+        debug_update(&debug, test_get_world(), &population);
 
         TEST_CHECK_S32(debug.line.row_count, static_row_count);
     }
@@ -773,7 +776,9 @@ test_presentation_time(void)
     FastForward fast_forward;
 
     memset(&screen, 0, sizeof(screen));
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     memset(&control, 0, sizeof(control));
     menu_init(&menu);
     clock_init(&clock);
@@ -991,11 +996,12 @@ test_presentation_mesh_block(void)
     const s32 sector_index = world_cell_coordinate_to_sector_index(70, 40);
 
     memset(&world, 0, sizeof(world));
+    MemoryArena *arena = test_get_arena();
     SectorQuadTable quad;
-    memset(&quad, 0, sizeof(quad));
+    sector_quad_table_init(&quad, arena, MESH_SECTOR_QUAD_CAPACITY);
     VoxelVertexTable vertex;
-    memset(&vertex, 0, sizeof(vertex));
-    cell_table_init(&world.cell);
+    voxel_vertex_table_init(&vertex, arena, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
+    world_init_tables(&world);
 
     // Sector (2, 1) starts at cell (64, 32).
     world_set_block(&world, 70, 40, 200, BLOCK_TYPE_COMPASS);
@@ -1062,12 +1068,7 @@ test_presentation_mesh_block(void)
     TEST_CHECK_S32(quad.row_count, 0);
     TEST_CHECK_S32(vertex.row_count, 0);
 
-    sector_quad_table_free(&quad);
-    voxel_vertex_table_free(&vertex);
     world_quit(&world);
-
-    TEST_CHECK(quad.local_x == NULL);
-    TEST_CHECK(vertex.vertex == NULL);
 }
 
 // ----------------------------------------------------------------------------
@@ -1086,10 +1087,11 @@ test_presentation_mesh_world(const World *world)
     s32 total_vertex_count = 0;
     s32 invalid_count = 0;
 
+    MemoryArena *arena = test_get_arena();
     SectorQuadTable quad;
-    memset(&quad, 0, sizeof(quad));
+    sector_quad_table_init(&quad, arena, MESH_SECTOR_QUAD_CAPACITY);
     VoxelVertexTable vertex;
-    memset(&vertex, 0, sizeof(vertex));
+    voxel_vertex_table_init(&vertex, arena, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
 
     for (s32 sector_index = 0; sector_index < WORLD_AREA_IN_SECTORS; ++sector_index)
     {
@@ -1123,8 +1125,6 @@ test_presentation_mesh_world(const World *world)
     TEST_CHECK_S32(invalid_count, 0);
     TEST_CHECK_S32(total_vertex_count, TEST_MESH_VERTEX_COUNT);
 
-    sector_quad_table_free(&quad);
-    voxel_vertex_table_free(&vertex);
 }
 
 // ----------------------------------------------------------------------------
@@ -1216,7 +1216,7 @@ test_presentation_model(void)
         "v 5.0 5.0";
 
     ModelVertexTable vertex;
-    memset(&vertex, 0, sizeof(vertex));
+    model_vertex_table_init(&vertex, test_get_arena(), MESH_MODEL_VERTEX_CAPACITY, MESH_MODEL_SOURCE_CAPACITY);
 
     TEST_CHECK(!mesh_load_model("no_such_directory/no_such_model.obj", &vertex));
     TEST_CHECK_S32(vertex.row_count, 0);
@@ -1360,6 +1360,37 @@ test_presentation_model(void)
 
         TEST_CHECK(deck_vertex_count > 0);
         TEST_CHECK_S32(in_the_way_count, 0);
+
+        // A hoverbike rests on its bottom on the same grid of pixels. It is a craft
+        // its raider rides inside, so it stands taller than a sitting rider, and it
+        // is short enough that hanging HOVERBIKE_STANDOFF out from the cell inside a
+        // breach, facing it, its nose stays clear of the wall, the half cell out to
+        // the cell's edge and the cell of the wall beyond.
+        SDL_snprintf(path, sizeof(path), "%smodel/hoverbike.obj", test_get_asset_directory());
+
+        TEST_CHECK(mesh_load_model(path, &vertex));
+        TEST_CHECK(vertex.row_count > 0);
+
+        test_presentation_pixel_grid(&vertex, HOVERBIKE_TEXTURE_SIZE);
+
+        f32 bike_lowest = f32_infinity();
+        f32 bike_highest = -f32_infinity();
+        f32 bike_reach = 0.0f;
+
+        for (s32 row = 0; row < vertex.row_count; ++row)
+        {
+            const f32 x = vertex.vertex[row].position[0];
+            const f32 y = vertex.vertex[row].position[1];
+            const f32 z = vertex.vertex[row].position[2];
+
+            bike_lowest = f32_min(bike_lowest, z);
+            bike_highest = f32_max(bike_highest, z);
+            bike_reach = f32_max(bike_reach, f32_max(f32_abs(x), f32_abs(y)));
+        }
+
+        TEST_CHECK_F32(bike_lowest, 0.0f, 1e-4f);
+        TEST_CHECK(bike_highest > 1.5f);
+        TEST_CHECK(bike_reach < HOVERBIKE_STANDOFF - 0.5f);
     }
 
     // Each item has a model of its own. It stands on the ground, faces outward, as
@@ -1437,7 +1468,6 @@ test_presentation_model(void)
         }
     }
 
-    model_vertex_table_free(&vertex);
 }
 
 // ----------------------------------------------------------------------------
@@ -1490,7 +1520,9 @@ test_presentation_debug_toggle(void)
     memset(&platform, 0, sizeof(platform));
     memset(&screen, 0, sizeof(screen));
     memset(&control, 0, sizeof(control));
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     Debug debug;
     memset(&debug, 0, sizeof(debug));
 
@@ -1502,7 +1534,7 @@ test_presentation_debug_toggle(void)
 
     TEST_CHECK_S32(bound_count, 2);
 
-    debug_init(&debug, test_get_world());
+    debug_init(&debug, test_get_arena(), test_get_world());
 
     TEST_CHECK(!debug.is_visible);
     TEST_CHECK(!debug.is_typing);
@@ -1612,7 +1644,7 @@ test_presentation_debug_toggle(void)
     TEST_CHECK(!debug.option[DEBUG_OPTION_ROUTES]);
 
     debug_run_command(&debug, "list");
-    TEST_CHECK(strcmp(debug.reply, "flying 0  areas 1  routes 0  info 1") == 0);
+    TEST_CHECK(strcmp(debug.reply, "flying 0  areas 1  routes 0  info 1  breaches 1") == 0);
 
     debug_run_command(&debug, "set speed 1");
     TEST_CHECK(strcmp(debug.reply, "Unknown option: speed") == 0);
@@ -1657,7 +1689,13 @@ test_presentation_debug_toggle(void)
 
     // The routes are drawn only with their option on.
     debug_run_command(&debug, "set routes 0");
-    debug_update(&debug, &population);
+    debug_update(&debug, test_get_world(), &population);
+
+    // The breaches are marked, a box each, and there are no hoverbikes in flight yet.
+    TEST_CHECK_S32(debug.line.row_count, debug.static_row_count + test_get_world()->breach.row_count * 24);
+
+    debug_run_command(&debug, "set breaches 0");
+    debug_update(&debug, test_get_world(), &population);
     TEST_CHECK_S32(debug.line.row_count, debug.static_row_count);
 
     // The screen: in debug mode a panel with the last answer above how to start
@@ -2115,7 +2153,9 @@ test_presentation_text_panels(void)
 
     memset(&screen, 0, sizeof(screen));
     memset(&control, 0, sizeof(control));
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     memset(&debug, 0, sizeof(debug));
     menu_init(&menu);
 
@@ -2186,7 +2226,7 @@ test_presentation_voxel_design_mesh(void)
     static const u8 gold[3] = { 198, 156, 54 };
     static const u8 gray[3] = { 100, 100, 100 };
     ModelVertexTable vertex;
-    memset(&vertex, 0, sizeof(vertex));
+    model_vertex_table_init(&vertex, test_get_arena(), MESH_MODEL_VERTEX_CAPACITY, MESH_MODEL_SOURCE_CAPACITY);
 
     voxel_design_clear(&design);
     mesh_build_voxel_design(&design, &vertex);
@@ -2277,7 +2317,6 @@ test_presentation_voxel_design_mesh(void)
     TEST_CHECK(DESIGN_FACE_SHADE[DIRECTION_EAST] > DESIGN_FACE_SHADE[DIRECTION_NORTH]);
     TEST_CHECK(DESIGN_FACE_SHADE[DIRECTION_NORTH] > DESIGN_FACE_SHADE[DIRECTION_DOWN]);
 
-    model_vertex_table_free(&vertex);
 }
 
 // ----------------------------------------------------------------------------

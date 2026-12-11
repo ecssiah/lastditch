@@ -21,6 +21,7 @@
 #include "app/screen.h"
 #include "app/world.h"
 #include "core/color.h"
+#include "core/memory.h"
 #include "core/types.h"
 #include "platform/platform.h"
 
@@ -130,6 +131,13 @@ extern const RenderVertexAttributeRecord RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VE
 // ----------------------------------------------------------------------------
 typedef struct Render
 {
+    // The one block the renderer's staging tables take their storage from.
+    MemoryArena memory;
+    // Staging buffer every mesh is uploaded through after render_init, made with
+    // room for the largest a sector's mesh can be.
+    SDL_GPUTransferBuffer *upload_transfer;
+    // Size of upload_transfer, in bytes.
+    u32 upload_capacity;
     // The debug overlay's geometry.
     Debug debug;
     // The heads-up display's labels.
@@ -181,7 +189,10 @@ typedef struct Render
 // Function: render_init
 // Purpose:  Creates the GPU device and every GPU resource: pipelines,
 //           samplers, textures, the mesh of every sector, the actor models
-//           and the text engine. Also builds the debug overlay.
+//           and the text engine. Also builds the debug overlay. Takes one block of
+//           RENDER_MEMORY_BYTES for every staging table, and makes every buffer
+//           refilled during play, with room for the most it will ever hold, so
+//           that drawing a frame creates nothing.
 // Params:   render   - render state to initialise; must be zero-initialised
 //           platform - owner of the window; also locates the asset files
 //           control  - player control; not used yet

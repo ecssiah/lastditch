@@ -16,6 +16,7 @@
 #include "app/data/constants.h"
 #include "app/data/direction.h"
 #include "core/table.h"
+#include "core/log.h"
 
 // ----------------------------------------------------------------------------
 // Reference: VOXEL_VERTEX_TABLE
@@ -46,34 +47,50 @@ static const s32 VOXEL_VERTEX_TABLE[FACE_COUNT_PER_VOXEL][VERTEX_COUNT_PER_FACE]
 // ----------------------------------------------------------------------------
 static const s32 VOXEL_VERTEX_INDEX_TABLE[SECTOR_VERTEX_COUNT_PER_QUAD] = { 0, 1, 2, 0, 2, 3 };
 
-// ----------------------------------------------------------------------------
-// Function: sector_quad_table_reserve
-// Purpose:  Ensures every column of a quad table can hold a given number
-//           of rows.
-// Params:   table        - table to grow
-//           row_required - number of rows that must fit
-// Returns:  nothing
-// Reads:    table.row_capacity
-// Writes:   table: column storage, row_capacity
-// ----------------------------------------------------------------------------
-static void
-sector_quad_table_reserve(SectorQuadTable *table,
-                          const s32 row_required)
+// Documented in src/app/mesh.h.
+void
+sector_quad_table_init(SectorQuadTable *table,
+                       MemoryArena *arena,
+                       const s32 capacity)
 {
-    const s32 capacity = table_grow_capacity(table->row_capacity, row_required);
+    memset(table, 0, sizeof(*table));
 
-    if (capacity == table->row_capacity)
-    {
-        return;
-    }
-
-    table->local_x = (u8 *)column_resize(table->local_x, sizeof(u8), capacity);
-    table->local_y = (u8 *)column_resize(table->local_y, sizeof(u8), capacity);
-    table->local_z = (u8 *)column_resize(table->local_z, sizeof(u8), capacity);
-    table->direction = (u8 *)column_resize(table->direction, sizeof(u8), capacity);
-    table->face_type = (FaceType *)column_resize(table->face_type, sizeof(FaceType), capacity);
+    table->local_x = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->local_y = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->local_z = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->direction = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->face_type = (FaceType *)column_reserve(arena, sizeof(FaceType), capacity);
 
     table->row_capacity = capacity;
+}
+
+// Documented in src/app/mesh.h.
+void
+voxel_vertex_table_init(VoxelVertexTable *table,
+                        MemoryArena *arena,
+                        const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->vertex = (VoxelVertex *)column_reserve(arena, sizeof(VoxelVertex), capacity);
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/mesh.h.
+void
+model_vertex_table_init(ModelVertexTable *table,
+                        MemoryArena *arena,
+                        const s32 capacity,
+                        const s32 source_capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->vertex = (ModelVertex *)column_reserve(arena, sizeof(ModelVertex), capacity);
+    table->row_capacity = capacity;
+    table->source_position = (f32 *)column_reserve(arena, sizeof(f32) * 3, source_capacity);
+    table->source_normal = (f32 *)column_reserve(arena, sizeof(f32) * 3, source_capacity);
+    table->source_uv = (f32 *)column_reserve(arena, sizeof(f32) * 2, source_capacity);
+    table->source_capacity = source_capacity;
 }
 
 // Documented in src/app/mesh.h.
@@ -119,7 +136,7 @@ mesh_build_sector_quads(const World *world,
                     {
                         const s32 row = quad->row_count;
 
-                        sector_quad_table_reserve(quad, row + 1);
+                        table_require_room("sector quad", row + 1, quad->row_capacity);
 
                         quad->local_x[row] = (u8)(x - origin_x);
                         quad->local_y[row] = (u8)(y - origin_y);
@@ -153,7 +170,7 @@ mesh_build_block_quads(const BlockType block_type,
         {
             const s32 row = quad->row_count;
 
-            sector_quad_table_reserve(quad, row + 1);
+            table_require_room("sector quad", row + 1, quad->row_capacity);
 
             quad->local_x[row] = 0;
             quad->local_y[row] = 0;
@@ -312,14 +329,7 @@ void
 mesh_build_sector_vertices(const SectorQuadTable *quad,
                            VoxelVertexTable *vertex)
 {
-    const s32 vertex_count = quad->row_count * SECTOR_VERTEX_COUNT_PER_QUAD;
-    const s32 capacity = table_grow_capacity(vertex->row_capacity, vertex_count);
-
-    if (capacity != vertex->row_capacity)
-    {
-        vertex->vertex = (VoxelVertex *)column_resize(vertex->vertex, sizeof(VoxelVertex), capacity);
-        vertex->row_capacity = capacity;
-    }
+    table_require_room("voxel vertex", quad->row_count * SECTOR_VERTEX_COUNT_PER_QUAD, vertex->row_capacity);
 
     vertex->row_count = 0;
 
@@ -350,35 +360,29 @@ mesh_build_sector_vertices(const SectorQuadTable *quad,
 
 // ----------------------------------------------------------------------------
 // Function: mesh_append_f32
-// Purpose:  Appends values to a growing array of f32 tuples, used while
-//           parsing a model file.
-// Params:   column       - storage of the array; may be reallocated
-//           count        - number of tuples stored; incremented
-//           capacity     - number of tuples the storage can hold; updated
-//           values       - the tuple to append
-//           value_count  - number of f32 values per tuple
+// Purpose:  Appends a tuple to one of the scratch arrays a model file is read
+//           into.
+// Params:   column      - the scratch array
+//           count       - number of tuples stored; incremented
+//           capacity    - number of tuples the array holds
+//           values      - the tuple to append
+//           value_count - number of f32 values per tuple
 // Returns:  nothing
 // Reads:    values
-// Writes:   column, count, capacity
+// Writes:   column, count
 // ----------------------------------------------------------------------------
 static void
-mesh_append_f32(f32 **column,
+mesh_append_f32(f32 *column,
                 s32 *count,
-                s32 *capacity,
+                const s32 capacity,
                 const f32 *values,
                 const s32 value_count)
 {
-    const s32 grown = table_grow_capacity(*capacity, *count + 1);
-
-    if (grown != *capacity)
-    {
-        *column = (f32 *)column_resize(*column, sizeof(f32) * (size_t)value_count, grown);
-        *capacity = grown;
-    }
+    table_require_room("model source", *count + 1, capacity);
 
     for (s32 index = 0; index < value_count; ++index)
     {
-        (*column)[*count * value_count + index] = values[index];
+        column[*count * value_count + index] = values[index];
     }
 
     *count += 1;
@@ -391,15 +395,12 @@ mesh_load_model(const char *path,
 {
     size_t file_size = 0;
     char *file_data = (char *)SDL_LoadFile(path, &file_size);
-    f32 *position_array = NULL;
-    f32 *normal_array = NULL;
-    f32 *uv_array = NULL;
+    f32 *position_array = vertex->source_position;
+    f32 *normal_array = vertex->source_normal;
+    f32 *uv_array = vertex->source_uv;
     s32 position_count = 0;
-    s32 position_capacity = 0;
     s32 normal_count = 0;
-    s32 normal_capacity = 0;
     s32 uv_count = 0;
-    s32 uv_capacity = 0;
 
     vertex->row_count = 0;
 
@@ -427,21 +428,21 @@ mesh_load_model(const char *path,
         {
             if (sscanf(line, "v %f %f %f", &values[0], &values[1], &values[2]) == 3)
             {
-                mesh_append_f32(&position_array, &position_count, &position_capacity, values, 3);
+                mesh_append_f32(position_array, &position_count, vertex->source_capacity, values, 3);
             }
         }
         else if (strncmp(line, "vn ", 3) == 0)
         {
             if (sscanf(line, "vn %f %f %f", &values[0], &values[1], &values[2]) == 3)
             {
-                mesh_append_f32(&normal_array, &normal_count, &normal_capacity, values, 3);
+                mesh_append_f32(normal_array, &normal_count, vertex->source_capacity, values, 3);
             }
         }
         else if (strncmp(line, "vt ", 3) == 0)
         {
             if (sscanf(line, "vt %f %f", &values[0], &values[1]) == 2)
             {
-                mesh_append_f32(&uv_array, &uv_count, &uv_capacity, values, 2);
+                mesh_append_f32(uv_array, &uv_count, vertex->source_capacity, values, 2);
             }
         }
         else if (strncmp(line, "f ", 2) == 0)
@@ -466,13 +467,7 @@ mesh_load_model(const char *path,
 
             if (is_valid)
             {
-                const s32 capacity = table_grow_capacity(vertex->row_capacity, vertex->row_count + 3);
-
-                if (capacity != vertex->row_capacity)
-                {
-                    vertex->vertex = (ModelVertex *)column_resize(vertex->vertex, sizeof(ModelVertex), capacity);
-                    vertex->row_capacity = capacity;
-                }
+                table_require_room("model vertex", vertex->row_count + 3, vertex->row_capacity);
 
                 for (s32 index = 0; index < 3; ++index)
                 {
@@ -497,10 +492,6 @@ mesh_load_model(const char *path,
 
         line = next_line;
     }
-
-    column_free(position_array);
-    column_free(normal_array);
-    column_free(uv_array);
 
     SDL_free(file_data);
 
@@ -545,16 +536,11 @@ mesh_build_voxel_design(const VoxelDesign *design,
 
     for (s32 pass = 0; pass < 2; ++pass)
     {
-        // The first pass counts the faces, so that the column grows once.
-        if (pass == 1)
+        // The first pass counts the faces. A design of more faces than the table
+        // holds is drawn only as far as it fits.
+        if (pass == 1 && face_count * SECTOR_VERTEX_COUNT_PER_QUAD > vertex->row_capacity)
         {
-            const s32 capacity = table_grow_capacity(vertex->row_capacity, face_count * SECTOR_VERTEX_COUNT_PER_QUAD);
-
-            if (capacity != vertex->row_capacity)
-            {
-                vertex->vertex = (ModelVertex *)column_resize(vertex->vertex, sizeof(ModelVertex), capacity);
-                vertex->row_capacity = capacity;
-            }
+            LOG_WARN("A design of %d faces is drawn with only its first %d", (int)face_count, (int)(vertex->row_capacity / SECTOR_VERTEX_COUNT_PER_QUAD));
         }
 
         for (s32 z = VOXEL_DESIGN_MIN_Z; z < VOXEL_DESIGN_MIN_Z + VOXEL_DESIGN_SIZE_Z; ++z)
@@ -580,6 +566,11 @@ mesh_build_voxel_design(const VoxelDesign *design,
                         if (pass == 0)
                         {
                             ++face_count;
+                            continue;
+                        }
+
+                        if (vertex->row_count + SECTOR_VERTEX_COUNT_PER_QUAD > vertex->row_capacity)
+                        {
                             continue;
                         }
 
@@ -659,35 +650,4 @@ mesh_build_voxel_design_texels(const VoxelDesign *design,
         memcpy(&texels[((size_t)MESH_DESIGN_HIGHLIGHT_PLACE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4], highlight[0], 4);
         memcpy(&texels[((size_t)MESH_DESIGN_HIGHLIGHT_ERASE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4], highlight[1], 4);
     }
-}
-
-// Documented in src/app/mesh.h.
-void
-sector_quad_table_free(SectorQuadTable *table)
-{
-    column_free(table->local_x);
-    column_free(table->local_y);
-    column_free(table->local_z);
-    column_free(table->direction);
-    column_free(table->face_type);
-
-    memset(table, 0, sizeof(*table));
-}
-
-// Documented in src/app/mesh.h.
-void
-voxel_vertex_table_free(VoxelVertexTable *table)
-{
-    column_free(table->vertex);
-
-    memset(table, 0, sizeof(*table));
-}
-
-// Documented in src/app/mesh.h.
-void
-model_vertex_table_free(ModelVertexTable *table)
-{
-    column_free(table->vertex);
-
-    memset(table, 0, sizeof(*table));
 }

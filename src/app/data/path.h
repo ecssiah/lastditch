@@ -73,8 +73,8 @@ typedef enum WaypointKind
 // Key:      actor_id
 // Order:    clustered on actor_id, ascending; rows are only ever appended
 // Lifetime: filled by population_init; updated by navigation_request,
-//           navigation_update and navigation_follow; released by
-//           path_table_free
+//           navigation_update and navigation_follow; room set up by path_table_init
+//           from the population's arena, which releases it
 // Notes:    corridor_link_id and corridor_area_id hold
 //           PATH_CORRIDOR_CAPACITY entries per row, and each waypoint* column
 //           PATH_WAYPOINT_CAPACITY entries per row, starting at
@@ -217,23 +217,45 @@ s32 path_table_find_row(const PathTable *table,
                         s32 actor_id);
 
 // ----------------------------------------------------------------------------
-// Function: path_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: path_table_init
+// Purpose:  Sets up an empty path table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void path_table_free(PathTable *table);
+void path_table_init(PathTable *table,
+                     MemoryArena *arena,
+                     s32 capacity);
 
 // ----------------------------------------------------------------------------
-// Function: navigation_search_free
-// Purpose:  Releases the scratch storage of the searches and resets it.
-// Params:   search - scratch storage to release
+// Function: path_table_delete_row
+// Purpose:  Removes one row, the actor's route, keeping the order of the rest.
+// Params:   table - table to edit
+//           row   - row to remove, 0 <= row < row_count
 // Returns:  nothing
-// Reads:    search
-// Writes:   search
+// Reads:    table.row_count
+// Writes:   table: every column, row_count
 // ----------------------------------------------------------------------------
-void navigation_search_free(NavigationSearch *search);
+void path_table_delete_row(PathTable *table,
+                           s32 row);
+
+// ----------------------------------------------------------------------------
+// Function: navigation_search_init
+// Purpose:  Sets up the scratch storage of the searches, with room for searches
+//           over every link the world will ever have, taken from an arena.
+// Params:   search        - scratch storage to set up
+//           arena         - arena of the population
+//           link_capacity - most links the world's link table holds
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   search; arena.used
+// ----------------------------------------------------------------------------
+void navigation_search_init(NavigationSearch *search,
+                            MemoryArena *arena,
+                            s32 link_capacity);
 
 #endif

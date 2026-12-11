@@ -1377,15 +1377,15 @@ world_construct_tower_frame(World *world)
 
     world_set_cube(
         world,
-        WORLD_CENTER_S32 - ROOF_CENTER_PATH_SIZE / 2, TOWER_BORDER + 1, ROOF_Z,
-        ROOF_CENTER_PATH_SIZE, TOWER_SIZE - 2, 1,
+        WORLD_CENTER_S32 - ROOF_PATH_WIDTH / 2, TOWER_BORDER + 1, ROOF_Z,
+        ROOF_PATH_WIDTH, TOWER_SIZE - 2, 1,
         BLOCK_TYPE_SMOOTH1
     );
 
     world_set_cube(
         world,
-        TOWER_BORDER + 1, WORLD_CENTER_S32 - ROOF_CENTER_PATH_SIZE / 2, ROOF_Z,
-        TOWER_SIZE - 2, ROOF_CENTER_PATH_SIZE, 1,
+        TOWER_BORDER + 1, WORLD_CENTER_S32 - ROOF_PATH_WIDTH / 2, ROOF_Z,
+        TOWER_SIZE - 2, ROOF_PATH_WIDTH, 1,
         BLOCK_TYPE_SMOOTH1
     );
 }
@@ -1395,7 +1395,7 @@ world_construct_tower_frame(World *world)
 // Purpose:  Breaks BREACHES_PER_FLOOR gaps through the outer walls of every tower
 //           floor, each in a different side, BREACH_WIDTH cells wide and open from the
 //           floor up to the beam under the floor above, and keeps where each is. They
-//           are where drop ships put scavengers in, so every floor always has some.
+//           are where hoverbikes put raiders in, so every floor always has some.
 // Params:   world - world to edit
 // Returns:  nothing
 // Reads:    nothing
@@ -2101,12 +2101,32 @@ world_calculate_direction_masks(World *world)
 
 // Documented in src/app/world.h.
 void
+world_init_tables(World *world)
+{
+    MemoryArena *memory = &world->memory;
+
+    memory_arena_init(memory, "world", WORLD_MEMORY_BYTES);
+
+    cell_table_init(&world->cell, memory);
+    area_table_init(&world->area, memory, AREA_CAPACITY);
+    link_table_init(&world->link, memory, LINK_CAPACITY);
+    area_floor_index_init(&world->area_floor_index, memory, AREA_CAPACITY);
+    area_link_index_init(&world->area_link_index, memory, AREA_CAPACITY, LINK_CAPACITY);
+    area_change_set_init(&world->area_change_set, memory, AREA_CHANGE_CAPACITY);
+    item_table_init(&world->item, memory, ITEM_CAPACITY);
+    ladder_table_init(&world->ladder, memory, LADDER_CAPACITY);
+}
+
+// Documented in src/app/world.h.
+void
 world_init(World *world)
 {
     random_seed(&world->random, WORLD_SEED);
     clock_init(&world->clock);
 
-    cell_table_init(&world->cell);
+    const MemoryArena *memory = &world->memory;
+
+    world_init_tables(world);
 
     world_construct_tower_frame(world);
     world_construct_breaches(world);
@@ -2145,19 +2165,14 @@ world_init(World *world)
 
     world_calculate_direction_masks(world);
 
-    LOG_INFO("WORLD INIT");
+    LOG_INFO("WORLD INIT: %.1f MB of %.1f MB", (double)memory->used / (1024.0 * 1024.0), (double)memory->capacity / (1024.0 * 1024.0));
 }
 
 // Documented in src/app/world.h.
 void
 world_quit(World *world)
 {
-    cell_table_free(&world->cell);
-    area_table_free(&world->area);
-    link_table_free(&world->link);
-    area_floor_index_free(&world->area_floor_index);
-    area_link_index_free(&world->area_link_index);
-    area_change_set_free(&world->area_change_set);
-    item_table_free(&world->item);
-    ladder_table_free(&world->ladder);
+    memory_arena_quit(&world->memory);
+
+    memset(world, 0, sizeof(*world));
 }

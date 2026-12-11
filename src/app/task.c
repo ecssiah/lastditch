@@ -14,7 +14,7 @@
 #include "app/population.h"
 #include "app/rule.h"
 #include "app/scavenge.h"
-#include "app/scavenger.h"
+#include "app/raider.h"
 #include "app/trade.h"
 #include "app/world.h"
 
@@ -189,12 +189,13 @@ const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
     { "Build slice",      construction_update_build, true },
     { "Engage",           combat_update_engage,   false },
     { "Loot",             combat_update_loot,     false },
-    { "Flee",             combat_update_flee,     true }
+    { "Flee",             combat_update_flee,     true },
+    { "Depart",           raider_update_depart, false }
 };
 
 // ----------------------------------------------------------------------------
 // Function: task_step_agent
-// Purpose:  One simulation step of one agent: with no tasks, a scavenger makes its
+// Purpose:  One simulation step of one agent: with no tasks, a raider makes its
 //           own plan, one that stays put stands idle, and anyone else loots a body
 //           in view or asks its rule; then it works on the current one. The dead do
 //           nothing.
@@ -221,11 +222,11 @@ task_step_agent(World *world,
 
     if (tasks->task_count[row] == 0)
     {
-        // A scavenger answers to no rule. Anyone else first sees to a body in view that
+        // A raider answers to no rule. Anyone else first sees to a body in view that
         // has something for it, then does what its nation's rule asks.
-        if (population->actor.actor_type[actor_row] == ACTOR_TYPE_SCAVENGER)
+        if (population->actor.actor_type[actor_row] == ACTOR_TYPE_RAIDER)
         {
-            scavenger_plan(world, population, row, actor_row);
+            raider_plan(world, population, row, actor_row);
         }
         else if (population->actor.stays_put[actor_row])
         {

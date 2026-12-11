@@ -10,35 +10,22 @@
 #include <assert.h>
 #include <string.h>
 
-// ----------------------------------------------------------------------------
-// Function: area_table_reserve
-// Purpose:  Ensures every column of the area table can hold a given number
-//           of rows.
-// Params:   table        - table to grow
-//           row_required - number of rows that must fit
-// Returns:  nothing
-// Reads:    table.row_capacity
-// Writes:   table: column storage, row_capacity
-// ----------------------------------------------------------------------------
-static void
-area_table_reserve(AreaTable *table,
-                   const s32 row_required)
+// Documented in src/app/data/area.h.
+void
+area_table_init(AreaTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
 {
-    const s32 capacity = table_grow_capacity(table->row_capacity, row_required);
+    memset(table, 0, sizeof(*table));
 
-    if (capacity == table->row_capacity)
-    {
-        return;
-    }
-
-    table->area_id = (s32 *)column_resize(table->area_id, sizeof(s32), capacity);
-    table->area_type = (u8 *)column_resize(table->area_type, sizeof(u8), capacity);
-    table->floor_number = (s32 *)column_resize(table->floor_number, sizeof(s32), capacity);
+    table->area_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->area_type = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->floor_number = (s32 *)column_reserve(arena, sizeof(s32), capacity);
 
     for (s32 axis = 0; axis < AREA_AXIS_COUNT; ++axis)
     {
-        table->bounds_min[axis] = (s32 *)column_resize(table->bounds_min[axis], sizeof(s32), capacity);
-        table->bounds_max[axis] = (s32 *)column_resize(table->bounds_max[axis], sizeof(s32), capacity);
+        table->bounds_min[axis] = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+        table->bounds_max[axis] = (s32 *)column_reserve(arena, sizeof(s32), capacity);
     }
 
     table->row_capacity = capacity;
@@ -56,7 +43,7 @@ area_table_insert(AreaTable *table,
     assert(record->floor_number >= 0 && record->floor_number < FLOOR_COUNT);
     assert(row == row_count || table->area_id[row] != record->area_id);
 
-    area_table_reserve(table, row_count + 1);
+    table_require_room("area", row_count + 1, table->row_capacity);
 
     column_open_row(table->area_id, sizeof(s32), row_count, row);
     column_open_row(table->area_type, sizeof(u8), row_count, row);
@@ -160,52 +147,22 @@ area_table_clear(AreaTable *table)
 
 // Documented in src/app/data/area.h.
 void
-area_table_free(AreaTable *table)
+link_table_init(LinkTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
 {
-    column_free(table->area_id);
-    column_free(table->area_type);
-    column_free(table->floor_number);
-
-    for (s32 axis = 0; axis < AREA_AXIS_COUNT; ++axis)
-    {
-        column_free(table->bounds_min[axis]);
-        column_free(table->bounds_max[axis]);
-    }
-
     memset(table, 0, sizeof(*table));
-}
 
-// ----------------------------------------------------------------------------
-// Function: link_table_reserve
-// Purpose:  Ensures every column of the link table can hold a given number
-//           of rows.
-// Params:   table        - table to grow
-//           row_required - number of rows that must fit
-// Returns:  nothing
-// Reads:    table.row_capacity
-// Writes:   table: column storage, row_capacity
-// ----------------------------------------------------------------------------
-static void
-link_table_reserve(LinkTable *table,
-                   const s32 row_required)
-{
-    const s32 capacity = table_grow_capacity(table->row_capacity, row_required);
-
-    if (capacity == table->row_capacity)
-    {
-        return;
-    }
-
-    table->link_id = (s32 *)column_resize(table->link_id, sizeof(s32), capacity);
-    table->area_1_id = (s32 *)column_resize(table->area_1_id, sizeof(s32), capacity);
-    table->area_2_id = (s32 *)column_resize(table->area_2_id, sizeof(s32), capacity);
-    table->link_type = (u8 *)column_resize(table->link_type, sizeof(u8), capacity);
+    table->link_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->area_1_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->area_2_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->link_type = (u8 *)column_reserve(arena, sizeof(u8), capacity);
     s32 axis;
-    table->axis = (u8 *)column_resize(table->axis, sizeof(u8), capacity);
+    table->axis = (u8 *)column_reserve(arena, sizeof(u8), capacity);
 
     for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)
     {
-        table->position[axis] = (s32 *)column_resize(table->position[axis], sizeof(s32), capacity);
+        table->position[axis] = (s32 *)column_reserve(arena, sizeof(s32), capacity);
     }
 
     table->row_capacity = capacity;
@@ -222,7 +179,7 @@ link_table_insert(LinkTable *table,
     assert(record->link_id >= 0);
     assert(row == row_count || table->link_id[row] != record->link_id);
 
-    link_table_reserve(table, row_count + 1);
+    table_require_room("link", row_count + 1, table->row_capacity);
 
     column_open_row(table->link_id, sizeof(s32), row_count, row);
     column_open_row(table->area_1_id, sizeof(s32), row_count, row);
@@ -309,21 +266,43 @@ link_table_get_record(const LinkTable *table,
 
 // Documented in src/app/data/area.h.
 void
-link_table_free(LinkTable *table)
+area_floor_index_init(AreaFloorIndex *index,
+                      MemoryArena *arena,
+                      const s32 area_capacity)
 {
-    column_free(table->link_id);
-    column_free(table->area_1_id);
-    column_free(table->area_2_id);
-    column_free(table->link_type);
-    s32 axis;
-    column_free(table->axis);
+    memset(index, 0, sizeof(*index));
 
-    for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)
-    {
-        column_free(table->position[axis]);
-    }
+    index->area_row = (s32 *)column_reserve(arena, sizeof(s32), area_capacity);
+    index->row_capacity = area_capacity;
+}
 
-    memset(table, 0, sizeof(*table));
+// Documented in src/app/data/area.h.
+void
+area_link_index_init(AreaLinkIndex *index,
+                     MemoryArena *arena,
+                     const s32 area_capacity,
+                     const s32 link_capacity)
+{
+    memset(index, 0, sizeof(*index));
+
+    index->offset = (s32 *)column_reserve(arena, sizeof(s32), area_capacity + 2);
+    index->offset_capacity = area_capacity + 2;
+    index->link_row = (s32 *)column_reserve(arena, sizeof(s32), 2 * link_capacity);
+    index->row_capacity = 2 * link_capacity;
+}
+
+// Documented in src/app/data/area.h.
+void
+area_change_set_init(AreaChangeSet *change_set,
+                     MemoryArena *arena,
+                     const s32 capacity)
+{
+    memset(change_set, 0, sizeof(*change_set));
+
+    area_table_init(&change_set->insert, arena, capacity);
+
+    change_set->delete_area_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    change_set->delete_capacity = capacity;
 }
 
 // Documented in src/app/data/area.h.
@@ -331,11 +310,7 @@ void
 area_floor_index_build(AreaFloorIndex *index,
                        const AreaTable *table)
 {
-    if (index->row_capacity < table->row_count || index->area_row == NULL)
-    {
-        index->row_capacity = table_grow_capacity(index->row_capacity, table->row_count);
-        index->area_row = (s32 *)column_resize(index->area_row, sizeof(s32), index->row_capacity);
-    }
+    table_require_room("area floor index", table->row_count, index->row_capacity);
 
     s32 floor_number;
     for (floor_number = 0; floor_number <= FLOOR_COUNT; ++floor_number)
@@ -386,15 +361,6 @@ area_floor_index_get_rows(const AreaFloorIndex *index,
 
 // Documented in src/app/data/area.h.
 void
-area_floor_index_free(AreaFloorIndex *index)
-{
-    column_free(index->area_row);
-
-    memset(index, 0, sizeof(*index));
-}
-
-// Documented in src/app/data/area.h.
-void
 area_link_index_build(AreaLinkIndex *index,
                       const AreaTable *area_table,
                       const LinkTable *link_table)
@@ -403,18 +369,10 @@ area_link_index_build(AreaLinkIndex *index,
     const s32 entry_count = 2 * link_table->row_count;
 
     // The build needs one scratch slot beyond the area_count + 1 offsets.
-    if (index->offset_capacity < area_count + 2 || index->offset == NULL)
-    {
-        index->offset_capacity = table_grow_capacity(index->offset_capacity, area_count + 2);
-        index->offset = (s32 *)column_resize(index->offset, sizeof(s32), index->offset_capacity);
-    }
+    table_require_room("area link index offsets", area_count + 2, index->offset_capacity);
+    table_require_room("area link index", entry_count, index->row_capacity);
 
     s32 link_row;
-    if (index->row_capacity < entry_count || index->link_row == NULL)
-    {
-        index->row_capacity = table_grow_capacity(index->row_capacity, entry_count);
-        index->link_row = (s32 *)column_resize(index->link_row, sizeof(s32), index->row_capacity);
-    }
 
     for (s32 area_row = 0; area_row < area_count + 2; ++area_row)
     {
@@ -478,16 +436,6 @@ area_link_index_get_rows(const AreaLinkIndex *index,
 
 // Documented in src/app/data/area.h.
 void
-area_link_index_free(AreaLinkIndex *index)
-{
-    column_free(index->offset);
-    column_free(index->link_row);
-
-    memset(index, 0, sizeof(*index));
-}
-
-// Documented in src/app/data/area.h.
-void
 area_change_set_stage_insert(AreaChangeSet *change_set,
                              const AreaRecord *record)
 {
@@ -499,12 +447,7 @@ void
 area_change_set_stage_delete(AreaChangeSet *change_set,
                              const s32 area_id)
 {
-    if (change_set->delete_count >= change_set->delete_capacity || change_set->delete_area_id == NULL)
-    {
-        change_set->delete_capacity = table_grow_capacity(change_set->delete_capacity, change_set->delete_count + 1);
-        change_set->delete_area_id =
-            (s32 *)column_resize(change_set->delete_area_id, sizeof(s32), change_set->delete_capacity);
-    }
+    table_require_room("area change set", change_set->delete_count + 1, change_set->delete_capacity);
 
     change_set->delete_area_id[change_set->delete_count++] = area_id;
 }
@@ -530,12 +473,3 @@ area_change_set_apply(AreaChangeSet *change_set,
     area_table_clear(&change_set->insert);
 }
 
-// Documented in src/app/data/area.h.
-void
-area_change_set_free(AreaChangeSet *change_set)
-{
-    area_table_free(&change_set->insert);
-    column_free(change_set->delete_area_id);
-
-    memset(change_set, 0, sizeof(*change_set));
-}

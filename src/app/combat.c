@@ -141,16 +141,16 @@ combat_are_enemies(const Population *population,
                    const s32 other)
 {
     const ActorTable *actor = &population->actor;
-    const int is_scavenger = actor->actor_type[row] == ACTOR_TYPE_SCAVENGER;
-    const int other_is_scavenger = actor->actor_type[other] == ACTOR_TYPE_SCAVENGER;
+    const int is_raider = actor->actor_type[row] == ACTOR_TYPE_RAIDER;
+    const int other_is_raider = actor->actor_type[other] == ACTOR_TYPE_RAIDER;
 
     if (row == other || actor->condition[row] != ACTOR_CONDITION_ALIVE || actor->condition[other] != ACTOR_CONDITION_ALIVE)
     {
         return false;
     }
 
-    return (is_scavenger && actor->actor_type[other] == ACTOR_TYPE_AGENT) ||
-        (other_is_scavenger && actor->actor_type[row] == ACTOR_TYPE_AGENT);
+    return (is_raider && actor->actor_type[other] == ACTOR_TYPE_AGENT) ||
+        (other_is_raider && actor->actor_type[row] == ACTOR_TYPE_AGENT);
 }
 
 // Documented in src/app/combat.h.
@@ -381,7 +381,7 @@ combat_fire(Population *population,
 // Function: combat_update_fighter
 // Purpose:  One step of one armed fighter: it keeps its enemy while it can shoot at
 //           it, or looks out for a new one every COMBAT_SCAN_STEPS, and fires when
-//           its firearm is ready. A scavenger that finds a new enemy stops what it
+//           its firearm is ready. A raider that finds a new enemy stops what it
 //           is doing, so that it goes after it.
 // Params:   world      - the world to look through
 //           population - population database
@@ -406,14 +406,14 @@ combat_update_fighter(const World *world,
         --actor->fire_cooldown[row];
     }
 
-    // A scavenger chasing its enemy keeps it while it follows; anyone else only while
+    // A raider chasing its enemy keeps it while it follows; anyone else only while
     // it can still shoot at it.
     if (target != TABLE_ROW_NONE && !combat_are_enemies(population, row, target))
     {
         target = TABLE_ROW_NONE;
     }
 
-    if (target != TABLE_ROW_NONE && actor->actor_type[row] != ACTOR_TYPE_SCAVENGER && !combat_can_shoot_at(world, population, row, target))
+    if (target != TABLE_ROW_NONE && actor->actor_type[row] != ACTOR_TYPE_RAIDER && !combat_can_shoot_at(world, population, row, target))
     {
         target = TABLE_ROW_NONE;
     }
@@ -425,9 +425,9 @@ combat_update_fighter(const World *world,
 
     actor->target_id[row] = target == TABLE_ROW_NONE ? TABLE_KEY_NONE : actor->actor_id[target];
 
-    // A scavenger with an enemy, found or shot at by it, drops whatever else it was at,
+    // A raider with an enemy, found or shot at by it, drops whatever else it was at,
     // and its plan goes after the enemy.
-    if (target != TABLE_ROW_NONE && actor->actor_type[row] == ACTOR_TYPE_SCAVENGER)
+    if (target != TABLE_ROW_NONE && actor->actor_type[row] == ACTOR_TYPE_RAIDER)
     {
         TaskTable *tasks = &population->tasks;
         const s32 task_row = task_table_find_row(tasks, actor->actor_id[row]);

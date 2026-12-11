@@ -64,27 +64,53 @@ task_table_copy(TaskTable *table,
 }
 
 // Documented in src/app/data/task.h.
+void
+task_table_delete_row(TaskTable *table,
+                      const s32 row)
+{
+    assert(row >= 0 && row < table->row_count);
+    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
+    column_close_row(table->task_count, sizeof(s32), table->row_count, row);
+    column_close_row(table->type, sizeof(u8) * TASK_CAPACITY, table->row_count, row);
+    column_close_row(table->phase, sizeof(u8) * TASK_CAPACITY, table->row_count, row);
+    column_close_row(table->x, sizeof(s32) * TASK_CAPACITY, table->row_count, row);
+    column_close_row(table->y, sizeof(s32) * TASK_CAPACITY, table->row_count, row);
+    column_close_row(table->floor_number, sizeof(s32) * TASK_CAPACITY, table->row_count, row);
+    column_close_row(table->counter, sizeof(s32) * TASK_CAPACITY, table->row_count, row);
+
+    table->row_count -= 1;
+}
+
+// Documented in src/app/data/task.h.
+void
+task_table_init(TaskTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->task_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->type = (u8 *)column_reserve(arena, sizeof(u8) * TASK_CAPACITY, capacity);
+    table->phase = (u8 *)column_reserve(arena, sizeof(u8) * TASK_CAPACITY, capacity);
+    table->x = (s32 *)column_reserve(arena, sizeof(s32) * TASK_CAPACITY, capacity);
+    table->y = (s32 *)column_reserve(arena, sizeof(s32) * TASK_CAPACITY, capacity);
+    table->floor_number = (s32 *)column_reserve(arena, sizeof(s32) * TASK_CAPACITY, capacity);
+    table->counter = (s32 *)column_reserve(arena, sizeof(s32) * TASK_CAPACITY, capacity);
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/data/task.h.
 s32
 task_table_insert(TaskTable *table,
                   const s32 actor_id)
 {
     const s32 row = table->row_count;
-    const s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
 
     assert(row == 0 || table->actor_id[row - 1] < actor_id);
 
-    if (capacity != table->row_capacity)
-    {
-        table->actor_id = (s32 *)column_resize(table->actor_id, sizeof(s32), capacity);
-        table->task_count = (s32 *)column_resize(table->task_count, sizeof(s32), capacity);
-        table->type = (u8 *)column_resize(table->type, sizeof(u8) * TASK_CAPACITY, capacity);
-        table->phase = (u8 *)column_resize(table->phase, sizeof(u8) * TASK_CAPACITY, capacity);
-        table->x = (s32 *)column_resize(table->x, sizeof(s32) * TASK_CAPACITY, capacity);
-        table->y = (s32 *)column_resize(table->y, sizeof(s32) * TASK_CAPACITY, capacity);
-        table->floor_number = (s32 *)column_resize(table->floor_number, sizeof(s32) * TASK_CAPACITY, capacity);
-        table->counter = (s32 *)column_resize(table->counter, sizeof(s32) * TASK_CAPACITY, capacity);
-        table->row_capacity = capacity;
-    }
+    table_require_room("task", row + 1, table->row_capacity);
 
     table->actor_id[row] = actor_id;
     table->task_count[row] = 0;
@@ -160,18 +186,3 @@ task_table_pop_front(TaskTable *table,
     --table->task_count[row];
 }
 
-// Documented in src/app/data/task.h.
-void
-task_table_free(TaskTable *table)
-{
-    column_free(table->actor_id);
-    column_free(table->task_count);
-    column_free(table->type);
-    column_free(table->phase);
-    column_free(table->x);
-    column_free(table->y);
-    column_free(table->floor_number);
-    column_free(table->counter);
-
-    memset(table, 0, sizeof(*table));
-}

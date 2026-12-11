@@ -9,12 +9,19 @@
 
 #include <string.h>
 
+#if defined(__APPLE__)
+#include <malloc/malloc.h>
+#elif defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 #include "app/action.h"
 #include "app/clock.h"
 #include "app/fast_forward.h"
 #include "app/control.h"
 #include "app/physics.h"
 #include "app/population.h"
+#include "app/rule.h"
 #include "platform/platform.h"
 
 // ----------------------------------------------------------------------------
@@ -28,6 +35,12 @@
 #define TEST_SPAWN_NATION_JUDGE_ROW 33
 // Simulation steps run by the whole-population check: 30 seconds.
 #define TEST_SIMULATION_STEP_COUNT 900
+// Steps of play before the memory test starts counting: a few seconds.
+#define TEST_SIMULATION_MEMORY_WARM_STEPS 300
+// Steps of play the memory test counts through: 5 minutes.
+#define TEST_SIMULATION_MEMORY_STEPS 9000
+// Plating each tribe of the memory test starts with, so that it builds at once.
+#define TEST_SIMULATION_MEMORY_PLATING 100000
 
 // ----------------------------------------------------------------------------
 // Record:  TestSpawnRecord
@@ -246,10 +259,11 @@ test_simulation_physics(void)
 {
     static World world;
 
+    world_quit(&world);
     memset(&world, 0, sizeof(world));
+    world_init_tables(&world);
     ActorTable actor;
-    memset(&actor, 0, sizeof(actor));
-    cell_table_init(&world.cell);
+    actor_table_init(&actor, test_get_arena(), 64);
 
     // A slab whose top surface is at z = 11, a wall at x = 60 and a
     // ceiling whose underside is at z = 15 over part of the slab.
@@ -337,7 +351,6 @@ test_simulation_physics(void)
     TEST_CHECK_F32(actor.velocity[AXIS_X][glider], 0.0f, 0.0f);
     TEST_CHECK(actor.position[AXIS_Z][glider] - 0.90f < 13.0f);
 
-    actor_table_free(&actor);
     world_quit(&world);
 }
 
@@ -364,7 +377,7 @@ test_simulation_ladder(const World *world)
     const f32 base_height = (f32)(world_get_height(0) + 1) + radius_z;
 
     ActorTable actor;
-    memset(&actor, 0, sizeof(actor));
+    actor_table_init(&actor, test_get_arena(), 64);
 
     s32 row = test_simulation_add_actor(&actor, vec3_make(center_x, center_y - 3.0f, roof_height));
 
@@ -486,7 +499,6 @@ test_simulation_ladder(const World *world)
     TEST_CHECK(actor.position[AXIS_Y][row] - 0.30f > (f32)(ELEVATOR_LINK_Y + 1));
     TEST_CHECK(actor.position[AXIS_Z][row] < roof_height - 1.0f);
 
-    actor_table_free(&actor);
 }
 
 // ----------------------------------------------------------------------------
@@ -506,7 +518,9 @@ test_simulation_unsteered(World *world)
     static Action action;
     ActorTable *actor = &population.actor;
 
+    population_quit(&population);
     memset(&population, 0, sizeof(population));
+    population_init_tables(&population);
     random_seed(&population.random, POPULATION_SEED);
 
     s32 bystander = test_simulation_add_actor(actor, vec3_make(100.5f, 100.5f, (f32)ROOF_Z + 1.9f));
@@ -608,11 +622,11 @@ test_simulation_schedule(World *world,
     TEST_CHECK_F32(actor->position[AXIS_Z][judge_row], (f32)ROOF_Z + 1.0f + 0.90f, 0.0f);
     TEST_CHECK_F32(actor->movement_yaw[judge_row], 90.0f, 0.0f);
 
-    // The scavengers came after the spawned population, all of them on the tower's
+    // The raiders came after the spawned population, all of them on the tower's
     // floors below the roof.
     for (s32 row = TEST_SPAWN_COUNT; row < actor->row_count; ++row)
     {
-        TEST_CHECK_S32(actor->actor_type[row], ACTOR_TYPE_SCAVENGER);
+        TEST_CHECK_S32(actor->actor_type[row], ACTOR_TYPE_RAIDER);
         TEST_CHECK(actor->position[AXIS_Z][row] < (f32)ROOF_Z);
     }
 
@@ -1216,6 +1230,93 @@ test_simulation_fast_forward(void)
     world_quit(world);
 }
 
+// ----------------------------------------------------------------------------
+// Function: test_simulation_heap_blocks
+// Purpose:  Counts the blocks of the system's heap in use, where the platform tells.
+// Params:   none
+// Returns:  The number of blocks, or the bytes in use where only that is told; -1
+//           where the platform tells neither.
+// Reads:    the system's allocator
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static s64
+test_simulation_heap_blocks(void)
+{
+#if defined(__APPLE__)
+    malloc_statistics_t statistics;
+
+    malloc_zone_statistics(NULL, &statistics);
+
+    return (s64)statistics.blocks_in_use;
+#elif defined(__GLIBC__)
+    const struct mallinfo2 info = mallinfo2();
+
+    return (s64)info.uordblks;
+#else
+    return -1;
+#endif
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_simulation_memory
+// Purpose:  Tests that the simulation takes all of its memory when it starts and
+//           none while it runs: through minutes of play, with every tribe at work,
+//           the raiders placed and arriving, fights fought and buildings raised,
+//           no arena takes another block and the system's heap holds no more than
+//           it did once play was under way.
+// Params:   none
+// Returns:  nothing
+// Reads:    the code under test
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_simulation_memory(void)
+{
+    static World world;
+    static Population population;
+    static Action action;
+
+    memset(&world, 0, sizeof(world));
+    memset(&population, 0, sizeof(population));
+
+    world_init(&world);
+    population_init(&population);
+    action_init(&action);
+
+    // The tribes build as well as scavenge, so that rooms are carved and areas added.
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        population.nation_plating[nation] = TEST_SIMULATION_MEMORY_PLATING;
+    }
+
+    rule_set_judge_rule(&world, &population, RULE_DEVELOP);
+
+    // The first steps place the raiders and settle the log's buffers.
+    for (s32 step = 0; step < TEST_SIMULATION_MEMORY_WARM_STEPS; ++step)
+    {
+        action_update(&action, &world, &population);
+    }
+
+    const u64 arena_blocks = memory_get_block_count();
+    const s64 heap_blocks = test_simulation_heap_blocks();
+    const s32 structure_count = population.structure.row_count;
+
+    for (s32 step = 0; step < TEST_SIMULATION_MEMORY_STEPS; ++step)
+    {
+        action_update(&action, &world, &population);
+    }
+
+    TEST_CHECK(memory_get_block_count() == arena_blocks);
+    TEST_CHECK(heap_blocks < 0 || test_simulation_heap_blocks() == heap_blocks);
+
+    // There was work for the memory to do.
+    TEST_CHECK(population.structure.row_count > structure_count);
+    TEST_CHECK(population.actor.row_count > TEST_SPAWN_COUNT);
+
+    population_quit(&population);
+    world_quit(&world);
+}
+
 // Documented in tests/test.h.
 void
 test_simulation_run(void)
@@ -1243,4 +1344,6 @@ test_simulation_run(void)
     test_simulation_control(&population);
 
     population_quit(&population);
+
+    test_simulation_memory();
 }

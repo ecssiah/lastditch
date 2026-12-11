@@ -27,9 +27,9 @@ typedef enum ActorType
     ACTOR_TYPE_JUDGE,
     // A member of a nation that acts on its own.
     ACTOR_TYPE_AGENT,
-    // One of the unaffiliated scavengers of the tower's floors, of no nation, who keeps
+    // One of the unaffiliated raiders of the tower's floors, of no nation, who keeps
     // to its floor and fights the tribes' agents it finds there.
-    ACTOR_TYPE_SCAVENGER,
+    ACTOR_TYPE_RAIDER,
     // Number of actor types.
     ACTOR_TYPE_COUNT
 } ActorType;
@@ -120,7 +120,8 @@ typedef struct ActorRecord
 // Key:      actor_id, a surrogate key issued by id_sequence
 // Order:    clustered on actor_id, ascending; rows are only ever appended
 // Lifetime: filled by population_init; updated every simulation step by
-//           the work functions and by control; released by actor_table_free
+//           the work functions and by control; room for ACTOR_CAPACITY rows set
+//           up by actor_table_init, from the population's arena, which releases it
 // ----------------------------------------------------------------------------
 typedef struct ActorTable
 {
@@ -135,7 +136,7 @@ typedef struct ActorTable
     // ActorType of the actor.
     u8 *actor_type;
     // [FK -> NATION_DIRECTION] Nation the actor belongs to, or NATION_TYPE_NONE for a
-    // scavenger.
+    // raider.
     NationType *nation_type;
     // Horizontal speed when moving, in cells per second.
     f32 *move_speed;
@@ -174,10 +175,10 @@ typedef struct ActorTable
     f32 *climb_direction;
     // ActorCondition of the actor. Starts alive.
     u8 *condition;
-    // Level of a scavenger, which grows with the depth of its floor; 0 for everyone
+    // Level of a raider, which grows with the depth of its floor; 0 for everyone
     // else. Starts at 0.
     s32 *level;
-    // Floor a scavenger keeps to; TABLE_ROW_NONE for everyone else. Starts at
+    // Floor a raider keeps to; TABLE_ROW_NONE for everyone else. Starts at
     // TABLE_ROW_NONE.
     s32 *home_floor;
     // [FK -> ActorTable.actor_id] Enemy the actor is fighting, or TABLE_KEY_NONE.
@@ -189,6 +190,9 @@ typedef struct ActorTable
     // command line spawns them: it goes nowhere of its own accord, watches every way
     // for enemies, fights them from where it stands and never flees. Starts at zero.
     u8 *stays_put;
+    // Simulation steps a raider has left on its floor before it goes to a breach
+    // to be taken away; 0 for everyone else. Starts at zero.
+    s32 *stay_steps;
 } ActorTable;
 
 // ----------------------------------------------------------------------------
@@ -241,13 +245,30 @@ Vec3 actor_table_get_rotation_target(const ActorTable *table,
                                      s32 row);
 
 // ----------------------------------------------------------------------------
-// Function: actor_table_free
-// Purpose:  Releases the storage of the table and resets it to empty.
-// Params:   table - table to release
+// Function: actor_table_init
+// Purpose:  Sets up an empty actor table with room for a number of rows, its columns
+//           taken from an arena. The table is released with the arena.
+// Params:   table    - table to set up
+//           arena    - arena of the table's database
+//           capacity - most rows the table will ever hold
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table: every column, row_capacity; arena.used
 // ----------------------------------------------------------------------------
-void actor_table_free(ActorTable *table);
+void actor_table_init(ActorTable *table,
+                      MemoryArena *arena,
+                      s32 capacity);
+
+// ----------------------------------------------------------------------------
+// Function: actor_table_delete_row
+// Purpose:  Removes one row, the actor, keeping the order of the rest.
+// Params:   table - table to edit
+//           row   - row to remove, 0 <= row < row_count
+// Returns:  nothing
+// Reads:    table.row_count
+// Writes:   table: every column, row_count
+// ----------------------------------------------------------------------------
+void actor_table_delete_row(ActorTable *table,
+                            s32 row);
 
 #endif

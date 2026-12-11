@@ -14,6 +14,7 @@
 #include "app/data/render/vertex.h"
 #include "app/skyline.h"
 #include "app/world.h"
+#include "core/memory.h"
 #include "core/types.h"
 
 // ----------------------------------------------------------------------------
@@ -208,35 +209,64 @@ void mesh_build_voxel_design_texels(const VoxelDesign *design,
                                     u8 *texels);
 
 // ----------------------------------------------------------------------------
-// Function: sector_quad_table_free
-// Purpose:  Releases the storage of a quad table and resets it to empty.
-// Params:   table - table to release
-// Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Constants: mesh capacities
+// Purpose:   The room the meshing tables are given when the renderer starts.
 // ----------------------------------------------------------------------------
-void sector_quad_table_free(SectorQuadTable *table);
+// Most visible faces one sector can have: three a cell, which only a checkerboard of
+// blocks reaches, so no sector ever has more.
+#define MESH_SECTOR_QUAD_CAPACITY (SECTOR_VOLUME_IN_CELLS * 3)
+// Most vertices one model or voxel design is drawn with.
+#define MESH_MODEL_VERTEX_CAPACITY 262144
+// Most positions, normals or texture coordinates one model file holds.
+#define MESH_MODEL_SOURCE_CAPACITY 65536
 
 // ----------------------------------------------------------------------------
-// Function: voxel_vertex_table_free
-// Purpose:  Releases the storage of a voxel vertex table and resets it to
-//           empty.
-// Params:   table - table to release
+// Function: sector_quad_table_init
+// Purpose:  Sets up an empty quad table with room for a number of faces, taken
+//           from an arena.
+// Params:   table    - table to set up
+//           arena    - arena to take the columns from
+//           capacity - most faces the table holds
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table; arena.used
 // ----------------------------------------------------------------------------
-void voxel_vertex_table_free(VoxelVertexTable *table);
+void sector_quad_table_init(SectorQuadTable *table,
+                            MemoryArena *arena,
+                            s32 capacity);
 
 // ----------------------------------------------------------------------------
-// Function: model_vertex_table_free
-// Purpose:  Releases the storage of a model vertex table and resets it to
-//           empty.
-// Params:   table - table to release
+// Function: voxel_vertex_table_init
+// Purpose:  Sets up an empty voxel vertex table with room for a number of
+//           vertices, taken from an arena.
+// Params:   table    - table to set up
+//           arena    - arena to take the column from
+//           capacity - most vertices the table holds
 // Returns:  nothing
-// Reads:    table
-// Writes:   table
+// Reads:    nothing
+// Writes:   table; arena.used
 // ----------------------------------------------------------------------------
-void model_vertex_table_free(ModelVertexTable *table);
+void voxel_vertex_table_init(VoxelVertexTable *table,
+                             MemoryArena *arena,
+                             s32 capacity);
+
+// ----------------------------------------------------------------------------
+// Function: model_vertex_table_init
+// Purpose:  Sets up an empty model vertex table with room for a number of
+//           vertices, and the scratch that model files are read into, taken from
+//           an arena.
+// Params:   table           - table to set up
+//           arena           - arena to take the columns from
+//           capacity        - most vertices the table holds
+//           source_capacity - most positions, normals or texture coordinates of
+//                             one model file
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   table; arena.used
+// ----------------------------------------------------------------------------
+void model_vertex_table_init(ModelVertexTable *table,
+                             MemoryArena *arena,
+                             s32 capacity,
+                             s32 source_capacity);
 
 #endif

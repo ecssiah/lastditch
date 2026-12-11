@@ -7,6 +7,8 @@
 
 #include "app/population.h"
 
+#include <string.h>
+
 #include "app/combat.h"
 #include "app/data/design.h"
 #include "app/data/direction.h"
@@ -216,6 +218,56 @@ population_init_specializations(Population *population)
 }
 
 // Documented in src/app/population.h.
+int
+population_has_room_for_actor(const Population *population)
+{
+    return population->actor.row_count < population->actor.row_capacity;
+}
+
+// Documented in src/app/population.h.
+void
+population_remove_actor(Population *population,
+                        const s32 actor_id)
+{
+    const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
+    const s32 task_row = task_table_find_row(&population->tasks, actor_id);
+    const s32 path_row = path_table_find_row(&population->path, actor_id);
+    const s32 inventory_row = inventory_table_find_row(&population->inventory, actor_id);
+    const s32 equipment_row = equipment_table_find_row(&population->equipment, actor_id);
+    const s32 need_row = need_table_find_row(&population->need, actor_id);
+
+    if (task_row != TABLE_ROW_NONE)
+    {
+        task_table_delete_row(&population->tasks, task_row);
+    }
+
+    if (path_row != TABLE_ROW_NONE)
+    {
+        path_table_delete_row(&population->path, path_row);
+    }
+
+    if (inventory_row != TABLE_ROW_NONE)
+    {
+        inventory_table_delete_row(&population->inventory, inventory_row);
+    }
+
+    if (equipment_row != TABLE_ROW_NONE)
+    {
+        equipment_table_delete_row(&population->equipment, equipment_row);
+    }
+
+    if (need_row != TABLE_ROW_NONE)
+    {
+        need_table_delete_row(&population->need, need_row);
+    }
+
+    if (actor_row != TABLE_ROW_NONE)
+    {
+        actor_table_delete_row(&population->actor, actor_row);
+    }
+}
+
+// Documented in src/app/population.h.
 s32
 population_spawn_agent(Population *population,
                        const NationType nation_type,
@@ -303,11 +355,35 @@ population_init_agents(Population *population)
 
 // Documented in src/app/population.h.
 void
+population_init_tables(Population *population)
+{
+    MemoryArena *memory = &population->memory;
+
+    memory_arena_init(memory, "population", POPULATION_MEMORY_BYTES);
+
+    actor_table_init(&population->actor, memory, ACTOR_CAPACITY);
+    task_table_init(&population->tasks, memory, ACTOR_CAPACITY);
+    path_table_init(&population->path, memory, ACTOR_CAPACITY);
+    inventory_table_init(&population->inventory, memory, ACTOR_CAPACITY);
+    equipment_table_init(&population->equipment, memory, ACTOR_CAPACITY);
+    need_table_init(&population->need, memory, ACTOR_CAPACITY);
+    ship_table_init(&population->ship, memory, NATION_TYPE_COUNT);
+    structure_table_init(&population->structure, memory, STRUCTURE_CAPACITY);
+    structure_slice_table_init(&population->structure_slice, memory, STRUCTURE_SLICE_CAPACITY);
+    navigation_search_init(&population->search, memory, LINK_CAPACITY);
+}
+
+// Documented in src/app/population.h.
+void
 population_init(Population *population)
 {
+    MemoryArena *memory = &population->memory;
+
+    population_init_tables(population);
+
     random_seed(&population->random, POPULATION_SEED);
     random_seed(&population->hostile_random, HOSTILE_SEED);
-    population->scavengers_are_enabled = 1;
+    population->raiders_are_enabled = 1;
 
     population->judge_id = TABLE_KEY_NONE;
 
@@ -335,23 +411,16 @@ population_init(Population *population)
         population->nation_corner_post_block[row] = design_get_generation_block(DESIGN_TARGET_CORNER_POST, (NationType)row, 0);
     }
 
-    LOG_INFO("POPULATION INIT");
+    LOG_INFO("POPULATION INIT: %.1f MB of %.1f MB", (double)memory->used / (1024.0 * 1024.0), (double)memory->capacity / (1024.0 * 1024.0));
 }
 
 // Documented in src/app/population.h.
 void
 population_quit(Population *population)
 {
-    actor_table_free(&population->actor);
-    task_table_free(&population->tasks);
-    path_table_free(&population->path);
-    inventory_table_free(&population->inventory);
-    equipment_table_free(&population->equipment);
-    need_table_free(&population->need);
-    ship_table_free(&population->ship);
-    navigation_search_free(&population->search);
-    structure_table_free(&population->structure);
-    structure_slice_table_free(&population->structure_slice);
+    memory_arena_quit(&population->memory);
+
+    memset(population, 0, sizeof(*population));
 
     population->judge_id = TABLE_KEY_NONE;
 }

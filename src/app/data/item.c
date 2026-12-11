@@ -123,26 +123,34 @@ item_get_texture_layer(const Item *item)
 }
 
 // Documented in src/app/data/item.h.
+void
+item_table_init(ItemTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->item_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->item = (Item *)column_reserve(arena, sizeof(Item), capacity);
+
+    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+    {
+        table->position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    }
+
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/data/item.h.
 s32
 item_table_insert(ItemTable *table,
                   const Item item,
                   const Vec3 position)
 {
     const s32 row = table->row_count;
-    const s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
 
-    if (capacity != table->row_capacity)
-    {
-        table->item_id = (s32 *)column_resize(table->item_id, sizeof(s32), capacity);
-        table->item = (Item *)column_resize(table->item, sizeof(Item), capacity);
-
-        for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-        {
-            table->position[axis] = (f32 *)column_resize(table->position[axis], sizeof(f32), capacity);
-        }
-
-        table->row_capacity = capacity;
-    }
+    table_require_room("item", row + 1, table->row_capacity);
 
     table->item_id[row] = sequence_next(&table->id_sequence);
     table->item[row] = item;
@@ -199,17 +207,30 @@ item_table_delete_row(ItemTable *table,
 
 // Documented in src/app/data/item.h.
 void
-item_table_free(ItemTable *table)
+inventory_table_delete_row(InventoryTable *table,
+                           const s32 row)
 {
-    column_free(table->item_id);
-    column_free(table->item);
+    assert(row >= 0 && row < table->row_count);
+    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
+    column_close_row(table->item_count, sizeof(s32), table->row_count, row);
+    column_close_row(table->item, sizeof(Item) * INVENTORY_CAPACITY, table->row_count, row);
 
-    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-    {
-        column_free(table->position[axis]);
-    }
+    table->row_count -= 1;
+}
 
+// Documented in src/app/data/item.h.
+void
+inventory_table_init(InventoryTable *table,
+                     MemoryArena *arena,
+                     const s32 capacity)
+{
     memset(table, 0, sizeof(*table));
+
+    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->item_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->item = (Item *)column_reserve(arena, sizeof(Item) * INVENTORY_CAPACITY, capacity);
+
+    table->row_capacity = capacity;
 }
 
 // Documented in src/app/data/item.h.
@@ -218,17 +239,10 @@ inventory_table_insert(InventoryTable *table,
                        const s32 actor_id)
 {
     const s32 row = table->row_count;
-    const s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
 
     assert(row == 0 || table->actor_id[row - 1] < actor_id);
 
-    if (capacity != table->row_capacity)
-    {
-        table->actor_id = (s32 *)column_resize(table->actor_id, sizeof(s32), capacity);
-        table->item_count = (s32 *)column_resize(table->item_count, sizeof(s32), capacity);
-        table->item = (Item *)column_resize(table->item, sizeof(Item) * INVENTORY_CAPACITY, capacity);
-        table->row_capacity = capacity;
-    }
+    table_require_room("inventory", row + 1, table->row_capacity);
 
     table->actor_id[row] = actor_id;
     table->item_count[row] = 0;
@@ -326,13 +340,30 @@ inventory_table_remove(InventoryTable *table,
 
 // Documented in src/app/data/item.h.
 void
-inventory_table_free(InventoryTable *table)
+equipment_table_delete_row(EquipmentTable *table,
+                           const s32 row)
 {
-    column_free(table->actor_id);
-    column_free(table->item_count);
-    column_free(table->item);
+    assert(row >= 0 && row < table->row_count);
+    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
+    column_close_row(table->is_worn, sizeof(u8) * EQUIPMENT_SLOT_COUNT, table->row_count, row);
+    column_close_row(table->item, sizeof(Item) * EQUIPMENT_SLOT_COUNT, table->row_count, row);
 
+    table->row_count -= 1;
+}
+
+// Documented in src/app/data/item.h.
+void
+equipment_table_init(EquipmentTable *table,
+                     MemoryArena *arena,
+                     const s32 capacity)
+{
     memset(table, 0, sizeof(*table));
+
+    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->is_worn = (u8 *)column_reserve(arena, sizeof(u8) * EQUIPMENT_SLOT_COUNT, capacity);
+    table->item = (Item *)column_reserve(arena, sizeof(Item) * EQUIPMENT_SLOT_COUNT, capacity);
+
+    table->row_capacity = capacity;
 }
 
 // Documented in src/app/data/item.h.
@@ -341,17 +372,10 @@ equipment_table_insert(EquipmentTable *table,
                        const s32 actor_id)
 {
     const s32 row = table->row_count;
-    const s32 capacity = table_grow_capacity(table->row_capacity, row + 1);
 
     assert(row == 0 || table->actor_id[row - 1] < actor_id);
 
-    if (capacity != table->row_capacity)
-    {
-        table->actor_id = (s32 *)column_resize(table->actor_id, sizeof(s32), capacity);
-        table->is_worn = (u8 *)column_resize(table->is_worn, sizeof(u8) * EQUIPMENT_SLOT_COUNT, capacity);
-        table->item = (Item *)column_resize(table->item, sizeof(Item) * EQUIPMENT_SLOT_COUNT, capacity);
-        table->row_capacity = capacity;
-    }
+    table_require_room("equipment", row + 1, table->row_capacity);
 
     table->actor_id[row] = actor_id;
     memset(&table->is_worn[row * EQUIPMENT_SLOT_COUNT], 0, sizeof(u8) * EQUIPMENT_SLOT_COUNT);
@@ -408,13 +432,3 @@ equipment_table_get_worn(const EquipmentTable *table,
     return table->is_worn[entry] ? &table->item[entry] : NULL;
 }
 
-// Documented in src/app/data/item.h.
-void
-equipment_table_free(EquipmentTable *table)
-{
-    column_free(table->actor_id);
-    column_free(table->is_worn);
-    column_free(table->item);
-
-    memset(table, 0, sizeof(*table));
-}

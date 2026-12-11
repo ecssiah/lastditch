@@ -26,14 +26,14 @@
 // ----------------------------------------------------------------------------
 // State:   DynamicGpuBuffer
 // Purpose: A GPU buffer whose contents are replaced every frame, together
-//          with the transfer buffer used to upload them. Both grow when the
-//          data no longer fits.
+//          with the transfer buffer used to upload them. Both are created once,
+//          at render_init, with room for the most the frame can hold.
 // ----------------------------------------------------------------------------
 typedef struct DynamicGpuBuffer
 {
-    // Buffer bound for drawing; NULL until first used.
+    // Buffer bound for drawing.
     SDL_GPUBuffer *buffer;
-    // Staging buffer the data is copied through; NULL until first used.
+    // Staging buffer the data is copied through.
     SDL_GPUTransferBuffer *transfer;
     // Size of both buffers, in bytes.
     size_t capacity;
@@ -49,8 +49,10 @@ typedef struct DynamicGpuBuffer
 // ----------------------------------------------------------------------------
 typedef struct SectorGpuTable
 {
-    // Vertex buffer of the sector; NULL when the sector has no visible faces.
+    // Vertex buffer of the sector; NULL while the sector has never had a visible face.
     SDL_GPUBuffer *buffer[WORLD_AREA_IN_SECTORS];
+    // Size of the buffer, in bytes: room to spare, so that it is rebuilt in place.
+    u32 capacity[WORLD_AREA_IN_SECTORS];
     // Number of vertices in the buffer.
     u32 vertex_count[WORLD_AREA_IN_SECTORS];
 } SectorGpuTable;
@@ -58,9 +60,9 @@ typedef struct SectorGpuTable
 // ----------------------------------------------------------------------------
 // Table:    ModelGpuTable
 // Purpose:  The uploaded actor model of every look: each nation's, then the
-//           scavengers'.
+//           raiders'.
 // Key:      look, implicit: the row number, a NationType or NATION_TYPE_NONE
-// Order:    by nation type, then the scavengers; the table always has
+// Order:    by nation type, then the raiders; the table always has
 //           ACTOR_LOOK_COUNT rows
 // Lifetime: filled by render_init; read every frame; buffers released by
 //           render_quit
@@ -271,6 +273,12 @@ typedef struct ModelContext
     SDL_GPUBuffer *ship_buffer;
     // Number of vertices in the buffer.
     u32 ship_vertex_count;
+    // Texture array with the one layer of the raiders' hoverbike.
+    SDL_GPUTexture *hoverbike_texture;
+    // Vertex buffer of the hoverbike.
+    SDL_GPUBuffer *hoverbike_buffer;
+    // Number of vertices in the buffer.
+    u32 hoverbike_vertex_count;
     // Staging: vertices of the model being loaded.
     ModelVertexTable vertex;
 } ModelContext;
@@ -294,13 +302,16 @@ typedef struct ModelContext
 // Key:      (voxel slot of the target, nation type), implicit
 // Order:    by slot, then nation type; every pair has a row
 // Lifetime: filled when a culture's revision differs from the shown one, by
-//           render_update; buffers released when rebuilt and by render_quit
+//           render_update; each buffer is refilled in place while the design fits
+//           it, and released by render_quit
 // ----------------------------------------------------------------------------
 typedef struct DesignGpuTable
 {
-    // Vertex buffer of the nation's design, or NULL when it has no voxels.
+    // Vertex buffer of the nation's design, or NULL while it has never had voxels.
     SDL_GPUBuffer *buffer[DESIGN_VOXEL_SLOT_COUNT][NATION_TYPE_COUNT];
-    // Number of vertices in the buffer.
+    // Size of the buffer, in bytes.
+    u32 capacity[DESIGN_VOXEL_SLOT_COUNT][NATION_TYPE_COUNT];
+    // Number of vertices in the buffer; 0 when the design has no voxels.
     u32 vertex_count[DESIGN_VOXEL_SLOT_COUNT][NATION_TYPE_COUNT];
 } DesignGpuTable;
 
@@ -323,6 +334,8 @@ typedef struct DesignContext
     s32 revision[DESIGN_TARGET_COUNT][NATION_TYPE_COUNT];
     // Vertex buffer of the editor's copy of a voxel design, or NULL.
     SDL_GPUBuffer *editor_buffer;
+    // Size of the buffer, in bytes.
+    u32 editor_capacity;
     // Number of vertices in the buffer.
     u32 editor_vertex_count;
     // Editor revision the buffer shows.
@@ -352,8 +365,8 @@ typedef struct DesignContext
 // Purpose:  The vertices of this frame's screen panels, six per panel.
 // Key:      row number
 // Order:    the order of the panels, which is their drawing order
-// Lifetime: emptied and refilled every frame; keeps its storage between
-//           frames; released by render_quit
+// Lifetime: storage taken from the renderer's arena by render_init; emptied and
+//           refilled every frame
 // ----------------------------------------------------------------------------
 typedef struct UiVertexTable
 {
