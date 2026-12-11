@@ -157,6 +157,7 @@ structure_slice_table_insert(StructureSliceTable *table,
         table->insignia_block = (BlockType *)column_resize(table->insignia_block, sizeof(BlockType), capacity);
         table->ladder_direction = (u8 *)column_resize(table->ladder_direction, sizeof(u8), capacity);
         table->is_post = (u8 *)column_resize(table->is_post, sizeof(u8), capacity);
+        table->window_part = (u8 *)column_resize(table->window_part, sizeof(u8), capacity);
         table->is_built = (u8 *)column_resize(table->is_built, sizeof(u8), capacity);
         table->row_capacity = capacity;
     }
@@ -175,6 +176,7 @@ structure_slice_table_insert(StructureSliceTable *table,
     table->insignia_block[row] = (BlockType)BLOCK_TYPE_NONE;
     table->ladder_direction[row] = 0;
     table->is_post[row] = 0;
+    table->window_part[row] = (u8)WINDOW_PART_NONE;
     table->is_built[row] = 0;
 
     table->row_count = row + 1;
@@ -200,6 +202,7 @@ structure_slice_table_free(StructureSliceTable *table)
     column_free(table->insignia_block);
     column_free(table->ladder_direction);
     column_free(table->is_post);
+    column_free(table->window_part);
     column_free(table->is_built);
 
     memset(table, 0, sizeof(*table));

@@ -38,6 +38,24 @@ typedef enum SliceKind
 } SliceKind;
 
 // ----------------------------------------------------------------------------
+// Enum:    WindowPart
+// Purpose: Domain of StructureSliceTable.window_part: what a column of wall is to a
+//          window in it.
+// ----------------------------------------------------------------------------
+typedef enum WindowPart
+{
+    // Plain wall, or a door's: no window in it.
+    WINDOW_PART_NONE,
+    // The wall below a window, from the floor up to it.
+    WINDOW_PART_SILL,
+    // The wall above a window, from it up to the floor above.
+    WINDOW_PART_HEAD,
+    // A window of another project filled in, where a room or hallway built against its
+    // wall covers it.
+    WINDOW_PART_INFILL
+} WindowPart;
+
+// ----------------------------------------------------------------------------
 // Enum:    StructureKind
 // Purpose: Domain of StructureTable.kind: what a project builds.
 // ----------------------------------------------------------------------------
@@ -186,6 +204,8 @@ typedef struct StructureSliceTable
     u8 *is_post;
     // [FK -> Direction] Wall of its cell a ladder is mounted on.
     u8 *ladder_direction;
+    // WindowPart of a column of wall.
+    u8 *window_part;
     // Non-zero once every cell of the slice is built.
     u8 *is_built;
 } StructureSliceTable;

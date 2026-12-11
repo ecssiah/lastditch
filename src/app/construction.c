@@ -653,6 +653,37 @@ construction_door_opens_on_floor(const World *world,
 }
 
 // ----------------------------------------------------------------------------
+// Function: construction_cell_is_door
+// Purpose:  Tests whether a cell of wall is one of a layout's doors.
+// Params:   layout - the layout
+//           x      - cell along X
+//           y      - cell along Y
+// Returns:  true when it is.
+// Reads:    layout.door
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+construction_cell_is_door(const PlanLayout *layout,
+                          const s32 x,
+                          const s32 y)
+{
+    for (s32 row = 0; row < layout->door_count; ++row)
+    {
+        const PlanDoor *door = &layout->door[row];
+
+        for (s32 width = 0; width < CONSTRUCTION_DOOR_WIDTH; ++width)
+        {
+            if (door->x + (door->axis == AXIS_X ? width : 0) == x && door->y + (door->axis == AXIS_Y ? width : 0) == y)
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+// ----------------------------------------------------------------------------
 // Function: construction_choose_ladder
 // Purpose:  Places a room's ladder in a corner of its inside, against its west or east
 //           wall, clear of where any of its doors is walked through.
@@ -764,8 +795,9 @@ construction_room_is_clear_above(const Population *population,
 // ----------------------------------------------------------------------------
 // Function: construction_wall_cell_is_plain
 // Purpose:  Tests whether a cell of a finished room's wall is plain wall, from its floor
-//           to the floor above, that a doorway can be cut into: no door is in it and it
-//           shows no insignia.
+//           to the floor above, that a doorway can be cut into: no door is in it, it
+//           shows no insignia, and no window is in it or beside it, so that a doorway
+//           never runs into a window.
 // Params:   population - population database
 //           room       - row of the room
 //           x          - cell along X
@@ -783,6 +815,16 @@ construction_wall_cell_is_plain(const Population *population,
     const StructureTable *table = &population->structure;
     const StructureSliceTable *slice = &population->structure_slice;
     const s32 base_z = world_get_height(table->floor_number[room]);
+
+    for (s32 row = table->first_slice[room]; row < table->first_slice[room] + table->slice_count[room]; ++row)
+    {
+        const s32 distance = s32_max(slice->x[row] - x, x - slice->x[row]) + s32_max(slice->y[row] - y, y - slice->y[row]);
+
+        if (slice->kind[row] == SLICE_KIND_WALL && slice->window_part[row] != WINDOW_PART_NONE && distance <= 1)
+        {
+            return false;
+        }
+    }
 
     for (s32 row = table->first_slice[room]; row < table->first_slice[room] + table->slice_count[room]; ++row)
     {
@@ -973,7 +1015,9 @@ construction_try_new_building(const World *world,
 //           below as a building does. Most often it covers the room below exactly,
 //           and is reached by the ladder that comes up from it. Sometimes it stops
 //           short of one side, leaving a patio along that side with a door out on to
-//           it. Rarely it reaches out past one side, over the air.
+//           it. Rarely it reaches out past one side, over the air. Its own ladder goes
+//           on up from the column the ladder from below comes up in whenever that
+//           column still stands against a west or east wall of it.
 // Params:   world      - the world to read
 //           population - population database
 //           nation     - nation building
@@ -1098,20 +1142,43 @@ construction_try_upper_room(const World *world,
         return false;
     }
 
-    // The new room's own ladder stands in another corner than the one the ladder from
-    // below comes up in.
-    for (s32 turn = 0; turn < PLAN_SIDE_COUNT; ++turn)
-    {
-        construction_choose_ladder(layout, population);
+    // The ladder from below goes on up from the same column whenever it can: when it
+    // comes up inside the new room against the same wall of it, clear of its door, so
+    // that a building's ladders climb one shaft. A room's ladder always stands against
+    // its west or east wall, a cell in, which tells which wall it is mounted on.
+    const u8 landing_direction = (u8)(landing_x == below.min.x + 1 ? DIRECTION_WEST : DIRECTION_EAST);
+    const s32 mount_x = landing_direction == DIRECTION_WEST ? landing_x - 1 : landing_x + 1;
+    const int continues = lands_inside &&
+        mount_x == (landing_direction == DIRECTION_WEST ? b.min.x : b.max.x - 1) &&
+        !construction_cell_is_door(layout, mount_x, landing_y);
 
-        if (layout->ladder_x != landing_x || layout->ladder_y != landing_y)
+    if (continues)
+    {
+        layout->ladder_x = landing_x;
+        layout->ladder_y = landing_y;
+        layout->ladder_direction = landing_direction;
+    }
+    else
+    {
+        // Only when it cannot does the new room's own ladder stand in another corner than
+        // the one the ladder from below comes up in.
+        for (s32 turn = 0; turn < PLAN_SIDE_COUNT; ++turn)
         {
-            break;
+            construction_choose_ladder(layout, population);
+
+            if (layout->ladder_x != landing_x || layout->ladder_y != landing_y)
+            {
+                break;
+            }
+        }
+
+        if (layout->ladder_x == landing_x && layout->ladder_y == landing_y)
+        {
+            return false;
         }
     }
 
-    return (layout->ladder_x != landing_x || layout->ladder_y != landing_y) &&
-        !construction_bounds_are_reserved(nation, b) &&
+    return !construction_bounds_are_reserved(nation, b) &&
         construction_find_structure(population, b, floor, TABLE_ROW_NONE, TABLE_ROW_NONE) == TABLE_ROW_NONE &&
         construction_room_is_clear_above(population, b, floor) &&
         construction_crown_is_clear(population, b, layout->cluster, TABLE_ROW_NONE) &&
@@ -1330,37 +1397,6 @@ construction_add_slice(Population *population,
 }
 
 // ----------------------------------------------------------------------------
-// Function: construction_cell_is_door
-// Purpose:  Tests whether a cell of wall is one of a layout's doors.
-// Params:   layout - the layout
-//           x      - cell along X
-//           y      - cell along Y
-// Returns:  true when it is.
-// Reads:    layout.door
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static int
-construction_cell_is_door(const PlanLayout *layout,
-                          const s32 x,
-                          const s32 y)
-{
-    for (s32 row = 0; row < layout->door_count; ++row)
-    {
-        const PlanDoor *door = &layout->door[row];
-
-        for (s32 width = 0; width < CONSTRUCTION_DOOR_WIDTH; ++width)
-        {
-            if (door->x + (door->axis == AXIS_X ? width : 0) == x && door->y + (door->axis == AXIS_Y ? width : 0) == y)
-            {
-                return true;
-            }
-        }
-    }
-
-    return false;
-}
-
-// ----------------------------------------------------------------------------
 // Function: construction_join_door
 // Purpose:  Joins one of a project's doors into the world: from the project's area to
 //           the area beyond the door.
@@ -1390,12 +1426,185 @@ construction_join_door(World *world,
 }
 
 // ----------------------------------------------------------------------------
+// Function: construction_choose_windows
+// Purpose:  Lays out a window in each side of a room that faces out: two cells of its
+//           wall, a cell of wall kept between them and its corners and its doors, never
+//           in its insignia or in the wall its ladder is mounted on, and with nothing
+//           built or standing beyond them on its floor.
+// Params:   world      - the world to read
+//           population - population database
+//           layout     - the room
+//           insignia_x - cell of wall showing the insignia along X, or TABLE_ROW_NONE
+//           insignia_y - the same along Y
+//           window     - receives the cells of wall the windows are in
+// Returns:  The number of cells of window.
+// Reads:    world.cell.block_type, population.structure
+// Writes:   window, population.random
+// ----------------------------------------------------------------------------
+static s32
+construction_choose_windows(const World *world,
+                            Population *population,
+                            const PlanLayout *layout,
+                            const s32 insignia_x,
+                            const s32 insignia_y,
+                            IVec2 window[PLAN_SIDE_COUNT * CONSTRUCTION_WINDOW_WIDTH])
+{
+    const IBounds2 b = layout->bounds;
+    const s32 floor = layout->floor_number;
+    const s32 gap_z = world_get_height(floor) + 1 + CONSTRUCTION_WINDOW_SILL;
+    const s32 mount_x = layout->ladder_direction == DIRECTION_WEST ? layout->ladder_x - 1 : layout->ladder_x + 1;
+    s32 count = 0;
+
+    for (s32 side = 0; side < PLAN_SIDE_COUNT; ++side)
+    {
+        const int runs_y = side < 2;
+        const s32 wall = side == 0 ? b.max.x - 1 : side == 1 ? b.min.x : side == 2 ? b.max.y - 1 : b.min.y;
+        const s32 outward = side == 0 || side == 2 ? 1 : -1;
+        const s32 low = (runs_y ? b.min.y : b.min.x) + 2;
+        const s32 high = (runs_y ? b.max.y : b.max.x) - 2 - CONSTRUCTION_WINDOW_WIDTH;
+
+        if (high < low)
+        {
+            continue;
+        }
+
+        const s32 first = random_uniform_s32(&population->random, low, high);
+
+        for (s32 turn = 0; turn <= high - low; ++turn)
+        {
+            const s32 along = low + (first - low + turn) % (high - low + 1);
+            int fits = true;
+
+            // The window's own cells, and the cell of wall to either side of it.
+            for (s32 offset = -1; offset <= CONSTRUCTION_WINDOW_WIDTH && fits; ++offset)
+            {
+                const s32 x = runs_y ? wall : along + offset;
+                const s32 y = runs_y ? along + offset : wall;
+                const s32 out_x = x + (runs_y ? outward : 0);
+                const s32 out_y = y + (runs_y ? 0 : outward);
+                const int is_pane = offset >= 0 && offset < CONSTRUCTION_WINDOW_WIDTH;
+
+                fits = !construction_cell_is_door(layout, x, y);
+
+                if (fits && is_pane)
+                {
+                    fits = (x != insignia_x || y != insignia_y) &&
+                        (x != mount_x || y != layout->ladder_y) &&
+                        construction_find_structure(population, ibounds2_make(out_x, out_y, out_x + 1, out_y + 1), floor, TABLE_ROW_NONE, TABLE_ROW_NONE) == TABLE_ROW_NONE;
+                }
+
+                for (s32 z = gap_z; fits && is_pane && z < gap_z + CONSTRUCTION_WINDOW_HEIGHT; ++z)
+                {
+                    fits = !world_is_solid(world, out_x, out_y, z);
+                }
+            }
+
+            if (fits)
+            {
+                for (s32 offset = 0; offset < CONSTRUCTION_WINDOW_WIDTH; ++offset)
+                {
+                    window[count++] = runs_y ? ivec2_make(wall, along + offset) : ivec2_make(along + offset, wall);
+                }
+
+                break;
+            }
+        }
+    }
+
+    return count;
+}
+
+// ----------------------------------------------------------------------------
+// Function: construction_cell_is_window
+// Purpose:  Tests whether a cell of wall is in one of a room's windows.
+// Params:   window - the cells of window
+//           count  - number of cells
+//           x      - cell along X
+//           y      - cell along Y
+// Returns:  true when it is.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+construction_cell_is_window(const IVec2 *window,
+                            const s32 count,
+                            const s32 x,
+                            const s32 y)
+{
+    for (s32 cell = 0; cell < count; ++cell)
+    {
+        if (window[cell].x == x && window[cell].y == y)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// ----------------------------------------------------------------------------
+// Function: construction_fill_covered_windows
+// Purpose:  Fills in the windows of the other projects of a floor that a new project is
+//           built against: where the cell beyond a window lies inside the new project,
+//           so that it would look into its wall, the new project fills the window with
+//           a slice of the other's wall, made ready before its own walls go up.
+// Params:   population - population database
+//           row        - row of the new project
+//           bounds     - the new project, walls included
+//           floor      - floor it is walked on
+// Returns:  nothing
+// Reads:    population.structure, population.structure_slice
+// Writes:   population.structure_slice
+// ----------------------------------------------------------------------------
+static void
+construction_fill_covered_windows(Population *population,
+                                  const s32 row,
+                                  const IBounds2 bounds,
+                                  const s32 floor)
+{
+    const StructureTable *table = &population->structure;
+    StructureSliceTable *slice = &population->structure_slice;
+    const s32 earlier = table->first_slice[row];
+
+    for (s32 other = 0; other < earlier; ++other)
+    {
+        const s32 owner = slice->structure[other];
+
+        if (slice->window_part[other] != WINDOW_PART_SILL || table->floor_number[owner] != floor)
+        {
+            continue;
+        }
+
+        const IBounds2 r = construction_get_bounds(table, owner);
+        const s32 x = slice->x[other];
+        const s32 y = slice->y[other];
+        const s32 out_x = x == r.min.x ? x - 1 : x == r.max.x - 1 ? x + 1 : x;
+        const s32 out_y = y == r.min.y ? y - 1 : y == r.max.y - 1 ? y + 1 : y;
+
+        if (!construction_contains(bounds, out_x, out_y))
+        {
+            continue;
+        }
+
+        const s32 infill = construction_add_slice(
+            population, row, SLICE_KIND_WALL,
+            ivec3_make(x, y, slice->z_min[other] + CONSTRUCTION_WINDOW_SILL),
+            CONSTRUCTION_WINDOW_HEIGHT, floor, PLAN_STAGE_PREPARE, table->wall_block[owner], table->wall_block[owner]
+        );
+
+        slice->window_part[infill] = (u8)WINDOW_PART_INFILL;
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: construction_start
 // Purpose:  Starts a project from its layout: stores it, and adds its slices stage by
 //           stage. A room gets the doorway into its parent cut and the floor it reaches
 //           out over laid, then its walls, with its doors, the tribe's corner posts at
-//           its corners and, in the first room of a building and some of the others, the
-//           nation's insignia a cell from a corner, then its ladder, then its roof. A
+//           its corners, a window in each side that faces out and, in the first room of
+//           a building and some of the others, the nation's insignia a cell from a
+//           corner, then its ladder, then its roof. Any window of another project that
+//           the new one is built against is filled in as it is made ready. A
 //           hallway gets its doorways cut, then its floor laid a row at a time out from
 //           the room it starts from, then the walls along both its sides, then a ceiling
 //           over its walkway, leaving a passage two cells wide and as high as a door.
@@ -1483,6 +1692,8 @@ construction_start(World *world,
         );
     }
 
+    construction_fill_covered_windows(population, row, b, floor);
+
     // A hallway's floor goes out from the room it starts from a row at a time, each row a
     // stage of its own, so that every row is laid by an agent standing on the row before,
     // which can always be walked to.
@@ -1490,12 +1701,13 @@ construction_start(World *world,
     const s32 length = layout->kind == STRUCTURE_KIND_HALLWAY ? (layout->axis == AXIS_X ? size.x : size.y) : 0;
     const s32 walls_stage = layout->kind == STRUCTURE_KIND_HALLWAY ? PLAN_STAGE_WALLS + length : PLAN_STAGE_WALLS;
 
-    // Floor is laid wherever the project reaches out over nothing.
+    // Floor is laid wherever the project reaches out over nothing, except where a ladder
+    // from the floor below comes up: that hole is the way up, and is left open.
     for (s32 y = b.min.y; y < b.max.y && floor > ROOF_FLOOR_NUMBER; ++y)
     {
         for (s32 x = b.min.x; x < b.max.x; ++x)
         {
-            if (!world_is_solid(world, x, y, base_z))
+            if (!world_is_solid(world, x, y, base_z) && !construction_cell_is_landing(world, x, y, floor))
             {
                 const s32 along = layout->axis == AXIS_X ? x - b.min.x : y - b.min.y;
                 const s32 distance = layout->starts_at_min ? along : length - 1 - along;
@@ -1575,12 +1787,34 @@ construction_start(World *world,
         }
     }
 
+    IVec2 window[PLAN_SIDE_COUNT * CONSTRUCTION_WINDOW_WIDTH];
+    const s32 window_count = construction_choose_windows(world, population, layout, insignia_x, insignia_y, window);
+
     for (s32 y = b.min.y; y < b.max.y; ++y)
     {
         for (s32 x = b.min.x; x < b.max.x; ++x)
         {
             if (x != b.min.x && x != b.max.x - 1 && y != b.min.y && y != b.max.y - 1)
             {
+                continue;
+            }
+
+            // A column of wall with a window in it is its sill and its head, the window
+            // left open between them.
+            if (construction_cell_is_window(window, window_count, x, y))
+            {
+                const s32 sill = construction_add_slice(
+                    population, row, SLICE_KIND_WALL, ivec3_make(x, y, base_z + 1),
+                    CONSTRUCTION_WINDOW_SILL, floor, PLAN_STAGE_WALLS, base_block, wall_block
+                );
+                const s32 head = construction_add_slice(
+                    population, row, SLICE_KIND_WALL, ivec3_make(x, y, base_z + 1 + CONSTRUCTION_WINDOW_SILL + CONSTRUCTION_WINDOW_HEIGHT),
+                    FLOOR_HEIGHT - CONSTRUCTION_WINDOW_SILL - CONSTRUCTION_WINDOW_HEIGHT, floor, PLAN_STAGE_WALLS, wall_block, wall_block
+                );
+
+                slice->window_part[sill] = (u8)WINDOW_PART_SILL;
+                slice->window_part[head] = (u8)WINDOW_PART_HEAD;
+
                 continue;
             }
 

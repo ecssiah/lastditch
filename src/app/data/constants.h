@@ -429,6 +429,12 @@
 #define CONSTRUCTION_INSIGNIA_LAYER 2
 // Chance, in percent, that a room after the first of its building shows the insignia.
 #define CONSTRUCTION_INSIGNIA_PERCENT 50
+// Width of a window in a room's outer wall.
+#define CONSTRUCTION_WINDOW_WIDTH 2
+// Height of a window.
+#define CONSTRUCTION_WINDOW_HEIGHT 2
+// Cells of wall below a window, between it and the floor.
+#define CONSTRUCTION_WINDOW_SILL 1
 
 // ----------------------------------------------------------------------------
 // Constants: judges
