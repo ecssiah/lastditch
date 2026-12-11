@@ -29,9 +29,9 @@
 // Rows of the link table.
 #define TEST_WORLD_LINK_COUNT 6557
 // FNV-1a hash of cell.block_type.
-#define TEST_WORLD_BLOCK_HASH 0x34C59D9B1A64C1BAULL
+#define TEST_WORLD_BLOCK_HASH 0x65585877AE980374ULL
 // FNV-1a hash of cell.direction_mask.
-#define TEST_WORLD_MASK_HASH 0xB0DDC83B3F49571FULL
+#define TEST_WORLD_MASK_HASH 0x30A37AB29F565364ULL
 
 // ----------------------------------------------------------------------------
 // Function: test_world_coordinates

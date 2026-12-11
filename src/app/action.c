@@ -9,10 +9,12 @@
 
 #include <assert.h>
 
+#include "app/combat.h"
 #include "app/judge.h"
 #include "app/navigation.h"
 #include "app/need.h"
 #include "app/physics.h"
+#include "app/scavenger.h"
 #include "app/task.h"
 #include "app/trade.h"
 #include "core/geometry.h"
@@ -24,12 +26,14 @@ const WorkRecord WORK_TABLE[WORK_COUNT] =
     { 1, 0, work_clock },
     { 1, 0, work_messages },
     { 1, 0, work_ships },
+    { 1, 0, work_scavengers },
     { 1, 0, work_needs },
     { 1, 0, work_tasks },
     { 1, 0, work_navigate },
     { 1, 0, work_follow },
     { 1, 0, work_orient },
-    { 1, 0, work_move }
+    { 1, 0, work_move },
+    { 1, 0, work_combat }
 };
 
 // Documented in src/app/action.h.
@@ -68,6 +72,14 @@ work_ships(World *world,
     (void)world;
 
     trade_update_ships(population);
+}
+
+// Documented in src/app/action.h.
+void
+work_scavengers(World *world,
+                Population *population)
+{
+    scavenger_update(world, population);
 }
 
 // Documented in src/app/action.h.
@@ -163,6 +175,14 @@ work_move(World *world,
             physics_update_actor(world, actor, row);
         }
     }
+}
+
+// Documented in src/app/action.h.
+void
+work_combat(World *world,
+            Population *population)
+{
+    combat_update(world, population);
 }
 
 // Documented in src/app/action.h.

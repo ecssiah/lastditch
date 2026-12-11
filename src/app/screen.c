@@ -89,6 +89,23 @@
 #define SCREEN_DEBUG_WIDTH_MIN 420.0f
 
 // ----------------------------------------------------------------------------
+// Constants: crosshair
+// Purpose:   The size of the crosshair at the middle of the screen, in screen
+//            pixels: four short arms about an open center, each on a slightly
+//            larger, darker backing so that it shows against sky and wall alike.
+//            SCREEN_CROSSHAIR_PANEL_COUNT, in src/app/screen.h, is how many panels
+//            it takes.
+// ----------------------------------------------------------------------------
+// Length of each arm.
+#define SCREEN_CROSSHAIR_ARM 6.0f
+// Gap between the middle of the screen and the start of each arm.
+#define SCREEN_CROSSHAIR_GAP 3.0f
+// Thickness of each arm.
+#define SCREEN_CROSSHAIR_THICKNESS 2.0f
+// How far the backing reaches past an arm on every side.
+#define SCREEN_CROSSHAIR_OUTLINE 1.0f
+
+// ----------------------------------------------------------------------------
 // Reference: menu colors
 // Purpose:   Colors of the primary menu's panels.
 // Key:       name
@@ -97,12 +114,18 @@
 // ----------------------------------------------------------------------------
 static const Color SCREEN_COLOR_MENU_FRAME = { 0.03f, 0.04f, 0.05f, 0.96f };
 static const Color SCREEN_COLOR_MENU_TAB = { 0.11f, 0.13f, 0.16f, 1.0f };
+// A tab other than the current page's, under the pointer.
+static const Color SCREEN_COLOR_MENU_TAB_HOVER = { 0.15f, 0.18f, 0.22f, 1.0f };
 static const Color SCREEN_COLOR_MENU_PAGE = { 0.20f, 0.24f, 0.29f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON = { 0.30f, 0.36f, 0.43f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON_HOVER = { 0.40f, 0.48f, 0.57f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON_PRESSED = { 0.14f, 0.17f, 0.21f, 1.0f };
 // The ring around the swatch of the color in hand, and the edge of the canvas.
 static const Color SCREEN_COLOR_EDITOR_HIGHLIGHT = { 0.92f, 0.90f, 0.84f, 1.0f };
+// The arms of the crosshair, light and half seen through.
+static const Color SCREEN_COLOR_CROSSHAIR = { 0.92f, 0.90f, 0.84f, 0.60f };
+// The backing of the crosshair's arms.
+static const Color SCREEN_COLOR_CROSSHAIR_OUTLINE = { 0.03f, 0.04f, 0.05f, 0.30f };
 
 // ----------------------------------------------------------------------------
 // Constants: design text
@@ -430,8 +453,9 @@ screen_draw_text_panel(Screen *screen,
 
 // ----------------------------------------------------------------------------
 // Function: screen_draw_judge_page
-// Purpose:  Adds what the player's judge wears, slot by slot, and what it carries,
-//           entry by entry, showing the empty ones.
+// Purpose:  Adds what the player's judge wears, slot by slot, its shield with the
+//           charge it has left, and what it carries, entry by entry, showing the
+//           empty ones.
 // Params:   screen     - screen state
 //           layout     - where the page lies
 //           population - source of the judge's equipment and inventory
@@ -462,7 +486,15 @@ screen_draw_judge_page(Screen *screen,
     {
         const Item *worn = equipment_table_get_worn(equipment, equipment_row, (EquipmentSlot)index);
 
-        SDL_snprintf(text, sizeof(text), "%s: %s", EQUIPMENT_SLOT_NAME[index], worn != NULL ? worn->name : "Empty");
+        // A shield shows the charge it has left, as its wearer can feel.
+        if (worn != NULL && worn->type == ITEM_TYPE_SHIELD)
+        {
+            SDL_snprintf(text, sizeof(text), "%s: %s (%i%%)", EQUIPMENT_SLOT_NAME[index], worn->name, (int)(worn->amount * 100.0f + 0.5f));
+        }
+        else
+        {
+            SDL_snprintf(text, sizeof(text), "%s: %s", EQUIPMENT_SLOT_NAME[index], worn != NULL ? worn->name : "Empty");
+        }
 
         screen_draw_text(screen, text, x + SCREEN_MENU_JUDGE_INDENT, y);
         y += SCREEN_MENU_JUDGE_LINE;
@@ -707,7 +739,6 @@ screen_draw_menu(Screen *screen,
                  const f32 height)
 {
     const MenuLayout layout = menu_get_layout(width, height);
-    const f32 tab_width = layout.tabs.width / (f32)MENU_PAGE_COUNT;
 
     screen_draw_panel(screen, layout.frame.x, layout.frame.y, layout.frame.width, layout.frame.height, SCREEN_COLOR_MENU_FRAME);
     s32 page;
@@ -715,16 +746,18 @@ screen_draw_menu(Screen *screen,
 
     for (page = 0; page < MENU_PAGE_COUNT; ++page)
     {
-        const f32 tab_x = layout.tabs.x + (f32)page * tab_width;
+        const MenuRect tab = menu_get_tab_rect(page, width, height);
+        const f32 tab_x = tab.x;
         const int is_current = page == (s32)menu->page;
+        const int is_hover = page == menu->hover_tab;
 
         screen_draw_panel(
             screen,
             tab_x + SCREEN_MENU_TAB_GAP,
-            layout.tabs.y,
-            tab_width - 2.0f * SCREEN_MENU_TAB_GAP,
-            layout.tabs.height - (is_current ? 0.0f : SCREEN_MENU_TAB_GAP),
-            is_current ? SCREEN_COLOR_MENU_PAGE : SCREEN_COLOR_MENU_TAB
+            tab.y,
+            tab.width - 2.0f * SCREEN_MENU_TAB_GAP,
+            tab.height - (is_current ? 0.0f : SCREEN_MENU_TAB_GAP),
+            is_current ? SCREEN_COLOR_MENU_PAGE : (is_hover ? SCREEN_COLOR_MENU_TAB_HOVER : SCREEN_COLOR_MENU_TAB)
         );
 
         screen_draw_text(screen, MENU_PAGE_TABLE[page].tab_text, tab_x + SCREEN_MENU_PADDING, layout.tabs.y + SCREEN_MENU_TEXT_INSET);
@@ -1189,6 +1222,51 @@ screen_update_fast_forward(Screen *screen,
     }
 }
 
+// ----------------------------------------------------------------------------
+// Function: screen_draw_crosshair
+// Purpose:  Adds the crosshair at the middle of the screen, where the camera looks:
+//           what the player's judge talks to and what the debug command line
+//           spawns are both found along that line. It is snapped to whole pixels
+//           so that it stays sharp.
+// Params:   screen - screen state
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    the crosshair constants
+// Writes:   screen.panel
+// ----------------------------------------------------------------------------
+static void
+screen_draw_crosshair(Screen *screen,
+                      const f32 width,
+                      const f32 height)
+{
+    const f32 center_x = f32_floor(width / 2.0f);
+    const f32 center_y = f32_floor(height / 2.0f);
+    const f32 half = SCREEN_CROSSHAIR_THICKNESS / 2.0f;
+    const f32 reach = SCREEN_CROSSHAIR_GAP + SCREEN_CROSSHAIR_ARM;
+
+    // Left, right, up and down: the near end of each arm, as offsets from the middle.
+    const f32 arm_x[4] = { -reach, SCREEN_CROSSHAIR_GAP, -half, -half };
+    const f32 arm_y[4] = { -half, -half, -reach, SCREEN_CROSSHAIR_GAP };
+    const f32 arm_width[4] = { SCREEN_CROSSHAIR_ARM, SCREEN_CROSSHAIR_ARM, SCREEN_CROSSHAIR_THICKNESS, SCREEN_CROSSHAIR_THICKNESS };
+    const f32 arm_height[4] = { SCREEN_CROSSHAIR_THICKNESS, SCREEN_CROSSHAIR_THICKNESS, SCREEN_CROSSHAIR_ARM, SCREEN_CROSSHAIR_ARM };
+
+    for (s32 pass = 0; pass < 2; ++pass)
+    {
+        const f32 outline = pass == 0 ? SCREEN_CROSSHAIR_OUTLINE : 0.0f;
+
+        for (s32 arm = 0; arm < 4; ++arm)
+        {
+            screen_draw_panel(
+                screen,
+                center_x + arm_x[arm] - outline, center_y + arm_y[arm] - outline,
+                arm_width[arm] + 2.0f * outline, arm_height[arm] + 2.0f * outline,
+                pass == 0 ? SCREEN_COLOR_CROSSHAIR_OUTLINE : SCREEN_COLOR_CROSSHAIR
+            );
+        }
+    }
+}
+
 // Documented in src/app/screen.h.
 void
 screen_update(Screen *screen,
@@ -1236,4 +1314,10 @@ screen_update(Screen *screen,
         screen, &population->message, width,
         is_editing ? editor_get_layout(width, height).footer.y : height
     );
+
+    // In play the crosshair goes over everything else, and is the last of the panels.
+    if (!is_editing && !menu->is_open)
+    {
+        screen_draw_crosshair(screen, width, height);
+    }
 }

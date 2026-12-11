@@ -219,6 +219,9 @@ typedef struct Menu
     s32 hover_button;
     // [FK -> MENU_BUTTON_TABLE row] Button the held mouse press began on, or TABLE_ROW_NONE.
     s32 pressed_button;
+    // [FK -> MENU_PAGE_TABLE row] Page whose tab is under the pointer, or
+    // TABLE_ROW_NONE.
+    s32 hover_tab;
     // What a button asked for this frame, for the application to carry out.
     MenuAction action;
 } Menu;
@@ -260,8 +263,9 @@ void menu_init(Menu *menu);
 // ----------------------------------------------------------------------------
 // Function: menu_update
 // Purpose:  Runs one frame of the menu: BUTTON_TYPE_TAB opens or closes it and,
-//           while it is open, a page's button selects that page and the mouse
-//           works the buttons of the page. A button fires when the mouse is
+//           while it is open, a page's key or a click on its tab selects that
+//           page and the mouse works the buttons of the page. A tab is selected
+//           as soon as it is pressed. A button fires when the mouse is
 //           released over the button the press began on, so a press can be
 //           abandoned by moving off it.
 // Params:   menu     - menu state
@@ -284,6 +288,21 @@ void menu_update(Menu *menu,
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 MenuLayout menu_get_layout(f32 width,
+                           f32 height);
+
+// ----------------------------------------------------------------------------
+// Function: menu_get_tab_rect
+// Purpose:  Computes where a page's tab lies on a screen: its share of the row of
+//           tabs, the pages' tabs side by side in MENU_PAGE_TABLE order.
+// Params:   page   - row of MENU_PAGE_TABLE
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  The tab's rectangle, the whole of its share of the row.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+MenuRect menu_get_tab_rect(s32 page,
+                           f32 width,
                            f32 height);
 
 // ----------------------------------------------------------------------------

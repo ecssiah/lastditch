@@ -54,6 +54,7 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/data/design.c			\
 	src/app/data/nation.c				\
 	src/app/data/actor.c				\
+	src/app/data/station.c				\
 	src/app/world.c						\
 	src/app/population.c				\
 	src/app/held_block.c				\
@@ -64,6 +65,8 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/construction.c				\
 	src/app/judge.c						\
 	src/app/scavenge.c					\
+	src/app/scavenger.c					\
+	src/app/combat.c					\
 	src/app/task.c						\
 	src/app/physics.c					\
 	src/app/navigation.c				\
@@ -94,6 +97,7 @@ TEST_SOURCES := tests/test_main.c	\
 	tests/test_navigation.c			\
 	tests/test_ruling.c				\
 	tests/test_construction.c		\
+	tests/test_combat.c				\
 	tests/test_presentation.c
 
 COMMON_OBJECTS := $(addprefix $(BUILD_DIR)/obj/,$(SIMULATION_SOURCES:.c=.o))

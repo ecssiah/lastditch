@@ -191,6 +191,18 @@ void test_navigation_run(void);
 void test_construction_run(void);
 
 // ----------------------------------------------------------------------------
+// Function: test_combat_run
+// Purpose:  Tests the fighting in the tower: firearms and shields, the breaches in
+//           the outer walls, the scavengers of each floor and the drop ships that
+//           bring more, fights between them and the tribes' agents, and looting.
+// Params:   none
+// Returns:  nothing
+// Reads:    the code under test
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+void test_combat_run(void);
+
+// ----------------------------------------------------------------------------
 // Function: test_ruling_run
 // Purpose:  Runs the checks of the ruling system: server block values, needs, the
 //           trading ships, the Trade and Rest rules and the judges' minds.

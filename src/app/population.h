@@ -10,6 +10,7 @@
 
 #include "app/data/actor.h"
 #include "app/data/task.h"
+#include "app/data/combat.h"
 #include "app/data/constants.h"
 #include "app/data/construction.h"
 #include "app/data/dialog.h"
@@ -96,6 +97,22 @@ typedef struct Population
     s32 judge_develop_steps[NATION_TYPE_COUNT];
     // What each nation's piles were worth when its current scavenging shift began.
     s32 judge_shift_wealth[NATION_TYPE_COUNT];
+    // Random stream of the scavengers' arrivals and of every shot fired, seeded with
+    // HOSTILE_SEED.
+    Random hostile_random;
+    // The projectiles in flight.
+    ProjectileTable projectile;
+    // The drop ships bringing scavengers in.
+    DropShipTable drop_ship;
+    // Simulation steps the fighting has run, which staggers the fighters' looks around.
+    s32 combat_step;
+    // Simulation steps until the next scavenger is sent for.
+    s32 scavenger_arrival_wait;
+    // Non-zero once the tower's floors have been given their first scavengers.
+    u8 scavengers_are_placed;
+    // Non-zero while scavengers come to the tower at all. Set by population_init; a test
+    // about something else may clear it before the first step.
+    u8 scavengers_are_enabled;
 } Population;
 
 // ----------------------------------------------------------------------------
@@ -114,7 +131,8 @@ extern const ItemType SPECIALIZATION_HAT[SPECIALIZATION_COUNT];
 // Purpose:  Gives an agent a class, or takes its class away, and changes its hat to
 //           match: the hat of its old class comes off, and that of its new one, if
 //           it has one, goes on. Every change of class goes through here, so an
-//           agent always wears the hat of its class.
+//           agent always wears the hat of its class. A new soldier with its hands
+//           free is issued a firearm, and one who leaves the Military hands it back.
 // Params:   population     - population database
 //           actor_row      - row of the agent in the actor table
 //           specialization - its new class, or SPECIALIZATION_NONE
@@ -129,12 +147,32 @@ void population_set_specialization(Population *population,
                                    SpecializationType specialization);
 
 // ----------------------------------------------------------------------------
+// Function: population_spawn_agent
+// Purpose:  Adds an agent of a nation, with no class yet and wearing a personal
+//           shield, and gives it the rows every agent has.
+// Params:   population  - population database
+//           nation_type - nation of the agent
+//           position    - center of its collider, in world space
+//           yaw         - its heading, in degrees
+// Returns:  The row of the agent in the actor table.
+// Reads:    population.actor.id_sequence
+// Writes:   population.actor, population.tasks, population.path,
+//           population.inventory, population.equipment, population.need
+// ----------------------------------------------------------------------------
+s32 population_spawn_agent(Population *population,
+                           NationType nation_type,
+                           Vec3 position,
+                           f32 yaw);
+
+// ----------------------------------------------------------------------------
 // Function: population_init
 // Purpose:  Spawns the initial population: the player's judge, then
 //           INITIAL_POPULATION_SIZE agents around each nation's home, in
-//           NATION_SPAWN_ORDER order, then the other nations' judges. Sets up each
-//           nation's ship, its agents' split, each with the hat of its class, its
-//           store and its lowest floor.
+//           NATION_SPAWN_ORDER order, then the other nations' judges, everyone in a
+//           personal shield. Sets up each nation's ship, its agents' split, each with
+//           the hat of its class and every soldier with a firearm, its store and its
+//           lowest floor. The scavengers come with the first simulation step; see
+//           scavenger_update.
 // Params:   population - population to fill; must be zero-initialised
 // Returns:  nothing
 // Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, NATION_TYPE_NAME,

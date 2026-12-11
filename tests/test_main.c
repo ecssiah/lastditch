@@ -18,7 +18,7 @@
 // Purpose:   Fixed sizes used by the test framework.
 // ----------------------------------------------------------------------------
 // Rows of TEST_SUITE_TABLE.
-#define TEST_SUITE_COUNT 8
+#define TEST_SUITE_COUNT 9
 // Longest asset directory, with terminator.
 #define TEST_PATH_CAPACITY 1024
 
@@ -68,6 +68,7 @@ static const TestSuiteRecord TEST_SUITE_TABLE[TEST_SUITE_COUNT] =
     { "navigation",   test_navigation_run },
     { "ruling",       test_ruling_run },
     { "construction", test_construction_run },
+    { "combat",       test_combat_run },
     { "presentation", test_presentation_run }
 };
 

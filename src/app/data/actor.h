@@ -27,9 +27,24 @@ typedef enum ActorType
     ACTOR_TYPE_JUDGE,
     // A member of a nation that acts on its own.
     ACTOR_TYPE_AGENT,
+    // One of the unaffiliated scavengers of the tower's floors, of no nation, who keeps
+    // to its floor and fights the tribes' agents it finds there.
+    ACTOR_TYPE_SCAVENGER,
     // Number of actor types.
     ACTOR_TYPE_COUNT
 } ActorType;
+
+// ----------------------------------------------------------------------------
+// Enum:    ActorCondition
+// Purpose: Domain of ActorTable.condition: whether an actor lives.
+// ----------------------------------------------------------------------------
+typedef enum ActorCondition
+{
+    // Alive and acting.
+    ACTOR_CONDITION_ALIVE,
+    // Killed. The body stays where it fell, and anyone can take what it has.
+    ACTOR_CONDITION_DEAD
+} ActorCondition;
 
 // ----------------------------------------------------------------------------
 // Enum:    SpecializationType
@@ -117,9 +132,10 @@ typedef struct ActorTable
     Sequence id_sequence;
     // [PK] Key of the actor.
     s32 *actor_id;
-    // ActorType of the actor.x
+    // ActorType of the actor.
     u8 *actor_type;
-    // [FK -> NATION_DIRECTION] Nation the actor belongs to.
+    // [FK -> NATION_DIRECTION] Nation the actor belongs to, or NATION_TYPE_NONE for a
+    // scavenger.
     NationType *nation_type;
     // Horizontal speed when moving, in cells per second.
     f32 *move_speed;
@@ -156,6 +172,23 @@ typedef struct ActorTable
     f32 *strength;
     // Which way the actor climbs a ladder it touches: 1 up, -1 down, 0 holding still. Starts at zero.
     f32 *climb_direction;
+    // ActorCondition of the actor. Starts alive.
+    u8 *condition;
+    // Level of a scavenger, which grows with the depth of its floor; 0 for everyone
+    // else. Starts at 0.
+    s32 *level;
+    // Floor a scavenger keeps to; TABLE_ROW_NONE for everyone else. Starts at
+    // TABLE_ROW_NONE.
+    s32 *home_floor;
+    // [FK -> ActorTable.actor_id] Enemy the actor is fighting, or TABLE_KEY_NONE.
+    // Starts at TABLE_KEY_NONE.
+    s32 *target_id;
+    // Simulation steps until the actor's firearm can fire again. Starts at zero.
+    s32 *fire_cooldown;
+    // Non-zero for an actor that holds its ground where it was put, as the debug
+    // command line spawns them: it goes nowhere of its own accord, watches every way
+    // for enemies, fights them from where it stands and never flees. Starts at zero.
+    u8 *stays_put;
 } ActorTable;
 
 // ----------------------------------------------------------------------------

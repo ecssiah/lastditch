@@ -21,7 +21,7 @@
 // Purpose:   Row count of WORK_TABLE.
 // ----------------------------------------------------------------------------
 // Rows of WORK_TABLE.
-#define WORK_COUNT 10
+#define WORK_COUNT 12
 
 // ----------------------------------------------------------------------------
 // State:   Action
@@ -133,6 +133,19 @@ void work_ships(World *world,
                 Population *population);
 
 // ----------------------------------------------------------------------------
+// Function: work_scavengers
+// Purpose:  Scavenger system. Places the tower's first scavengers, and sends and flies
+//           the drop ships that bring more.
+// Params:   world      - world database, for its floors and breaches
+//           population - population database
+// Returns:  nothing
+// Reads:    see scavenger_update
+// Writes:   see scavenger_update
+// ----------------------------------------------------------------------------
+void work_scavengers(World *world,
+                     Population *population);
+
+// ----------------------------------------------------------------------------
 // Function: work_needs
 // Purpose:  Need system. Advances every agent's food, water and rest.
 // Params:   world      - not used
@@ -209,5 +222,18 @@ void work_orient(World *world,
 // ----------------------------------------------------------------------------
 void work_move(World *world,
                Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: work_combat
+// Purpose:  Combat system. Fighters look out for their enemies and fire, and
+//           projectiles fly and strike, once every actor has moved.
+// Params:   world      - world database to look and shoot through
+//           population - population database
+// Returns:  nothing
+// Reads:    see combat_update
+// Writes:   see combat_update
+// ----------------------------------------------------------------------------
+void work_combat(World *world,
+                 Population *population);
 
 #endif

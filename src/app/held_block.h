@@ -62,7 +62,7 @@ int held_block_place(struct World *world,
 
 // ----------------------------------------------------------------------------
 // Function: held_block_cell_is_occupied
-// Purpose:  Tests whether a block in a cell would overlap any actor's collider.
+// Purpose:  Tests whether a block in a cell would overlap any living actor's collider.
 // Params:   actor - actor table to read
 //           x     - cell along X
 //           y     - cell along Y

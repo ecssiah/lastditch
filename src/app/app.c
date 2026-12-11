@@ -228,6 +228,9 @@ app_update(App *app)
         debug->time_request = -1.0f;
     }
 
+    // Whatever the command line asked to spawn goes where the camera looks.
+    debug_apply_spawn(debug, &app->world, &app->population, app->control.position, quaternion_get_forward(app->control.orientation));
+
     app->menu.action = MENU_ACTION_NONE;
     app->editor.action = EDITOR_ACTION_NONE;
 

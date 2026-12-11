@@ -189,7 +189,7 @@ typedef struct Render
 // Returns:  nothing
 // Reads:    world.cell, world.area, world.link and their indexes; the asset
 //           files; RENDER_PIPELINE_TABLE, RENDER_VERTEX_ATTRIBUTE_TABLE,
-//           FACE_TYPE_NAME, NATION_TEXTURE_NAME, BLOCK_FACE_TYPE
+//           FACE_TYPE_NAME, ACTOR_TEXTURE_NAME, BLOCK_FACE_TYPE
 // Writes:   render
 // ----------------------------------------------------------------------------
 void render_init(Render *render,

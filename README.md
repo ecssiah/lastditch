@@ -23,7 +23,42 @@ a message warns you when yours is close. Every tribe starts with two stacks of s
 blocks on its platform, so it can trade with its first ship.
 
 The Rule page also sets how many of your agents are Military, Religious and Economic.
-Only the Economic role does anything different so far.
+Economic agents deal with the trader, and Military agents carry firearms (see
+[Scavengers](#scavengers)).
+
+## Scavengers
+
+The tower's floors are not empty. Unaffiliated scavengers, after the same server parts
+as the tribes, roam the floors below the roof, each keeping to its own floor, and attack
+any tribe's agent they find there. The deeper the floor, the more scavengers it holds
+and the tougher they are, so the lower floors are the hardest to scavenge:
+
+| Floor | Scavengers | Level |
+| --- | --- | --- |
+| Just below the roof | 1 | 1 |
+| Each floor further down | one more every second floor | one more per floor |
+| The bottom floor | 8 | 16 |
+
+Every floor's outer wall has two breaches, broken through on different sides. Small
+ships bring new scavengers to them, one about every 45 seconds, to fill back up any
+floor that has lost some.
+
+**Fighting.** The fighting is ranged. Fighters carry firearms that fire projectiles, and
+everyone wears a personal shield. Each hit takes some of the shield's charge, and once
+it has none left the next hit kills. A higher level means a firearm that hits harder and
+truer, and a shield that takes more. Every Military agent is issued a firearm and shoots
+at any scavenger it sees within range, wherever it is going. An agent with no firearm
+runs instead: as soon as it sees a scavenger, or is shot, it drops what it is doing and
+heads for the roof, where it rests 20 seconds before going back to work. Every agent and judge wears
+a shield of the tribes' level. Your judge's shows its charge on the Judge page. A
+scavenger goes after the first agent it sees, closes to range and stands and fights.
+
+**Looting.** The dead lie where they fell with everything they had. Any agent, a
+tribe's or a scavenger, takes what it can use from a body it sees: a firearm or shield
+it lacks, or a better one than its own, and whatever the body carried that it has room
+for. Hats and crowns stay with the dead.
+
+For now judges are not fought, and the scavengers do not yet take server blocks away.
 
 ## The temple and the yard
 
@@ -39,8 +74,9 @@ its tribe still lacks and sees to it. The other judges build the same way: whene
 stores are full, and for a set share of their time while they are short.
 
 1. **Plating station.** Agents work two server blocks into a station in the yard.
-2. **Metal plating.** Agents carry server blocks to the station, which gives 32 plating per
-   server component: 96 from the cheapest server block.
+2. **Metal plating.** Agents carry server blocks to the station, which gives 128 plating
+   per server component: 384 from the cheapest server block, about two rooms' worth. The
+   blocks of the two floors just below the roof are enough to raise sizeable buildings.
 3. **Buildings that grow.** A tribe raises its buildings a room or a hallway at a time,
    each built on to what already stands. Nobody plans them: the agent choosing what to
    build next grows its tribe's buildings from the rooms it has in sight, and only looks
@@ -184,10 +220,29 @@ Open `TAGS` with `M-x visit-tags-table`.
 | `Space` | Jump |
 | `Tab` | Open or close the menu; stop a fast forward run |
 | `1` `2` `3` `4` `5` | Menu pages: Judge, Rule, Design, Time, System |
-| Left click | Press a menu button |
+| Left click | Press a menu button, or a tab to go to its page |
 | `F` | Switch between the judge and a free-flying camera |
 | `~` | Show or hide the debug text and lines |
 | `E` / `Q` | Climb up / down a ladder you are touching; fly up / down (free camera) |
+
+## Debug commands
+
+In debug mode (`~`), `Enter` opens the command line. Besides `set <option> 0|1`, `list`
+and `time <share of the day>`, it spawns things where the crosshair at the middle of the
+screen points, so that units can be set against each other without waiting for them to
+meet in play:
+
+| Command | What it puts down |
+| --- | --- |
+| `spawn block <name>` | Any block, by name (`server3`, `metal1`, ...), in the empty cell in front of the block you look at |
+| `spawn station storage\|plating` | A station: the storage block or a plating station |
+| `spawn agent <nation> [military\|religious\|economic] [free]` | An agent of `bear`, `eagle`, `lion` or `wolf`, standing where you look, facing you |
+| `spawn scavenger [level] [free]` | A scavenger of the given level, or of the floor's; it keeps to that floor |
+
+A spawned agent or scavenger holds its ground: it goes nowhere, watches every way, fights
+whatever enemy comes in range from where it stands, and never flees. Add `free` for one
+that goes about its business like any other. A station is only its block for now: what a
+storage block or plating station does is still tied to the one in each nation's yard.
 
 ## Documentation
 

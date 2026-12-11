@@ -26,6 +26,9 @@
 #define SCREEN_LABEL_CAPACITY 56
 // Longest label text, with terminator.
 #define SCREEN_LABEL_TEXT_CAPACITY 96
+// Panels the crosshair takes: a backing and an arm for each of its four arms. In play
+// they are the last panels of the frame.
+#define SCREEN_CROSSHAIR_PANEL_COUNT 8
 // Most panels on screen at once: the design editor has one for each swatch and for
 // each band of its color picker.
 #define SCREEN_PANEL_CAPACITY 96

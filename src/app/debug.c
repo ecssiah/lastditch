@@ -11,13 +11,16 @@
 #include <SDL3/SDL_stdinc.h>
 
 #include "app/data/constants.h"
+#include "app/data/station.h"
+#include "app/held_block.h"
+#include "app/scavenger.h"
 #include "core/table.h"
 
 // ----------------------------------------------------------------------------
 // Constants: debug command words
 // Purpose:   Most words a command is split into.
 // ----------------------------------------------------------------------------
-#define DEBUG_COMMAND_WORD_MAX 4
+#define DEBUG_COMMAND_WORD_MAX 6
 
 const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
 {
@@ -137,6 +140,7 @@ debug_init(Debug *debug,
     debug->command[0] = '\0';
     debug->reply[0] = '\0';
     debug->time_request = -1.0f;
+    debug->spawn_request.kind = (u8)DEBUG_SPAWN_KIND_NONE;
 
     for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
     {
@@ -339,6 +343,241 @@ debug_find_option(const char *name)
     return DEBUG_OPTION_COUNT;
 }
 
+// ----------------------------------------------------------------------------
+// Function: debug_parse_spawn
+// Purpose:  Reads a "spawn" command into debug.spawn_request, or says in
+//           debug.reply how it is used.
+// Params:   debug      - debug state
+//           word       - the words of the command, "spawn" first
+//           word_count - number of words
+// Returns:  nothing
+// Reads:    BLOCK_TYPE_NAME, STATION_TABLE, NATION_TYPE_NAME, SPECIALIZATION_NAME
+// Writes:   debug.spawn_request, debug.reply
+// ----------------------------------------------------------------------------
+static void
+debug_parse_spawn(Debug *debug,
+                  char *word[DEBUG_COMMAND_WORD_MAX],
+                  const s32 word_count)
+{
+    DebugSpawnRequest request;
+
+    SDL_zero(request);
+    request.specialization = (u8)SPECIALIZATION_NONE;
+    request.stays_put = 1;
+
+    const char *kind = word_count > 1 ? word[1] : "";
+
+    if (SDL_strcasecmp(kind, "block") == 0 || SDL_strcasecmp(kind, "station") == 0)
+    {
+        const int is_station = SDL_strcasecmp(kind, "station") == 0;
+
+        for (s32 row = 0; word_count == 3 && !is_station && row < BLOCK_TYPE_COUNT; ++row)
+        {
+            if (row != BLOCK_TYPE_NONE && SDL_strcasecmp(word[2], BLOCK_TYPE_NAME[row]) == 0)
+            {
+                request.kind = (u8)DEBUG_SPAWN_KIND_BLOCK;
+                request.block_type = (BlockType)row;
+            }
+        }
+
+        for (s32 row = 0; word_count == 3 && is_station && row < STATION_TYPE_COUNT; ++row)
+        {
+            if (SDL_strcasecmp(word[2], STATION_TABLE[row].name) == 0)
+            {
+                request.kind = (u8)DEBUG_SPAWN_KIND_STATION;
+                request.block_type = STATION_TABLE[row].block_type;
+            }
+        }
+
+        if (request.kind == DEBUG_SPAWN_KIND_NONE)
+        {
+            SDL_strlcpy(debug->reply, is_station ? "Usage: spawn station storage|plating" : "Usage: spawn block <name>, as spawn block server3", sizeof(debug->reply));
+
+            return;
+        }
+    }
+    else if (SDL_strcasecmp(kind, "agent") == 0 || SDL_strcasecmp(kind, "scavenger") == 0)
+    {
+        const int is_agent = SDL_strcasecmp(kind, "agent") == 0;
+        int is_valid = !is_agent || word_count >= 3;
+        s32 next = 2;
+
+        request.kind = (u8)(is_agent ? DEBUG_SPAWN_KIND_AGENT : DEBUG_SPAWN_KIND_SCAVENGER);
+        request.nation = NATION_TYPE_NONE;
+
+        if (is_agent && is_valid)
+        {
+            for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+            {
+                request.nation = SDL_strcasecmp(word[2], NATION_TYPE_NAME[row]) == 0 ? (NationType)row : request.nation;
+            }
+
+            is_valid = request.nation != NATION_TYPE_NONE;
+            next = 3;
+        }
+
+        // What may follow, in any order: a class or a level, and "free".
+        for (s32 index = next; index < word_count && is_valid; ++index)
+        {
+            char *end = NULL;
+            const long level = SDL_strtol(word[index], &end, 10);
+            int is_known = false;
+
+            if (SDL_strcasecmp(word[index], "free") == 0)
+            {
+                request.stays_put = 0;
+                is_known = true;
+            }
+
+            for (s32 row = 0; is_agent && !is_known && row < SPECIALIZATION_COUNT; ++row)
+            {
+                if (SDL_strcasecmp(word[index], SPECIALIZATION_NAME[row]) == 0)
+                {
+                    request.specialization = (u8)row;
+                    is_known = true;
+                }
+            }
+
+            if (!is_agent && !is_known && end != word[index] && *end == '\0' && level >= 1 && level <= 99)
+            {
+                request.level = (s32)level;
+                is_known = true;
+            }
+
+            is_valid = is_known;
+        }
+
+        if (!is_valid)
+        {
+            SDL_strlcpy(
+                debug->reply,
+                is_agent ? "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]" : "Usage: spawn scavenger [level] [free]",
+                sizeof(debug->reply)
+            );
+
+            return;
+        }
+    }
+    else
+    {
+        SDL_strlcpy(debug->reply, "Usage: spawn block|station|agent|scavenger ...", sizeof(debug->reply));
+
+        return;
+    }
+
+    debug->spawn_request = request;
+    debug->reply[0] = '\0';
+}
+
+// Documented in src/app/debug.h.
+void
+debug_apply_spawn(Debug *debug,
+                  World *world,
+                  Population *population,
+                  const Vec3 eye,
+                  const Vec3 forward)
+{
+    const DebugSpawnRequest request = debug->spawn_request;
+
+    if (request.kind == DEBUG_SPAWN_KIND_NONE)
+    {
+        return;
+    }
+
+    debug->spawn_request.kind = (u8)DEBUG_SPAWN_KIND_NONE;
+
+    const f32 distance = world_cast_ray(world, eye, forward, DEBUG_SPAWN_RANGE);
+
+    if (distance >= DEBUG_SPAWN_RANGE)
+    {
+        SDL_snprintf(debug->reply, sizeof(debug->reply), "Look at a block within %d cells", (int)DEBUG_SPAWN_RANGE);
+
+        return;
+    }
+
+    // The empty cell just in front of the face the ray meets.
+    const Vec3 point = vec3_add(eye, vec3_scale(f32_max(0.0f, distance - 0.05f), forward));
+    const IVec3 cell = world_position_to_cell_coordinate(point.x, point.y, point.z);
+
+    if (!world_cell_coordinate_is_valid(cell.x, cell.y, cell.z) || world_is_solid(world, cell.x, cell.y, cell.z))
+    {
+        SDL_strlcpy(debug->reply, "No room there", sizeof(debug->reply));
+
+        return;
+    }
+
+    if (request.kind == DEBUG_SPAWN_KIND_BLOCK || request.kind == DEBUG_SPAWN_KIND_STATION)
+    {
+        if (held_block_cell_is_occupied(&population->actor, cell.x, cell.y, cell.z))
+        {
+            SDL_strlcpy(debug->reply, "Someone stands there", sizeof(debug->reply));
+
+            return;
+        }
+
+        world_edit_block(world, cell.x, cell.y, cell.z, request.block_type);
+
+        SDL_snprintf(debug->reply, sizeof(debug->reply), "Spawned %s at %d %d %d", BLOCK_TYPE_NAME[request.block_type], (int)cell.x, (int)cell.y, (int)cell.z);
+
+        return;
+    }
+
+    const s32 floor_number = world_get_floor(cell.z);
+
+    if (!world_is_standable(world, cell.x, cell.y, floor_number))
+    {
+        SDL_strlcpy(debug->reply, "Nothing to stand on there", sizeof(debug->reply));
+
+        return;
+    }
+
+    // It faces the camera.
+    f32 yaw = f32_to_degrees(f32_atan2(-forward.y, -forward.x));
+
+    yaw = yaw < 0.0f ? yaw + 360.0f : yaw;
+
+    s32 row;
+
+    if (request.kind == DEBUG_SPAWN_KIND_AGENT)
+    {
+        const Vec3 position = vec3_make((f32)cell.x + 0.5f, (f32)cell.y + 0.5f, (f32)(world_get_height(floor_number) + 1) + 0.90f);
+
+        row = population_spawn_agent(population, request.nation, position, yaw);
+
+        if (request.specialization < SPECIALIZATION_COUNT)
+        {
+            population_set_specialization(population, row, (SpecializationType)request.specialization);
+        }
+    }
+    else
+    {
+        const s32 level = request.level > 0 ? request.level : floor_number < ROOF_FLOOR_NUMBER ? scavenger_get_floor_level(floor_number) : SCAVENGER_LEVEL_BASE;
+
+        row = scavenger_spawn_at_level(population, floor_number, cell.x, cell.y, yaw, level);
+    }
+
+    population->actor.stays_put[row] = request.stays_put;
+
+    char what[DEBUG_REPLY_CAPACITY];
+
+    if (request.kind == DEBUG_SPAWN_KIND_AGENT)
+    {
+        SDL_snprintf(
+            what, sizeof(what), "%s %s agent", NATION_TYPE_NAME[request.nation],
+            request.specialization < SPECIALIZATION_COUNT ? SPECIALIZATION_NAME[request.specialization] : "classless"
+        );
+    }
+    else
+    {
+        SDL_snprintf(what, sizeof(what), "level %d scavenger", (int)population->actor.level[row]);
+    }
+
+    SDL_snprintf(
+        debug->reply, sizeof(debug->reply), "Spawned %s, %s, at %d %d on floor %d",
+        what, request.stays_put ? "holding" : "free", (int)cell.x, (int)cell.y, (int)floor_number
+    );
+}
+
 // Documented in src/app/debug.h.
 void
 debug_run_command(Debug *debug,
@@ -422,9 +661,16 @@ debug_run_command(Debug *debug,
         return;
     }
 
+    if (SDL_strcasecmp(word[0], "spawn") == 0)
+    {
+        debug_parse_spawn(debug, word, word_count);
+
+        return;
+    }
+
     if (SDL_strcasecmp(word[0], "help") == 0 && word_count == 1)
     {
-        SDL_strlcpy(debug->reply, "Commands: set <option> 0|1, list, time <share>, help", sizeof(debug->reply));
+        SDL_strlcpy(debug->reply, "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help", sizeof(debug->reply));
 
         return;
     }

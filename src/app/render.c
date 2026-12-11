@@ -39,6 +39,15 @@
 #define RENDER_SECTOR_REBUILDS_PER_FRAME 4
 // Bytes per texel of an RGBA8 texture.
 #define RENDER_BYTES_PER_PIXEL 4
+// Height of a body's middle above the floor it lies on: half the actor model's width,
+// 18 pixels of the block grid.
+#define RENDER_BODY_HEIGHT 0.28125f
+// Length of a projectile as it is drawn, along its flight.
+#define RENDER_PROJECTILE_LENGTH 0.40f
+// Thickness of a projectile as it is drawn.
+#define RENDER_PROJECTILE_WIDTH 0.07f
+// Block whose look a projectile is drawn with.
+#define RENDER_PROJECTILE_BLOCK BLOCK_TYPE_CAUTION1
 
 // ----------------------------------------------------------------------------
 // Constants: debug device
@@ -1006,12 +1015,12 @@ render_load_face_textures(Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_load_actor_textures
-// Purpose:  Loads the actor texture array: one layer per nation, in
-//           NationTypeId order.
+// Purpose:  Loads the actor texture array: one layer per look, the nations' in
+//           NationTypeId order and then the scavengers'.
 // Params:   render   - render state
 //           platform - locates the image files
 // Returns:  nothing
-// Reads:    NATION_TEXTURE_NAME; the image files
+// Reads:    ACTOR_TEXTURE_NAME; the image files
 // Writes:   render.model_context.texture
 // ----------------------------------------------------------------------------
 static void
@@ -1020,8 +1029,8 @@ render_load_actor_textures(Render *render,
 {
     render->model_context.texture = render_create_texture_array(
         render, platform,
-        ACTOR_TEXTURE_SIZE, ACTOR_TEXTURE_SIZE, NATION_TYPE_COUNT,
-        "actor", NATION_TEXTURE_NAME,
+        ACTOR_TEXTURE_SIZE, ACTOR_TEXTURE_SIZE, ACTOR_LOOK_COUNT,
+        "actor", ACTOR_TEXTURE_NAME,
         true
     );
 }
@@ -1066,10 +1075,11 @@ render_load_model_file(Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_load_model_data
-// Purpose:  Loads the actor model of one nation and uploads it.
+// Purpose:  Loads the actor model of one look and uploads it.
 // Params:   render            - render state
 //           platform          - locates the model file
-//           nation_type_index - nation whose row of ModelGpuTable is filled
+//           nation_type_index - look whose row of ModelGpuTable is filled: a nation,
+//                               or NATION_TYPE_NONE for the scavengers
 // Returns:  nothing
 // Reads:    the model file
 // Writes:   render.model_context.model, render.model_context.vertex
@@ -1383,11 +1393,11 @@ render_update_sky(Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_init_model_render
-// Purpose:  Loads the actor textures, the model of every nation and the items.
+// Purpose:  Loads the actor textures, the model of every look and the items.
 // Params:   render   - render state
 //           platform - locates the asset files
 // Returns:  nothing
-// Reads:    NATION_TEXTURE_NAME, ITEM_TEXTURE_NAME, ITEM_TYPE_NAME; the asset files
+// Reads:    ACTOR_TEXTURE_NAME, ITEM_TEXTURE_NAME, ITEM_TYPE_NAME; the asset files
 // Writes:   render.model_context
 // ----------------------------------------------------------------------------
 static void
@@ -1396,9 +1406,9 @@ render_init_model_render(Render *render,
 {
     render_load_actor_textures(render, platform);
 
-    for (s32 nation_type_index = 0; nation_type_index < NATION_TYPE_COUNT; ++nation_type_index)
+    for (s32 look = 0; look < ACTOR_LOOK_COUNT; ++look)
     {
-        render_load_model_data(render, platform, nation_type_index);
+        render_load_model_data(render, platform, look);
     }
 
     render_load_items(render, platform);
@@ -1958,15 +1968,17 @@ render_draw_skyline(const Render *render,
 // ----------------------------------------------------------------------------
 // Function: render_draw_models
 // Purpose:  Draws every actor with the model and texture layer of its
-//           nation, at its position and heading.
+//           nation, or the scavengers', at its position and heading; the dead lie
+//           on the floor.
 // Params:   render     - render state
 //           pass       - render pass of the frame
 //           commands   - command buffer of the frame
 //           control    - source of the camera matrices
 //           population - actors to draw
 // Returns:  nothing
-// Reads:    actor.nation_type, actor.position, actor.movement_yaw;
-//           render.model_context, render.pipeline, render.sampler
+// Reads:    actor.nation_type, actor.position, actor.movement_yaw,
+//           actor.condition, actor.collider_radius; render.model_context,
+//           render.pipeline, render.sampler
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static void
@@ -1992,15 +2004,29 @@ render_draw_models(const Render *render,
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
+        // A nation's look, or the scavengers', which is kept at NATION_TYPE_NONE.
         const s32 model_row = actor->nation_type[row];
+        const int is_dead = actor->condition[row] != ACTOR_CONDITION_ALIVE;
+        Vec3 position = actor_table_get_position(actor, row);
+
+        // A body lies on its back on the floor, its feet where it stood.
+        if (is_dead)
+        {
+            position.z += RENDER_BODY_HEIGHT - actor->collider_radius[AXIS_Z][row];
+        }
 
         ObjectUniform object;
-        object.model = mat4_translate(mat4_diagonal(1.0f), actor_table_get_position(actor, row));
+        object.model = mat4_translate(mat4_diagonal(1.0f), position);
         object.model = mat4_rotate(
             object.model,
             f32_to_radians(actor->movement_yaw[row]),
             vec3_make(0.0f, 0.0f, 1.0f)
         );
+
+        if (is_dead)
+        {
+            object.model = mat4_rotate(object.model, f32_to_radians(-90.0f), vec3_make(0.0f, 1.0f, 0.0f));
+        }
 
         LayerUniform layer;
         SDL_zero(layer);
@@ -2058,7 +2084,8 @@ render_draw_held_blocks(const Render *render,
     {
         const BlockType block_type = actor->held_block[row];
 
-        if (block_type == BLOCK_TYPE_NONE)
+        // A body still has what it held, but no longer holds it up.
+        if (block_type == BLOCK_TYPE_NONE || actor->condition[row] != ACTOR_CONDITION_ALIVE)
         {
             continue;
         }
@@ -2183,7 +2210,8 @@ render_draw_equipment(const Render *render,
     {
         const s32 actor_row = actor_table_find_row(actor, equipment->actor_id[row]);
 
-        if (equipment->actor_id[row] == control->actor_id)
+        // What a body has is not drawn on it, since it lies down.
+        if (equipment->actor_id[row] == control->actor_id || actor->condition[actor_row] != ACTOR_CONDITION_ALIVE)
         {
             continue;
         }
@@ -2210,6 +2238,13 @@ render_draw_equipment(const Render *render,
             const int is_designed = target != DESIGN_TARGET_COUNT;
             const s32 design_slot = is_designed ? DESIGN_TARGET_TABLE[target].slot : 0;
             const NationType nation = actor->nation_type[actor_row];
+
+            // Only a tribe wears its designs; one of no nation has none to wear.
+            if (is_designed && nation >= NATION_TYPE_COUNT)
+            {
+                continue;
+            }
+
             SDL_GPUBuffer *buffer = is_designed ? design->voxel.buffer[design_slot][nation] : item_model->buffer[item->type];
             const u32 vertex_count = is_designed ? design->voxel.vertex_count[design_slot][nation] : item_model->vertex_count[item->type];
 
@@ -2337,6 +2372,141 @@ render_draw_ships(const Render *render,
             vec3_make(ship->trader_position[AXIS_X][row], ship->trader_position[AXIS_Y][row], ship->trader_position[AXIS_Z][row]),
             ship->yaw[row] + 180.0f
         );
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_draw_projectiles
+// Purpose:  Draws every projectile in flight as a thin bolt along its flight, with
+//           the look of RENDER_PROJECTILE_BLOCK.
+// Params:   render     - render state
+//           pass       - render pass of the frame
+//           commands   - command buffer of the frame
+//           control    - source of the camera matrices
+//           population - projectiles to draw
+// Returns:  nothing
+// Reads:    population.projectile; render.voxel_context, render.pipeline,
+//           render.sampler
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_projectiles(const Render *render,
+                        SDL_GPURenderPass *pass,
+                        SDL_GPUCommandBuffer *commands,
+                        const Control *control,
+                        const Population *population)
+{
+    const BlockGpuTable *block = &render->voxel_context.block;
+    const ProjectileTable *projectile = &population->projectile;
+
+    render_push_camera(render, commands, control);
+
+    SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_SECTOR]);
+
+    SDL_GPUTextureSamplerBinding texture;
+    SDL_zero(texture);
+    texture.texture = render->voxel_context.texture;
+    texture.sampler = render->sampler[RENDER_PIPELINE_SECTOR];
+
+    SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+
+    SDL_GPUBufferBinding binding;
+    SDL_zero(binding);
+    binding.buffer = block->buffer[RENDER_PROJECTILE_BLOCK];
+
+    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+
+    for (s32 slot = 0; slot < PROJECTILE_CAPACITY; ++slot)
+    {
+        if (!projectile->is_active[slot])
+        {
+            continue;
+        }
+
+        const f32 vx = projectile->velocity[AXIS_X][slot];
+        const f32 vy = projectile->velocity[AXIS_Y][slot];
+        const f32 vz = projectile->velocity[AXIS_Z][slot];
+        const f32 across = f32_square_root(vx * vx + vy * vy);
+
+        // The cube's vertices run from 0 to 1: it is centered, stretched along X and
+        // turned to the flight.
+        ObjectUniform object;
+        object.model = mat4_translate(
+            mat4_diagonal(1.0f),
+            vec3_make(projectile->position[AXIS_X][slot], projectile->position[AXIS_Y][slot], projectile->position[AXIS_Z][slot])
+        );
+        object.model = mat4_rotate(object.model, f32_atan2(vy, vx), vec3_make(0.0f, 0.0f, 1.0f));
+        object.model = mat4_rotate(object.model, -f32_atan2(vz, across), vec3_make(0.0f, 1.0f, 0.0f));
+        object.model = mat4_scale(object.model, vec3_make(RENDER_PROJECTILE_LENGTH, RENDER_PROJECTILE_WIDTH, RENDER_PROJECTILE_WIDTH));
+        object.model = mat4_translate(object.model, vec3_make(-0.5f, -0.5f, -0.5f));
+
+        SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+        SDL_DrawGPUPrimitives(pass, block->vertex_count[RENDER_PROJECTILE_BLOCK], 1, 0, 0);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_draw_drop_ships
+// Purpose:  Draws every drop ship on its trip, a small one of the trading ship's
+//           model, DROP_SHIP_SCALE of its size.
+// Params:   render     - render state
+//           pass       - render pass of the frame
+//           commands   - command buffer of the frame
+//           control    - source of the camera matrices
+//           population - drop ships to draw
+// Returns:  nothing
+// Reads:    population.drop_ship; render.model_context, render.pipeline,
+//           render.sampler
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static void
+render_draw_drop_ships(const Render *render,
+                       SDL_GPURenderPass *pass,
+                       SDL_GPUCommandBuffer *commands,
+                       const Control *control,
+                       const Population *population)
+{
+    const ModelContext *context = &render->model_context;
+    const DropShipTable *ship = &population->drop_ship;
+
+    render_push_camera(render, commands, control);
+
+    SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
+
+    SDL_GPUTextureSamplerBinding sampler_binding;
+    SDL_zero(sampler_binding);
+    sampler_binding.texture = context->ship_texture;
+    sampler_binding.sampler = render->sampler[RENDER_PIPELINE_MODEL];
+
+    SDL_BindGPUFragmentSamplers(pass, 0, &sampler_binding, 1);
+
+    SDL_GPUBufferBinding binding;
+    SDL_zero(binding);
+    binding.buffer = context->ship_buffer;
+
+    SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+
+    for (s32 slot = 0; slot < DROP_SHIP_CAPACITY; ++slot)
+    {
+        if (!ship->is_active[slot])
+        {
+            continue;
+        }
+
+        ObjectUniform object;
+        object.model = mat4_translate(
+            mat4_diagonal(1.0f),
+            vec3_make(ship->position[AXIS_X][slot], ship->position[AXIS_Y][slot], ship->position[AXIS_Z][slot])
+        );
+        object.model = mat4_rotate(object.model, f32_to_radians(ship->yaw[slot]), vec3_make(0.0f, 0.0f, 1.0f));
+        object.model = mat4_scale(object.model, vec3_make(DROP_SHIP_SCALE, DROP_SHIP_SCALE, DROP_SHIP_SCALE));
+
+        LayerUniform layer;
+        SDL_zero(layer);
+
+        SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
+        SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
+        SDL_DrawGPUPrimitives(pass, context->ship_vertex_count, 1, 0, 0);
     }
 }
 
@@ -3204,6 +3374,8 @@ render_update(Render *render,
         render_draw_equipment(render, pass, commands, control, population);
         render_draw_ladders(render, pass, commands, control, world);
         render_draw_ships(render, pass, commands, control, population);
+        render_draw_drop_ships(render, pass, commands, control, population);
+        render_draw_projectiles(render, pass, commands, control, population);
     }
 
     render_draw_panels(render, pass, commands, width, height);
@@ -3384,7 +3556,7 @@ render_quit(Render *render)
         }
     }
 
-    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+    for (s32 row = 0; row < ACTOR_LOOK_COUNT; ++row)
     {
         if (render->model_context.model.buffer[row] != NULL)
         {

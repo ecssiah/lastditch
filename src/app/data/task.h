@@ -59,6 +59,14 @@ typedef enum TaskType
     // is the slice, its y how long it has waited for its first cell, and its counter how
     // many cells of the slice are done.
     TASK_TYPE_BUILD_SLICE,
+    // Go after the actor's enemy, actor.target_id, and stand and fight it once near
+    // enough. Its counter is how long until the route after the enemy is asked for
+    // again.
+    TASK_TYPE_ENGAGE,
+    // Take what the agent would from a body beside it. Its x is the body's actor_id.
+    TASK_TYPE_LOOT,
+    // Run from the scavengers to the roof, to a cell at the rim of the elevator.
+    TASK_TYPE_FLEE,
     // Number of task types.
     TASK_TYPE_COUNT
 } TaskType;

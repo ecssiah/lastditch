@@ -41,6 +41,13 @@ typedef enum ItemType
     ITEM_TYPE_MERCHANT_CAP,
     // The wrap that marks a religious agent.
     ITEM_TYPE_HEAD_WRAP,
+    // A firearm that fires projectiles. Its strength is the damage of each shot and
+    // its quality how true it shoots.
+    ITEM_TYPE_FIREARM,
+    // A personal shield, worn at the waist, that takes the hits its wearer suffers. Its
+    // strength is the damage it takes when fully charged, and its amount the share of
+    // that charge it has left: its strength as a percentage.
+    ITEM_TYPE_SHIELD,
     // The golden band that marks a judge. Its stone takes the color of the item's
     // nation.
     ITEM_TYPE_JUDGE_CROWN,
@@ -82,6 +89,10 @@ typedef enum EquipmentSlot
     EQUIPMENT_SLOT_NONE = -1,
     // On top of the head.
     EQUIPMENT_SLOT_HEAD,
+    // In the right hand.
+    EQUIPMENT_SLOT_HAND,
+    // About the waist.
+    EQUIPMENT_SLOT_WAIST,
     // Number of slots on a body.
     EQUIPMENT_SLOT_COUNT
 } EquipmentSlot;
@@ -105,6 +116,9 @@ typedef struct Item
     f32 amount;
     // How good it is, from 0.0 to 1.0.
     f32 quality;
+    // How much force it carries: the damage of a firearm's shot, or the damage a
+    // shield takes when fully charged. Zero for everything else.
+    f32 strength;
     // How many of the item there are, at least 1. Usable items alike in every other way
     // stack in an inventory, where a stack takes up one entry. What is worn never stacks.
     s32 quantity;

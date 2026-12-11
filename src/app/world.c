@@ -1391,6 +1391,64 @@ world_construct_tower_frame(World *world)
 }
 
 // ----------------------------------------------------------------------------
+// Function: world_construct_breaches
+// Purpose:  Breaks BREACHES_PER_FLOOR gaps through the outer walls of every tower
+//           floor, each in a different side, BREACH_WIDTH cells wide and open from the
+//           floor up to the beam under the floor above, and keeps where each is. They
+//           are where drop ships put scavengers in, so every floor always has some.
+// Params:   world - world to edit
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   world.cell.block_type, world.breach
+// Notes:    Draws from a stream of its own, seeded with BREACH_SEED, so the rest of
+//           the world is laid out as it would be without them.
+// ----------------------------------------------------------------------------
+static void
+world_construct_breaches(World *world)
+{
+    BreachTable *breach = &world->breach;
+    const s32 wall_min = TOWER_BORDER;
+    const s32 wall_max = TOWER_BORDER + TOWER_SIZE - 1;
+    Random random;
+
+    random_seed(&random, BREACH_SEED);
+
+    breach->row_count = 0;
+
+    for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
+    {
+        const s32 floor_z = world_get_height(floor_number);
+        const s32 first_side = random_uniform_s32(&random, 0, DIRECTION_UP - 1);
+
+        for (s32 index = 0; index < BREACHES_PER_FLOOR; ++index)
+        {
+            const u8 direction = (u8)((first_side + index) % DIRECTION_UP);
+            const int runs_y = direction == DIRECTION_EAST || direction == DIRECTION_WEST;
+            const s32 *normal = DIRECTION_NORMAL[direction];
+            const s32 wall = normal[AXIS_X] + normal[AXIS_Y] > 0 ? wall_max : wall_min;
+            const s32 along = random_uniform_s32(&random, wall_min + BREACH_CORNER_MARGIN, wall_max - BREACH_CORNER_MARGIN - BREACH_WIDTH);
+            const s32 row = breach->row_count++;
+
+            for (s32 width = 0; width < BREACH_WIDTH; ++width)
+            {
+                const s32 x = runs_y ? wall : along + width;
+                const s32 y = runs_y ? along + width : wall;
+
+                for (s32 z = floor_z + 1; z < floor_z + FLOOR_HEIGHT; ++z)
+                {
+                    world_set_block(world, x, y, z, BLOCK_TYPE_NONE);
+                }
+            }
+
+            breach->floor_number[row] = floor_number;
+            breach->direction[row] = direction;
+            breach->x[row] = runs_y ? wall - normal[AXIS_X] : along;
+            breach->y[row] = runs_y ? along : wall - normal[AXIS_Y];
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: world_layout_sections
 // Purpose:  Inserts one area for every row of SECTION_TABLE that has a
 //           given area type, on one floor.
@@ -2051,6 +2109,7 @@ world_init(World *world)
     cell_table_init(&world->cell);
 
     world_construct_tower_frame(world);
+    world_construct_breaches(world);
 
     world_layout_tower_areas(world);
     world_layout_roof_areas(world);

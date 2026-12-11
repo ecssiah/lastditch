@@ -75,6 +75,18 @@ Mat4 mat4_rotate(Mat4 matrix,
                  Vec3 axis);
 
 // ----------------------------------------------------------------------------
+// Function: mat4_scale
+// Purpose:  Appends a scaling along each axis to a transform.
+// Params:   matrix - transform to extend
+//           scale  - factor along each axis
+// Returns:  matrix * S, where S is the scaling.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+Mat4 mat4_scale(Mat4 matrix,
+                Vec3 scale);
+
+// ----------------------------------------------------------------------------
 // Function: mat4_look_at
 // Purpose:  Builds a right-handed view matrix for a camera at a position
 //           looking at a target.

@@ -15,6 +15,7 @@
 #include "app/data/area.h"
 #include "app/data/blueprint.h"
 #include "app/data/cell.h"
+#include "app/data/combat.h"
 #include "app/data/constants.h"
 #include "app/data/direction.h"
 #include "app/data/item.h"
@@ -49,6 +50,8 @@ typedef struct World
     ItemTable item;
     // The ladders of the vertical links.
     LadderTable ladder;
+    // The breaches in the outer walls of the tower's floors.
+    BreachTable breach;
     // The time of day.
     Clock clock;
     // Non-zero for each sector whose blocks changed since the renderer last meshed it.

@@ -156,6 +156,7 @@ menu_init(Menu *menu)
     menu->page = MENU_PAGE_JUDGE;
     menu->hover_button = TABLE_ROW_NONE;
     menu->pressed_button = TABLE_ROW_NONE;
+    menu->hover_tab = TABLE_ROW_NONE;
     menu->action = MENU_ACTION_NONE;
 }
 
@@ -182,6 +183,49 @@ menu_get_layout(const f32 width,
     layout.page.height = layout.frame.height - 2.0f * MENU_BORDER - layout.tabs.height;
 
     return layout;
+}
+
+// Documented in src/app/menu.h.
+MenuRect
+menu_get_tab_rect(const s32 page,
+                  const f32 width,
+                  const f32 height)
+{
+    const MenuLayout layout = menu_get_layout(width, height);
+    const f32 tab_width = layout.tabs.width / (f32)MENU_PAGE_COUNT;
+    MenuRect rect;
+
+    rect.x = layout.tabs.x + (f32)page * tab_width;
+    rect.y = layout.tabs.y;
+    rect.width = tab_width;
+    rect.height = layout.tabs.height;
+
+    return rect;
+}
+
+// ----------------------------------------------------------------------------
+// Function: menu_find_hover_tab
+// Purpose:  Finds the page whose tab is under the pointer.
+// Params:   platform - source of the pointer position and drawable size
+// Returns:  The row of MENU_PAGE_TABLE, or TABLE_ROW_NONE.
+// Reads:    platform: pointer position, drawable size
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static s32
+menu_find_hover_tab(const Platform *platform)
+{
+    for (s32 page = 0; page < MENU_PAGE_COUNT; ++page)
+    {
+        const MenuRect rect = menu_get_tab_rect(page, (f32)platform->window_width, (f32)platform->window_height);
+
+        if (platform->pointer_x >= rect.x && platform->pointer_x < rect.x + rect.width &&
+            platform->pointer_y >= rect.y && platform->pointer_y < rect.y + rect.height)
+        {
+            return page;
+        }
+    }
+
+    return TABLE_ROW_NONE;
 }
 
 // Documented in src/app/menu.h.
@@ -276,13 +320,18 @@ menu_update(Menu *menu,
     {
         menu->hover_button = TABLE_ROW_NONE;
         menu->pressed_button = TABLE_ROW_NONE;
+        menu->hover_tab = TABLE_ROW_NONE;
 
         return;
     }
 
+    menu->hover_tab = menu_find_hover_tab(platform);
+
     for (s32 page = 0; page < MENU_PAGE_COUNT; ++page)
     {
-        if (platform_button_is_pressed(platform, MENU_PAGE_TABLE[page].button) && menu->page != (MenuPageType)page)
+        const int is_clicked = page == menu->hover_tab && platform_button_is_pressed(platform, BUTTON_TYPE_MOUSE_1);
+
+        if ((platform_button_is_pressed(platform, MENU_PAGE_TABLE[page].button) || is_clicked) && menu->page != (MenuPageType)page)
         {
             menu->page = (MenuPageType)page;
             menu->pressed_button = TABLE_ROW_NONE;

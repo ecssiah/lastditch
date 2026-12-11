@@ -36,6 +36,13 @@ need_update(Population *population)
     for (s32 row = 0; row < need->row_count; ++row)
     {
         const s32 actor_row = actor_table_find_row(actor, need->actor_id[row]);
+
+        // The dead need nothing more.
+        if (actor->condition[actor_row] != ACTOR_CONDITION_ALIVE)
+        {
+            continue;
+        }
+
         const RuleType nation_rule = (RuleType)population->nation_rule[actor->nation_type[actor_row]];
         
         // Only economic agents work under Trade. The others rest, and recover as such.

@@ -7,6 +7,7 @@
 
 #include "app/population.h"
 
+#include "app/combat.h"
 #include "app/data/design.h"
 #include "app/data/direction.h"
 #include "app/judge.h"
@@ -39,6 +40,7 @@ population_set_specialization(Population *population,
     ActorTable *actor = &population->actor;
     EquipmentTable *equipment = &population->equipment;
     const s32 equipment_row = equipment_table_find_row(equipment, actor->actor_id[actor_row]);
+    const int was_military = actor->specialization[actor_row] == (u8)SPECIALIZATION_MILITARY;
 
     actor->specialization[actor_row] = (u8)specialization;
 
@@ -62,11 +64,25 @@ population_set_specialization(Population *population,
     {
         equipment_table_wear(equipment, equipment_row, item_make(SPECIALIZATION_HAT[specialization], 1.0f, 1.0f));
     }
+
+    // A soldier is issued a firearm, if its hands are free, and hands it back when it
+    // is a soldier no longer.
+    const Item *held = equipment_table_get_worn(equipment, equipment_row, EQUIPMENT_SLOT_HAND);
+
+    if (specialization == SPECIALIZATION_MILITARY && held == NULL)
+    {
+        equipment_table_wear(equipment, equipment_row, combat_make_firearm(COMBAT_TRIBAL_LEVEL));
+    }
+    else if (specialization != SPECIALIZATION_MILITARY && was_military && held != NULL && held->type == ITEM_TYPE_FIREARM)
+    {
+        equipment_table_take_off(equipment, equipment_row, EQUIPMENT_SLOT_HAND);
+    }
 }
 
 // ----------------------------------------------------------------------------
 // Function: population_init_judge
-// Purpose:  Inserts a judge above the roof, wearing the crown of its nation.
+// Purpose:  Inserts a judge above the roof, wearing the crown of its nation and a
+//           personal shield.
 // Params:   population  - population to extend
 //           nation_type - nation the judge rules
 //           position    - where the judge starts
@@ -103,6 +119,7 @@ population_init_judge(Population *population,
 
     s32 equipment_row = equipment_table_insert(&population->equipment, judge.actor_id);
     equipment_table_wear(&population->equipment, equipment_row, item_make_judge_crown(judge.nation_type));
+    equipment_table_wear(&population->equipment, equipment_row, combat_make_shield(COMBAT_TRIBAL_LEVEL));
 
     LOG_INFO(
         "Generated %s judge, ID: %i, at (%.1f %.1f %.1f)",
@@ -198,10 +215,49 @@ population_init_specializations(Population *population)
     }
 }
 
+// Documented in src/app/population.h.
+s32
+population_spawn_agent(Population *population,
+                       const NationType nation_type,
+                       const Vec3 position,
+                       const f32 yaw)
+{
+    ActorRecord agent;
+
+    agent.actor_id = sequence_next(&population->actor.id_sequence);
+    agent.actor_type = ACTOR_TYPE_AGENT;
+    agent.nation_type = nation_type;
+    agent.move_speed = ACTOR_DEFAULT_MOVE_SPEED;
+    agent.turn_speed = ACTOR_DEFAULT_TURN_SPEED;
+    agent.position = position;
+    agent.position_target = agent.position;
+    agent.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, yaw);
+    agent.rotation_target = vec3_make(0.0f, 0.0f, yaw);
+    agent.movement_yaw = yaw;
+    agent.velocity = vec3_make(0.0f, 0.0f, 0.0f);
+    agent.collision_enabled = true;
+    agent.collider_radius = vec3_make(0.40f, 0.40f, 0.90f);
+    agent.is_grounded = false;
+
+    const s32 row = actor_table_insert(&population->actor, &agent);
+
+    task_table_insert(&population->tasks, agent.actor_id);
+    path_table_insert(&population->path, agent.actor_id);
+    inventory_table_insert(&population->inventory, agent.actor_id);
+    need_table_insert(&population->need, agent.actor_id);
+
+    const s32 equipment_row = equipment_table_insert(&population->equipment, agent.actor_id);
+
+    equipment_table_wear(&population->equipment, equipment_row, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+
+    return row;
+}
+
 // ----------------------------------------------------------------------------
 // Function: population_init_agents
 // Purpose:  Inserts the agents of every nation at random cells around the
-//           nation's home, facing random headings, and registers each in
+//           nation's home, facing random headings, each wearing a personal shield,
+//           and registers each in
 //           the task, path, inventory and equipment tables.
 // Params:   population - population to extend
 // Returns:  nothing
@@ -229,42 +285,17 @@ population_init_agents(Population *population)
             rotation.y = 0;
             rotation.z = random_uniform_s32(&population->random, 0, 360);
 
-            Vec3 rotation_degrees = vec3_from_ivec3(rotation);
-
-            ActorRecord agent;
-            agent.actor_id = sequence_next(&population->actor.id_sequence);
-            agent.actor_type = ACTOR_TYPE_AGENT;
-            agent.nation_type = nation_type;
-            agent.move_speed = ACTOR_DEFAULT_MOVE_SPEED;
-            agent.turn_speed = ACTOR_DEFAULT_TURN_SPEED;
-            agent.position = vec3_from_ivec3(position);
-            agent.position_target = agent.position;
-            agent.orientation = quaternion_from_euler_degrees(
-                rotation_degrees.x,
-                rotation_degrees.y,
-                rotation_degrees.z
-            );
-            agent.rotation_target = rotation_degrees;
-            agent.movement_yaw = rotation_degrees.z;
-            agent.velocity = vec3_make(0.0f, 0.0f, 0.0f);
-            agent.collision_enabled = true;
-            agent.collider_radius = vec3_make(0.40f, 0.40f, 0.90f);
-            agent.is_grounded = false;
-
-            actor_table_insert(&population->actor, &agent);
-            task_table_insert(&population->tasks, agent.actor_id);
-            path_table_insert(&population->path, agent.actor_id);
-            inventory_table_insert(&population->inventory, agent.actor_id);
-            equipment_table_insert(&population->equipment, agent.actor_id);
-            need_table_insert(&population->need, agent.actor_id);
+            const Vec3 rotation_degrees = vec3_from_ivec3(rotation);
+            const s32 row = population_spawn_agent(population, nation_type, vec3_from_ivec3(position), rotation_degrees.z);
+            const s32 actor_id = population->actor.actor_id[row];
 
             LOG_INFO(
                 "Generated %s agent, ID: %i, at (%.1f %.1f %.1f)",
                 NATION_TYPE_NAME[nation_type],
-                (int)agent.actor_id,
-                (double)agent.position.x,
-                (double)agent.position.y,
-                (double)agent.position.z
+                (int)actor_id,
+                (double)population->actor.position[AXIS_X][row],
+                (double)population->actor.position[AXIS_Y][row],
+                (double)population->actor.position[AXIS_Z][row]
             );
         }
     }
@@ -275,6 +306,8 @@ void
 population_init(Population *population)
 {
     random_seed(&population->random, POPULATION_SEED);
+    random_seed(&population->hostile_random, HOSTILE_SEED);
+    population->scavengers_are_enabled = 1;
 
     population->judge_id = TABLE_KEY_NONE;
 

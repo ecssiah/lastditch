@@ -608,7 +608,17 @@ test_simulation_schedule(World *world,
     TEST_CHECK_F32(actor->position[AXIS_Z][judge_row], (f32)ROOF_Z + 1.0f + 0.90f, 0.0f);
     TEST_CHECK_F32(actor->movement_yaw[judge_row], 90.0f, 0.0f);
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    // The scavengers came after the spawned population, all of them on the tower's
+    // floors below the roof.
+    for (s32 row = TEST_SPAWN_COUNT; row < actor->row_count; ++row)
+    {
+        TEST_CHECK_S32(actor->actor_type[row], ACTOR_TYPE_SCAVENGER);
+        TEST_CHECK(actor->position[AXIS_Z][row] < (f32)ROOF_Z);
+    }
+
+    TEST_CHECK(actor->row_count > TEST_SPAWN_COUNT);
+
+    for (s32 row = 0; row < TEST_SPAWN_COUNT; ++row)
     {
         const Vec3 position = actor_table_get_position(actor, row);
         const TestSpawnRecord *spawn = &TEST_SPAWN_TABLE[row];

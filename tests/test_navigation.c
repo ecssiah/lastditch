@@ -775,6 +775,8 @@ test_navigation_wander(World *world)
     debug.is_visible = true;
     debug.option[DEBUG_OPTION_ROUTES] = true;
     population_init(&population);
+    // Only the tribes wander here: there are no scavengers below.
+    population.scavengers_are_enabled = 0;
     // These checks follow one nation; the other judges keep theirs at home.
     memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));
     action_init(&action);
@@ -1617,6 +1619,8 @@ test_navigation_rules(void)
     population_init(&population);
     // These checks follow one nation; the other judges keep theirs at home.
     memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));
+    // They are about the rules, not the fighting: no scavenger gets in the way.
+    population.scavengers_are_enabled = 0;
     action_init(&action);
 
     NationType judge_nation = actor->nation_type[actor_table_find_row(actor, population.judge_id)];

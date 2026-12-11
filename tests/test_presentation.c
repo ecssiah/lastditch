@@ -28,7 +28,7 @@
 //            world values they are platform independent.
 // ----------------------------------------------------------------------------
 // Vertices of all sector meshes together.
-#define TEST_MESH_VERTEX_COUNT 15776808
+#define TEST_MESH_VERTEX_COUNT 15775080
 // Lines of the debug overlay.
 #define TEST_DEBUG_LINE_COUNT 187956
 // Vertices of assets/model/actor.obj.
@@ -194,7 +194,7 @@ test_presentation_menu(void)
     TEST_CHECK_S32(menu.page, MENU_PAGE_JUDGE);
 
     screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
-    TEST_CHECK_S32(screen.panel.row_count, 0);
+    TEST_CHECK_S32(screen.panel.row_count, SCREEN_CROSSHAIR_PANEL_COUNT);
     TEST_CHECK_S32(screen.label.row_count, 0);
 
     test_presentation_press(&platform, BUTTON_TYPE_2);
@@ -298,7 +298,40 @@ test_presentation_menu(void)
     TEST_CHECK(!menu.is_open);
 
     screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
-    TEST_CHECK_S32(screen.panel.row_count, 0);
+    TEST_CHECK_S32(screen.panel.row_count, SCREEN_CROSSHAIR_PANEL_COUNT);
+
+    // In play the crosshair marks the middle of the screen, where the camera looks:
+    // its arms reach out evenly from an open center, each drawn over its backing.
+    {
+        f32 min_x = width;
+        f32 max_x = 0.0f;
+        f32 min_y = height;
+        f32 max_y = 0.0f;
+
+        for (s32 row = 0; row < SCREEN_CROSSHAIR_PANEL_COUNT; ++row)
+        {
+            const f32 x = screen.panel.x[row];
+            const f32 y = screen.panel.y[row];
+
+            min_x = f32_min(min_x, x);
+            max_x = f32_max(max_x, x + screen.panel.width[row]);
+            min_y = f32_min(min_y, y);
+            max_y = f32_max(max_y, y + screen.panel.height[row]);
+
+            // Nothing covers the very middle, so what is aimed at shows.
+            TEST_CHECK(!(x <= width / 2.0f && x + screen.panel.width[row] > width / 2.0f &&
+                         y <= height / 2.0f && y + screen.panel.height[row] > height / 2.0f));
+
+            // The arms are light, over darker backings drawn first.
+            TEST_CHECK(row < SCREEN_CROSSHAIR_PANEL_COUNT / 2 ? screen.panel.color[row].r < 0.5f : screen.panel.color[row].r > 0.5f);
+        }
+
+        TEST_CHECK_F32((min_x + max_x) / 2.0f, f32_floor(width / 2.0f), 0.0f);
+        TEST_CHECK_F32((min_y + max_y) / 2.0f, f32_floor(height / 2.0f), 0.0f);
+
+        // Small and subtle.
+        TEST_CHECK(max_x - min_x < 24.0f && max_y - min_y < 24.0f);
+    }
     TEST_CHECK_S32(screen.label.row_count, 0);
 
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
@@ -397,15 +430,19 @@ test_presentation_menu(void)
 
         TEST_CHECK(strcmp(screen.label.text[first], "Equipment") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 1], "Head: Judge's Crown") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 2], "Inventory (0/4)") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 3], "1: Empty") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 6], "4: Empty") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 2], "Hand: Empty") == 0);
+
+        // The judge's shield shows the charge it has left.
+        TEST_CHECK(strcmp(screen.label.text[first + 3], "Waist: Personal Shield (100%)") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 4], "Inventory (0/4)") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 5], "1: Empty") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 8], "4: Empty") == 0);
 
         // Lines read downwards, and all of them lie on the page, above its hint.
         {
             const MenuLayout layout = menu_get_layout(width, height);
 
-            for (s32 row = first + 1; row < first + 7; ++row)
+            for (s32 row = first + 1; row < first + 9; ++row)
             {
                 TEST_CHECK(screen.label.y[row] > screen.label.y[row - 1]);
                 TEST_CHECK(screen.label.y[row] < layout.page.y + layout.page.height - layout.tabs.height);
@@ -415,15 +452,19 @@ test_presentation_menu(void)
         TEST_CHECK(inventory_table_add(&population.inventory, judge_row, item_make(ITEM_TYPE_RATION, 0.5f, 0.25f)));
         TEST_CHECK(inventory_table_add(&population.inventory, judge_row, item_make(ITEM_TYPE_FUEL, 1.0f, 1.0f)));
 
-        population.equipment.is_worn[equipment_table_find_row(&population.equipment, population.judge_id) * EQUIPMENT_SLOT_COUNT + EQUIPMENT_SLOT_HEAD] = 0;
+        const s32 equipment_row = equipment_table_find_row(&population.equipment, population.judge_id);
+
+        population.equipment.is_worn[equipment_row * EQUIPMENT_SLOT_COUNT + EQUIPMENT_SLOT_HEAD] = 0;
+        population.equipment.item[equipment_row * EQUIPMENT_SLOT_COUNT + EQUIPMENT_SLOT_WAIST].amount = 0.375f;
 
         screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
         TEST_CHECK(strcmp(screen.label.text[first + 1], "Head: Empty") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 2], "Inventory (2/4)") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 3], "1: Ration, amount 0.50, quality 0.25") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 4], "2: Fuel, amount 1.00, quality 1.00") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 5], "3: Empty") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 3], "Waist: Personal Shield (38%)") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 4], "Inventory (2/4)") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 5], "1: Ration, amount 0.50, quality 0.25") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 6], "2: Fuel, amount 1.00, quality 1.00") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 7], "3: Empty") == 0);
     }
 
     menu.page = MENU_PAGE_SYSTEM;
@@ -435,6 +476,51 @@ test_presentation_menu(void)
 
     platform.window_width = (s32)width;
     platform.window_height = (s32)height;
+
+    // A click on a tab selects its page as soon as it is pressed, and the tab under the
+    // pointer is lit while it is not the current page's.
+    {
+        for (s32 page = MENU_PAGE_COUNT - 1; page >= 0; --page)
+        {
+            const MenuRect tab = menu_get_tab_rect(page, width, height);
+
+            platform.pointer_x = tab.x + tab.width / 2.0f;
+            platform.pointer_y = tab.y + tab.height / 2.0f;
+
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            menu_update(&menu, &platform);
+            TEST_CHECK_S32(menu.hover_tab, page);
+
+            test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+            menu_update(&menu, &platform);
+            TEST_CHECK_S32(menu.page, page);
+            TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
+
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            menu_update(&menu, &platform);
+        }
+
+        // The tabs lie side by side across the row, each with its page's text.
+        const MenuLayout layout = menu_get_layout(width, height);
+
+        TEST_CHECK_F32(menu_get_tab_rect(0, width, height).x, layout.tabs.x, 1e-3f);
+        TEST_CHECK_F32(menu_get_tab_rect(MENU_PAGE_COUNT - 1, width, height).x + menu_get_tab_rect(MENU_PAGE_COUNT - 1, width, height).width,
+                       layout.tabs.x + layout.tabs.width, 1e-3f);
+
+        // Off the tabs, none is lit, and a click there changes nothing.
+        platform.pointer_x = layout.page.x + layout.page.width - 2.0f;
+        platform.pointer_y = layout.page.y + layout.page.height - 2.0f;
+
+        test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
+        menu_update(&menu, &platform);
+        TEST_CHECK_S32(menu.hover_tab, TABLE_ROW_NONE);
+        TEST_CHECK_S32(menu.page, MENU_PAGE_JUDGE);
+
+        test_presentation_press(&platform, BUTTON_TYPE_NONE);
+        menu_update(&menu, &platform);
+
+        menu.page = MENU_PAGE_SYSTEM;
+    }
 
     {
         const MenuRect rect = menu_get_button_rect(0, width, height);
@@ -1555,11 +1641,11 @@ test_presentation_debug_toggle(void)
     TEST_CHECK(debug.time_request < 0.0f);
 
     debug_run_command(&debug, "help");
-    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, time <share>, help") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help") == 0);
 
     // An empty command leaves the last answer.
     debug_run_command(&debug, "   ");
-    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, time <share>, help") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help") == 0);
 
     // The lines of the areas are drawn only with their option on.
     TEST_CHECK_S32(debug_get_first_line_row(&debug), 0);
@@ -1581,7 +1667,7 @@ test_presentation_debug_toggle(void)
     control.position = vec3_make(1.0f, 2.0f, 3.0f);
 
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
-    TEST_CHECK_S32(screen.panel.row_count, 1);
+    TEST_CHECK_S32(screen.panel.row_count, 1 + SCREEN_CROSSHAIR_PANEL_COUNT);
     TEST_CHECK_S32(screen.label.row_count, 4 + 2);
     TEST_CHECK(strcmp(screen.label.text[4], debug.reply) == 0);
     TEST_CHECK(strncmp(screen.label.text[5], "Enter", 5) == 0);
@@ -1632,7 +1718,7 @@ test_presentation_debug_toggle(void)
 
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
     TEST_CHECK_S32(screen.label.row_count, 0);
-    TEST_CHECK_S32(screen.panel.row_count, 0);
+    TEST_CHECK_S32(screen.panel.row_count, SCREEN_CROSSHAIR_PANEL_COUNT);
 
     debug_quit(&debug);
 }
@@ -1782,9 +1868,10 @@ test_presentation_interact(const World *world)
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(strcmp(population.dialog.text, "I'm thirsty, judge, and I need water.") == 0);
 
-    // The screen shows the speaker and the line on one panel, and the menu hides it.
+    // The screen shows the speaker and the line on one panel, under the crosshair, and
+    // the menu hides it.
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL, NULL);
-    TEST_CHECK_S32(screen.panel.row_count, 1);
+    TEST_CHECK_S32(screen.panel.row_count, 1 + SCREEN_CROSSHAIR_PANEL_COUNT);
     TEST_CHECK_S32(screen.label.row_count, 2);
     TEST_CHECK(strcmp(screen.label.text[0], population.dialog.speaker) == 0);
     TEST_CHECK(strcmp(screen.label.text[1], population.dialog.text) == 0);
@@ -2044,7 +2131,7 @@ test_presentation_text_panels(void)
         debug.reply[0] = '\0';
         debug.is_typing = false;
         screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);
-        TEST_CHECK_S32(screen.panel.row_count, 1);
+        TEST_CHECK_S32(screen.panel.row_count, 1 + SCREEN_CROSSHAIR_PANEL_COUNT);
         TEST_CHECK_S32(screen.label.row_count, 1);
         test_presentation_check_text_panel(&screen, 0, 0, 1, width, height);
         TEST_CHECK_F32(screen.panel.y[0] + screen.panel.height[0], height - 16.0f, 1e-3f);
@@ -2069,7 +2156,7 @@ test_presentation_text_panels(void)
         dialog_open(&population.dialog, 1, "Eagle agent, Religious", "I'm parched and won't last without water.");
         debug.is_visible = false;
         screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);
-        TEST_CHECK_S32(screen.panel.row_count, 1);
+        TEST_CHECK_S32(screen.panel.row_count, 1 + SCREEN_CROSSHAIR_PANEL_COUNT);
         TEST_CHECK_S32(screen.label.row_count, 2);
         test_presentation_check_text_panel(&screen, 0, 0, 2, width, height);
         TEST_CHECK_F32(screen.panel.x[0] + screen.panel.width[0] / 2.0f, width / 2.0f, 1e-3f);

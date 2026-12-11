@@ -1140,6 +1140,27 @@ navigation_request(Population *population,
 
 // Documented in src/app/navigation.h.
 void
+navigation_stop(Population *population,
+                const s32 actor_id)
+{
+    PathTable *path = &population->path;
+    const s32 row = path_table_find_row(path, actor_id);
+
+    assert(row != TABLE_ROW_NONE);
+
+    if (path->status[row] == PATH_STATUS_READY && path->stage[row] == PATH_STAGE_CLIMB)
+    {
+        return;
+    }
+
+    path->status[row] = (u8)PATH_STATUS_IDLE;
+    path->waypoint_count[row] = 0;
+    path->waypoint_index[row] = 0;
+    path->stuck_step[row] = 0;
+}
+
+// Documented in src/app/navigation.h.
+void
 navigation_update(const World *world,
                   Population *population,
                   const s32 expansion_budget)
@@ -1307,8 +1328,8 @@ navigation_follow(Population *population)
         }
 
         // An actor without a route stands still, and one still falling into
-        // the world waits until it lands.
-        if (path->status[row] != PATH_STATUS_READY || !actor->is_grounded[actor_row])
+        // the world waits until it lands. The dead go nowhere.
+        if (path->status[row] != PATH_STATUS_READY || !actor->is_grounded[actor_row] || actor->condition[actor_row] != ACTOR_CONDITION_ALIVE)
         {
             actor->velocity[AXIS_X][actor_row] = 0.0f;
             actor->velocity[AXIS_Y][actor_row] = 0.0f;

@@ -22,6 +22,14 @@ const char *const NATION_TEXTURE_NAME[NATION_TYPE_COUNT] =
 #undef NATION
 };
 
+const char *const ACTOR_TEXTURE_NAME[ACTOR_LOOK_COUNT] =
+{
+#define NATION(id, name, texture, direction) #texture,
+#include "nation_types.def"
+#undef NATION
+    "scavenger"
+};
+
 const u8 NATION_DIRECTION[NATION_TYPE_COUNT] =
 {
 #define NATION(id, name, texture, direction) (u8)DIRECTION_ ## direction,

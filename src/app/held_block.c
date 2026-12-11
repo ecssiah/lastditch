@@ -64,7 +64,9 @@ held_block_cell_is_occupied(const ActorTable *actor,
 {
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        if (actor->position[AXIS_X][row] + actor->collider_radius[AXIS_X][row] > (f32)x &&
+        // A body is built over, or around.
+        if (actor->condition[row] == ACTOR_CONDITION_ALIVE &&
+            actor->position[AXIS_X][row] + actor->collider_radius[AXIS_X][row] > (f32)x &&
             actor->position[AXIS_X][row] - actor->collider_radius[AXIS_X][row] < (f32)(x + 1) &&
             actor->position[AXIS_Y][row] + actor->collider_radius[AXIS_Y][row] > (f32)y &&
             actor->position[AXIS_Y][row] - actor->collider_radius[AXIS_Y][row] < (f32)(y + 1) &&

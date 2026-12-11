@@ -54,6 +54,12 @@ actor_table_reserve(ActorTable *table,
     table->specialization = (u8 *)column_resize(table->specialization, sizeof(u8), capacity);
     table->strength = (f32 *)column_resize(table->strength, sizeof(f32), capacity);
     table->climb_direction = (f32 *)column_resize(table->climb_direction, sizeof(f32), capacity);
+    table->condition = (u8 *)column_resize(table->condition, sizeof(u8), capacity);
+    table->level = (s32 *)column_resize(table->level, sizeof(s32), capacity);
+    table->home_floor = (s32 *)column_resize(table->home_floor, sizeof(s32), capacity);
+    table->target_id = (s32 *)column_resize(table->target_id, sizeof(s32), capacity);
+    table->fire_cooldown = (s32 *)column_resize(table->fire_cooldown, sizeof(s32), capacity);
+    table->stays_put = (u8 *)column_resize(table->stays_put, sizeof(u8), capacity);
 
     for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
     {
@@ -94,6 +100,12 @@ actor_table_insert(ActorTable *table,
     table->specialization[row] = (u8)SPECIALIZATION_NONE;
     table->strength[row] = 1.0f;
     table->climb_direction[row] = 0.0f;
+    table->condition[row] = (u8)ACTOR_CONDITION_ALIVE;
+    table->level[row] = 0;
+    table->home_floor[row] = TABLE_ROW_NONE;
+    table->target_id[row] = TABLE_KEY_NONE;
+    table->fire_cooldown[row] = 0;
+    table->stays_put[row] = 0;
 
     table->position[AXIS_X][row] = record->position.x;
     table->position[AXIS_Y][row] = record->position.y;
@@ -175,6 +187,12 @@ actor_table_free(ActorTable *table)
     column_free(table->specialization);
     column_free(table->strength);
     column_free(table->climb_direction);
+    column_free(table->condition);
+    column_free(table->level);
+    column_free(table->home_floor);
+    column_free(table->target_id);
+    column_free(table->fire_cooldown);
+    column_free(table->stays_put);
 
     for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
     {

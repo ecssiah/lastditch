@@ -57,20 +57,22 @@ typedef struct SectorGpuTable
 
 // ----------------------------------------------------------------------------
 // Table:    ModelGpuTable
-// Purpose:  The uploaded actor model of every nation.
-// Key:      nation type, implicit: the row number
-// Order:    by nation type; the table always has NATION_TYPE_COUNT rows
+// Purpose:  The uploaded actor model of every look: each nation's, then the
+//           scavengers'.
+// Key:      look, implicit: the row number, a NationType or NATION_TYPE_NONE
+// Order:    by nation type, then the scavengers; the table always has
+//           ACTOR_LOOK_COUNT rows
 // Lifetime: filled by render_init; read every frame; buffers released by
 //           render_quit
 // ----------------------------------------------------------------------------
 typedef struct ModelGpuTable
 {
-    // Layer of the nation's texture in the actor texture array.
-    s32 texture_layer[NATION_TYPE_COUNT];
-    // Vertex buffer of the nation's model.
-    SDL_GPUBuffer *buffer[NATION_TYPE_COUNT];
+    // Layer of the look's texture in the actor texture array.
+    s32 texture_layer[ACTOR_LOOK_COUNT];
+    // Vertex buffer of the look's model.
+    SDL_GPUBuffer *buffer[ACTOR_LOOK_COUNT];
     // Number of vertices in the buffer.
-    u32 vertex_count[NATION_TYPE_COUNT];
+    u32 vertex_count[ACTOR_LOOK_COUNT];
 } ModelGpuTable;
 
 // ----------------------------------------------------------------------------

@@ -3302,7 +3302,8 @@ construction_block_would_box_in(const World *world,
         const s32 actor_x = (s32)f32_floor(actor->position[AXIS_X][row]);
         const s32 actor_y = (s32)f32_floor(actor->position[AXIS_Y][row]);
 
-        if (world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) != floor ||
+        // The dead need no way out.
+        if (actor->condition[row] != ACTOR_CONDITION_ALIVE || world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) != floor ||
             s32_max(actor_x - x, x - actor_x) + s32_max(actor_y - y, y - actor_y) != 1)
         {
             continue;

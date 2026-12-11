@@ -174,7 +174,9 @@ rule_change_specialization(World *world,
     {
         const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
 
-        if (actor->nation_type[actor_row] == nation && actor->specialization[actor_row] == (u8)from)
+        // Only the living change their calling.
+        if (actor->nation_type[actor_row] == nation && actor->specialization[actor_row] == (u8)from &&
+            actor->condition[actor_row] == ACTOR_CONDITION_ALIVE)
         {
             population_set_specialization(population, actor_row, to);
 

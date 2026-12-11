@@ -66,12 +66,14 @@ static const char *const INTERACT_NEED_LINE[INTERACT_NEED_COUNT][INTERACT_NEED_L
 
 // ----------------------------------------------------------------------------
 // Reference: interaction lines
-// Purpose:   What an agent says when it has no need to speak of, and what one of
-//            another nation says to a judge that is not its own.
+// Purpose:   What an agent says when it has no need to speak of, what one of
+//            another nation says to a judge that is not its own, and what a body
+//            says.
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
 static const char INTERACT_LINE_WELL[] = "I'm well, judge, and nothing troubles me.";
 static const char INTERACT_LINE_STRANGER[] = "You are not my judge.";
+static const char INTERACT_LINE_DEAD[] = "(There is no answer. They are dead.)";
 
 // Documented in src/app/interact.h.
 const char *
@@ -150,7 +152,8 @@ interact_find_target(const World *world,
 // ----------------------------------------------------------------------------
 // Function: interact_talk
 // Purpose:  Opens the dialog with what an agent says to the player's judge: its
-//           most pressing need if it is of the judge's nation, a refusal if not.
+//           most pressing need if it is of the judge's nation, a refusal if not,
+//           and nothing at all if it is dead.
 // Params:   population - population database
 //           row        - row of the agent in the actor table
 // Returns:  nothing
@@ -181,9 +184,9 @@ interact_talk(Population *population,
 
     speaker[0] = (char)SDL_toupper((unsigned char)speaker[0]);
 
-    const char *text = INTERACT_LINE_STRANGER;
+    const char *text = actor->condition[row] == ACTOR_CONDITION_ALIVE ? INTERACT_LINE_STRANGER : INTERACT_LINE_DEAD;
 
-    if (judge_row != TABLE_ROW_NONE && actor->nation_type[judge_row] == nation)
+    if (judge_row != TABLE_ROW_NONE && actor->nation_type[judge_row] == nation && actor->condition[row] == ACTOR_CONDITION_ALIVE)
     {
         const s32 need_row = need_table_find_row(need, actor->actor_id[row]);
 

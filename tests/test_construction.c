@@ -761,6 +761,10 @@ test_construction_develop(void)
     // Only the player's tribe builds here, so that every building found is its own.
     memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));
 
+    // The test is about what the tribe builds, not about the agents it loses below
+    // fetching server blocks: no scavenger gets in the way.
+    population.scavengers_are_enabled = 0;
+
     const ActorTable *actor = &population.actor;
 
     TEST_CHECK(construction_nation_has_work(&population, nation));

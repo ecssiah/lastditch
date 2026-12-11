@@ -404,7 +404,7 @@ test_data_item_tables(void)
     memset(&item, 0, sizeof(item));
 
     TEST_CHECK_S32(INVENTORY_CAPACITY, 4);
-    TEST_CHECK_S32(ITEM_TYPE_COUNT, 8);
+    TEST_CHECK_S32(ITEM_TYPE_COUNT, 10);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_RATION], "ration") == 0);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_WATER], "water") == 0);
     TEST_CHECK(strcmp(ITEM_TYPE_NAME[ITEM_TYPE_FUEL], "fuel") == 0);

@@ -14,11 +14,12 @@
 // tools/head_items.py.
 const char *const ITEM_TYPE_NAME[ITEM_TYPE_COUNT] =
 {
-    "ration", "water", "fuel", "plating", "military_cap", "merchant_cap", "head_wrap", "judge_crown"
+    "ration", "water", "fuel", "plating", "military_cap", "merchant_cap", "head_wrap", "firearm", "shield", "judge_crown"
 };
 const char *const ITEM_DISPLAY_NAME[ITEM_TYPE_COUNT] =
 {
-    "Ration", "Water", "Fuel", "Metal Plating", "Military Cap", "Merchant's Cap", "Head Wrap", "Judge's Crown"
+    "Ration", "Water", "Fuel", "Metal Plating", "Military Cap", "Merchant's Cap", "Head Wrap", "Firearm", "Personal Shield",
+    "Judge's Crown"
 };
 const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =
 {
@@ -29,6 +30,8 @@ const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =
     "A flat-topped cap with a short peak, worn by those who serve as soldiers.",
     "A soft cap with a fur band, worn by those who deal for their nation.",
     "A length of linen wound about the head, worn by those who keep the faith.",
+    "A short rifle that fires charged projectiles.",
+    "A belt and emitter that throws a field about its wearer, which weakens with every hit it takes.",
     "A golden band about the brow that marks its wearer as the judge of a nation."
 };
 const ItemCategory ITEM_CATEGORY[ITEM_TYPE_COUNT] =
@@ -37,6 +40,8 @@ const ItemCategory ITEM_CATEGORY[ITEM_TYPE_COUNT] =
     ITEM_CATEGORY_USABLE,
     ITEM_CATEGORY_USABLE,
     ITEM_CATEGORY_USABLE,
+    ITEM_CATEGORY_EQUIPMENT,
+    ITEM_CATEGORY_EQUIPMENT,
     ITEM_CATEGORY_EQUIPMENT,
     ITEM_CATEGORY_EQUIPMENT,
     ITEM_CATEGORY_EQUIPMENT,
@@ -51,6 +56,8 @@ const EquipmentSlot ITEM_EQUIPMENT_SLOT[ITEM_TYPE_COUNT] =
     EQUIPMENT_SLOT_HEAD,
     EQUIPMENT_SLOT_HEAD,
     EQUIPMENT_SLOT_HEAD,
+    EQUIPMENT_SLOT_HAND,
+    EQUIPMENT_SLOT_WAIST,
     EQUIPMENT_SLOT_HEAD
 };
 const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
@@ -62,14 +69,18 @@ const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
     "military_cap",
     "merchant_cap",
     "head_wrap",
+    "firearm",
+    "shield",
 #define NATION(id, name, texture, direction) "judge_crown_" #name,
 #include "nation_types.def"
 #undef NATION
 };
-// 37 pixels of the block grid: the actor model's brow, just above its eyes, so that
-// a crown rings the forehead and a cap covers the top of the head.
-const f32 EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_COUNT] = { 0.578125f };
-const char *const EQUIPMENT_SLOT_NAME[EQUIPMENT_SLOT_COUNT] = { "Head" };
+// On the head, 37 pixels of the block grid up: the actor model's brow, just above its
+// eyes, so that a crown rings the forehead and a cap covers the top of the head. In
+// the hand, 12 pixels down, where the grip of a firearm is held at the side. At the
+// waist, 16 pixels down, where a shield's belt is buckled.
+const f32 EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_COUNT] = { 0.578125f, -0.1875f, -0.25f };
+const char *const EQUIPMENT_SLOT_NAME[EQUIPMENT_SLOT_COUNT] = { "Head", "Hand", "Waist" };
 
 // Documented in src/app/data/item.h.
 Item

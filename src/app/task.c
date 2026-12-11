@@ -7,12 +7,14 @@
 
 #include "app/task.h"
 
+#include "app/combat.h"
 #include "app/construction.h"
 #include "app/navigation.h"
 #include "app/need.h"
 #include "app/population.h"
 #include "app/rule.h"
 #include "app/scavenge.h"
+#include "app/scavenger.h"
 #include "app/trade.h"
 #include "app/world.h"
 
@@ -184,13 +186,18 @@ const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
     { "Raise station",    construction_update_raise, false },
     { "Recover plating",  construction_update_recover, false },
     { "Form slice",       construction_update_form, false },
-    { "Build slice",      construction_update_build, true }
+    { "Build slice",      construction_update_build, true },
+    { "Engage",           combat_update_engage,   false },
+    { "Loot",             combat_update_loot,     false },
+    { "Flee",             combat_update_flee,     true }
 };
 
 // ----------------------------------------------------------------------------
 // Function: task_step_agent
-// Purpose:  One simulation step of one agent: asks its rule for tasks if it has
-//           none, then works on the current one.
+// Purpose:  One simulation step of one agent: with no tasks, a scavenger makes its
+//           own plan, one that stays put stands idle, and anyone else loots a body
+//           in view or asks its rule; then it works on the current one. The dead do
+//           nothing.
 // Params:   world      - the world to act in
 //           population - population database
 //           row        - row of the agent in the task table
@@ -206,11 +213,31 @@ task_step_agent(World *world,
     TaskTable *tasks = &population->tasks;
     const s32 actor_row = actor_table_find_row(&population->actor, tasks->actor_id[row]);
 
+    // The dead do nothing more.
+    if (population->actor.condition[actor_row] != ACTOR_CONDITION_ALIVE)
+    {
+        return;
+    }
+
     if (tasks->task_count[row] == 0)
     {
-        const RuleType rule = (RuleType)population->nation_rule[population->actor.nation_type[actor_row]];
+        // A scavenger answers to no rule. Anyone else first sees to a body in view that
+        // has something for it, then does what its nation's rule asks.
+        if (population->actor.actor_type[actor_row] == ACTOR_TYPE_SCAVENGER)
+        {
+            scavenger_plan(world, population, row, actor_row);
+        }
+        else if (population->actor.stays_put[actor_row])
+        {
+            // One put down to hold its ground answers to no rule and stands there.
+            task_table_append(tasks, row, TASK_TYPE_IDLE, 0, 0, world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row])), 0);
+        }
+        else if (!combat_append_loot_tasks(world, population, row, actor_row))
+        {
+            const RuleType rule = (RuleType)population->nation_rule[population->actor.nation_type[actor_row]];
 
-        RULE_TABLE[rule].plan(world, population, row, actor_row);
+            RULE_TABLE[rule].plan(world, population, row, actor_row);
+        }
 
         if (tasks->task_count[row] == 0)
         {

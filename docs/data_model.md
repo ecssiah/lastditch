@@ -147,6 +147,7 @@ table: each row names a system, how often it runs and with which phase.
 | `AreaLinkIndex` | Index | area row | link rows grouped by area | "Which links touch area A?" — the many-to-many relation between areas and links. |
 | `AreaChangeSet` | Table (staging) | `area_id` | staged inserts, staged deletes | Used by the layout passes. |
 | `LadderTable` | Table | row | `x`, `y`, `z_min`, `z_max`, `direction` [FK → direction] | The ladders of the vertical links. Models, not part of `CellTable`. |
+| `BreachTable` | Table | row, `BREACHES_PER_FLOOR` to a floor from the bottom | `floor_number`, `direction` [FK → direction], `x`, `y` | The gaps broken through the outer walls of every tower floor, each in its own side, and the cell just inside each where a drop ship puts a scavenger in. Fixed capacity, filled once by `world_init` from `BREACH_SEED`. |
 | `ItemTable` | Table | `item_id` (surrogate, clustered) | `item`, `position[x,y,z]` | Items lying anywhere on a floor. They are not blocks: they are off the cell grid, a cell can hold several, and agents walk through them. Empty at present. |
 
 ```
@@ -160,7 +161,7 @@ table: each row names a system, how often it runs and with which phase.
 
 | Table | Kind | Key | Columns | Notes |
 | --- | --- | --- | --- | --- |
-| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic`, `held_block` [FK → block types], `technical_ability`, `specialization`, `strength` [derived], `climb_direction` | Everything that moves. An actor holds at most one block, drawn in front of it. |
+| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic`, `held_block` [FK → block types], `technical_ability`, `specialization`, `strength` [derived], `climb_direction`, `condition`, `level`, `home_floor`, `target_id` [FK → actor], `fire_cooldown`, `stays_put` | Everything that moves: judges, the tribes' agents and the scavengers, whose `nation_type` is `NATION_TYPE_NONE`. An actor holds at most one block, drawn in front of it. The dead keep their rows: a body lies where it fell, with everything it had until someone loots it. |
 | `TaskTable` | Table | `actor_id` [FK → actor] | `task_count`; per task: `type`, `phase`, `x`, `y`, `floor_number`, `counter` | The ordered tasks of each actor that steers itself. Membership replaces a type test: judges have no row, so the task system never sees them. |
 | `InventoryTable` | Table | `actor_id` [FK → actor] | `item_count`; `INVENTORY_CAPACITY` entries of `item` per row | What each actor carries, in the order it was picked up. Items alike in everything else stack in one entry, with a `quantity`. Every actor has a row, the judges too. |
 | `EquipmentTable` | Table | `actor_id` [FK → actor] | `EQUIPMENT_SLOT_COUNT` entries of `is_worn` and `item` per row | What each actor wears, by slot. Every actor has a row, the judges too. |
@@ -169,6 +170,8 @@ table: each row names a system, how often it runs and with which phase.
 | `StructureTable` | Table | `structure_id` (surrogate, clustered, append-only) | `nation_type` [FK → nation], `first_slice`, `slice_count`, `is_complete`, `top_min_x`, `top_min_y`, `top_max_x`, `top_max_y`, `has_upper_room`, `upper_min_x`, `upper_min_y`, `upper_max_x`, `upper_max_y` | The buildings each nation has planned, one to a plot. |
 | `StructureSliceTable` | Table | row number, grouped by building | `structure` [FK → structure], `kind`, `x`, `y`, `z_min`, `height`, `stand_floor`, `stage`, `base_block` [FK → block types], `block_type` [FK → block types], `insignia_z`, `insignia_block` [FK → block types], `ladder_direction` [FK → direction], `is_post`, `window_part`, `is_built` | The vertical slices of each building, the unit of building work: an agent takes the parts for a whole slice (its `height`) and builds it from the bottom up. Walls, then a ladder, then the floor above, block by block. A column of wall with a window in it is two slices, the sill below the window and the head above it; a window covered by a project built against its wall is filled in by a slice of that project. A slice showing the insignia takes its block when that cell is set, so it keeps that generation. |
 | `ShipTable` | Table | row number, the nation served | `phase`, `steps_left`, `ration_stock`, `water_stock`, `next_ticket`, `yaw`, `position[x,y,z]`, `trader_position[x,y,z]` | The trading ship of each nation and its trader. |
+| `ProjectileTable` | Table | slot, free while `is_active` is zero | `is_active`, `shooter_id` [FK → actor], `damage`, `steps_left`, `position[x,y,z]`, `velocity[x,y,z]` | The projectiles in flight. A fixed pool of `PROJECTILE_CAPACITY`: firing takes a free slot and never allocates. |
+| `DropShipTable` | Table | slot, free while `is_active` is zero | `is_active`, `phase`, `steps_left`, `breach` [FK → breach], `yaw`, `position[x,y,z]` | The small ships bringing scavengers to the breaches, one trip each. A fixed pool of `DROP_SHIP_CAPACITY`. |
 | `PathTable` | Table | `actor_id` [FK → actor] | status, stage, goal, corridor of links, waypoints, floor change and progress state | One route per actor that steers itself. The waypoints are consolidated from the corridor; they are what the actor walks and what the overlay draws. |
 
 `Population.nation_rule` holds the rule each nation is under, keyed by nation
@@ -213,6 +216,7 @@ freely.
 | `PLATFORM_STAMP_TABLE` | row | blocks of a platform, including its starting stock, in the nation's frame | `src/app/data/blueprint.c` |
 | `TEST_BLOCK_TABLE` | coordinate | the sample blocks on the roof | `src/app/data/blueprint.c` |
 | `CONTENT_BLOCK_TABLE` | (`content_level`, `block_type`) | block types of room content per level | `src/app/data/blueprint.c` |
+| `STATION_TABLE` | `StationType` | each station's name and block: the storage block and the plating station | `src/app/data/station.c` |
 | `WORK_TABLE` | row | the simulation schedule: frequency, phase, system | `src/app/action.c` |
 | `PLATFORM_KEY_BINDING_TABLE`, `PLATFORM_MOUSE_BINDING_TABLE` | scancode / mouse button | which physical input drives which `ButtonType` | `src/platform/platform.c` |
 | `RENDER_PIPELINE_TABLE` | `RenderPipelineType` | shader, primitive type, vertex size, depth/cull/blend, sampler use | `src/app/render.c` |
@@ -267,12 +271,14 @@ Simulation systems, in the order `WORK_TABLE` runs them within a step:
 | `work_judges` (`judge_update`) | every `JUDGE_DECISION_STEPS` | `NeedTable`, `ShipTable`, the nation columns of `Population`, the stash piles | `nation_pile_value`, `judge_rule_steps`, `judge_shift_wealth`; see `rule_set_nation_rule` |
 | `work_messages` (`message_table_update`) | every step | `MessageTable` | `MessageTable` |
 | `work_ships` (`trade_update_ships`) | every step | `ShipTable`, `SHIP_PHASE_STEPS`, `SHIP_WARNING_TABLE` | `ShipTable`, `MessageTable` |
+| `work_scavengers` (`scavenger_update`) | every step | `BreachTable`, `AreaTable`, `CellTable.block_type`, `DropShipTable`, actor `actor_type`, `condition`, `home_floor` | `DropShipTable`, `Population.scavenger_arrival_wait`, `Population.hostile_random`; new scavengers in `ActorTable`, `TaskTable`, `PathTable`, `InventoryTable`, `EquipmentTable` |
 | `work_needs` (`need_update`) | every step | `NeedTable`, `Population.nation_rule`, `RULE_TABLE`, actor `position`, `specialization` | `NeedTable`, actor `strength` |
 | `work_tasks` (`task_update`) | every step | `TaskTable`, `Population.nation_rule`, `PathTable`, `InventoryTable`, `NeedTable`, `ShipTable`, actor `position`, `held_block`, `technical_ability`, `strength`, `specialization`, the world's areas and cells | `TaskTable`, actor `held_block`, `PathTable`, `Population.random`, blocks through `held_block_pick_up` and `held_block_place`, `InventoryTable`, `NeedTable`, `ShipTable` and the nation stores through the trade and need tasks |
 | `work_navigate` (`navigation_update`) | every step | world areas, links, cells; actor `position`; `PathTable` | `PathTable`, `NavigationSearch` |
 | `work_follow` (`navigation_follow`) | every step | world areas, links, cells; actor `position`, `move_speed`, `strength`, `is_grounded`; `PathTable` | `PathTable`; actor `velocity`, `rotation_target[z]`, `is_kinematic`, and `position` during a floor change |
 | `work_orient` | every step | actor `turn_speed`, `rotation_target`, `movement_yaw`, `orientation` | actor `movement_yaw`, `orientation` |
 | `work_move` (`physics_update_actor`) | every step | `CellTable.block_type`, `LadderTable`; actor `velocity`, `position`, `collider_radius`, `collision_enabled`, `climb_direction` | actor `velocity`, `position`, `is_grounded` |
+| `work_combat` (`combat_update`) | every step | `CellTable.block_type`, `EquipmentTable`, actor `position`, `movement_yaw`, `collider_radius`, `condition`, `target_id`, `fire_cooldown` | `ProjectileTable`, `EquipmentTable` (shield charge), actor `target_id`, `fire_cooldown`, `rotation_target`, `condition` and, for the killed, `TaskTable` and `PathTable`; `Population.hostile_random` |
 
 Per-frame systems, in the order `app_update` runs them:
 
@@ -410,6 +416,42 @@ first pile of the same block that it can see and that is below `STASH_HEIGHT_MAX
 there is none it starts a pile on the backmost empty spot no other agent has chosen,
 so the stash fills from back to front. Spots are one layout rotated to face the
 nation's direction, with walkable lanes between them.
+
+### Fighting and scavengers
+
+Every fighter wears its gear in `EquipmentTable`: a firearm in the hand slot, whose
+`strength` is the damage of each shot and `quality` how true it shoots, and a personal
+shield at the waist, whose `strength` is the damage it takes fully charged and `amount`
+the share of that charge left. `combat_make_firearm` and `combat_make_shield` make both
+at a level. Everyone in the tribes wears a shield of `COMBAT_TRIBAL_LEVEL`, and each soldier
+is issued a firearm by `population_set_specialization`.
+
+`combat_update` runs after the actors have moved. An armed fighter keeps the enemy in
+`target_id` while it can shoot at it, and otherwise looks for the nearest one in view
+every `COMBAT_SCAN_STEPS`. The scavengers are enemies of the tribes' agents, and judges
+are not fought. A tribe's agent with no firearm looks out the same way, and when it sees
+an enemy, or is hit, `combat_flee` replaces its tasks with `TASK_TYPE_FLEE` to the rim of
+the nearest elevator access on the roof and a pause of `FLEE_REST_STEPS` there. Firing takes a free slot of `ProjectileTable`. Each step a projectile
+flies on, strikes the first enemy of its shooter whose collider it meets, and stops at a
+block or after its range. `combat_strike` takes a hit off the victim's shield; with no
+charge left, `combat_kill` marks it dead, clears its tasks and route, and lets it fall.
+Bodies keep their rows, their tasks are never planned again, and the systems that
+look at actors (needs, building, rendering) skip or lay them down.
+
+Any living agent, of a tribe or not, takes from a body what `combat_can_loot` says it
+would: a firearm or shield it lacks or one better than its own, which is swapped with
+the old one, and whatever the body carries that it has room for. Hats and crowns stay
+on the dead. An agent with no tasks loots the nearest body in view before it asks its
+rule, or its own plan, for anything else.
+
+`scavenger_update` places every tower floor's `scavenger_get_floor_quota` scavengers on
+the first step, each of the floor's `scavenger_get_floor_level`: more, and of a higher
+level, the deeper the floor. Every `SCAVENGER_ARRIVAL_STEPS` after that a drop ship is
+sent to a breach of a floor that has lost some. It flies in, puts its scavenger in
+through the breach and flies away. A scavenger answers to no rule: `scavenger_plan`
+goes after its enemy with `TASK_TYPE_ENGAGE`, or loots, or wanders its `home_floor`
+and pauses. It never leaves that floor. The scavengers' arrivals and every shot draw
+from `Population.hostile_random`, apart from the tribes' own stream.
 
 ### Ruling
 

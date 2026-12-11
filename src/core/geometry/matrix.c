@@ -93,6 +93,20 @@ mat4_rotate(const Mat4 matrix,
 
 // Documented in src/core/geometry/matrix.h.
 Mat4
+mat4_scale(const Mat4 matrix,
+           const Vec3 scale)
+{
+    Mat4 scale_matrix = mat4_diagonal(1.0f);
+
+    scale_matrix.entry[0][0] = scale.x;
+    scale_matrix.entry[1][1] = scale.y;
+    scale_matrix.entry[2][2] = scale.z;
+
+    return mat4_multiply(matrix, scale_matrix);
+}
+
+// Documented in src/core/geometry/matrix.h.
+Mat4
 mat4_look_at(const Vec3 position,
              const Vec3 target,
              const Vec3 up)

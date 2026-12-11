@@ -38,6 +38,19 @@ void navigation_request(struct Population *population,
                         s32 goal_floor);
 
 // ----------------------------------------------------------------------------
+// Function: navigation_stop
+// Purpose:  Drops an actor's route, so that it stands where it is. An actor in the
+//           middle of a floor change finishes it first.
+// Params:   population - population database
+//           actor_id   - actor to stop; must have a row in the path table
+// Returns:  nothing
+// Reads:    population.path.actor_id, population.path.stage
+// Writes:   population.path: status, waypoint state
+// ----------------------------------------------------------------------------
+void navigation_stop(struct Population *population,
+                     s32 actor_id);
+
+// ----------------------------------------------------------------------------
 // Function: navigation_update
 // Purpose:  Runs waiting path searches and builds their waypoints, in
 //           round-robin order over the path table, until a budget is spent.

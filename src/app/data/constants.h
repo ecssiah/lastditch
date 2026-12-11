@@ -35,6 +35,12 @@
 #define POPULATION_SEED (PRIMARY_SEED + 1u)
 // Seed of Action.random (scheduled work).
 #define WORK_SEED (PRIMARY_SEED + 2u)
+// Seed of the breaches in the tower's outer walls, apart from WORLD_SEED so that the
+// rest of the world is laid out as it was before there were any.
+#define BREACH_SEED (PRIMARY_SEED + 3u)
+// Seed of the scavengers' arrivals and of every shot fired, apart from
+// POPULATION_SEED so that the tribes' own choices do not depend on the fighting.
+#define HOSTILE_SEED (PRIMARY_SEED + 4u)
 
 // ----------------------------------------------------------------------------
 // Constants: timing
@@ -318,7 +324,9 @@
 // Constants: construction
 // Purpose:   What a nation's plating station takes and gives, how an agent works
 //            with it and the shape of the buildings a nation raises. Exchange
-//            rates are generous, so that a little scavenging goes a long way.
+//            rates are generous, so that a little scavenging goes a long way: the
+//            server blocks of the two floors below the roof are enough to raise
+//            sizeable buildings early in the game.
 // ----------------------------------------------------------------------------
 // Distance from the world center of the row of a nation's plating station, in its yard.
 #define PLATING_STATION_DEPTH 100
@@ -327,8 +335,9 @@
 #define PLATING_STATION_ALONG (-26)
 // Server blocks it takes to raise a plating station.
 #define PLATING_STATION_PARTS 2
-// Metal plating recovered per server component of a server block.
-#define PLATING_PER_COMPONENT 32
+// Metal plating recovered per server component of a server block: the cheapest block
+// gives about two rooms' worth.
+#define PLATING_PER_COMPONENT 128
 // Metal plating one block of a building takes, whichever metal it is.
 #define PLATING_PER_BLOCK 1
 // Agents of a nation that fetch server blocks at once while there are blocks to fetch.
@@ -682,6 +691,102 @@
 #define VERTEX_COUNT_PER_FACE 4
 // Coordinates of a corner.
 #define COORDINATES_PER_VERTEX 3
+
+// ----------------------------------------------------------------------------
+// Constants: combat
+// Purpose:   How the fighting in the tower goes. Every fighter carries a firearm that
+//            fires projectiles, and wears a personal shield that takes the hits and
+//            loses a little of its charge to each. Once the charge is gone, the next
+//            hit kills. What a fighter carries is made at a level: the higher it is,
+//            the harder a firearm hits, the truer it shoots and the more a shield
+//            takes.
+// ----------------------------------------------------------------------------
+// Level of the firearms and shields the tribes are issued.
+#define COMBAT_TRIBAL_LEVEL 3
+// Damage a projectile of a level 1 firearm does.
+#define FIREARM_DAMAGE_BASE 6.0f
+// Damage each level beyond the first adds, as a share of FIREARM_DAMAGE_BASE.
+#define FIREARM_DAMAGE_PER_LEVEL 0.35f
+// Accuracy of a level 1 firearm, from 0.0 to 1.0.
+#define FIREARM_ACCURACY_BASE 0.55f
+// Accuracy each level beyond the first adds.
+#define FIREARM_ACCURACY_PER_LEVEL 0.025f
+// Best accuracy a firearm can have.
+#define FIREARM_ACCURACY_MAX 0.92f
+// How far a shot of a firearm of no accuracy at all strays from its aim, at most, in
+// degrees, to either side and up or down.
+#define FIREARM_SPREAD_DEGREES 14.0f
+// Simulation steps between two shots of one firearm: 1.5 seconds.
+#define FIREARM_COOLDOWN_STEPS 45
+// Farthest a fighter shoots at what it sees, in cells.
+#define FIREARM_RANGE 16.0f
+// Speed of a projectile, in cells per second.
+#define PROJECTILE_SPEED 32.0f
+// Height of the muzzle of a firearm above the center of the one holding it.
+#define FIREARM_MUZZLE_HEIGHT 0.10f
+// Charge a level 1 shield takes before it gives out, in damage.
+#define SHIELD_STRENGTH_BASE 50.0f
+// Charge each level beyond the first adds, as a share of SHIELD_STRENGTH_BASE.
+#define SHIELD_STRENGTH_PER_LEVEL 0.5f
+// Simulation steps between two looks around for an enemy, while a fighter has none.
+#define COMBAT_SCAN_STEPS 10
+// How near a fighter closes on its enemy before it stands and shoots, as a share of
+// FIREARM_RANGE.
+#define COMBAT_ENGAGE_SHARE 0.6f
+// Simulation steps between two new routes after an enemy that keeps moving.
+#define COMBAT_CHASE_STEPS 45
+// Farthest a fighter follows an enemy before it gives up, in cells.
+#define COMBAT_CHASE_RANGE 28.0f
+// How near an agent must be to a body to take what it has, in cells.
+#define LOOT_REACH 1.6f
+// Simulation steps an agent that has fled to the roof stays there before it goes back
+// to work: 20 seconds.
+#define FLEE_REST_STEPS 600
+
+// ----------------------------------------------------------------------------
+// Constants: scavengers
+// Purpose:   The unaffiliated scavengers of the tower's floors. Each keeps to the
+//            floor it arrived on. The deeper the floor, the more of them it holds and
+//            the higher their level. Small ships bring new ones to the breaches in
+//            the outer walls, a few at a time, to fill the floors back up.
+// ----------------------------------------------------------------------------
+// Scavengers the floor just below the roof holds.
+#define SCAVENGER_FLOOR_QUOTA_BASE 1
+// Floors further down for each scavenger more a floor holds.
+#define SCAVENGER_FLOORS_PER_QUOTA 2
+// Level of the scavengers of the floor just below the roof; each floor further down
+// adds one.
+#define SCAVENGER_LEVEL_BASE 1
+// Simulation steps between two arrivals: 45 seconds.
+#define SCAVENGER_ARRIVAL_STEPS 1350
+// Horizontal speed of a scavenger, as a share of ACTOR_DEFAULT_MOVE_SPEED.
+#define SCAVENGER_SPEED_SHARE 0.9f
+// Fewest simulation steps a scavenger stands between two walks.
+#define SCAVENGER_PAUSE_STEPS_MIN 30
+// Most simulation steps a scavenger stands between two walks.
+#define SCAVENGER_PAUSE_STEPS_MAX 150
+// Breaches in the outer walls of every tower floor, where scavengers come in.
+#define BREACHES_PER_FLOOR 2
+// Width of a breach, in cells.
+#define BREACH_WIDTH 2
+// Fewest cells a breach keeps from a corner of the tower.
+#define BREACH_CORNER_MARGIN 8
+// Drop ships in flight at once, at most.
+#define DROP_SHIP_CAPACITY 8
+// Simulation steps a drop ship takes to fly in to a breach, and to fly away again.
+#define DROP_SHIP_FLIGHT_STEPS 240
+// Simulation steps a drop ship hangs at a breach while its scavenger steps out.
+#define DROP_SHIP_UNLOAD_STEPS 60
+// How far out from the wall a drop ship hangs, in cells.
+#define DROP_SHIP_STANDOFF 3.0f
+// How far out a drop ship comes from, and goes back to, in cells.
+#define DROP_SHIP_FLIGHT_DISTANCE 60.0f
+// How far above the breach a drop ship comes from, in cells.
+#define DROP_SHIP_FLIGHT_RISE 12.0f
+// Size of a drop ship, as a share of the trading ship's model.
+#define DROP_SHIP_SCALE 0.4f
+// Projectiles in flight at once, at most.
+#define PROJECTILE_CAPACITY 256
 
 // ----------------------------------------------------------------------------
 // Constants: physics

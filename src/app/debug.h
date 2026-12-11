@@ -6,8 +6,11 @@
 //          judge, so its actions can be watched up close, and a command line
 //          turns debug options on and off ("set flying 1"): the free camera, the
 //          overlay lines of the areas and links and of the routes, and the text
-//          that says where the camera is. Nothing here is reached without
-//          DEBUG_TOOLS_ENABLED.
+//          that says where the camera is. It also spawns what the camera looks at
+//          ("spawn agent lion military"): any block, any station, a tribe's agent
+//          of any class, or a scavenger of any level, so that what they do can be
+//          watched without waiting for it to happen in play. Nothing here is
+//          reached without DEBUG_TOOLS_ENABLED.
 // ============================================================================
 
 #ifndef APP_DEBUG_H
@@ -51,6 +54,47 @@ typedef struct DebugVertexTable
 #define DEBUG_COMMAND_CAPACITY 64
 // Longest answer to a command, with terminator.
 #define DEBUG_REPLY_CAPACITY 96
+// Farthest the camera can look to spawn something, in cells.
+#define DEBUG_SPAWN_RANGE 48.0f
+
+// ----------------------------------------------------------------------------
+// Enum:    DebugSpawnKind
+// Purpose: Domain of DebugSpawnRequest.kind: what the "spawn" command asked for.
+// ----------------------------------------------------------------------------
+typedef enum DebugSpawnKind
+{
+    // Nothing waits to be spawned.
+    DEBUG_SPAWN_KIND_NONE,
+    // A block, in the empty cell in front of the one looked at.
+    DEBUG_SPAWN_KIND_BLOCK,
+    // A station's block, where a block would go.
+    DEBUG_SPAWN_KIND_STATION,
+    // An agent of a tribe, standing on the floor looked at.
+    DEBUG_SPAWN_KIND_AGENT,
+    // A scavenger, standing on the floor looked at.
+    DEBUG_SPAWN_KIND_SCAVENGER
+} DebugSpawnKind;
+
+// ----------------------------------------------------------------------------
+// Record:  DebugSpawnRequest
+// Purpose: What the "spawn" command asked for, waiting for debug_apply_spawn to
+//          put it in the world where the camera looks.
+// ----------------------------------------------------------------------------
+typedef struct DebugSpawnRequest
+{
+    // DebugSpawnKind of the request.
+    u8 kind;
+    // Block of a block or station.
+    BlockType block_type;
+    // Nation of an agent.
+    NationType nation;
+    // SpecializationType of an agent, or SPECIALIZATION_NONE.
+    u8 specialization;
+    // Level of a scavenger, or 0 for the level of the floor it is put on.
+    s32 level;
+    // Non-zero for an agent or scavenger that holds its ground where it is put.
+    u8 stays_put;
+} DebugSpawnRequest;
 
 // ----------------------------------------------------------------------------
 // Enum:    DebugOption
@@ -116,6 +160,8 @@ typedef struct Debug
     // 1, or negative when none is waiting. The application moves the world's clock
     // to it and clears it.
     f32 time_request;
+    // What the "spawn" command asked for; debug_apply_spawn puts it in the world.
+    DebugSpawnRequest spawn_request;
 } Debug;
 
 // ----------------------------------------------------------------------------
@@ -163,16 +209,49 @@ void debug_update_input(Debug *debug,
 // Purpose:  Carries out one command and answers it in debug.reply:
 //           "set <option> 0|1" turns an option off or on, "list" reports every
 //           option, "time <share>" asks for the time of day to move on to a
-//           share of the day from 0 (midnight) up to 1, "help" names the commands. Words are separated by spaces and
-//           are not case sensitive; an empty command does nothing.
+//           share of the day from 0 (midnight) up to 1, "spawn" asks for something
+//           to be put where the camera looks, and "help" names the commands. Words
+//           are separated by spaces and are not case sensitive; an empty command
+//           does nothing. The kinds of spawn are:
+//             spawn block <name>                       any block, by its name
+//             spawn station storage|plating            a station's block
+//             spawn agent <nation> [class] [free]      a tribe's agent
+//             spawn scavenger [level] [free]           a scavenger
+//           An agent or scavenger holds its ground where it is put, watching every
+//           way, unless "free" is given, when it goes about its business as any
+//           other does. A scavenger's level is its floor's unless one is given.
 // Params:   debug   - debug state
 //           command - the command
 // Returns:  nothing
-// Reads:    DEBUG_OPTION_TABLE
-// Writes:   debug.option, debug.reply
+// Reads:    DEBUG_OPTION_TABLE, BLOCK_TYPE_NAME, STATION_TABLE, NATION_TYPE_NAME,
+//           SPECIALIZATION_NAME
+// Writes:   debug.option, debug.reply, debug.time_request, debug.spawn_request
 // ----------------------------------------------------------------------------
 void debug_run_command(Debug *debug,
                        const char *command);
+
+// ----------------------------------------------------------------------------
+// Function: debug_apply_spawn
+// Purpose:  Puts what the "spawn" command asked for where the camera looks, and says
+//           in debug.reply what came of it. A block or station goes in the empty
+//           cell in front of the first block the camera's ray meets; an agent or
+//           scavenger stands in that cell, which must be one an actor can stand
+//           in, facing the camera. A scavenger keeps to the floor it is put on.
+// Params:   debug      - debug state; its request is cleared
+//           world      - the world to put it in
+//           population - population database
+//           eye        - where the camera is
+//           forward    - unit vector the camera looks along
+// Returns:  nothing
+// Reads:    debug.spawn_request, world.cell.block_type, actor.position
+// Writes:   debug.spawn_request, debug.reply; world blocks, or the new actor's rows
+//           (see population_spawn_agent and scavenger_spawn_at_level)
+// ----------------------------------------------------------------------------
+void debug_apply_spawn(Debug *debug,
+                       World *world,
+                       Population *population,
+                       Vec3 eye,
+                       Vec3 forward);
 
 // ----------------------------------------------------------------------------
 // Function: debug_option_is_active
