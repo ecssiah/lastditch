@@ -10,7 +10,8 @@
 #ifndef APP_HELD_BLOCK_H
 #define APP_HELD_BLOCK_H
 
-#include "app/data/actor.h"
+#include "app/actor.h"
+#include "app/actor_grid.h"
 
 #include "core/geometry.h"
 #include "core/types.h"
@@ -43,18 +44,20 @@ int held_block_pick_up(struct World *world,
 // Purpose:  Moves an actor's held block into the world.
 // Params:   world - world to put the block in
 //           actor - actor table to update
+//           grid  - the actor grid, built since the actors last moved
 //           row   - row of the actor
 //           x     - cell to fill along X
 //           y     - cell to fill along Y
 //           z     - cell to fill along Z
 // Returns:  false, changing nothing, when the actor holds no block or the cell
 //           cannot take one: it is outside the world, filled or occupied.
-// Reads:    actor.held_block, actor.position, actor.collider_radius,
+// Reads:    actor.held_block, actor.position, actor.collider_radius, grid,
 //           world.cell.block_type
 // Writes:   actor.held_block; the world through world_edit_block
 // ----------------------------------------------------------------------------
 int held_block_place(struct World *world,
                      ActorTable *actor,
+                     const ActorGridIndex *grid,
                      s32 row,
                      s32 x,
                      s32 y,
@@ -62,16 +65,20 @@ int held_block_place(struct World *world,
 
 // ----------------------------------------------------------------------------
 // Function: held_block_cell_is_occupied
-// Purpose:  Tests whether a block in a cell would overlap any living actor's collider.
+// Purpose:  Tests whether a block in a cell would overlap any living actor's collider,
+//           looking only at the actors the grid has about the cell, and at any added
+//           since it was built.
 // Params:   actor - actor table to read
+//           grid  - the actor grid, built since the actors last moved
 //           x     - cell along X
 //           y     - cell along Y
 //           z     - cell along Z
 // Returns:  true when an actor is in the way.
-// Reads:    actor.position, actor.collider_radius
+// Reads:    actor.position, actor.collider_radius, actor.condition, grid
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 int held_block_cell_is_occupied(const ActorTable *actor,
+                                const ActorGridIndex *grid,
                                 s32 x,
                                 s32 y,
                                 s32 z);

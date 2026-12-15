@@ -20,6 +20,7 @@
 #include "app/rule.h"
 #include "app/screen.h"
 #include "app/skyline.h"
+#include "app/title.h"
 
 // ----------------------------------------------------------------------------
 // Constants: recorded presentation values
@@ -28,11 +29,9 @@
 //            world values they are platform independent.
 // ----------------------------------------------------------------------------
 // Vertices of all sector meshes together.
-#define TEST_MESH_VERTEX_COUNT 15775080
+#define TEST_MESH_VERTEX_COUNT 17559144
 // Lines of the debug overlay.
 #define TEST_DEBUG_LINE_COUNT 187956
-// Vertices of assets/model/actor.obj.
-#define TEST_MODEL_VERTEX_COUNT 228
 // Size of the buffers that hold asset paths.
 #define TEST_PATH_SIZE 1100
 
@@ -59,6 +58,265 @@ test_presentation_press(Platform *platform,
 }
 
 // ----------------------------------------------------------------------------
+// Function: test_presentation_click_title
+// Purpose:  Clicks the middle of an element of the title window, a frame for the
+//           pointer to arrive, one to press and one to release.
+// Params:   title    - title state
+//           platform - fake platform, its window size set
+//           element  - row of TITLE_ELEMENT_TABLE
+// Returns:  nothing
+// Reads:    TITLE_ELEMENT_TABLE
+// Writes:   title, platform
+// ----------------------------------------------------------------------------
+static void
+test_presentation_click_title(Title *title,
+                              Platform *platform,
+                              const s32 element)
+{
+    const MenuRect rect = title_get_element_rect(element, (f32)platform->window_width, (f32)platform->window_height);
+
+    platform->pointer_x = rect.x + rect.width / 2.0f;
+    platform->pointer_y = rect.y + rect.height / 2.0f;
+
+    test_presentation_press(platform, BUTTON_TYPE_NONE);
+    title_update(title, platform);
+    test_presentation_press(platform, BUTTON_TYPE_MOUSE_1);
+    title_update(title, platform);
+    test_presentation_press(platform, BUTTON_TYPE_NONE);
+    title_update(title, platform);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_find_title_element
+// Purpose:  Finds the element of the title window that asks for something.
+// Params:   action - the TitleAction
+//           index  - its index: the tribe, or the row of the save list
+// Returns:  The row of TITLE_ELEMENT_TABLE, or TABLE_ROW_NONE.
+// Reads:    TITLE_ELEMENT_TABLE
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static s32
+test_presentation_find_title_element(const TitleAction action,
+                                     const s32 index)
+{
+    for (s32 element = 0; element < TITLE_ELEMENT_COUNT; ++element)
+    {
+        if (TITLE_ELEMENT_TABLE[element].action == (u8)action && TITLE_ELEMENT_TABLE[element].index == index)
+        {
+            return element;
+        }
+    }
+
+    return TABLE_ROW_NONE;
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_presentation_title
+// Purpose:  Checks the window at the start of a session: its elements lie in its
+//           frame without overlapping; New Game waits for a tribe; a tribe's symbol
+//           chooses it; Load Game and a saved game ask the application for what
+//           they do; Back goes back, or out of the window in play. Drawn, it stands
+//           alone, with every tribe's symbol, and names the tribe chosen and the
+//           saved games. The view behind it looks across the roof at its middle.
+// Params:   none
+// Returns:  nothing
+// Reads:    TITLE_ELEMENT_TABLE
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_presentation_title(void)
+{
+    static Screen screen;
+    static Control control;
+    static Platform platform;
+    static Population population;
+    static SaveList saves;
+    static Title title;
+    Menu menu;
+    const f32 width = 1280.0f;
+    const f32 height = 900.0f;
+
+    memset(&screen, 0, sizeof(screen));
+    memset(&control, 0, sizeof(control));
+    memset(&platform, 0, sizeof(platform));
+    memset(&population, 0, sizeof(population));
+    memset(&saves, 0, sizeof(saves));
+    menu_init(&menu);
+    title_init(&title);
+
+    platform.window_width = (s32)width;
+    platform.window_height = (s32)height;
+    platform.aspect_ratio = width / height;
+
+    TEST_CHECK(title.is_open);
+    TEST_CHECK_S32(title.view, TITLE_VIEW_MAIN);
+    TEST_CHECK_S32(title.tribe, NATION_TYPE_BEAR);
+
+    TEST_TALLY_BEGIN();
+    // Every element lies inside its view's window, and none overlaps another of the
+    // same view.
+    for (s32 element = 0; element < TITLE_ELEMENT_COUNT; ++element)
+    {
+        const MenuRect rect = title_get_element_rect(element, width, height);
+        const MenuRect frame = title_get_frame((TitleView)TITLE_ELEMENT_TABLE[element].view, width, height);
+
+        TEST_CHECK(rect.x >= frame.x && rect.x + rect.width <= frame.x + frame.width);
+        TEST_CHECK(rect.y >= frame.y && rect.y + rect.height <= frame.y + frame.height);
+
+        for (s32 other = element + 1; other < TITLE_ELEMENT_COUNT; ++other)
+        {
+            const MenuRect next = title_get_element_rect(other, width, height);
+
+            if (TITLE_ELEMENT_TABLE[other].view == TITLE_ELEMENT_TABLE[element].view)
+            {
+                TEST_CHECK(rect.x + rect.width <= next.x || next.x + next.width <= rect.x ||
+                           rect.y + rect.height <= next.y || next.y + next.height <= rect.y);
+            }
+        }
+    }
+    TEST_TALLY_END();
+
+    const s32 new_game = test_presentation_find_title_element(TITLE_ACTION_NEW_GAME, 0);
+    const s32 lion = test_presentation_find_title_element(TITLE_ACTION_CHOOSE_TRIBE, NATION_TYPE_LION);
+    const s32 load_game = test_presentation_find_title_element(TITLE_ACTION_SHOW_SAVES, 0);
+    const s32 back = test_presentation_find_title_element(TITLE_ACTION_BACK, 0);
+    const s32 second_save = test_presentation_find_title_element(TITLE_ACTION_LOAD_SAVE, 1);
+    const s32 third_save = test_presentation_find_title_element(TITLE_ACTION_LOAD_SAVE, 2);
+
+    TEST_CHECK(new_game != TABLE_ROW_NONE && lion != TABLE_ROW_NONE && load_game != TABLE_ROW_NONE);
+    TEST_CHECK(back != TABLE_ROW_NONE && second_save != TABLE_ROW_NONE && third_save != TABLE_ROW_NONE);
+
+    // The Bear is chosen from the start, so New Game is ready at once.
+    TEST_CHECK(title_element_is_enabled(&title, new_game));
+
+    // With no tribe chosen, New Game would wait for one.
+    title.tribe = NATION_TYPE_COUNT;
+    TEST_CHECK(!title_element_is_enabled(&title, new_game));
+    test_presentation_click_title(&title, &platform, new_game);
+    TEST_CHECK_S32(title.action, TITLE_ACTION_NONE);
+    TEST_CHECK_S32(title.hover_element, TABLE_ROW_NONE);
+
+    test_presentation_click_title(&title, &platform, lion);
+    TEST_CHECK_S32(title.action, TITLE_ACTION_CHOOSE_TRIBE);
+    TEST_CHECK_S32(title.tribe, NATION_TYPE_LION);
+
+    test_presentation_click_title(&title, &platform, new_game);
+    TEST_CHECK_S32(title.action, TITLE_ACTION_NEW_GAME);
+
+    // Load Game asks for the list; the application lists the games and shows it.
+    test_presentation_click_title(&title, &platform, load_game);
+    TEST_CHECK_S32(title.action, TITLE_ACTION_SHOW_SAVES);
+
+    title_show_saves(&title, 0, false);
+    TEST_CHECK_S32(title.view, TITLE_VIEW_LOAD);
+    TEST_CHECK(!title_element_is_shown(&title, second_save));
+
+    test_presentation_click_title(&title, &platform, back);
+    TEST_CHECK_S32(title.action, TITLE_ACTION_BACK);
+    TEST_CHECK_S32(title.view, TITLE_VIEW_MAIN);
+    TEST_CHECK(title.is_open);
+
+    // In play the list stands over the game: a saved game asks to be loaded, and Back
+    // leaves the window.
+    title_show_saves(&title, 2, true);
+    TEST_CHECK(title_element_is_shown(&title, second_save));
+    TEST_CHECK(!title_element_is_shown(&title, third_save));
+
+    test_presentation_click_title(&title, &platform, second_save);
+    TEST_CHECK_S32(title.action, TITLE_ACTION_LOAD_SAVE);
+    TEST_CHECK_S32(title.action_index, 1);
+
+    test_presentation_click_title(&title, &platform, back);
+    TEST_CHECK(!title.is_open);
+
+    // Drawn, the window stands alone, with every tribe's symbol, naming the one chosen.
+    title_init(&title);
+    title.tribe = NATION_TYPE_LION;
+    screen.title = &title;
+    screen.saves = &saves;
+
+    screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
+    TEST_CHECK_S32(screen.symbol.row_count, NATION_TYPE_COUNT);
+
+    {
+        int names_tribe = false;
+        int has_heading = false;
+
+        for (s32 row = 0; row < screen.label.row_count; ++row)
+        {
+            names_tribe = names_tribe || strcmp(screen.label.text[row], "The Lion tribe") == 0;
+            has_heading = has_heading || strcmp(screen.label.text[row], "Last Ditch") == 0;
+        }
+
+        TEST_CHECK(names_tribe);
+        TEST_CHECK(has_heading);
+    }
+
+    TEST_TALLY_BEGIN();
+    for (s32 row = 0; row < screen.symbol.row_count; ++row)
+    {
+        TEST_CHECK(screen.symbol.size[row] > 0.0f);
+        TEST_CHECK(screen.symbol.x[row] >= 0.0f && screen.symbol.x[row] + screen.symbol.size[row] <= width);
+        TEST_CHECK(screen.symbol.y[row] >= 0.0f && screen.symbol.y[row] + screen.symbol.size[row] <= height);
+    }
+    TEST_TALLY_END();
+
+    // The list names each saved game's tribe and date, or says there are none.
+    title_show_saves(&title, 0, false);
+    screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
+    TEST_CHECK_S32(screen.symbol.row_count, 0);
+
+    {
+        int says_none = false;
+
+        for (s32 row = 0; row < screen.label.row_count; ++row)
+        {
+            says_none = says_none || strcmp(screen.label.text[row], "No saved games") == 0;
+        }
+
+        TEST_CHECK(says_none);
+    }
+
+    saves.row_count = 1;
+    saves.nation[0] = NATION_TYPE_BEAR;
+    SDL_strlcpy(saves.date[0], "Day 1 of Thaw, Year 1, 06:00", sizeof(saves.date[0]));
+    title_show_saves(&title, saves.row_count, false);
+    screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
+
+    {
+        int names_save = false;
+
+        for (s32 row = 0; row < screen.label.row_count; ++row)
+        {
+            names_save = names_save || (SDL_strstr(screen.label.text[row], "Bear") != NULL && SDL_strstr(screen.label.text[row], "Year 1") != NULL);
+        }
+
+        TEST_CHECK(names_save);
+    }
+
+    // Closed, the window draws nothing of itself.
+    title.is_open = false;
+    screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
+    TEST_CHECK_S32(screen.symbol.row_count, 0);
+    TEST_CHECK_S32(screen.panel.row_count, SCREEN_CROSSHAIR_PANEL_COUNT);
+
+    TEST_TALLY_BEGIN();
+    // The view behind it is high above the roof, looking down across it at its middle,
+    // wherever it is on its circle.
+    for (s32 second = 0; second < 120; second += 30)
+    {
+        control_view_overview(&control, &platform, (f64)second);
+
+        const Vec3 to_middle = vec3_normalize(vec3_subtract(vec3_make(WORLD_CENTER_F32, WORLD_CENTER_F32, (f32)ROOF_Z), control.position));
+
+        TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
+        TEST_CHECK(control.position.z > (f32)ROOF_Z);
+        TEST_CHECK(vec3_dot(quaternion_get_forward(control.orientation), to_middle) > 0.999f);
+    }
+    TEST_TALLY_END();
+}
+
+// ----------------------------------------------------------------------------
 // Function: test_presentation_block_mesh
 // Purpose:  Checks the cube drawn for a block outside the world: six faces with
 //           the block's textures, all inside the unit cell at the origin.
@@ -79,21 +337,25 @@ test_presentation_block_mesh(void)
     mesh_build_block_quads(BLOCK_TYPE_SYMBOL_WOLF, &quad);
     TEST_CHECK_S32(quad.row_count, DIRECTION_COUNT);
 
+    TEST_TALLY_BEGIN();
     for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
     {
         TEST_CHECK_S32(quad.direction[direction], direction);
         TEST_CHECK_S32(quad.face_type[direction], BLOCK_FACE_TYPE[BLOCK_TYPE_SYMBOL_WOLF][direction]);
     }
+    TEST_TALLY_END();
 
     mesh_build_sector_vertices(&quad, &vertex);
     TEST_CHECK_S32(vertex.row_count, DIRECTION_COUNT * SECTOR_VERTEX_COUNT_PER_QUAD);
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < vertex.row_count; ++row)
     {
         TEST_CHECK((vertex.vertex[row].vertex & 63u) <= 1u);
         TEST_CHECK(((vertex.vertex[row].vertex >> 6u) & 63u) <= 1u);
         TEST_CHECK(((vertex.vertex[row].vertex >> 12u) & 255u) <= 1u);
     }
+    TEST_TALLY_END();
 
 }
 
@@ -123,11 +385,12 @@ test_presentation_menu(void)
     memset(&control, 0, sizeof(control));
     memset(&platform, 0, sizeof(platform));
     memset(&population, 0, sizeof(population));
-    population_init(&population);
+    test_init_population(&population);
     Menu menu;
     menu_init(&menu);
 
     s32 page;
+    TEST_TALLY_BEGIN();
     for (page = 0; page < MENU_PAGE_COUNT; ++page)
     {
         for (s32 other = page + 1; other < MENU_PAGE_COUNT; ++other)
@@ -135,6 +398,7 @@ test_presentation_menu(void)
             TEST_CHECK(MENU_PAGE_TABLE[page].button != MENU_PAGE_TABLE[other].button);
         }
     }
+    TEST_TALLY_END();
 
     TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_JUDGE].name, "Judge") == 0);
     TEST_CHECK(strcmp(MENU_PAGE_TABLE[MENU_PAGE_RULE].name, "Rule") == 0);
@@ -153,6 +417,7 @@ test_presentation_menu(void)
     s32 time_field_button_count = 0;
     s32 fast_forward_button_count = 0;
 
+    TEST_TALLY_BEGIN();
     for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
     {
         s32 change = 0;
@@ -167,10 +432,12 @@ test_presentation_menu(void)
 
         fast_forward_button_count += MENU_BUTTON_TABLE[button].action == MENU_ACTION_FAST_FORWARD;
     }
+    TEST_TALLY_END();
 
     TEST_CHECK_S32(time_field_button_count, 2 * FAST_FORWARD_FIELD_COUNT);
     TEST_CHECK_S32(fast_forward_button_count, 1);
 
+    TEST_TALLY_BEGIN();
     // The Design page opens every design, each from one button.
     for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
     {
@@ -187,6 +454,7 @@ test_presentation_menu(void)
 
         TEST_CHECK_S32(button_count, 1);
     }
+    TEST_TALLY_END();
 
     // Closed: it starts that way, shows nothing, and the page keys do nothing.
     TEST_CHECK(!menu.is_open);
@@ -209,6 +477,7 @@ test_presentation_menu(void)
     menu_update(&menu, &platform);
     TEST_CHECK(menu.is_open);
 
+    TEST_TALLY_BEGIN();
     // Each number selects its page.
     for (page = 0; page < MENU_PAGE_COUNT; ++page)
     {
@@ -218,22 +487,35 @@ test_presentation_menu(void)
         menu_update(&menu, &platform);
         TEST_CHECK_S32(menu.page, page);
 
-        // Frame, page, one panel per tab, one per button; every tab, the page's
-        // name, a hint, the text of each button, and what the page itself reports.
+        // Frame, page, one panel per tab, one per button and one per bar of each
+        // sign; every tab, a hint, the text of each button without a sign, and what
+        // the page itself reports. The page's name is on its tab alone.
         {
             s32 button_count = 0;
+            s32 text_count = 0;
+            s32 bar_count = 0;
 
             for (s32 other = 0; other < MENU_BUTTON_COUNT; ++other)
             {
-                button_count += (s32)MENU_BUTTON_TABLE[other].page == page;
+                const char *text = MENU_BUTTON_TABLE[other].text;
+                const int is_sign = (text[0] == '+' || text[0] == '-') && text[1] == '\0';
+
+                if ((s32)MENU_BUTTON_TABLE[other].page != page)
+                {
+                    continue;
+                }
+
+                ++button_count;
+                text_count += !is_sign;
+                bar_count += is_sign ? (text[0] == '+' ? 2 : 1) : 0;
             }
 
             screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
-            TEST_CHECK_S32(screen.panel.row_count, 2 + MENU_PAGE_COUNT + button_count);
+            TEST_CHECK_S32(screen.panel.row_count, 2 + MENU_PAGE_COUNT + button_count + bar_count);
             TEST_CHECK_S32(
                 screen.label.row_count,
-                MENU_PAGE_COUNT + 2 + button_count +
-                (page == MENU_PAGE_RULE ? 1 + 1 + SPECIALIZATION_COUNT + 4 : 0) +
+                MENU_PAGE_COUNT + text_count +
+                (page == MENU_PAGE_RULE ? 1 + SPECIALIZATION_COUNT + 4 : 0) +
                 (page == MENU_PAGE_JUDGE ? 2 + EQUIPMENT_SLOT_COUNT + INVENTORY_CAPACITY : 0) +
                 (page == MENU_PAGE_DESIGN ? DESIGN_TARGET_COUNT : 0)
             );
@@ -264,7 +546,10 @@ test_presentation_menu(void)
             TEST_CHECK(strcmp(screen.label.text[other], MENU_PAGE_TABLE[other].tab_text) == 0);
         }
 
-        TEST_CHECK(strcmp(screen.label.text[MENU_PAGE_COUNT], MENU_PAGE_TABLE[page].name) == 0);
+        for (s32 row = MENU_PAGE_COUNT; row < screen.label.row_count; ++row)
+        {
+            TEST_CHECK(strcmp(screen.label.text[row], MENU_PAGE_TABLE[page].name) != 0);
+        }
 
         // Only the current tab has the color of the page below it.
         for (s32 other = 0; other < MENU_PAGE_COUNT; ++other)
@@ -288,6 +573,7 @@ test_presentation_menu(void)
             TEST_CHECK(screen.label.y[row] >= 0.0f && screen.label.y[row] < height);
         }
     }
+    TEST_TALLY_END();
 
     // Closing hides it, and it reopens on the page it was left on.
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
@@ -307,6 +593,7 @@ test_presentation_menu(void)
         f32 min_y = height;
         f32 max_y = 0.0f;
 
+        TEST_TALLY_BEGIN();
         for (s32 row = 0; row < SCREEN_CROSSHAIR_PANEL_COUNT; ++row)
         {
             const f32 x = screen.panel.x[row];
@@ -324,6 +611,7 @@ test_presentation_menu(void)
             // The arms are light, over darker backings drawn first.
             TEST_CHECK(row < SCREEN_CROSSHAIR_PANEL_COUNT / 2 ? screen.panel.color[row].r < 0.5f : screen.panel.color[row].r > 0.5f);
         }
+        TEST_TALLY_END();
 
         TEST_CHECK_F32((min_x + max_x) / 2.0f, f32_floor(width / 2.0f), 0.0f);
         TEST_CHECK_F32((min_y + max_y) / 2.0f, f32_floor(height / 2.0f), 0.0f);
@@ -340,17 +628,18 @@ test_presentation_menu(void)
     TEST_CHECK(menu.is_open);
     TEST_CHECK_S32(menu.page, MENU_PAGE_COUNT - 1);
 
-    // The Rule page offers every rule and names the current one, which is
-    // Rest until the judge says otherwise.
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[1].page, MENU_PAGE_RULE);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[1].action, MENU_ACTION_RULE_REST);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[2].page, MENU_PAGE_RULE);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[2].action, MENU_ACTION_RULE_SCAVENGE);
-    TEST_CHECK(menu_get_button_rect(2, width, height).y > menu_get_button_rect(1, width, height).y);
+    // The Rule page sets the split of the judge's agents, a pair of buttons to a
+    // calling, one calling under another. It gives no rule that tells agents what to do.
     TEST_CHECK_S32(MENU_BUTTON_TABLE[3].page, MENU_PAGE_RULE);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[3].action, MENU_ACTION_RULE_TRADE);
-    TEST_CHECK(menu_get_button_rect(3, width, height).y > menu_get_button_rect(2, width, height).y);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[3].action, MENU_ACTION_MILITARY_FEWER);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[4].page, MENU_PAGE_RULE);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[4].action, MENU_ACTION_MILITARY_MORE);
+    TEST_CHECK_F32(menu_get_button_rect(4, width, height).y, menu_get_button_rect(3, width, height).y, 0.0f);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[5].page, MENU_PAGE_RULE);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[5].action, MENU_ACTION_RELIGIOUS_FEWER);
+    TEST_CHECK(menu_get_button_rect(5, width, height).y > menu_get_button_rect(3, width, height).y);
 
+    TEST_TALLY_BEGIN();
     // A pair of buttons shares a row, side by side, and no two buttons overlap.
     for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
     {
@@ -363,6 +652,10 @@ test_presentation_menu(void)
             TEST_CHECK_S32(MENU_BUTTON_TABLE[button - 1].slot, MENU_BUTTON_SLOT_LEFT);
             TEST_CHECK_F32(rect.y, left.y, 0.0f);
             TEST_CHECK(rect.x >= left.x + left.width);
+
+            // Both are squares.
+            TEST_CHECK_F32(rect.width, rect.height, 0.0f);
+            TEST_CHECK_F32(left.width, left.height, 0.0f);
         }
 
         for (s32 other = 0; other < button; ++other)
@@ -376,10 +669,25 @@ test_presentation_menu(void)
             }
         }
     }
+    TEST_TALLY_END();
 
+    // The Rule page reports the split of the judge's agents, and no rule they are under.
     menu.page = MENU_PAGE_RULE;
     screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
-    TEST_CHECK(strcmp(screen.label.text[MENU_PAGE_COUNT + 2], "Current rule: Rest") == 0);
+
+    {
+        int has_split = false;
+
+        TEST_TALLY_BEGIN();
+        for (s32 row = 0; row < screen.label.row_count; ++row)
+        {
+            has_split = has_split || strncmp(screen.label.text[row], "Military: ", 10) == 0;
+            TEST_CHECK(strncmp(screen.label.text[row], "Current rule", 12) != 0);
+        }
+        TEST_TALLY_END();
+
+        TEST_CHECK(has_split);
+    }
 
     // Messages sit at the bottom right whatever else is on screen, newest lowest, after
     // everything else.
@@ -421,7 +729,8 @@ test_presentation_menu(void)
     // The Judge page shows what the player's judge wears and carries, empty
     // places included, and follows them as they change.
     {
-        const s32 first = MENU_PAGE_COUNT + 2;
+        // After the tabs.
+        const s32 first = MENU_PAGE_COUNT;
         const s32 judge_row = inventory_table_find_row(&population.inventory, population.judge_id);
 
         menu.page = MENU_PAGE_JUDGE;
@@ -441,11 +750,13 @@ test_presentation_menu(void)
         {
             const MenuLayout layout = menu_get_layout(width, height);
 
+            TEST_TALLY_BEGIN();
             for (s32 row = first + 1; row < first + 9; ++row)
             {
                 TEST_CHECK(screen.label.y[row] > screen.label.y[row - 1]);
                 TEST_CHECK(screen.label.y[row] < layout.page.y + layout.page.height - layout.tabs.height);
             }
+            TEST_TALLY_END();
         }
 
         TEST_CHECK(inventory_table_add(&population.inventory, judge_row, item_make(ITEM_TYPE_RATION, 0.5f, 0.25f)));
@@ -468,10 +779,15 @@ test_presentation_menu(void)
 
     menu.page = MENU_PAGE_SYSTEM;
 
-    // Everything below works the quit button on the System page.
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[0].page, MENU_PAGE_SYSTEM);
-    TEST_CHECK(strcmp(MENU_BUTTON_TABLE[0].text, "Quit") == 0);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[0].action, MENU_ACTION_QUIT);
+    // Everything below works the Exit button on the System page, below Save Game and
+    // Load Game.
+    const s32 exit_button = 2;
+
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[0].action, MENU_ACTION_SAVE_GAME);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[1].action, MENU_ACTION_SHOW_SAVES);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[exit_button].page, MENU_PAGE_SYSTEM);
+    TEST_CHECK(strcmp(MENU_BUTTON_TABLE[exit_button].text, "Exit") == 0);
+    TEST_CHECK_S32(MENU_BUTTON_TABLE[exit_button].action, MENU_ACTION_QUIT);
 
     platform.window_width = (s32)width;
     platform.window_height = (s32)height;
@@ -479,6 +795,7 @@ test_presentation_menu(void)
     // A click on a tab selects its page as soon as it is pressed, and the tab under the
     // pointer is lit while it is not the current page's.
     {
+        TEST_TALLY_BEGIN();
         for (s32 page = MENU_PAGE_COUNT - 1; page >= 0; --page)
         {
             const MenuRect tab = menu_get_tab_rect(page, width, height);
@@ -498,6 +815,7 @@ test_presentation_menu(void)
             test_presentation_press(&platform, BUTTON_TYPE_NONE);
             menu_update(&menu, &platform);
         }
+        TEST_TALLY_END();
 
         // The tabs lie side by side across the row, each with its page's text.
         const MenuLayout layout = menu_get_layout(width, height);
@@ -522,7 +840,7 @@ test_presentation_menu(void)
     }
 
     {
-        const MenuRect rect = menu_get_button_rect(0, width, height);
+        const MenuRect rect = menu_get_button_rect(exit_button, width, height);
         const MenuLayout layout = menu_get_layout(width, height);
         const f32 inside_x = rect.x + rect.width / 2.0f;
         const f32 inside_y = rect.y + rect.height / 2.0f;
@@ -545,7 +863,7 @@ test_presentation_menu(void)
         platform.pointer_x = inside_x;
         test_presentation_press(&platform, BUTTON_TYPE_NONE);
         menu_update(&menu, &platform);
-        TEST_CHECK_S32(menu.hover_button, 0);
+        TEST_CHECK_S32(menu.hover_button, exit_button);
         TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
 
         screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
@@ -553,7 +871,7 @@ test_presentation_menu(void)
 
         test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
         menu_update(&menu, &platform);
-        TEST_CHECK_S32(menu.pressed_button, 0);
+        TEST_CHECK_S32(menu.pressed_button, exit_button);
         TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
 
         // Moving off before releasing abandons the press.
@@ -792,29 +1110,41 @@ test_presentation_time(void)
     screen_update(&screen, &control, &menu, &population, 1600.0f, 1000.0f, NULL, NULL);
 
     int has_now = false;
-    int has_target = false;
+    int has_target_line = false;
     int has_year = false;
     int has_hour = false;
 
     for (s32 row = 0; row < screen.label.row_count; ++row)
     {
         has_now = has_now || strcmp(screen.label.text[row], "Now: Week Day 1, Day 1 of Month 1, Year 1, 07:00") == 0;
-        has_target = has_target || strcmp(screen.label.text[row], "Target: Week Day 2, Day 2 of Month 1, Year 1, 07:00") == 0;
+        has_target_line = has_target_line || strncmp(screen.label.text[row], "Target", 6) == 0;
         has_year = has_year || strcmp(screen.label.text[row], "Year 1") == 0;
         has_hour = has_hour || strcmp(screen.label.text[row], "07:00") == 0;
     }
 
+    // The target is shown by the fields beside its buttons, and not again below them.
     TEST_CHECK(has_now);
-    TEST_CHECK(has_target);
+    TEST_CHECK(!has_target_line);
     TEST_CHECK(has_year);
     TEST_CHECK(has_hour);
 
     TEST_CHECK(fast_forward_start(&fast_forward, &clock));
     screen_update_fast_forward(&screen, &fast_forward, &clock, 1600.0f, 1000.0f);
 
+    // The date now leads, alone and large, and the rest of the run stands below it.
     TEST_CHECK_S32(screen.label.row_count, FAST_FORWARD_STATUS_LINE_COUNT);
     TEST_CHECK_S32(screen.panel.row_count, 0);
-    TEST_CHECK(strcmp(screen.label.text[0], "Fast forward") == 0);
+    TEST_CHECK(strcmp(screen.label.text[0], "Day 1 of Month 1, Year 1") == 0);
+    TEST_CHECK_S32(screen.label.is_large[0], 1);
+    TEST_CHECK(strncmp(screen.label.text[1], "Target:", 7) == 0);
+
+    TEST_TALLY_BEGIN();
+    for (s32 row = 1; row < screen.label.row_count; ++row)
+    {
+        TEST_CHECK_S32(screen.label.is_large[row], 0);
+        TEST_CHECK(screen.label.y[row] > screen.label.y[row - 1]);
+    }
+    TEST_TALLY_END();
 }
 
 // ----------------------------------------------------------------------------
@@ -842,6 +1172,7 @@ test_presentation_skyline(void)
     Vec3 min[SKYLINE_BOX_COUNT];
     Vec3 max[SKYLINE_BOX_COUNT];
 
+    TEST_TALLY_BEGIN();
     for (s32 box = 0; box < SKYLINE_BOX_COUNT; ++box)
     {
         Color tone;
@@ -850,6 +1181,7 @@ test_presentation_skyline(void)
         TEST_CHECK(min[box].x < max[box].x && min[box].y < max[box].y && min[box].z < max[box].z);
         TEST_CHECK(min[box].z <= (f32)SKYLINE_BOTTOM_Z);
     }
+    TEST_TALLY_END();
 
     const s32 base = SKYLINE_BOX_COUNT - 1;
 
@@ -859,6 +1191,7 @@ test_presentation_skyline(void)
     TEST_CHECK_F32(max[base].y, tower_max, EPSILON);
     TEST_CHECK(max[base].z <= 0.0f);
 
+    TEST_TALLY_BEGIN();
     for (s32 box = 0; box < SKYLINE_TOWER_COUNT; ++box)
     {
         const Vec3 center = vec3_scale(0.5f, vec3_add(min[box], max[box]));
@@ -901,6 +1234,7 @@ test_presentation_skyline(void)
         // The towers stand on the eight squares around the tower, one on each.
         TEST_CHECK(f32_abs(offset_x) > 1.0f || f32_abs(offset_y) > 1.0f);
     }
+    TEST_TALLY_END();
 
     static SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT];
     mesh_build_skyline(vertex);
@@ -1015,6 +1349,7 @@ test_presentation_mesh_block(void)
     // faces of the compass. Rows are ordered by cell, then by direction.
     TEST_CHECK_S32(quad.row_count, 10 + 6);
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < 6 && quad.row_count == 16; ++row)
     {
         const s32 compass_row = 10 + row;
@@ -1025,6 +1360,7 @@ test_presentation_mesh_block(void)
         TEST_CHECK_S32(quad.direction[compass_row], row);
         TEST_CHECK_S32(quad.face_type[compass_row], BLOCK_FACE_TYPE[BLOCK_TYPE_COMPASS][row]);
     }
+    TEST_TALLY_END();
 
     if (quad.row_count == 16)
     {
@@ -1093,6 +1429,7 @@ test_presentation_mesh_world(const World *world)
     VoxelVertexTable vertex;
     voxel_vertex_table_init(&vertex, arena, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
 
+    TEST_TALLY_BEGIN();
     for (s32 sector_index = 0; sector_index < WORLD_AREA_IN_SECTORS; ++sector_index)
     {
         mesh_build_sector_quads(world, sector_index, &quad);
@@ -1121,6 +1458,7 @@ test_presentation_mesh_world(const World *world)
 
         total_vertex_count += vertex.row_count;
     }
+    TEST_TALLY_END();
 
     TEST_CHECK_S32(invalid_count, 0);
     TEST_CHECK_S32(total_vertex_count, TEST_MESH_VERTEX_COUNT);
@@ -1146,6 +1484,7 @@ test_presentation_pixel_grid(const ModelVertexTable *vertex,
     const f32 pixels_per_cell = (f32)CELL_SIZE_IN_PIXELS;
     const f32 texels = (f32)texture_size;
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < vertex->row_count; ++row)
     {
         const ModelVertex *corner = &vertex->vertex[row];
@@ -1182,6 +1521,7 @@ test_presentation_pixel_grid(const ModelVertexTable *vertex,
             TEST_CHECK_F32(texture, surface, 1e-2f);
         }
     }
+    TEST_TALLY_END();
 }
 
 // ----------------------------------------------------------------------------
@@ -1256,39 +1596,134 @@ test_presentation_model(void)
     }
 
     char path[TEST_PATH_SIZE];
-    SDL_snprintf(path, sizeof(path), "%smodel/actor.obj", test_get_asset_directory());
 
-    TEST_CHECK(mesh_load_model(path, &vertex));
-    TEST_CHECK_S32(vertex.row_count, TEST_MODEL_VERTEX_COUNT);
+    // Every actor model's texture is there, one for each look and gender.
+    TEST_TALLY_BEGIN();
+    for (s32 model_index = 0; model_index < ACTOR_MODEL_COUNT; ++model_index)
+    {
+        SDL_snprintf(path, sizeof(path), "%stextures/actor/%s.png", test_get_asset_directory(), ACTOR_TEXTURE_NAME[model_index]);
 
-    test_presentation_pixel_grid(&vertex, ACTOR_TEXTURE_SIZE);
+        FILE *texture_file = fopen(path, "rb");
+
+        TEST_CHECK(texture_file != NULL);
+
+        if (texture_file != NULL)
+        {
+            fclose(texture_file);
+        }
+    }
+    TEST_TALLY_END();
+
+    // The bodies of men, women, boys and girls: on the pixel grid, within the
+    // actors' colliders. Grown bodies share one head and height, so that what is worn
+    // on the head fits either; children, who wear nothing, are smaller, with a head of
+    // their own, and fit a child's collider. A man's or boy's shoulders stand out past
+    // the head; a woman or girl is slimmer below the head throughout, no part broader
+    // than the head.
+    f32 body_width[ACTOR_BODY_COUNT] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    TEST_TALLY_BEGIN();
+    for (s32 body = 0; body < ACTOR_BODY_COUNT; ++body)
+    {
+        const s32 gender = body % GENDER_COUNT;
+        const int is_child = body >= GENDER_COUNT;
+        // The top of the shoulders, the bottom of the head a little above it, and the
+        // top of the body and half its width.
+        const f32 shoulder_top = (is_child ? 2.0f : 14.0f) / (f32)CELL_SIZE_IN_PIXELS;
+        const f32 head_bottom = shoulder_top + 6.0f / (f32)CELL_SIZE_IN_PIXELS;
+        const f32 expected_top = is_child ? LIFE_CHILD_HALF_HEIGHT : 58.0f / (f32)CELL_SIZE_IN_PIXELS;
+        const f32 expected_head = (is_child ? 14.0f : 18.0f) / (f32)CELL_SIZE_IN_PIXELS;
+        f32 widest = 0.0f;
+        f32 widest_low = f32_infinity();
+        f32 widest_high = -f32_infinity();
+        f32 head_width = 0.0f;
+        f32 top = -f32_infinity();
+
+        SDL_snprintf(path, sizeof(path), "%smodel/actor_%s.obj", test_get_asset_directory(), ACTOR_BODY_FILE_NAME[body]);
+
+        TEST_CHECK(mesh_load_model(path, &vertex));
+        TEST_CHECK(vertex.row_count > 0);
+
+        test_presentation_pixel_grid(&vertex, ACTOR_TEXTURE_SIZE);
+
+        for (s32 row = 0; row < vertex.row_count; ++row)
+        {
+            const ModelVertex *model_vertex = &vertex.vertex[row];
+            const f32 *position = model_vertex->position;
+            const f32 side = f32_abs(position[1]);
+            const f32 normal_length_squared =
+                model_vertex->normal[0] * model_vertex->normal[0] +
+                model_vertex->normal[1] * model_vertex->normal[1] +
+                model_vertex->normal[2] * model_vertex->normal[2];
+
+            // It fits inside the actors' colliders, give or take.
+            TEST_CHECK(f32_abs(position[0]) <= 1.0f);
+            TEST_CHECK(f32_abs(position[1]) <= 1.0f);
+            TEST_CHECK(f32_abs(position[2]) <= 1.0f);
+            TEST_CHECK_F32(normal_length_squared, 1.0f, 1e-2f);
+            TEST_CHECK(model_vertex->uv[0] >= 0.0f && model_vertex->uv[0] <= 1.0f);
+            TEST_CHECK(model_vertex->uv[1] >= 0.0f && model_vertex->uv[1] <= 1.0f);
+
+            top = f32_max(top, position[2]);
+            head_width = position[2] >= head_bottom ? f32_max(head_width, side) : head_width;
+
+            // A child fits a child's collider.
+            if (is_child)
+            {
+                TEST_CHECK(f32_abs(position[0]) <= LIFE_CHILD_RADIUS && side <= LIFE_CHILD_RADIUS);
+                TEST_CHECK(f32_abs(position[2]) <= LIFE_CHILD_HALF_HEIGHT);
+            }
+
+            // Below the top of the shoulders is the body.
+            if (position[2] < shoulder_top)
+            {
+                body_width[body] = f32_max(body_width[body], side);
+            }
+
+            if (side > widest)
+            {
+                widest = side;
+                widest_low = position[2];
+                widest_high = position[2];
+            }
+            else if (side == widest)
+            {
+                widest_low = f32_min(widest_low, position[2]);
+                widest_high = f32_max(widest_high, position[2]);
+            }
+        }
+
+        TEST_CHECK_F32(top, expected_top, 0.0f);
+        TEST_CHECK_F32(head_width, expected_head, 0.0f);
+
+        if (gender == GENDER_MALE)
+        {
+            TEST_CHECK(widest > head_width);
+            TEST_CHECK(widest_high > 0.0f);
+        }
+        else
+        {
+            TEST_CHECK_F32(widest, head_width, 0.0f);
+            TEST_CHECK(widest_low >= head_bottom - 6.0f / (f32)CELL_SIZE_IN_PIXELS);
+        }
+    }
+    TEST_TALLY_END();
+
+    TEST_CHECK(body_width[ACTOR_BODY_FEMALE] < body_width[ACTOR_BODY_MALE]);
+    TEST_CHECK(body_width[ACTOR_BODY_GIRL] < body_width[ACTOR_BODY_BOY]);
+    TEST_CHECK(body_width[ACTOR_BODY_BOY] < body_width[ACTOR_BODY_MALE]);
 
     // What is worn stands a whole number of pixels above the actor's center, and
     // shares its center and heading, so their pixels line up.
     {
+        TEST_TALLY_BEGIN();
         for (s32 slot = 0; slot < EQUIPMENT_SLOT_COUNT; ++slot)
         {
             const f32 pixels = EQUIPMENT_SLOT_HEIGHT[slot] * (f32)CELL_SIZE_IN_PIXELS;
 
             TEST_CHECK_F32(pixels, f32_floor(pixels), 0.0f);
         }
-    }
-
-    // The actor model fits inside the actors' colliders, give or take.
-    for (s32 row = 0; row < vertex.row_count; ++row)
-    {
-        const ModelVertex *model_vertex = &vertex.vertex[row];
-        const f32 normal_length_squared =
-            model_vertex->normal[0] * model_vertex->normal[0] +
-            model_vertex->normal[1] * model_vertex->normal[1] +
-            model_vertex->normal[2] * model_vertex->normal[2];
-
-        TEST_CHECK(f32_abs(model_vertex->position[0]) <= 1.0f);
-        TEST_CHECK(f32_abs(model_vertex->position[1]) <= 1.0f);
-        TEST_CHECK(f32_abs(model_vertex->position[2]) <= 1.0f);
-        TEST_CHECK_F32(normal_length_squared, 1.0f, 1e-2f);
-        TEST_CHECK(model_vertex->uv[0] >= 0.0f && model_vertex->uv[0] <= 1.0f);
-        TEST_CHECK(model_vertex->uv[1] >= 0.0f && model_vertex->uv[1] <= 1.0f);
+        TEST_TALLY_END();
     }
 
     // One cell of ladder: it fills its cell's height exactly, so that cells stacked
@@ -1304,6 +1739,7 @@ test_presentation_model(void)
         TEST_CHECK(vertex.row_count > 0);
         TEST_CHECK_S32(vertex.row_count % 3, 0);
 
+        TEST_TALLY_BEGIN();
         for (s32 row = 0; row < vertex.row_count; ++row)
         {
             const f32 *position = vertex.vertex[row].position;
@@ -1326,6 +1762,7 @@ test_presentation_model(void)
                     a[2] * (b[0] * c[1] - b[1] * c[0]);
             }
         }
+        TEST_TALLY_END();
 
         TEST_CHECK_F32(lowest, 0.0f, 1e-4f);
         TEST_CHECK_F32(highest, 1.0f, 1e-4f);
@@ -1361,11 +1798,14 @@ test_presentation_model(void)
         TEST_CHECK(deck_vertex_count > 0);
         TEST_CHECK_S32(in_the_way_count, 0);
 
-        // A hoverbike rests on its bottom on the same grid of pixels. It is a craft
-        // its raider rides inside, so it stands taller than a sitting rider, and it
-        // is short enough that hanging HOVERBIKE_STANDOFF out from the cell inside a
-        // breach, facing it, its nose stays clear of the wall, the half cell out to
-        // the cell's edge and the cell of the wall beyond.
+        // A hoverbike rests on its bottom on the same grid of pixels. Its raider rides
+        // standing in its cabin: it has a deck HOVERBIKE_DECK_HEIGHT above its
+        // bottom, and nothing stands where the rider stands, HOVERBIKE_CABIN_OFFSET
+        // ahead of its center, or on the way from there out through the hatch in its
+        // left side, at +Y. Hanging HOVERBIKE_STANDOFF out from the cell inside a
+        // breach, its left side to it, that side reaches to within a quarter of a cell
+        // of the wall, the half cell out to the cell's edge and the cell of the wall
+        // beyond, and no further; and the right side reaches no further than the left.
         SDL_snprintf(path, sizeof(path), "%smodel/hoverbike.obj", test_get_asset_directory());
 
         TEST_CHECK(mesh_load_model(path, &vertex));
@@ -1373,9 +1813,18 @@ test_presentation_model(void)
 
         test_presentation_pixel_grid(&vertex, HOVERBIKE_TEXTURE_SIZE);
 
+        // Room the rider takes, about the middle of the cabin, up from the deck.
+        const f32 rider_half_width = 0.40f;
+        const f32 rider_height = RAIDER_CENTER_HEIGHT * 2.0f;
         f32 bike_lowest = f32_infinity();
-        f32 bike_highest = -f32_infinity();
-        f32 bike_reach = 0.0f;
+        f32 bike_left = -f32_infinity();
+        f32 bike_right = f32_infinity();
+        // Reach of the deck under the cabin, either side of where the rider stands
+        // along the hoverbike, and out towards the hatch.
+        f32 bike_deck_back = f32_infinity();
+        f32 bike_deck_front = -f32_infinity();
+        f32 bike_deck_left = -f32_infinity();
+        s32 bike_in_the_way_count = 0;
 
         for (s32 row = 0; row < vertex.row_count; ++row)
         {
@@ -1384,19 +1833,35 @@ test_presentation_model(void)
             const f32 z = vertex.vertex[row].position[2];
 
             bike_lowest = f32_min(bike_lowest, z);
-            bike_highest = f32_max(bike_highest, z);
-            bike_reach = f32_max(bike_reach, f32_max(f32_abs(x), f32_abs(y)));
+            bike_left = f32_max(bike_left, y);
+            bike_right = f32_min(bike_right, y);
+
+            if (z == HOVERBIKE_DECK_HEIGHT && vertex.vertex[row].normal[2] > 0.5f && f32_abs(x - HOVERBIKE_CABIN_OFFSET) <= rider_half_width * 2.0f)
+            {
+                bike_deck_back = f32_min(bike_deck_back, x);
+                bike_deck_front = f32_max(bike_deck_front, x);
+                bike_deck_left = f32_max(bike_deck_left, y);
+            }
+
+            bike_in_the_way_count += y > -rider_half_width && x > HOVERBIKE_CABIN_OFFSET - rider_half_width && x < HOVERBIKE_CABIN_OFFSET + rider_half_width &&
+                z > HOVERBIKE_DECK_HEIGHT && z < HOVERBIKE_DECK_HEIGHT + rider_height;
         }
 
         TEST_CHECK_F32(bike_lowest, 0.0f, 1e-4f);
-        TEST_CHECK(bike_highest > 1.5f);
-        TEST_CHECK(bike_reach < HOVERBIKE_STANDOFF - 0.5f);
+        TEST_CHECK(bike_deck_back < HOVERBIKE_CABIN_OFFSET - rider_half_width);
+        TEST_CHECK(bike_deck_front > HOVERBIKE_CABIN_OFFSET + rider_half_width);
+        TEST_CHECK(bike_deck_left > rider_half_width);
+        TEST_CHECK_S32(bike_in_the_way_count, 0);
+        TEST_CHECK(bike_left < HOVERBIKE_STANDOFF - 0.5f);
+        TEST_CHECK(bike_left > HOVERBIKE_STANDOFF - 0.75f);
+        TEST_CHECK(-bike_right <= bike_left);
     }
 
     // Each item has a model of its own. It stands on the ground, faces outward, as
     // culling requires, and is small enough to pass for something carried, or to
     // sit on the body if it is equipment.
     {
+        TEST_TALLY_BEGIN();
         // The renderer stops the game over a missing or misshapen texture: it must
         // be a PNG of the size of the item texture array.
         for (s32 layer = 0; layer < ITEM_TEXTURE_LAYER_COUNT; ++layer)
@@ -1420,7 +1885,9 @@ test_presentation_model(void)
                 }
             }
         }
+        TEST_TALLY_END();
 
+        TEST_TALLY_BEGIN();
         for (s32 item_type = 0; item_type < ITEM_TYPE_COUNT; ++item_type)
         {
             const int is_equipment = ITEM_CATEGORY[item_type] == ITEM_CATEGORY_EQUIPMENT;
@@ -1466,6 +1933,7 @@ test_presentation_model(void)
             TEST_CHECK_F32(lowest, 0.0f, 1e-4f);
             TEST_CHECK(signed_volume > 0.0f);
         }
+        TEST_TALLY_END();
     }
 
 }
@@ -1540,6 +2008,7 @@ test_presentation_debug_toggle(void)
     TEST_CHECK(!debug.is_typing);
     TEST_CHECK(debug.line.row_count > 0);
 
+    TEST_TALLY_BEGIN();
     for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
     {
         TEST_CHECK_S32(debug.option[option], DEBUG_OPTION_TABLE[option].is_on_at_start);
@@ -1547,6 +2016,7 @@ test_presentation_debug_toggle(void)
         // Out of debug mode no option acts, whatever its setting.
         TEST_CHECK(!debug_option_is_active(&debug, (DebugOption)option));
     }
+    TEST_TALLY_END();
 
     // The free camera is off at the start: entering debug mode keeps the judge.
     TEST_CHECK(!debug.option[DEBUG_OPTION_FLYING]);
@@ -1786,7 +2256,8 @@ test_presentation_interact_needs(void)
 // ----------------------------------------------------------------------------
 // Function: test_presentation_interact_place
 // Purpose:  Puts an actor a distance straight along where the camera looks, level
-//           with the camera, and every other agent far out of reach.
+//           with the camera, and everyone else but the player's judge far out of
+//           reach.
 // Params:   population - population database
 //           control    - the camera
 //           row        - row of the actor to place
@@ -1807,7 +2278,7 @@ test_presentation_interact_place(Population *population,
 
     for (s32 other = 0; other < actor->row_count; ++other)
     {
-        if (actor->actor_type[other] == ACTOR_TYPE_AGENT)
+        if (actor->actor_id[other] != population->judge_id)
         {
             actor->position[AXIS_Z][other] = control->position.z + 50.0f;
         }
@@ -1816,6 +2287,9 @@ test_presentation_interact_place(Population *population,
     actor->position[AXIS_X][row] = position.x;
     actor->position[AXIS_Y][row] = position.y;
     actor->position[AXIS_Z][row] = position.z;
+
+    // Searches for who is near look at the actor grid, which places it anew.
+    actor_grid_build(&population->actor_grid, &population->actor);
 }
 
 // ----------------------------------------------------------------------------
@@ -1844,7 +2318,7 @@ test_presentation_interact(const World *world)
     memset(&control, 0, sizeof(control));
     memset(&screen, 0, sizeof(screen));
     menu_init(&menu);
-    population_init(&population);
+    test_init_population(&population);
 
     ActorTable *actor = &population.actor;
     NeedTable *need = &population.need;
@@ -1897,8 +2371,15 @@ test_presentation_interact(const World *world)
     TEST_CHECK(population.dialog.is_open);
     TEST_CHECK_S32(population.dialog.speaker_id, actor->actor_id[friend_row]);
     TEST_CHECK(strcmp(population.dialog.text, "I'm thirsty, judge, and I need water.") == 0);
-    TEST_CHECK(SDL_strcasestr(population.dialog.speaker, NATION_TYPE_NAME[nation]) == population.dialog.speaker);
-    TEST_CHECK(population.dialog.speaker[0] >= 'A' && population.dialog.speaker[0] <= 'Z');
+    // It speaks under its name, and then what it is.
+    {
+        const char *name = nation_get_personal_name(nation, actor->name[friend_row]);
+
+        TEST_CHECK(name != NULL);
+        TEST_CHECK(name != NULL && strncmp(population.dialog.speaker, name, strlen(name)) == 0);
+        TEST_CHECK(SDL_strcasestr(population.dialog.speaker, NATION_TYPE_NAME[nation]) != NULL);
+        TEST_CHECK(population.dialog.speaker[0] >= 'A' && population.dialog.speaker[0] <= 'Z');
+    }
 
     // What it said stays as it was said, however it fares after.
     need->water[need_row] = 1.0f;
@@ -1922,10 +2403,12 @@ test_presentation_interact(const World *world)
     menu.is_open = true;
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, NULL, NULL);
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < screen.label.row_count; ++row)
     {
         TEST_CHECK(strcmp(screen.label.text[row], population.dialog.text) != 0);
     }
+    TEST_TALLY_END();
 
     menu.is_open = false;
 
@@ -1992,6 +2475,7 @@ test_presentation_interact(const World *world)
         actor->position[AXIS_X][stranger_row] = control.position.x + 1.0f * forward.x;
         actor->position[AXIS_Y][stranger_row] = control.position.y + 1.0f * forward.y;
         actor->position[AXIS_Z][stranger_row] = control.position.z;
+        actor_grid_build(&population.actor_grid, &population.actor);
         TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), stranger_row);
     }
 
@@ -2001,6 +2485,79 @@ test_presentation_interact(const World *world)
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(population.dialog.is_open);
     TEST_CHECK(strcmp(population.dialog.text, "You are not my judge.") == 0);
+
+    // Judges and traders answer too, under their names and what they are. The judge's
+    // own trader speaks of trade as its ship goes round; another nation's trader and
+    // judge keep to their own.
+    {
+        const NationType other_nation = (NationType)((nation + 1) % NATION_TYPE_COUNT);
+        const s32 own_trader = actor_table_find_row(actor, population.ship.trader_id[nation]);
+        const s32 other_trader = actor_table_find_row(actor, population.ship.trader_id[other_nation]);
+        s32 other_judge = TABLE_ROW_NONE;
+
+        for (s32 row = 0; row < actor->row_count; ++row)
+        {
+            if (actor->actor_type[row] == ACTOR_TYPE_JUDGE && actor->nation_type[row] == other_nation)
+            {
+                other_judge = row;
+            }
+        }
+
+        struct
+        {
+            s32 row;
+            ShipPhase phase;
+            s32 stock;
+            const char *role;
+            const char *line;
+        } talk[] =
+        {
+            { own_trader, SHIP_PHASE_UNLOADING, SHIP_RATION_STOCK, "trader", "I'll be open for trade soon, judge." },
+            { own_trader, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "trader", "Bring me server blocks, and I'll give you food and water." },
+            { own_trader, SHIP_PHASE_OPEN, 0, "trader", "I've sold all I brought this time." },
+            { own_trader, SHIP_PHASE_LEAVING, SHIP_RATION_STOCK, "trader", "I'm done trading until I come back." },
+            { other_trader, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "trader", "I trade only with my own people." },
+            { other_judge, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "judge", "I rule my own people, judge, as you rule yours." }
+        };
+
+        TEST_CHECK(own_trader != TABLE_ROW_NONE && other_trader != TABLE_ROW_NONE && other_judge != TABLE_ROW_NONE);
+
+        TEST_TALLY_BEGIN();
+        for (s32 index = 0; index < (s32)(sizeof(talk) / sizeof(talk[0])); ++index)
+        {
+            const s32 row = talk[index].row;
+            const char *name = nation_get_personal_name(actor->nation_type[row], actor->name[row]);
+
+            population.ship.phase[actor->nation_type[row]] = (u8)talk[index].phase;
+            population.ship.ration_stock[actor->nation_type[row]] = talk[index].stock;
+            population.ship.water_stock[actor->nation_type[row]] = talk[index].stock;
+
+            // A conversation still open from before is ended first.
+            if (population.dialog.is_open)
+            {
+                test_presentation_press(&platform, BUTTON_TYPE_NONE);
+                test_presentation_press(&platform, BUTTON_TYPE_F);
+                interact_update(world, &population, &control, &platform, true);
+            }
+
+            test_presentation_interact_place(&population, &control, row, 1.5f);
+            test_presentation_press(&platform, BUTTON_TYPE_NONE);
+            test_presentation_press(&platform, BUTTON_TYPE_F);
+            interact_update(world, &population, &control, &platform, true);
+
+            TEST_CHECK(population.dialog.is_open);
+            TEST_CHECK_S32(population.dialog.speaker_id, actor->actor_id[row]);
+            TEST_CHECK(name != NULL && strncmp(population.dialog.speaker, name, strlen(name)) == 0);
+            TEST_CHECK(strstr(population.dialog.speaker, talk[index].role) != NULL);
+            TEST_CHECK(strcmp(population.dialog.text, talk[index].line) == 0);
+        }
+        TEST_TALLY_END();
+
+        // The player's own judge, whose eyes the ray starts from, is never the one it
+        // looks at.
+        test_presentation_interact_place(&population, &control, stranger_row, INTERACT_RANGE + 5.0f);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, quaternion_get_forward(control.orientation)), TABLE_ROW_NONE);
+    }
 
     // The free camera is nobody in the world: the conversation ends and none starts.
     control.actor_id = TABLE_KEY_NONE;
@@ -2115,6 +2672,7 @@ test_presentation_check_text_panel(const Screen *screen,
     TEST_CHECK(left >= 0.0f && right <= width);
     TEST_CHECK(top >= 0.0f && bottom <= height);
 
+    TEST_TALLY_BEGIN();
     for (s32 row = first_label; row < first_label + label_count; ++row)
     {
         f32 text_width = 0.0f;
@@ -2128,6 +2686,7 @@ test_presentation_check_text_panel(const Screen *screen,
 
         previous_bottom = label->y[row] + text_height;
     }
+    TEST_TALLY_END();
 }
 
 // ----------------------------------------------------------------------------
@@ -2162,6 +2721,7 @@ test_presentation_text_panels(void)
     screen.measure_text = test_presentation_measure_text;
     debug.is_visible = true;
 
+    TEST_TALLY_BEGIN();
     for (s32 index = 0; index < 3; ++index)
     {
         const f32 width = widths[index];
@@ -2204,6 +2764,7 @@ test_presentation_text_panels(void)
         dialog_close(&population.dialog);
         debug.is_visible = true;
     }
+    TEST_TALLY_END();
 }
 
 // ----------------------------------------------------------------------------
@@ -2242,6 +2803,7 @@ test_presentation_voxel_design_mesh(void)
     mesh_build_voxel_design(&design, &vertex);
     TEST_CHECK_S32(vertex.row_count, 10 * SECTOR_VERTEX_COUNT_PER_QUAD);
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < vertex.row_count; ++row)
     {
         const ModelVertex *corner = &vertex.vertex[row];
@@ -2264,7 +2826,9 @@ test_presentation_voxel_design_mesh(void)
         TEST_CHECK_F32(corner->normal[1], (f32)DIRECTION_NORMAL[direction][AXIS_Y], 1e-6f);
         TEST_CHECK_F32(corner->normal[2], (f32)DIRECTION_NORMAL[direction][AXIS_Z], 1e-6f);
     }
+    TEST_TALLY_END();
 
+    TEST_TALLY_BEGIN();
     // Each triangle winds counterclockwise seen from outside, as the model pipeline
     // culls.
     for (s32 row = 0; row + 2 < vertex.row_count; row += 3)
@@ -2278,6 +2842,7 @@ test_presentation_voxel_design_mesh(void)
 
         TEST_CHECK(vec3_dot(vec3_cross(edge_1, edge_2), normal) > 0.0f);
     }
+    TEST_TALLY_END();
 
     // A voxel against the head shows no face to it.
     voxel_design_clear(&design);
@@ -2287,6 +2852,7 @@ test_presentation_voxel_design_mesh(void)
 
     mesh_build_voxel_design_texels(&design, texels);
 
+    TEST_TALLY_BEGIN();
     for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
     {
         const u8 *texel = &texels[(direction * MESH_DESIGN_TEXTURE_WIDTH) * 4];
@@ -2295,6 +2861,7 @@ test_presentation_voxel_design_mesh(void)
         TEST_CHECK_S32(texel[3], 255);
         TEST_CHECK_S32(texels[(direction * MESH_DESIGN_TEXTURE_WIDTH + 1) * 4 + 3], 0);
     }
+    TEST_TALLY_END();
 
     // The highlight is one square on the side it marks, lifted off it, sampling the
     // highlight column.
@@ -2303,11 +2870,13 @@ test_presentation_voxel_design_mesh(void)
 
         mesh_build_design_face(18, 0, 0, DIRECTION_EAST, 0.25f, MESH_DESIGN_HIGHLIGHT_COLUMN, MESH_DESIGN_HIGHLIGHT_ERASE, face);
 
+        TEST_TALLY_BEGIN();
         for (s32 row = 0; row < SECTOR_VERTEX_COUNT_PER_QUAD; ++row)
         {
             TEST_CHECK_F32(face[row].position[0] * (f32)CELL_SIZE_IN_PIXELS, 19.25f, 1e-4f);
             TEST_CHECK_F32(face[row].uv[0] * (f32)MESH_DESIGN_TEXTURE_WIDTH, (f32)MESH_DESIGN_HIGHLIGHT_COLUMN + 0.5f, 1e-4f);
         }
+        TEST_TALLY_END();
 
         TEST_CHECK_S32(texels[(MESH_DESIGN_HIGHLIGHT_ERASE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4 + 3], 255);
     }
@@ -2414,7 +2983,7 @@ test_presentation_editor(void)
     memset(&control, 0, sizeof(control));
     memset(&platform, 0, sizeof(platform));
     memset(&population, 0, sizeof(population));
-    population_init(&population);
+    test_init_population(&population);
     menu_init(&menu);
     culture_init(&culture, test_get_asset_directory());
     editor_init(&editor);
@@ -2445,6 +3014,7 @@ test_presentation_editor(void)
         TEST_CHECK(layout.picker.x + layout.picker.width <= width);
         TEST_CHECK(layout.hue.y + layout.hue.height <= layout.picker.y + layout.picker.height);
 
+        TEST_TALLY_BEGIN();
         // Every swatch and shown button lies in its band, clear of the others.
         for (s32 swatch = 0; swatch < DESIGN_PALETTE_COUNT; ++swatch)
         {
@@ -2453,7 +3023,9 @@ test_presentation_editor(void)
             TEST_CHECK(rect.x >= layout.side.x && rect.x + rect.width <= layout.side.x + layout.side.width);
             TEST_CHECK(rect.y >= layout.side.y && rect.y + rect.height <= layout.side.y + layout.side.height);
         }
+        TEST_TALLY_END();
 
+        TEST_TALLY_BEGIN();
         for (s32 button = 0; button < EDITOR_BUTTON_COUNT; ++button)
         {
             const MenuRect rect = editor_get_button_rect(&editor, button, width, height);
@@ -2474,6 +3046,7 @@ test_presentation_editor(void)
                 }
             }
         }
+        TEST_TALLY_END();
 
         TEST_CHECK_S32(EDITOR_BUTTON_TABLE[1].action, EDITOR_ACTION_TOOL_PICK);
         TEST_CHECK_S32(EDITOR_BUTTON_TABLE[2].action, EDITOR_ACTION_TOOL_FILL);
@@ -2494,6 +3067,7 @@ test_presentation_editor(void)
             TEST_CHECK(!editor.is_modified);
         }
 
+        TEST_TALLY_BEGIN();
         for (s32 x = 0; x < 4; ++x)
         {
             platform.pointer_x = layout.canvas.x + ((f32)x + 0.5f) * scale;
@@ -2505,14 +3079,17 @@ test_presentation_editor(void)
             TEST_CHECK_S32(editor.hover[AXIS_X], x);
             TEST_CHECK_S32(editor.hover[AXIS_Y], 0);
         }
+        TEST_TALLY_END();
 
         test_presentation_press(&platform, BUTTON_TYPE_NONE);
         editor_update(&editor, &platform, test_get_asset_directory());
 
+        TEST_TALLY_BEGIN();
         for (s32 x = 0; x < 4; ++x)
         {
             TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, 0), DESIGN_PALETTE[15], 3) == 0);
         }
+        TEST_TALLY_END();
 
         TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 4, 0), pattern_design_get(&(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)), 4, 0), 4) == 0);
         TEST_CHECK(editor.is_modified);
@@ -2526,10 +3103,12 @@ test_presentation_editor(void)
         TEST_CHECK(editor_redo(&editor));
         TEST_CHECK(!editor_redo(&editor));
 
+        TEST_TALLY_BEGIN();
         for (s32 x = 0; x < 4; ++x)
         {
             TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, 0), DESIGN_PALETTE[15], 3) == 0);
         }
+        TEST_TALLY_END();
 
         // Control and Z undoes, with Shift redoes.
         platform.button_current[BUTTON_TYPE_CONTROL] = 1;
@@ -2572,10 +3151,12 @@ test_presentation_editor(void)
         TEST_CHECK_S32(editor.history_count, EDITOR_HISTORY_CAPACITY);
         TEST_CHECK_S32(editor.history_cursor, EDITOR_HISTORY_CAPACITY - 1);
 
+        TEST_TALLY_BEGIN();
         for (s32 step = 0; step < EDITOR_HISTORY_CAPACITY - 1; ++step)
         {
             TEST_CHECK(editor_undo(&editor));
         }
+        TEST_TALLY_END();
 
         TEST_CHECK(!editor_undo(&editor));
         TEST_CHECK_S32(pattern_design_get(&editor.pattern, 0, 1)[0], 5);
@@ -2673,6 +3254,7 @@ test_presentation_editor(void)
         TEST_CHECK(strstr(screen.label.text[0], "not saved") != NULL);
         TEST_CHECK(strcmp(screen.label.text[1], DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].purpose) == 0);
 
+        TEST_TALLY_BEGIN();
         for (s32 row = 0; row < screen.label.row_count; ++row)
         {
             for (s32 other = 0; other < NATION_TYPE_COUNT; ++other)
@@ -2683,12 +3265,15 @@ test_presentation_editor(void)
                 }
             }
         }
+        TEST_TALLY_END();
 
+        TEST_TALLY_BEGIN();
         for (s32 row = 0; row < screen.panel.row_count; ++row)
         {
             TEST_CHECK(screen.panel.x[row] >= 0.0f && screen.panel.x[row] + screen.panel.width[row] <= width);
             TEST_CHECK(screen.panel.y[row] >= 0.0f && screen.panel.y[row] + screen.panel.height[row] <= height);
         }
+        TEST_TALLY_END();
 
         // Fill: a click floods the region of one color it lands in, in one step.
         {
@@ -2725,6 +3310,7 @@ test_presentation_editor(void)
             test_presentation_press(&platform, BUTTON_TYPE_NONE);
             editor_update(&editor, &platform, test_get_asset_directory());
 
+            TEST_TALLY_BEGIN();
             for (s32 y = 21; y < 29; ++y)
             {
                 for (s32 x = 21; x < 29; ++x)
@@ -2732,6 +3318,7 @@ test_presentation_editor(void)
                     TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, y), editor.color, 3) == 0);
                 }
             }
+            TEST_TALLY_END();
 
             TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 20, 25), dark, 3) == 0);
             TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 30, 25), editor.color, 3) != 0 ||
@@ -2988,12 +3575,15 @@ test_presentation_editor(void)
         TEST_CHECK(screen.panel.row_count < SCREEN_PANEL_CAPACITY);
         TEST_CHECK(screen.label.row_count < SCREEN_LABEL_CAPACITY);
 
+        TEST_TALLY_BEGIN();
         // Every label fits its text whole.
         for (s32 row = 0; row < screen.label.row_count; ++row)
         {
             TEST_CHECK(SDL_strlen(screen.label.text[row]) < SCREEN_LABEL_TEXT_CAPACITY - 1);
         }
+        TEST_TALLY_END();
 
+        TEST_TALLY_BEGIN();
         // The view of a voxel design is left open: no panel covers the work area.
         for (s32 row = 0; row < screen.panel.row_count; ++row)
         {
@@ -3004,6 +3594,7 @@ test_presentation_editor(void)
                 screen.panel.y[row] >= layout.work.y + layout.work.height
             );
         }
+        TEST_TALLY_END();
     }
 
     population_quit(&population);
@@ -3017,6 +3608,7 @@ test_presentation_run(void)
 
     test_presentation_screen();
     test_presentation_menu();
+    test_presentation_title();
     test_presentation_debug_toggle();
     test_presentation_text_panels();
     test_presentation_interact_needs();

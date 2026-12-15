@@ -13,6 +13,7 @@
 #include "core/color.h"
 #include "core/geometry.h"
 #include "core/random.h"
+#include "core/snapshot.h"
 #include "core/table.h"
 
 // ----------------------------------------------------------------------------
@@ -142,10 +143,12 @@ test_core_random(void)
     random_seed(&random, 1388u);
     random_seed(&other, 1388u);
 
+    TEST_TALLY_BEGIN();
     for (s32 index = 0; index < 1000; ++index)
     {
         TEST_CHECK(random_uniform_s32(&random, -50, 50) == random_uniform_s32(&other, -50, 50));
     }
+    TEST_TALLY_END();
 
     random_seed(&other, 1389u);
 
@@ -156,6 +159,7 @@ test_core_random(void)
     memset(histogram, 0, sizeof(histogram));
     random_seed(&random, 7u);
 
+    TEST_TALLY_BEGIN();
     for (s32 index = 0; index < 12000; ++index)
     {
         const s32 draw = random_uniform_s32(&random, 3, 14);
@@ -167,11 +171,14 @@ test_core_random(void)
             histogram[draw - 3]++;
         }
     }
+    TEST_TALLY_END();
 
+    TEST_TALLY_BEGIN();
     for (s32 index = 0; index < 12; ++index)
     {
         TEST_CHECK(histogram[index] > 800 && histogram[index] < 1200);
     }
+    TEST_TALLY_END();
 
     // A range of one value consumes no draw.
     random_seed(&random, 99u);
@@ -180,12 +187,14 @@ test_core_random(void)
     TEST_CHECK_S32(random_uniform_s32(&random, 5, 5), 5);
     TEST_CHECK(random_next_u32(&random) == random_next_u32(&other));
 
+    TEST_TALLY_BEGIN();
     for (s32 index = 0; index < 2000; ++index)
     {
         const f32 draw = random_uniform_f32(&random, -120.0f, 120.0f);
 
         TEST_CHECK(draw >= -120.0f && draw <= 120.0f);
     }
+    TEST_TALLY_END();
 }
 
 // ----------------------------------------------------------------------------
@@ -369,6 +378,7 @@ test_core_matrix(void)
 
     TEST_CHECK(sizeof(Mat4) == 16 * sizeof(f32));
 
+    TEST_TALLY_BEGIN();
     for (s32 column = 0; column < 4; ++column)
     {
         for (s32 row = 0; row < 4; ++row)
@@ -377,6 +387,7 @@ test_core_matrix(void)
             TEST_CHECK_F32(same.entry[column][row], translation.entry[column][row], 0.0f);
         }
     }
+    TEST_TALLY_END();
 
     // The translation lives in the fourth column.
     TEST_CHECK_F32(translation.entry[3][0], 1.0f, 0.0f);
@@ -443,6 +454,7 @@ test_core_bounds(void)
 
     TEST_CHECK_S32(list.count, 4);
 
+    TEST_TALLY_BEGIN();
     for (s32 index = 0; index < list.count; ++index)
     {
         const IVec2 size = ibounds2_size(list.values[index]);
@@ -457,6 +469,7 @@ test_core_bounds(void)
 
         area += size.x * size.y;
     }
+    TEST_TALLY_END();
 
     TEST_CHECK_S32(area, 10 * 10 - 3 * 4);
 
@@ -511,6 +524,124 @@ test_core_ray(void)
     TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, -4.0f, 0.0f), vec3_normalize(vec3_make(1.0f, 0.5f, 0.0f)), center, radius), RAY_MISS, 0.0f);
 }
 
+// ----------------------------------------------------------------------------
+// Constants: test snapshot
+// Purpose:   Size of the database of the snapshot test.
+// ----------------------------------------------------------------------------
+// Rows each column of the test database holds.
+#define TEST_CORE_SNAPSHOT_ROWS 4096
+// Bytes of the test database's arena.
+#define TEST_CORE_SNAPSHOT_BYTES ((size_t)1 << 20)
+
+// ----------------------------------------------------------------------------
+// State:   TestSnapshotDatabase
+// Purpose: A small database for the snapshot test: columns taken from its own arena
+//          and values of its own beside them, as the World and the Population are.
+// ----------------------------------------------------------------------------
+typedef struct TestSnapshotDatabase
+{
+    // The arena the columns take their storage from.
+    MemoryArena memory;
+
+    // Number of rows stored.
+    s32 row_count;
+
+    // A column of numbers.
+    f32 *value;
+
+    // A column of flags.
+    u8 *flag;
+
+    // A random stream, kept in the struct itself.
+    Random random;
+} TestSnapshotDatabase;
+
+// ----------------------------------------------------------------------------
+// Function: test_core_snapshot_init
+// Purpose:  Sets up the test database's tables, and nothing else.
+// Params:   database - database to set up; must be zero-initialised
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   database
+// ----------------------------------------------------------------------------
+static void
+test_core_snapshot_init(TestSnapshotDatabase *database)
+{
+    memory_arena_init(&database->memory, "snapshot test", TEST_CORE_SNAPSHOT_BYTES);
+
+    database->value = (f32 *)column_reserve(&database->memory, sizeof(f32), TEST_CORE_SNAPSHOT_ROWS);
+    database->flag = (u8 *)column_reserve(&database->memory, sizeof(u8), TEST_CORE_SNAPSHOT_ROWS);
+}
+
+// ----------------------------------------------------------------------------
+// Function: test_core_snapshot
+// Purpose:  Tests snapshots: a database read back into another, set up at another
+//           place in memory, has every value of the first, its columns pointing
+//           into its own arena; the unused capacity takes little room in the stream;
+//           and a snapshot of another size is refused.
+// Params:   none
+// Returns:  nothing
+// Reads:    the code under test
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+static void
+test_core_snapshot(void)
+{
+    static TestSnapshotDatabase saved;
+    static TestSnapshotDatabase loaded;
+
+    memset(&saved, 0, sizeof(saved));
+    memset(&loaded, 0, sizeof(loaded));
+
+    test_core_snapshot_init(&saved);
+    random_seed(&saved.random, 11u);
+
+    saved.row_count = 100;
+
+    for (s32 row = 0; row < saved.row_count; ++row)
+    {
+        saved.value[row] = (f32)row * 0.5f;
+        saved.flag[row] = (u8)(row % 3 == 0);
+    }
+
+    // The random stream has moved on from its seed.
+    random_uniform_s32(&saved.random, 0, 100);
+
+    SDL_IOStream *stream = SDL_IOFromDynamicMem();
+
+    TEST_CHECK(snapshot_write(stream, &saved, sizeof(saved), &saved.memory));
+
+    // Most of the arena is unused capacity, written as counts of zeros.
+    const Sint64 size = SDL_TellIO(stream);
+
+    TEST_CHECK(size > 0 && (size_t)size < sizeof(saved) + saved.memory.used / 4);
+
+    test_core_snapshot_init(&loaded);
+    TEST_CHECK(loaded.memory.base != saved.memory.base);
+
+    SDL_SeekIO(stream, 0, SDL_IO_SEEK_SET);
+    TEST_CHECK(snapshot_read(stream, &loaded, sizeof(loaded), &loaded.memory));
+
+    // Its columns are its own, and hold what the saved ones did.
+    TEST_CHECK((u8 *)loaded.value >= loaded.memory.base && (u8 *)loaded.value < loaded.memory.base + loaded.memory.capacity);
+    TEST_CHECK((u8 *)loaded.flag >= loaded.memory.base && (u8 *)loaded.flag < loaded.memory.base + loaded.memory.capacity);
+    TEST_CHECK(loaded.memory.name != NULL && strcmp(loaded.memory.name, "snapshot test") == 0);
+    TEST_CHECK_S32(loaded.row_count, saved.row_count);
+    TEST_CHECK(memcmp(loaded.value, saved.value, sizeof(f32) * TEST_CORE_SNAPSHOT_ROWS) == 0);
+    TEST_CHECK(memcmp(loaded.flag, saved.flag, TEST_CORE_SNAPSHOT_ROWS) == 0);
+
+    // The random stream goes on as the saved one does.
+    TEST_CHECK_S32(random_uniform_s32(&loaded.random, 0, 1000000), random_uniform_s32(&saved.random, 0, 1000000));
+
+    // A snapshot of a database of another size is refused.
+    SDL_SeekIO(stream, 0, SDL_IO_SEEK_SET);
+    TEST_CHECK(!snapshot_read(stream, &loaded, sizeof(loaded) - sizeof(Random), &loaded.memory));
+
+    SDL_CloseIO(stream);
+    memory_arena_quit(&saved.memory);
+    memory_arena_quit(&loaded.memory);
+}
+
 // Documented in tests/test.h.
 void
 test_core_run(void)
@@ -525,4 +656,5 @@ test_core_run(void)
     test_core_matrix();
     test_core_bounds();
     test_core_ray();
+    test_core_snapshot();
 }

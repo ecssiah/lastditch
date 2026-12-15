@@ -6,8 +6,9 @@
 
 #include "app/combat.h"
 
+#include "app/clock.h"
 #include "app/construction.h"
-#include "app/data/direction.h"
+#include "app/direction.h"
 #include "app/navigation.h"
 #include "app/population.h"
 #include "app/scavenge.h"
@@ -156,7 +157,8 @@ combat_are_enemies(const Population *population,
 // Documented in src/app/combat.h.
 void
 combat_kill(Population *population,
-            const s32 row)
+            const s32 row,
+            const s64 now)
 {
     ActorTable *actor = &population->actor;
     const s32 actor_id = actor->actor_id[row];
@@ -164,6 +166,7 @@ combat_kill(Population *population,
     const s32 path_row = path_table_find_row(&population->path, actor_id);
 
     actor->condition[row] = (u8)ACTOR_CONDITION_DEAD;
+    actor->death_seconds[row] = now;
     actor->target_id[row] = TABLE_KEY_NONE;
     actor->is_kinematic[row] = 0;
     actor->climb_direction[row] = 0.0f;
@@ -218,22 +221,26 @@ void
 combat_strike(Population *population,
               const s32 victim_row,
               const s32 shooter_row,
-              const f32 damage)
+              const f32 damage,
+              const s64 now)
 {
     ActorTable *actor = &population->actor;
     Item *shield = combat_get_worn(population, victim_row, ITEM_TYPE_SHIELD);
 
     if (shield == NULL || shield->amount <= 0.0f || shield->strength <= 0.0f)
     {
-        combat_kill(population, victim_row);
+        combat_kill(population, victim_row, now);
 
         return;
     }
 
     shield->amount = f32_max(0.0f, shield->amount - damage / shield->strength);
+    actor->struck_step[victim_row] = population->combat_step;
 
-    // One with nothing to shoot back with runs.
-    if (actor->actor_type[victim_row] == ACTOR_TYPE_AGENT && combat_get_worn(population, victim_row, ITEM_TYPE_FIREARM) == NULL)
+    // One with nothing to shoot back with runs, and so does one whose shield is
+    // nearly spent, while it still can.
+    if (actor->actor_type[victim_row] == ACTOR_TYPE_AGENT &&
+        (combat_get_worn(population, victim_row, ITEM_TYPE_FIREARM) == NULL || shield->amount < COMBAT_RETREAT_SHARE))
     {
         combat_flee(population, victim_row);
 
@@ -285,7 +292,8 @@ combat_can_shoot_at(const World *world,
 //           population - population database
 //           row        - row of the fighter
 // Returns:  The row of the enemy, or TABLE_ROW_NONE.
-// Reads:    world.cell.block_type, actor.position, actor.movement_yaw
+// Reads:    world.cell.block_type, population.actor_grid, actor.position,
+//           actor.movement_yaw
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static s32
@@ -295,11 +303,21 @@ combat_find_enemy(const World *world,
 {
     const ActorTable *actor = &population->actor;
     const s32 floor = combat_get_floor(actor, row);
+    const f32 x = actor->position[AXIS_X][row];
+    const f32 y = actor->position[AXIS_Y][row];
+    s32 near[ACTOR_CAPACITY];
     s32 best = TABLE_ROW_NONE;
     f32 best_distance = FIREARM_RANGE;
 
-    for (s32 other = 0; other < actor->row_count; ++other)
+    // Only those within range of its floor's squares can be in range.
+    const s32 near_count = actor_grid_find(
+        &population->actor_grid, floor, x - FIREARM_RANGE, y - FIREARM_RANGE, x + FIREARM_RANGE, y + FIREARM_RANGE, near, ACTOR_CAPACITY
+    );
+
+    for (s32 index = 0; index < near_count; ++index)
     {
+        const s32 other = near[index];
+
         if (!combat_are_enemies(population, row, other) || combat_get_floor(actor, other) != floor)
         {
             continue;
@@ -307,13 +325,18 @@ combat_find_enemy(const World *world,
 
         const f32 distance = combat_get_distance(actor, row, other);
 
+        // The nearest is chosen, and of those as near, the last in the table.
+        if (distance > best_distance || (distance == best_distance && best != TABLE_ROW_NONE && other < best))
+        {
+            continue;
+        }
+
         // One holding its ground watches every way; anyone else sees what is ahead of it.
         const int is_seen = actor->stays_put[row]
-            ? scavenge_line_of_sight(world, floor, actor->position[AXIS_X][row], actor->position[AXIS_Y][row],
-                                     (s32)f32_floor(actor->position[AXIS_X][other]), (s32)f32_floor(actor->position[AXIS_Y][other]))
+            ? scavenge_line_of_sight(world, floor, x, y, (s32)f32_floor(actor->position[AXIS_X][other]), (s32)f32_floor(actor->position[AXIS_Y][other]))
             : scavenge_can_see(world, actor, row, floor, actor->position[AXIS_X][other], actor->position[AXIS_Y][other]);
 
-        if (distance <= best_distance && is_seen)
+        if (is_seen)
         {
             best = other;
             best_distance = distance;
@@ -464,7 +487,7 @@ combat_update_fighter(const World *world,
 // Params:   world      - the world to fly through
 //           population - population database
 // Returns:  nothing
-// Reads:    world.cell.block_type, actor.position, actor.collider_radius
+// Reads:    world.cell.block_type, actor.position, actor.collider_radius; population.actor_grid
 // Writes:   population.projectile; see combat_strike
 // ----------------------------------------------------------------------------
 static void
@@ -474,6 +497,7 @@ combat_update_projectiles(const World *world,
     ProjectileTable *projectile = &population->projectile;
     const ActorTable *actor = &population->actor;
     const f32 step = PROJECTILE_SPEED * FIXED_FRAME_TIME_32;
+    s32 near[ACTOR_CAPACITY];
 
     for (s32 slot = 0; slot < PROJECTILE_CAPACITY; ++slot)
     {
@@ -489,11 +513,30 @@ combat_update_projectiles(const World *world,
         const f32 blocked = world_cast_ray(world, origin, direction, step);
         s32 victim = TABLE_ROW_NONE;
         f32 nearest = blocked;
+        // The flight this step, widened by the most an actor reaches from its middle.
+        const Vec3 end = vec3_add(origin, vec3_scale(step, direction));
+        const f32 reach = 1.0f;
+        const s32 floor_low = world_get_floor((s32)f32_floor(f32_min(origin.z, end.z) - reach));
+        const s32 floor_high = world_get_floor((s32)f32_floor(f32_max(origin.z, end.z) + reach));
+        s32 near_count = 0;
 
-        for (s32 other = 0; other < actor->row_count && shooter != TABLE_ROW_NONE; ++other)
+        for (s32 floor = floor_low; floor <= floor_high && shooter != TABLE_ROW_NONE; ++floor)
         {
+            near_count += actor_grid_find(
+                &population->actor_grid, floor,
+                f32_min(origin.x, end.x) - reach, f32_min(origin.y, end.y) - reach, f32_max(origin.x, end.x) + reach, f32_max(origin.y, end.y) + reach,
+                near + near_count, ACTOR_CAPACITY - near_count
+            );
+        }
+
+        for (s32 index = 0; index < near_count; ++index)
+        {
+            const s32 other = near[index];
+
+            // Judges and traders are no fighters, and nothing strikes them.
             if (actor->actor_type[shooter] == actor->actor_type[other] ||
-                actor->condition[other] != ACTOR_CONDITION_ALIVE || actor->actor_type[other] == ACTOR_TYPE_JUDGE)
+                actor->condition[other] != ACTOR_CONDITION_ALIVE || actor->actor_type[other] == ACTOR_TYPE_JUDGE ||
+                actor->actor_type[other] == ACTOR_TYPE_TRADER)
             {
                 continue;
             }
@@ -501,7 +544,8 @@ combat_update_projectiles(const World *world,
             const Vec3 radius = vec3_make(actor->collider_radius[AXIS_X][other], actor->collider_radius[AXIS_Y][other], actor->collider_radius[AXIS_Z][other]);
             const f32 distance = ray_hit_box(origin, direction, actor_table_get_position(actor, other), radius);
 
-            if (distance != RAY_MISS && distance <= nearest)
+            // The nearest is struck, and of those as near, the last in the table.
+            if (distance != RAY_MISS && (distance < nearest || (distance == nearest && (victim == TABLE_ROW_NONE || other > victim))))
             {
                 victim = other;
                 nearest = distance;
@@ -513,7 +557,7 @@ combat_update_projectiles(const World *world,
             projectile->is_active[slot] = 0;
 
             // The shooter may have died since; the hit lands all the same.
-            combat_strike(population, victim, shooter, projectile->damage[slot]);
+            combat_strike(population, victim, shooter, projectile->damage[slot], (s64)clock_get_world_seconds(&world->clock));
 
             continue;
         }
@@ -531,6 +575,36 @@ combat_update_projectiles(const World *world,
     }
 }
 
+// ----------------------------------------------------------------------------
+// Function: combat_recharge_shield
+// Purpose:  Recharges a living actor's shield by one step's share, once it has gone
+//           SHIELD_RECHARGE_DELAY_STEPS unhit: from empty to full in
+//           SHIELD_RECHARGE_SECONDS.
+// Params:   population - population database
+//           row        - row of the actor
+// Returns:  nothing
+// Reads:    actor.condition, actor.struck_step, population.combat_step
+// Writes:   the actor's shield
+// ----------------------------------------------------------------------------
+static void
+combat_recharge_shield(Population *population,
+                       const s32 row)
+{
+    const ActorTable *actor = &population->actor;
+
+    if (actor->condition[row] != ACTOR_CONDITION_ALIVE || population->combat_step - actor->struck_step[row] < SHIELD_RECHARGE_DELAY_STEPS)
+    {
+        return;
+    }
+
+    Item *shield = combat_get_worn(population, row, ITEM_TYPE_SHIELD);
+
+    if (shield != NULL && shield->amount < 1.0f)
+    {
+        shield->amount = f32_min(1.0f, shield->amount + FIXED_FRAME_TIME_32 / SHIELD_RECHARGE_SECONDS);
+    }
+}
+
 // Documented in src/app/combat.h.
 void
 combat_update(World *world,
@@ -540,6 +614,8 @@ combat_update(World *world,
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
+        combat_recharge_shield(population, row);
+
         if (actor->condition[row] != ACTOR_CONDITION_ALIVE || actor->actor_type[row] == ACTOR_TYPE_JUDGE || actor->is_kinematic[row])
         {
             continue;
@@ -771,8 +847,18 @@ combat_append_loot_tasks(const World *world,
         return false;
     }
 
-    for (s32 body = 0; body < actor->row_count; ++body)
+    const f32 here_x = actor->position[AXIS_X][actor_row];
+    const f32 here_y = actor->position[AXIS_Y][actor_row];
+    const f32 sight = (f32)SCAVENGE_SIGHT_RADIUS;
+    s32 near[ACTOR_CAPACITY];
+    const s32 near_count = actor_grid_find(
+        &population->actor_grid, floor, here_x - sight, here_y - sight, here_x + sight, here_y + sight, near, ACTOR_CAPACITY
+    );
+
+    for (s32 index = 0; index < near_count; ++index)
     {
+        const s32 body = near[index];
+
         if (actor->condition[body] != ACTOR_CONDITION_DEAD || combat_get_floor(actor, body) != floor)
         {
             continue;
@@ -780,7 +866,8 @@ combat_append_loot_tasks(const World *world,
 
         const f32 distance = combat_get_distance(actor, actor_row, body);
 
-        if (distance < best_distance &&
+        // The nearest is chosen, and of those as near, the first in the table.
+        if ((distance < best_distance || (distance == best_distance && body < best)) &&
             scavenge_can_see(world, actor, actor_row, floor, actor->position[AXIS_X][body], actor->position[AXIS_Y][body]) &&
             combat_can_loot(population, actor_row, body) &&
             !combat_body_is_claimed(population, row, actor->actor_id[body]))

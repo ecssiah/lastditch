@@ -10,7 +10,7 @@
 #include <math.h>
 #include <string.h>
 
-#include "app/data/constants.h"
+#include "app/constants.h"
 #include "core/log.h"
 
 // ----------------------------------------------------------------------------
@@ -26,6 +26,17 @@
 #define CONTROL_FAR_PLANE 2000.0f
 // Height of an actor's eyes above its collider center.
 #define CONTROL_EYE_HEIGHT 0.7f
+
+// ----------------------------------------------------------------------------
+// Constants: overview
+// Purpose:   The view from above the tower while no game is under way.
+// ----------------------------------------------------------------------------
+// Distance of the camera from the middle of the roof, across it, in cells.
+#define CONTROL_OVERVIEW_DISTANCE 150.0f
+// Height of the camera above the roof, in cells.
+#define CONTROL_OVERVIEW_HEIGHT 90.0f
+// Speed of the camera's circle about the tower, in degrees per second.
+#define CONTROL_OVERVIEW_TURN_SPEED 3.0f
 
 // ----------------------------------------------------------------------------
 // Function: control_gather_inputs
@@ -173,7 +184,11 @@ control_drive(Control *control)
 // Returns:  nothing
 // Reads:    control.input; actor.movement_yaw, actor.move_speed,
 //           actor.is_grounded
-// Writes:   actor.velocity, actor.rotation_target, actor.climb_direction
+// Writes:   actor.velocity, actor.rotation_target, actor.climb_direction,
+//           actor.motion
+// Notes:    The actor the player drives moves with continuous collision, as a
+//           capsule, so that it can be steered anywhere and slides around the edge
+//           of a ladder's opening it comes at off center.
 // ----------------------------------------------------------------------------
 static void
 control_drive_actor(const Control *control,
@@ -198,6 +213,7 @@ control_drive_actor(const Control *control,
     actor->velocity[AXIS_X][row] = velocity.x;
     actor->velocity[AXIS_Y][row] = velocity.y;
     actor->climb_direction[row] = input->move.z;
+    actor->motion[row] = (u8)ACTOR_MOTION_PHYSICS;
 
     actor->rotation_target[AXIS_Z][row] -= CAMERA_SENSITIVITY_X * input->rotate.x;
     actor->rotation_target[AXIS_X][row] -= CAMERA_SENSITIVITY_Y * input->rotate.y;
@@ -212,37 +228,44 @@ control_drive_actor(const Control *control,
 
 // ----------------------------------------------------------------------------
 // Function: control_sync_to_actor
-// Purpose:  Places the camera at the eyes of the possessed actor.
+// Purpose:  Places the camera at the eyes of the possessed actor, as it is drawn
+//           between simulation steps, looking the way the player turns it.
 // Params:   control - control state
 //           actor   - actor table that holds the possessed actor
 //           row     - row of the possessed actor
+//           blend   - share of a simulation step since the last one, 0 to 1
 // Returns:  nothing
-// Reads:    actor.position, actor.rotation_target, actor.orientation
+// Reads:    actor.position, actor.previous_position, actor.rotation_target
 // Writes:   control.position, control.rotation, control.orientation
 // ----------------------------------------------------------------------------
 static void
 control_sync_to_actor(Control *control,
                       const ActorTable *actor,
-                      const s32 row)
+                      const s32 row,
+                      const f32 blend)
 {
     const Vec3 eye_offset = vec3_make(0.0f, 0.0f, CONTROL_EYE_HEIGHT);
+    const Vec3 previous = vec3_make(actor->previous_position[AXIS_X][row], actor->previous_position[AXIS_Y][row], actor->previous_position[AXIS_Z][row]);
 
-    control->position = vec3_add(actor_table_get_position(actor, row), eye_offset);
+    control->position = vec3_add(vec3_lerp(previous, actor_table_get_position(actor, row), f32_clamp(blend, 0.0f, 1.0f)), eye_offset);
     control->rotation = actor_table_get_rotation_target(actor, row);
-    control->orientation = actor->orientation[row];
+    // The view turns with the pointer every frame, not with the simulation's steps.
+    control->orientation = quaternion_from_euler_degrees(control->rotation.x, control->rotation.y, control->rotation.z);
 }
 
 // ----------------------------------------------------------------------------
 // Function: control_toggle_possession
 // Purpose:  Switches between driving the judge and flying the free camera, a debug
 //           tool.
-//           Releasing the judge stops it where it stands; taking it back
-//           restores its walking speed.
+//           Releasing the judge stops it where it stands and has it move over the
+//           cells as the units the simulation steers do; taking it back restores
+//           its walking speed.
 // Params:   control    - control state
 //           population - population that holds the judge
 // Returns:  nothing
 // Reads:    control.actor_id, population.judge_id
-// Writes:   control.actor_id; the judge's move_speed, velocity and climb_direction
+// Writes:   control.actor_id; the judge's move_speed, velocity, climb_direction
+//           and motion
 // ----------------------------------------------------------------------------
 static void
 control_toggle_possession(Control *control,
@@ -263,9 +286,43 @@ control_toggle_possession(Control *control,
         actor->velocity[AXIS_Y][row] = 0.0f;
         actor->velocity[AXIS_Z][row] = 0.0f;
         actor->climb_direction[row] = 0.0f;
+
+        if (!is_taking)
+        {
+            actor->motion[row] = (u8)ACTOR_MOTION_GRID;
+        }
     }
 
     control->actor_id = is_taking ? actor_id : TABLE_KEY_NONE;
+}
+
+// Documented in src/app/control.h.
+void
+control_view_overview(Control *control,
+                      const Platform *platform,
+                      const f64 seconds)
+{
+    const f32 angle = (f32)SDL_fmod(seconds * (f64)CONTROL_OVERVIEW_TURN_SPEED, 360.0);
+    const SinCos around = f32_sin_cos(f32_to_radians(angle));
+    const f32 pitch = -f32_to_degrees(f32_atan2(CONTROL_OVERVIEW_HEIGHT, CONTROL_OVERVIEW_DISTANCE));
+
+    control->actor_id = TABLE_KEY_NONE;
+    control->position = vec3_make(
+        WORLD_CENTER_F32 + around.cos * CONTROL_OVERVIEW_DISTANCE,
+        WORLD_CENTER_F32 + around.sin * CONTROL_OVERVIEW_DISTANCE,
+        (f32)ROOF_Z + CONTROL_OVERVIEW_HEIGHT
+    );
+    // It looks back across the roof at its middle.
+    control->rotation = vec3_make(pitch, 0.0f, angle + 180.0f);
+    control->orientation = quaternion_from_euler_degrees(control->rotation.x, control->rotation.y, control->rotation.z);
+
+    control->projection_matrix = mat4_projection(
+        f32_to_radians(CONTROL_FIELD_OF_VIEW),
+        platform->aspect_ratio,
+        CONTROL_NEAR_PLANE,
+        CONTROL_FAR_PLANE
+    );
+    control->view_matrix = mat4_view(control->position, control->orientation);
 }
 
 // Documented in src/app/control.h.
@@ -299,7 +356,8 @@ control_update(Control *control,
                const Platform *platform,
                Population *population,
                const int input_enabled,
-               const int is_flying)
+               const int is_flying,
+               const f32 blend)
 {
     control->projection_matrix = mat4_projection(
         f32_to_radians(CONTROL_FIELD_OF_VIEW),
@@ -332,7 +390,7 @@ control_update(Control *control,
         if (row != TABLE_ROW_NONE)
         {
             control_drive_actor(control, &population->actor, row);
-            control_sync_to_actor(control, &population->actor, row);
+            control_sync_to_actor(control, &population->actor, row, blend);
         }
     }
 

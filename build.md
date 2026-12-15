@@ -44,6 +44,32 @@ Language and stages them with the assets and data under `build/`. Use
 
 Use a distinct `BUILD_DIR` when switching platforms, toolchains or build flags.
 
+## Debug and optimised builds
+
+`make -j build` and `make check` build without optimisation, for debugging.
+`make release` builds the optimised game in `build/release/`, and
+`make release-check` runs the tests against it. Both builds compile with
+`DETERMINISM_FLAGS`, which keep the compiler from fusing a multiply and an
+add into one rounding or loosening floating point in any other way, so the
+two builds play the same game to the bit and load each other's saved games.
+
+## Generated assets
+
+Some models, textures and voxel designs under `assets/` are generated, and the
+generated files are checked in. The generator is a C program built from
+`tools/` with the same compiler and SDL libraries as the game. It is driven by
+tables of data: `tools/model_data.c` holds every model built from boxes, and
+`tools/texture_data.c` holds the insignia and the raiders' recolored look.
+After changing them, regenerate and commit the results:
+
+```sh
+make assets
+./build/lastditch_assets assets hoverbike
+```
+
+The first command writes every generated asset into `assets/`. The second
+writes only the named ones. The names are those of the table rows.
+
 ## Reference tables
 
 The C preprocessor reads three plain-text files in `data/`. Row order defines

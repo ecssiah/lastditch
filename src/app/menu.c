@@ -19,7 +19,7 @@
 #define MENU_TAB_HEIGHT    64.0f
 // Distance of a page's content from its left edge.
 #define MENU_CONTENT_INSET 28.0f
-// Distance of a page's first button from its top edge, below its title.
+// Distance of a page's first button from its top edge, below its first line.
 #define MENU_CONTENT_TOP   84.0f
 // Width of a button.
 #define MENU_BUTTON_WIDTH  280.0f
@@ -43,19 +43,18 @@ const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
 const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
 {
     // page             column  slot                    text        action
-    { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Quit",     MENU_ACTION_QUIT },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Rest",     MENU_ACTION_RULE_REST },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Scavenge", MENU_ACTION_RULE_SCAVENGE },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Trade",    MENU_ACTION_RULE_TRADE },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Develop",  MENU_ACTION_RULE_DEVELOP },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "Deeper",   MENU_ACTION_FLOOR_DEEPER },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "Higher",   MENU_ACTION_FLOOR_HIGHER },
+    { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Save Game", MENU_ACTION_SAVE_GAME },
+    { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Load Game", MENU_ACTION_SHOW_SAVES },
+    { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Exit",      MENU_ACTION_QUIT },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_MILITARY_FEWER },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_MILITARY_MORE },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_RELIGIOUS_FEWER },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_RELIGIOUS_MORE },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_ECONOMIC_FEWER },
     { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_ECONOMIC_MORE },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Expansion", MENU_ACTION_FOCUS_EXPANSION },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Devotion",  MENU_ACTION_FOCUS_DEVOTION },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Stability", MENU_ACTION_FOCUS_STABILITY },
     { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Judge's Crown",   MENU_ACTION_DESIGN_JUDGE_CROWN },
     { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Military Cap",    MENU_ACTION_DESIGN_MILITARY_CAP },
     { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Merchant's Cap",  MENU_ACTION_DESIGN_MERCHANT_CAP },
@@ -99,6 +98,26 @@ menu_get_design_target(const MenuAction action)
 
         default:
             return DESIGN_TARGET_COUNT;
+    }
+}
+
+// Documented in src/app/menu.h.
+FocusType
+menu_get_focus(const MenuAction action)
+{
+    switch (action)
+    {
+        case MENU_ACTION_FOCUS_EXPANSION:
+            return FOCUS_EXPANSION;
+
+        case MENU_ACTION_FOCUS_DEVOTION:
+            return FOCUS_DEVOTION;
+
+        case MENU_ACTION_FOCUS_STABILITY:
+            return FOCUS_STABILITY;
+
+        default:
+            return FOCUS_COUNT;
     }
 }
 
@@ -257,10 +276,11 @@ menu_get_button_rect(const s32 button,
         (f32)position *
         (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
     
+    // A half of a row is a square button, as tall as it is wide.
     rect.width =
         MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_WHOLE
         ? MENU_BUTTON_WIDTH
-        : (MENU_BUTTON_WIDTH - MENU_BUTTON_GAP) / 2.0f;
+        : MENU_BUTTON_HEIGHT;
     
     rect.height = MENU_BUTTON_HEIGHT;
 

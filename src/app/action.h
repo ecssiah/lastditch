@@ -1,27 +1,54 @@
 // ============================================================================
 // File:    src/app/action.h
 // Layer:   app
-// Purpose: The fixed-step simulation driver. It owns the step counter and
-//          runs the work schedule: a reference table that lists every
-//          simulation system together with how often it runs.
+// Purpose: The fixed-step simulation driver. It owns the step counter and runs the
+//          work schedule: a reference table that lists every simulation system
+//          together with how often it runs.
 // ============================================================================
 
 #ifndef APP_ACTION_H
 #define APP_ACTION_H
 
-#include "app/data/constants.h"
-#include "app/data/work.h"
+#include "app/constants.h"
 #include "app/population.h"
 #include "app/world.h"
+
 #include "core/random.h"
 #include "core/types.h"
+
+struct World;
+struct Population;
+
+// ----------------------------------------------------------------------------
+// Type:    WorkFunction
+// Purpose: Signature of a simulation system that can be scheduled. A system
+//          is a transform over tables: it receives the world and population
+//          databases and updates rows in place.
+// ----------------------------------------------------------------------------
+typedef void (*WorkFunction)(struct World *world,
+                             struct Population *population);
+
+// ----------------------------------------------------------------------------
+// Record:  WorkRecord
+// Purpose: Row type of WORK_TABLE. The work runs on every simulation step
+//          for which (step + phase) is a multiple of frequency.
+// ----------------------------------------------------------------------------
+typedef struct WorkRecord
+{
+    // Run once every this many simulation steps; at least 1.
+    s32 frequency;
+    // Offset added to the step number before testing the frequency.
+    s32 phase;
+    // System to run.
+    WorkFunction work_function;
+} WorkRecord;
 
 // ----------------------------------------------------------------------------
 // Constants: work schedule size
 // Purpose:   Row count of WORK_TABLE.
 // ----------------------------------------------------------------------------
 // Rows of WORK_TABLE.
-#define WORK_COUNT 12
+#define WORK_COUNT 15
 
 // ----------------------------------------------------------------------------
 // State:   Action
@@ -86,7 +113,7 @@ int action_is_due(const Action *action,
 
 // ----------------------------------------------------------------------------
 // Function: work_judges
-// Purpose:  Judge system. Lets every judge the player does not embody decide.
+// Purpose:  Judge system. Lets every judge look over its nation.
 // Params:   world      - the world the agents act in
 //           population - population database
 // Returns:  nothing
@@ -95,6 +122,37 @@ int action_is_due(const Action *action,
 // ----------------------------------------------------------------------------
 void work_judges(World *world,
                  Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: work_life
+// Purpose:  Life system: runs the actors' lives over the LIFE_STEPS of world time
+//           since the last look: children growing up, births and old age.
+// Params:   world      - the world, for its clock
+//           population - population database
+// Returns:  nothing
+// Reads:    world.clock; see life_update
+// Writes:   see life_update
+// ----------------------------------------------------------------------------
+void work_life(World *world,
+               Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: work_remember
+// Purpose:  Remembering system, first in every step. Keeps where every actor, ship and
+//           hoverbike is and how each is turned, as the step begins, so that the
+//           renderer can draw each between where it was and where the step leaves it.
+//           Nothing in the simulation reads what it keeps.
+// Params:   world      - not used
+//           population - population database
+// Returns:  nothing
+// Reads:    actor.position, actor.movement_yaw, ship.position,
+//           population.hoverbike position, yaw and rider_position
+// Writes:   actor.previous_position, actor.previous_yaw, ship.previous_position,
+//           population.hoverbike previous_position, previous_yaw and
+//           previous_rider_position
+// ----------------------------------------------------------------------------
+void work_remember(World *world,
+                   Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: work_messages
@@ -195,16 +253,29 @@ void work_follow(World *world,
                  Population *population);
 
 // ----------------------------------------------------------------------------
+// Function: work_raider_stays
+// Purpose:  Raider stay system, a decision made every DECISION_STEPS: counts down the
+//           raiders' stays and sends away a floor's surplus.
+// Params:   world      - not used
+//           population - population database
+// Returns:  nothing
+// Reads:    see raider_update_stays
+// Writes:   see raider_update_stays
+// ----------------------------------------------------------------------------
+void work_raider_stays(World *world,
+                       Population *population);
+
+// ----------------------------------------------------------------------------
 // Function: work_orient
-// Purpose:  Orientation system. Turns every actor smoothly towards its
-//           rotation target: the heading by exponential smoothing and the
-//           full orientation by spherical interpolation.
+// Purpose:  Orientation system. Turns every actor's heading smoothly towards its
+//           target, by exponential smoothing, putting it on the target once within a
+//           hundredth of a degree; an actor already facing its target is left alone.
+//           The heading is all the simulation and the renderer turn an actor by.
 // Params:   world      - world database; not used by this system
 //           population - population database
 // Returns:  nothing
-// Reads:    actor.turn_speed, actor.rotation_target, actor.movement_yaw,
-//           actor.orientation
-// Writes:   actor.movement_yaw, actor.orientation
+// Reads:    actor.turn_speed, actor.rotation_target, actor.movement_yaw
+// Writes:   actor.movement_yaw
 // ----------------------------------------------------------------------------
 void work_orient(World *world,
                  Population *population);

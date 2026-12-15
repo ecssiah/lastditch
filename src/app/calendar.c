@@ -36,8 +36,7 @@ const char *const CALENDAR_WEEK_DAY_NAME[CALENDAR_DAYS_PER_WEEK] =
     "Week Day 4",
     "Week Day 5",
     "Week Day 6",
-    "Week Day 7",
-    "Week Day 8"
+    "Week Day 7"
 };
 
 // ----------------------------------------------------------------------------
@@ -165,4 +164,13 @@ calendar_format(const CalendarDate date,
         CALENDAR_WEEK_DAY_NAME[date.week_day], (int)date.day + 1, CALENDAR_MONTH_NAME[date.month],
         (int)date.year, (int)date.hour, (int)date.minute
     );
+}
+
+// Documented in src/app/calendar.h.
+void
+calendar_format_day(const CalendarDate date,
+                    char *text,
+                    const size_t capacity)
+{
+    SDL_snprintf(text, capacity, "Day %d of %s, Year %d", (int)date.day + 1, CALENDAR_MONTH_NAME[date.month], (int)date.year);
 }

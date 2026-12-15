@@ -91,4 +91,17 @@ void log_write(LogLevel level,
                const char *format,
                ...);
 
+// ----------------------------------------------------------------------------
+// Function: log_set_console_level
+// Purpose:  Sets the lowest severity that reaches the console. Messages below it
+//           still go to the log files. The console takes every severity until
+//           this is called; a headless run raises it so that its own report is
+//           not buried.
+// Params:   level - lowest severity written to the console
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   the log state
+// ----------------------------------------------------------------------------
+void log_set_console_level(LogLevel level);
+
 #endif

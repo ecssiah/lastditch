@@ -10,8 +10,8 @@
 
 #include <SDL3/SDL_stdinc.h>
 
-#include "app/data/constants.h"
-#include "app/data/station.h"
+#include "app/constants.h"
+#include "app/block.h"
 #include "app/held_block.h"
 #include "app/raider.h"
 #include "core/table.h"
@@ -550,7 +550,7 @@ debug_apply_spawn(Debug *debug,
 
     if (request.kind == DEBUG_SPAWN_KIND_BLOCK || request.kind == DEBUG_SPAWN_KIND_STATION)
     {
-        if (held_block_cell_is_occupied(&population->actor, cell.x, cell.y, cell.z))
+        if (held_block_cell_is_occupied(&population->actor, &population->actor_grid, cell.x, cell.y, cell.z))
         {
             SDL_strlcpy(debug->reply, "Someone stands there", sizeof(debug->reply));
 
@@ -914,7 +914,8 @@ debug_add_breaches(Debug *debug,
         const Vec3 at = vec3_make(hoverbike->position[AXIS_X][slot], hoverbike->position[AXIS_Y][slot], hoverbike->position[AXIS_Z][slot]);
         const Vec3 inside = vec3_make((f32)breach->x[row] + 0.5f, (f32)breach->y[row] + 0.5f, (f32)world_get_height(breach->floor_number[row]) + 1.5f);
 
-        debug_add_box(debug, vec3_make(at.x - 1.0f, at.y - 1.0f, at.z), vec3_make(at.x + 1.0f, at.y + 1.0f, at.z + 2.0f), DEBUG_COLOR_HOVERBIKE);
+        // The box holds the whole hoverbike whichever way it is turned.
+        debug_add_box(debug, vec3_make(at.x - 2.5f, at.y - 2.5f, at.z), vec3_make(at.x + 2.5f, at.y + 2.5f, at.z + 4.0f), DEBUG_COLOR_HOVERBIKE);
         debug_add_line(debug, vec3_make(at.x, at.y, at.z + 1.0f), inside, DEBUG_COLOR_HOVERBIKE);
     }
 }

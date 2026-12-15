@@ -4,14 +4,14 @@
 // Purpose: The world's calendar: turning a count of seconds since the world
 //          began into a date and a time of day, and back. The world began at
 //          midnight before the first day of the first month of the first year.
-//          The shape of the calendar is set in app/data/constants.h; the names
+//          The shape of the calendar is set in app/constants.h; the names
 //          of its months and week days are placeholders until they are named.
 // ============================================================================
 
 #ifndef APP_CALENDAR_H
 #define APP_CALENDAR_H
 
-#include "app/data/constants.h"
+#include "app/constants.h"
 #include "core/types.h"
 
 // ----------------------------------------------------------------------------
@@ -30,17 +30,23 @@ typedef struct CalendarDate
 {
     // Year, from CALENDAR_FIRST_YEAR.
     s32 year;
+
     // Month of the year, from 0; CALENDAR_NEW_YEAR_MONTH is the New Year Month.
     s32 month;
+
     // Day of the month, from 0.
     s32 day;
+
     // Day of the week, from 0, or -1 in the New Year Month, which stands outside
     // the weeks.
     s32 week_day;
+
     // Hour of the day, from 0.
     s32 hour;
+
     // Minute of the hour, from 0.
     s32 minute;
+
     // Second of the minute, from 0.
     s32 second;
 } CalendarDate;
@@ -121,5 +127,20 @@ u64 calendar_to_seconds(CalendarDate date);
 void calendar_format(CalendarDate date,
                      char *text,
                      size_t capacity);
+
+// ----------------------------------------------------------------------------
+// Function: calendar_format_day
+// Purpose:  Writes the day of a date out, without its week day or time of day, as
+//           "Day 12 of Month 4, Year 1".
+// Params:   date     - the date
+//           text     - receives the text
+//           capacity - size of text, in bytes
+// Returns:  nothing
+// Reads:    CALENDAR_MONTH_NAME
+// Writes:   text
+// ----------------------------------------------------------------------------
+void calendar_format_day(CalendarDate date,
+                         char *text,
+                         size_t capacity);
 
 #endif

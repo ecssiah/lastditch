@@ -4,14 +4,16 @@
 // Purpose: The primary menu: whether it is open, which page it shows, its
 //          buttons, its layout and the input that changes them. Drawing it is
 //          the job of app/screen.h. The menu never pauses the game: the
-//          simulation keeps running whether it is open or closed.
+//          simulation keeps running whether it is open or closed. The System page
+//          saves the game, opens the list of saved games to load one from, and exits.
 // ============================================================================
 
 #ifndef APP_MENU_H
 #define APP_MENU_H
 
-#include "app/data/design.h"
+#include "app/design.h"
 #include "app/fast_forward.h"
+#include "app/rule.h"
 #include "core/table.h"
 #include "core/types.h"
 #include "platform/platform.h"
@@ -24,7 +26,8 @@ typedef enum MenuPageType
 {
     // The judge page.
     MENU_PAGE_JUDGE,
-    // The rule page.
+    // The rule page: the split of the tribe's agents and what the judge knows of its
+    // stores and ship. The rules themselves are still to come.
     MENU_PAGE_RULE,
     // The design page: the tribe's designs, each opened in the editor.
     MENU_PAGE_DESIGN,
@@ -42,7 +45,7 @@ typedef enum MenuPageType
 // ----------------------------------------------------------------------------
 typedef struct MenuPageRecord
 {
-    // Name shown on the page's tab.
+    // Name of the page.
     const char *name;
     // Text of the page's tab, with its key.
     const char *tab_text;
@@ -69,18 +72,10 @@ typedef enum MenuAction
     MENU_ACTION_NONE,
     // Quit the application.
     MENU_ACTION_QUIT,
-    // Put the judge's nation under Rest.
-    MENU_ACTION_RULE_REST,
-    // Put the judge's nation under Scavenge.
-    MENU_ACTION_RULE_SCAVENGE,
-    // Put the judge's nation under Trade.
-    MENU_ACTION_RULE_TRADE,
-    // Put the judge's nation under Develop.
-    MENU_ACTION_RULE_DEVELOP,
-    // Let the judge's agents scavenge one floor deeper.
-    MENU_ACTION_FLOOR_DEEPER,
-    // Keep the judge's agents one floor higher.
-    MENU_ACTION_FLOOR_HIGHER,
+    // Save the game to its file.
+    MENU_ACTION_SAVE_GAME,
+    // Open the list of saved games, to load one in place of the game.
+    MENU_ACTION_SHOW_SAVES,
     // Make one of the judge's military agents unassigned.
     MENU_ACTION_MILITARY_FEWER,
     // Make one of the judge's religious agents unassigned.
@@ -93,6 +88,12 @@ typedef enum MenuAction
     MENU_ACTION_RELIGIOUS_MORE,
     // Make one of the judge's unassigned agents economic.
     MENU_ACTION_ECONOMIC_MORE,
+    // Give the judge's nation the Expansion focus.
+    MENU_ACTION_FOCUS_EXPANSION,
+    // Give the judge's nation the Devotion focus.
+    MENU_ACTION_FOCUS_DEVOTION,
+    // Give the judge's nation the Stability focus.
+    MENU_ACTION_FOCUS_STABILITY,
     // Open the editor on the tribe's design of the judge's crown.
     MENU_ACTION_DESIGN_JUDGE_CROWN,
     // Open the editor on the tribe's military cap.
@@ -127,20 +128,20 @@ typedef enum MenuAction
 //            by an enum.
 // ----------------------------------------------------------------------------
 // Rows of MENU_BUTTON_TABLE.
-#define MENU_BUTTON_COUNT 28
+#define MENU_BUTTON_COUNT 27
 
 // ----------------------------------------------------------------------------
 // Enum:    MenuButtonSlot
-// Purpose: How much of its row of a column a button fills: all of it, or half of it
-//          so that a pair shares the row.
+// Purpose: How much of its row of a column a button fills: all of it, or a square at
+//          its start so that a pair shares the row.
 // ----------------------------------------------------------------------------
 typedef enum MenuButtonSlot
 {
     // The whole row.
     MENU_BUTTON_SLOT_WHOLE,
-    // The left half of the row.
+    // A square at the start of the row.
     MENU_BUTTON_SLOT_LEFT,
-    // The right half of the row.
+    // A square beside the left one.
     MENU_BUTTON_SLOT_RIGHT
 } MenuButtonSlot;
 
@@ -152,13 +153,17 @@ typedef struct MenuButtonRecord
 {
     // Page the button is on.
     MenuPageType page;
+
     // Column of the page the button is stacked in, from the left.
     s32 column;
+
     // Part of its row the button fills. A right half shares the row of the left half
     // before it in the table.
     MenuButtonSlot slot;
-    // Text shown on the button.
+
+    // Text shown on the button. A lone + or - is drawn as a large sign instead.
     const char *text;
+
     // What pressing the button does.
     MenuAction action;
 } MenuButtonRecord;
@@ -213,15 +218,20 @@ typedef struct Menu
 {
     // True while the menu is shown and holds the player's input.
     int is_open;
+
     // Page shown while the menu is open.
     MenuPageType page;
+
     // [FK -> MENU_BUTTON_TABLE row] Button under the pointer, or TABLE_ROW_NONE.
     s32 hover_button;
+
     // [FK -> MENU_BUTTON_TABLE row] Button the held mouse press began on, or TABLE_ROW_NONE.
     s32 pressed_button;
+
     // [FK -> MENU_PAGE_TABLE row] Page whose tab is under the pointer, or
     // TABLE_ROW_NONE.
     s32 hover_tab;
+
     // What a button asked for this frame, for the application to carry out.
     MenuAction action;
 } Menu;
@@ -236,6 +246,16 @@ typedef struct Menu
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 DesignTarget menu_get_design_target(MenuAction action);
+
+// ----------------------------------------------------------------------------
+// Function: menu_get_focus
+// Purpose:  Finds the focus a button of the Rule page gives.
+// Params:   action - the button's action
+// Returns:  The focus, or FOCUS_COUNT for an action that gives none.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+FocusType menu_get_focus(MenuAction action);
 
 // ----------------------------------------------------------------------------
 // Function: menu_get_target_change
@@ -307,8 +327,9 @@ MenuRect menu_get_tab_rect(s32 page,
 
 // ----------------------------------------------------------------------------
 // Function: menu_get_button_rect
-// Purpose:  Computes where a button lies on a screen: below the page's title,
-//           after the rows before it in the same column of the same page.
+// Purpose:  Computes where a button lies on a screen: below the page's first line,
+//           after the rows before it in the same column of the same page. A button of
+//           a pair is a square as tall as a row.
 // Params:   button - row of MENU_BUTTON_TABLE
 //           width  - width of the screen, in pixels
 //           height - height of the screen, in pixels

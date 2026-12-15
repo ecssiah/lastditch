@@ -16,7 +16,7 @@
 #ifndef APP_DEBUG_H
 #define APP_DEBUG_H
 
-#include "app/data/render/vertex.h"
+#include "app/mesh.h"
 #include "app/population.h"
 #include "app/world.h"
 #include "core/color.h"
@@ -88,14 +88,19 @@ typedef struct DebugSpawnRequest
 {
     // DebugSpawnKind of the request.
     u8 kind;
+
     // Block of a block or station.
     BlockType block_type;
+
     // Nation of an agent.
     NationType nation;
+
     // SpecializationType of an agent, or SPECIALIZATION_NONE.
     u8 specialization;
+
     // Level of a raider, or 0 for the level of the floor it is put on.
     s32 level;
+
     // Non-zero for an agent or raider that holds its ground where it is put.
     u8 stays_put;
 } DebugSpawnRequest;
@@ -150,23 +155,31 @@ typedef struct Debug
 {
     // The lines of the overlay.
     DebugVertexTable line;
+
     // Rows of line that debug_init filled and debug_update keeps.
     s32 static_row_count;
+
     // Non-zero while in debug mode.
     int is_visible;
+
     // Non-zero for each option that is on, keyed by DebugOption. Options keep
     // their setting while debug mode is left, but act only in it.
     u8 option[DEBUG_OPTION_COUNT];
+
     // Non-zero while a command is being typed; the player's other input waits.
     int is_typing;
+
     // The command typed so far, null-terminated UTF-8.
     char command[DEBUG_COMMAND_CAPACITY];
+
     // What the last command answered, null-terminated UTF-8.
     char reply[DEBUG_REPLY_CAPACITY];
+
     // Time of day the "time" command asked for, as a share of the day from 0 up to
     // 1, or negative when none is waiting. The application moves the world's clock
     // to it and clears it.
     f32 time_request;
+
     // What the "spawn" command asked for; debug_apply_spawn puts it in the world.
     DebugSpawnRequest spawn_request;
 } Debug;

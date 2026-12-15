@@ -11,12 +11,12 @@
 #include "app/action.h"
 #include "app/construction.h"
 #include "app/culture.h"
-#include "app/data/blueprint.h"
-#include "app/judge.h"
+#include "app/blueprint.h"
 #include "app/menu.h"
 #include "app/population.h"
 #include "app/rule.h"
 #include "app/scavenge.h"
+#include "app/survival.h"
 #include "app/world.h"
 #include "test.h"
 
@@ -25,9 +25,9 @@
 // Purpose:   How long the simulated games of this file run, in simulation steps.
 // ----------------------------------------------------------------------------
 // Longest a nation under Develop is given to raise its plating station: 5 minutes.
-#define TEST_CONSTRUCTION_STATION_STEPS 9000
+#define TEST_CONSTRUCTION_STATION_STEPS STEPS_FROM_SECONDS(300)
 // Longest a nation under Develop is given to finish its buildings: 2 hours.
-#define TEST_CONSTRUCTION_GAME_STEPS 216000
+#define TEST_CONSTRUCTION_GAME_STEPS STEPS_FROM_SECONDS(7200)
 // Plating the tribe of the Develop test is kept supplied with once its station stands.
 #define TEST_CONSTRUCTION_PLATING 100000
 // Floors, the roof among them, the highest room of the Develop test reaches, at the least.
@@ -36,7 +36,7 @@
 #define TEST_CONSTRUCTION_UPPER_ROOMS_MIN 4
 // How long each judge is given to finish a building of its own: 40 minutes. Most finish
 // well inside that, but games vary. This catches a judge that never finishes.
-#define TEST_CONSTRUCTION_JUDGE_STEPS 72000
+#define TEST_CONSTRUCTION_JUDGE_STEPS STEPS_FROM_SECONDS(2400)
 // Most routes that may fail in that time, across every agent of the game.
 #define TEST_CONSTRUCTION_FAILED_ROUTES_MAX 20
 
@@ -369,7 +369,7 @@ test_construction_slices_are_whole(const World *world,
 // ----------------------------------------------------------------------------
 // Function: test_construction_tables
 // Purpose:  Tests the fixed parts of construction: where stations and stores lie, the
-//           rule's place in the menu and what a judge makes of it.
+//           and what building means to an agent's rest.
 // Params:   none
 // Returns:  nothing
 // Reads:    the code under test
@@ -380,18 +380,10 @@ test_construction_tables(void)
 {
     const World *world = test_get_world();
 
-    TEST_CHECK(strcmp(RULE_TABLE[RULE_DEVELOP].name, "Develop") == 0);
-    TEST_CHECK(RULE_TABLE[RULE_DEVELOP].energy_per_step < 0.0f);
+    TEST_CHECK(strcmp(ACTIVITY_TABLE[ACTIVITY_BUILD].name, "Build") == 0);
+    TEST_CHECK(ACTIVITY_TABLE[ACTIVITY_BUILD].energy_per_step < 0.0f);
 
-    int has_button = false;
-
-    for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
-    {
-        has_button = has_button || (MENU_BUTTON_TABLE[button].page == MENU_PAGE_RULE && MENU_BUTTON_TABLE[button].action == MENU_ACTION_RULE_DEVELOP);
-    }
-
-    TEST_CHECK(has_button);
-
+    TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         const IVec3 station = nation_get_plating_station_cell((NationType)nation);
@@ -423,6 +415,7 @@ test_construction_tables(void)
         }
 
     }
+    TEST_TALLY_END();
 }
 
 // ----------------------------------------------------------------------------
@@ -444,6 +437,7 @@ test_construction_temples(void)
     TEST_CHECK_S32(FLOOR_HEIGHT, 5);
     TEST_CHECK_S32(FLOOR_SIZE_Z, FLOOR_HEIGHT + 1);
 
+    TEST_TALLY_BEGIN();
     // Every floor of the tower still holds server blocks somewhere.
     for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
     {
@@ -451,7 +445,9 @@ test_construction_temples(void)
 
         TEST_CHECK(level >= 1 && level <= CONTENT_LEVEL_COUNT);
     }
+    TEST_TALLY_END();
 
+    TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         for (s32 level = 0; level < TEMPLE_FLOOR_COUNT; ++level)
@@ -515,6 +511,7 @@ test_construction_temples(void)
             }
         }
     }
+    TEST_TALLY_END();
 
     // An agent can really walk up: from the roof to the patio of the top storey.
     static World own_world;
@@ -525,10 +522,10 @@ test_construction_temples(void)
     memset(&population, 0, sizeof(population));
 
     world_init(&own_world);
-    population_init(&population);
+    test_init_population(&population);
     action_init(&action);
 
-    memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));
+    test_keep_tribes_home(&population);
 
     const NationType nation = rule_get_judge_nation(&population);
     const IBounds2 top = nation_get_temple_floor_bounds(nation, TEMPLE_FLOOR_COUNT - 1);
@@ -551,7 +548,7 @@ test_construction_temples(void)
 
     int reached = false;
 
-    for (s32 step = 0; step < 3000 && !reached; ++step)
+    for (s32 step = 0; step < STEPS_FROM_SECONDS(200) && !reached; ++step)
     {
         action_update(&action, &own_world, &population);
 
@@ -613,6 +610,7 @@ test_construction_generations(void)
     // Other tribes' designs have nothing to do with it.
     TEST_CHECK_S32(culture.generation[DESIGN_TARGET_INSIGNIA][NATION_TYPE_BEAR], 0);
 
+    TEST_TALLY_BEGIN();
     // Each generation shows on a block of its own, with the insignia on its four sides.
     for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
     {
@@ -626,6 +624,7 @@ test_construction_generations(void)
             TEST_CHECK_S32(BLOCK_FACE_TYPE[block][DIRECTION_UP], BLOCK_FACE_TYPE[culture_get_insignia_block_type((NationType)row)][DIRECTION_UP]);
         }
     }
+    TEST_TALLY_END();
 
     // A nation out of generations stays on its last, and a voxel design has none.
     while (culture_begin_generation(&culture, DESIGN_TARGET_INSIGNIA, nation))
@@ -662,6 +661,7 @@ test_construction_check_windows(const World *world,
     *window_cells = 0;
     *filled_cells = 0;
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < slice->row_count; ++row)
     {
         const s32 owner = slice->structure[row];
@@ -729,11 +729,13 @@ test_construction_check_windows(const World *world,
         ++*window_cells;
         *filled_cells += infill != TABLE_ROW_NONE;
     }
+    TEST_TALLY_END();
 }
 
 // ----------------------------------------------------------------------------
 // Function: test_construction_develop
-// Purpose:  Plays a nation under Develop and nothing else, and tests what comes of it:
+// Purpose:  Lets a nation build as much as it will, and nobody else build at all, and
+//           tests what comes of it:
 //           the station comes first and is paid for in server blocks, rooms then go up
 //           on the roof and on each other's roofs, every one of them reached by doors
 //           and ladders, buildings keeping their distance from one another,
@@ -755,14 +757,18 @@ test_construction_develop(void)
     memset(&population, 0, sizeof(population));
 
     world_init(&world);
-    population_init(&population);
+    test_init_population(&population);
     action_init(&action);
 
     const NationType nation = rule_get_judge_nation(&population);
     const IVec3 station = nation_get_plating_station_cell(nation);
 
-    // Only the player's tribe builds here, so that every building found is its own.
-    memset(population.nation_judge_is_ai, 0, sizeof(population.nation_judge_is_ai));
+    // Only the player's tribe builds here, so that every building found is its own, and
+    // it is held to no limit, so that it raises a whole complex.
+    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+    {
+        population.nation_structure_limit[row] = row == (s32)nation ? STRUCTURE_CAPACITY : 0;
+    }
 
     // The test is about what the tribe builds, not about the agents it loses below
     // fetching server blocks: no raider gets in the way.
@@ -773,10 +779,9 @@ test_construction_develop(void)
     TEST_CHECK(construction_nation_has_work(&population, nation));
     TEST_CHECK(!construction_block_is_built(&population, population.nation_insignia_block[nation]));
 
-    rule_set_judge_rule(&world, &population, RULE_DEVELOP);
-
     s32 station_step = -1;
 
+    TEST_TALLY_BEGIN();
     // Nothing is built before the station stands.
     for (s32 step = 0; step < TEST_CONSTRUCTION_STATION_STEPS && station_step < 0; ++step)
     {
@@ -792,6 +797,7 @@ test_construction_develop(void)
             TEST_CHECK_S32(population.structure.row_count, 0);
         }
     }
+    TEST_TALLY_END();
 
     TEST_CHECK(station_step >= 0);
 
@@ -818,7 +824,7 @@ test_construction_develop(void)
         population.nation_plating[nation] = s32_max(population.nation_plating[nation], TEST_CONSTRUCTION_PLATING / 2);
 
         // Agents are fed and rested by hand: this test is about what they build.
-        if (step % 600 == 0)
+        if (step % STEPS_FROM_SECONDS(40) == 0)
         {
             for (s32 row = 0; row < population.need.row_count; ++row)
             {
@@ -853,13 +859,13 @@ test_construction_develop(void)
 
         saw_second_generation = saw_second_generation || construction_block_is_built(&population, second_block);
 
-        if (step % 15 == 0)
+        if (step % STEPS_FROM_SECONDS(1) == 0)
         {
             slices_stay_whole = slices_stay_whole && test_construction_slices_are_whole(&world, &population);
         }
 
         // Nobody is ever shut in by what goes up around it.
-        if (step % 15 == 0)
+        if (step % STEPS_FROM_SECONDS(1) == 0)
         {
             for (s32 row = 0; row < actor->row_count; ++row)
             {
@@ -915,6 +921,7 @@ test_construction_develop(void)
     // After all that, nobody has put anything in the temple.
     const IBounds2 temple = nation_get_temple_bounds(nation);
 
+    TEST_TALLY_BEGIN();
     for (s32 y = temple.min.y; y < temple.max.y; ++y)
     {
         for (s32 x = temple.min.x; x < temple.max.x; ++x)
@@ -927,6 +934,7 @@ test_construction_develop(void)
             }
         }
     }
+    TEST_TALLY_END();
 
     static u8 seen[TEST_REACH_FLOORS][WORLD_SIZE_IN_CELLS][WORLD_SIZE_IN_CELLS];
     const StructureTable *structure = &population.structure;
@@ -939,6 +947,7 @@ test_construction_develop(void)
 
     test_construction_reach(&world, seen);
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < structure->row_count; ++row)
     {
         const int is_room = structure->kind[row] == STRUCTURE_KIND_ROOM;
@@ -1068,11 +1077,13 @@ test_construction_develop(void)
         TEST_CHECK(has_insignia || (is_room && !is_first));
         TEST_CHECK_S32(ladders, is_room ? 1 : 0);
     }
+    TEST_TALLY_END();
 
     // A room built on another goes on up from the column the ladder below comes up in
     // whenever that column still stands a cell in from the same west or east wall.
     s32 continued_ladders = 0;
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < structure->row_count; ++row)
     {
         if (structure->kind[row] != STRUCTURE_KIND_ROOM || !structure->is_complete[row] || structure->floor_number[row] == ROOF_FLOOR_NUMBER)
@@ -1100,6 +1111,7 @@ test_construction_develop(void)
             continued_ladders += can_continue;
         }
     }
+    TEST_TALLY_END();
 
     TEST_CHECK(continued_ladders > 0);
 
@@ -1128,23 +1140,22 @@ test_construction_develop(void)
     TEST_CHECK(saw_upper_floor);
     TEST_CHECK(saw_high_floor);
 
-
     population_quit(&population);
     world_quit(&world);
 }
 
 // ----------------------------------------------------------------------------
-// Function: test_construction_judges
-// Purpose:  Tests that the judges who rule for themselves build through the same
-//           process, while their tribes stay fed: left alone, each raises a station
-//           and sets blocks into a building of its own.
+// Function: test_construction_tribes
+// Purpose:  Tests that every tribe left to itself, the player's included, builds
+//           through the same process while it stays fed: each raises a station and
+//           puts up the few small buildings of its limit, and no more.
 // Params:   none
 // Returns:  nothing
 // Reads:    the code under test
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
 static void
-test_construction_judges(void)
+test_construction_tribes(void)
 {
     static World world;
     static Population population;
@@ -1154,24 +1165,27 @@ test_construction_judges(void)
     memset(&population, 0, sizeof(population));
 
     world_init(&world);
-    population_init(&population);
+    test_init_population(&population);
     action_init(&action);
 
-    const NationType player = rule_get_judge_nation(&population);
-    s32 developed[NATION_TYPE_COUNT];
+    s32 built[NATION_TYPE_COUNT];
 
-    memset(developed, 0, sizeof(developed));
+    memset(built, 0, sizeof(built));
 
     for (s32 step = 0; step < TEST_CONSTRUCTION_JUDGE_STEPS; ++step)
     {
         action_update(&action, &world, &population);
 
-        for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+        for (s32 row = 0; row < population.actor.row_count; ++row)
         {
-            developed[nation] += population.nation_rule[nation] == RULE_DEVELOP;
+            if (population.actor.actor_type[row] == ACTOR_TYPE_AGENT)
+            {
+                built[population.actor.nation_type[row]] += population.actor.activity[row] == ACTIVITY_BUILD;
+            }
         }
     }
 
+    TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         const IVec3 station = nation_get_plating_station_cell((NationType)nation);
@@ -1195,21 +1209,14 @@ test_construction_judges(void)
             }
         }
 
-        if (nation == player)
-        {
-            // Nobody rules for the player, who has given no rule.
-            TEST_CHECK_S32(developed[nation], 0);
-            TEST_CHECK_S32(structures, 0);
-        }
-        else
-        {
-            TEST_CHECK(developed[nation] > 0);
-            TEST_CHECK_S32(world_get_block_type(&world, station.x, station.y, station.z), BLOCK_TYPE_PLATING_STATION);
-            TEST_CHECK(structures > 0);
-            TEST_CHECK(set_blocks > 0);
-            TEST_CHECK(finished > 0);
-        }
+        TEST_CHECK(built[nation] > 0);
+        TEST_CHECK_S32(world_get_block_type(&world, station.x, station.y, station.z), BLOCK_TYPE_PLATING_STATION);
+        TEST_CHECK(structures > 0);
+        TEST_CHECK(structures <= FOCUS_TABLE[population.nation_focus[nation]].structure_limit);
+        TEST_CHECK(set_blocks > 0);
+        TEST_CHECK(finished > 0);
     }
+    TEST_TALLY_END();
 
     // Every tribe's rooms have windows, filled in where they are built against.
     s32 window_cells = 0;
@@ -1228,72 +1235,55 @@ test_construction_judges(void)
 }
 
 // ----------------------------------------------------------------------------
-// Function: test_construction_judge_choice
-// Purpose:  Tests when a judge chooses to build, and that it never puts building
-//           ahead of feeding its tribe. Also tests what an agent says of the work.
+// Function: test_construction_limit
+// Purpose:  Tests when a nation has building left to do: never more projects than
+//           its limit, and nothing while it waits to look again. Also tests what an
+//           agent says of the work.
 // Params:   none
 // Returns:  nothing
 // Reads:    the code under test
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
 static void
-test_construction_judge_choice(void)
+test_construction_limit(void)
 {
     static Population population;
 
     memset(&population, 0, sizeof(population));
 
-    population_init(&population);
+    test_init_population(&population);
 
     const NationType nation = NATION_TYPE_WOLF;
-    const f32 share = JUDGE_TEMPERAMENT_TABLE[nation].develop_share;
+    const s32 limit = FOCUS_TABLE[population.nation_focus[nation]].structure_limit;
 
-    JudgeNationView view = judge_view_nation(&population, nation);
-
-    population.nation_rule[nation] = RULE_SCAVENGE;
-
-    // Stores seen to: build, whatever share of the game building has had already.
-    population.nation_rations[nation] = 1000;
-    population.nation_water[nation] = 1000;
-    population.judge_total_steps[nation] = 0;
-    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_DEVELOP);
-
-    // Stores short, with no building owed: scavenge for the trader.
-    population.nation_rations[nation] = 0;
-    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_SCAVENGE);
-
-    // Building is owed less than a shift's worth: not worth the walk yet.
-    population.judge_total_steps[nation] = (s32)((f32)(JUDGE_DEVELOP_SHIFT_STEPS - 150) / share);
-    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_SCAVENGE);
-
-    // A whole shift owed: build.
-    population.judge_total_steps[nation] = (s32)((f32)(JUDGE_DEVELOP_SHIFT_STEPS + 150) / share);
-    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_DEVELOP);
-
-    // A shift under way runs until it has made up what was owed, and then stops.
-    population.nation_rule[nation] = RULE_DEVELOP;
-    population.judge_develop_steps[nation] = 150;
-    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_DEVELOP);
-
-    population.judge_develop_steps[nation] = population.judge_total_steps[nation];
-    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_SCAVENGE);
-
-    population.nation_rule[nation] = RULE_SCAVENGE;
-    population.judge_develop_steps[nation] = 0;
-
-    // A nation that has found nowhere left to build, and has nothing under way, has
-    // nothing to do until it looks again.
+    TEST_CHECK_S32(population.nation_structure_limit[nation], limit);
+    TEST_CHECK(limit >= 2);
     TEST_CHECK(construction_nation_has_work(&population, nation));
 
+    // A project under way is work, even while the nation waits to look again.
     const s32 row = structure_table_insert(&population.structure, nation, 0);
 
     population.nation_construction_wait[nation] = CONSTRUCTION_RETRY_STEPS;
     TEST_CHECK(construction_nation_has_work(&population, nation));
 
+    // A nation that has found nowhere left to build, and has nothing under way, has
+    // nothing to do until it looks again.
     population.structure.is_complete[row] = 1;
+    TEST_CHECK(!construction_nation_has_work(&population, nation));
+
+    population.nation_construction_wait[nation] = 0;
+    TEST_CHECK(construction_nation_has_work(&population, nation));
+
+    // At its limit it starts nothing more, until the limit is raised.
+    for (s32 count = 1; count < limit; ++count)
+    {
+        population.structure.is_complete[structure_table_insert(&population.structure, nation, 0)] = 1;
+    }
 
     TEST_CHECK(!construction_nation_has_work(&population, nation));
-    TEST_CHECK_S32(judge_choose_rule(&population, nation, &view), RULE_SCAVENGE);
+
+    population.nation_structure_limit[nation] = limit + 1;
+    TEST_CHECK(construction_nation_has_work(&population, nation));
 
     // Another nation's buildings are no concern of this one.
     TEST_CHECK(construction_nation_has_work(&population, NATION_TYPE_BEAR));
@@ -1317,8 +1307,8 @@ test_construction_run(void)
 {
     test_construction_tables();
     test_construction_temples();
-    test_construction_judge_choice();
+    test_construction_limit();
     test_construction_generations();
     test_construction_develop();
-    test_construction_judges();
+    test_construction_tribes();
 }

@@ -1,0 +1,281 @@
+#+TITLE: Fast deterministic simulation for evolutionary runs
+#+DATE: 2026-12-12
+
+* Purpose
+
+A research report on the core techniques that make a deterministic agent-based
+simulation fast enough to run many generations — long spans of simulated time, and many
+runs — so that long-run, evolutionary outcomes can be traced. It is written for Last
+Ditch: a single-threaded C99 simulation at a fixed 15 steps a second, of tribes of agents
+with needs, tasks, routes over a voxel grid, construction and combat, built on
+column-oriented tables, arena allocation and per-concern random streams, that must stay
+bit-for-bit deterministic, with nothing but C and SDL.
+
+The report has three parts: what the evidence supports, how it maps onto this code base,
+and what the evidence does not cover.
+
+** How the research was done
+
+Five angles were searched in parallel: level of detail for unobserved agents,
+discrete-event scheduling, deterministic parallelism, data-oriented design, and
+evolutionary turnover. 22 sources were fetched and 84 falsifiable claims extracted from
+them. 25 claims were put to three independent adversarial verifiers each, needing two of
+three refutations to be rejected: 24 were confirmed and 1 rejected. The confirmed claims
+were merged into the nine findings below and ranked by confidence.
+
+Confidence is *high* where several independent primary sources agree, *medium* where a
+single primary source supports the claim, and *low* where the claim rests on a best case
+or carries over from another field only by analogy.
+
+* Findings
+
+** 1. Event-driven scheduling is the largest algorithmic win — where activity is sparse
+
+/Confidence: high. Votes 3-0 on every merged claim./
+
+A time-driven loop updates the whole state at every step, even when nothing changes, and
+its step has to be as short as the fastest events, which wastes work when the system mixes
+fast and slow time scales. An event-driven scheduler skips the idle phases.
+
+- Lubachevsky (Bell Labs) calls the conversion "a single best improvement to a computer
+  simulation" and "a classical textbook recommendation", while noting there is no general
+  method for making it. [[https://arxiv.org/pdf/cs/0405077][arXiv cs/0405077]]
+- Montagna, Omicini and Pianini: a time-driven model "requires to pass by fixed time
+  steps even if no actions are scheduled", its granularity "normally corresponds to the
+  fastest events", and event-driven "can really improve the efficiency ... by skipping
+  inactive phases". [[https://aamas.csc.liv.ac.uk/Proceedings/aamas2015/aamas/p1763.pdf][AAMAS 2015]]
+- Meyer describes event-driven simulation as more flexible and efficient, but harder to
+  build. [[https://link.springer.com/10.1007/978-3-319-14627-0_1][MABS 2014]]
+
+** 2. What event-driven agent simulation needs
+
+/Confidence: high. Votes 3-0./
+
+Meyer lists three requirements: an action's duration is known when it starts; agents can
+react at once to changes around them; and the environment stays cheap to update when
+agents update at different times. [[https://link.springer.com/10.1007/978-3-319-14627-0_1][MABS 2014]]
+
+ML3-Rust gives each agent and rule an exponentially distributed waiting time and fires the
+earliest, using "an optimized version of the direct method" with a lazily updated
+dependency graph, so that an event recomputes only the rates it affects.
+[[https://jasss.soc.surrey.ac.uk/27/1/10.html][JASSS 27(1) 10, 2024]]
+
+** 3. Reported speedups reach orders of magnitude, but depend on the problem
+
+/Confidence: medium. Votes 3-0; one author./
+
+Lubachevsky reports two cases. In a model of dynamic telephone routing, an "anticipating"
+data structure cut one simulated operating hour from about 100 hours to under 10, and a
+16,384-processor MasPar brought it to minutes. In multi-particle physics, lazy evaluation,
+Poisson dispensing and parallel processing gave "several order of magnitude speed
+improvements". [[https://arxiv.org/pdf/cs/0405077][arXiv cs/0405077]]
+
+Limits the verifiers noted: the routing gain held for one policy (ALBA) and there was "no
+overall saving" for another (LBA); the parallel figures used special 1990s hardware; and
+"years to hours" is a summary, not a measurement. Event-driven gains vanish when most
+agents act every step.
+
+** 4. Simulation level of detail
+
+/Confidence: high. Votes 3-0./
+
+Simulation level of detail lowers the fidelity of what is unseen or matters less,
+simplifying both the space (spatial abstraction) and the agents' behaviour. Each agent can
+carry versions of its behaviour of graded cost, with the agents that matter most kept at
+full detail.
+
+- Brom, Šerý and Poch: it "reduces quality of the simulation at the places unseen", and
+  simplifies the "virtual space and behaviour of virtual humans".
+  [[https://www.springerprofessional.de/en/simulation-level-of-detail-for-virtual-humans/2882154][IVA 2007]]
+- Wißner, Kistler and André simplify "multiple aspects of the characters' behavior".
+  [[https://link.springer.com/content/pdf/10.1007/978-3-642-16958-8_20.pdf][MIG 2010]] (a free full text is on OPUS Augsburg)
+- Mahdi et al. switch less important agents to simpler behaviour when the frame budget is
+  missed. [[https://constellation.uqac.ca/6034/1/ICAART2013.pdf][ICAART 2013]]
+
+The cost: a coarse model no longer agrees bit for bit with the full simulation.
+
+** 5. Skipping the dynamics of unobserved systems
+
+/Confidence: medium. Votes 3-0; one short paper on hand-built models./
+
+Chenney and Forsyth, on a Tilt-A-Whirl ride: once a chaotic system with an attractor has
+gone unobserved long enough — about 9 seconds of virtual time in their example — its
+initial conditions no longer matter, and "a sample from this density is a consistent
+model". Speedups were about 10x for a static view, 5x for a slow walk-through and 1.5x
+for a fast random view. Tagging objects with the time last seen and integrating them
+forward on return "leads to sharp collapses in the frame rate".
+[[https://www.cs.princeton.edu/courses/archive/spr01/cs598b/papers/chenney97.pdf][I3D 1997]]
+
+Their criterion is perceptual consistency, not bit-exact agreement.
+
+** 6. Amortizing perception and decisions across steps
+
+/Confidence: medium. Votes 3-0; one primary source./
+
+Orkin, on F.E.A.R.: "we use sensors to amortize the cost of these expensive computations
+over many frames, and cache results in working memory". The sensors do ray tests, route
+finding and tactical analysis; some are event-driven and others poll — one polls three
+times a second — and each frame an agent runs the sensors that are due until one reports
+significant work. [[https://www.cs.uky.edu/~sgware/reading/papers/orkin2005agent.pdf][AIIDE 2005]]
+
+Related engineering write-ups: time-slicing batched algorithms across frames
+([[https://allenchou.net/2017/03/timeslicing-batched-algorithms-across-multiple-frames/][Allen Chou]]) and egocentric AI that spends effort only near what matters
+([[https://gamedeveloper.com/programming/more-ai-in-less-processor-time-egocentric-ai][Game Developer]]).
+
+** 7. A random stream for each decision (common random numbers)
+
+/Confidence: high. Votes 3-0; one paper applying standard variance-reduction theory./
+
+Klein, Abeysuriya, Stuart and Kerr show the problem with a shared stream: "the addition
+or loss of a single agent (or interaction) will cause the random numbers for all
+subsequent pairs to change". Their simulator gives "independent PRNG streams to each and
+every decision", each seeded by the base seed plus a hash of the decision's name. Comparing
+scenarios with common random numbers "saves over 10-fold simulations, with nearly 30x
+savings realized for the smallest population sizes". [[https://arxiv.org/pdf/2409.02086][arXiv 2409.02086]]
+
+** 8. Stopping clearly poor runs early
+
+/Confidence: low. Votes 3-0, but a best case from another field./
+
+Arza, Le Goff and Hart: an early-stopping rule that looks only at the objective at each
+time step "can save up to 75% of the computation time" across five game, robotics and
+control environments. [[https://arxiv.org/abs/2308.03574][ACM TELO 2023]]
+
+The method is for evolutionary policy search; it carries over to long tribal simulations
+only by analogy.
+
+** 9. What breaks determinism when optimizing
+
+/Confidence: medium. Votes 3-0./
+
+Breitner and Smith list the pitfalls as "reading the system clock, querying the random
+number generator, other I/O, uninitialized memory, and local or hidden statefulness".
+Transcendental functions "are not completely specified by IEEE-754": a double pendulum
+diverged between two browsers on one machine within minutes, while a hand-written sine
+ran the same across engines, operating systems and Intel and ARM. Basic IEEE arithmetic
+was reproducible once strict semantics were in force.
+[[https://arxiv.org/pdf/1705.09704][ICFP 2017]]
+
+Limits: this was JavaScript, which forbids extended precision and fused multiply-add; C99
+needs flags such as =-ffp-contract=off= and =-fno-fast-math= to match. The list leaves out
+iteration order and threading. Further reading:
+[[https://gafferongames.com/post/floating_point_determinism][Gaffer on Games, floating point determinism]] and
+[[https://box2d.org/posts/2024/08/determinism/][Box2D, determinism (2024)]].
+
+** Rejected
+
+One claim was rejected 1-2: that in parallel agent-based simulation, communication rather
+than computation dominates scaling, with FLAME sending at least 100 times the bytes of
+RepastHPC and its run time growing quadratically.
+[[https://depts.washington.edu/dslab/MASS/reports/KevinWang_whitepaper.pdf][source]]
+
+* How it maps onto Last Ditch
+
+** Already in place
+
+- Running without drawing: fast forward (=src/app/fast_forward.c=) runs the simulation
+  ahead without rendering.
+- Amortized decisions (finding 6): "decide slowly, act every step" — judges every
+  =JUDGE_DECISION_STEPS=, staggered per-actor decisions through =population_is_deciding=,
+  =COMBAT_SCAN_STEPS=, =SCAVENGE_SCAN_STEPS=, and survival choices made only when a task
+  list runs out.
+- Separate random streams per concern: =WORLD_SEED=, =POPULATION_SEED=, =WORK_SEED=,
+  =BREACH_SEED=, =HOSTILE_SEED=. This is a first step toward finding 7.
+- Snapshots: a saved game is the databases' structs and their arenas as far as used
+  (=src/core/snapshot.h=, =src/app/save.h=). Branching an alternative history is a copy
+  of memory.
+- Determinism flags: every build uses =-ffp-contract=off -fno-fast-math=, so debug and
+  optimised builds play the same game on one machine.
+- Searches near a place, never everywhere: the actor grid, structure grid and area indexes.
+
+** Risk found: transcendental math in the simulation
+
+The simulation calls =f32_atan2= (7 places), =f32_cos= (6) and =f32_sin= (4) in
+=combat.c=, =navigation.c=, =scavenge.c=, =trade.c=, =raider.c=, =population.c= and
+=direction.c=. All go to the system math library through =src/core/geometry/scalar.c=.
+Runs agree on one machine, but by finding 9 they may diverge across operating systems or
+math library versions. If runs are ever compared across machines — a farm of evolutionary
+runs, say — these few functions should be written in C inside =core=, as reproducible
+polynomial approximations. =sqrt=, =floor=, =ceil= and =fabs= are safe: IEEE requires
+them to be exact or correctly rounded.
+
+** Recommendations, cheapest first
+
+1. *Many seeds in parallel processes.* Run each seed or each scenario as its own process
+   of the headless simulation. It uses every core and cannot break determinism. (General
+   engineering practice; not covered by the verified evidence.)
+2. *Early termination.* End a run once its question is answered — a tribe dead, or a
+   measure settled (finding 8).
+3. *Per-decision random streams for comparing rules.* Key streams by actor and decision,
+   seeded from the base seed and a hash of the decision's name, so that a branch with a
+   different Focus differs from its twin only by the Focus and not by misaligned draws
+   (finding 7). This means reworking how =Population.random= is drawn from.
+4. *Event-driven parts where activity is sparse* (findings 1–3). Candidates:
+   - agents in long pauses, idle spells and worship, which could sleep until their task
+     ends rather than be stepped;
+   - the ships' three minutes away;
+   - needs, which fall in a straight line and could be computed when read rather than
+     every step.
+   Keep the fixed step for motion, routes and combat, where most active agents change
+   every step.
+5. *Level of detail for unwatched tribes* (findings 4–5), only as a fixed policy. A coarse
+   model must itself be deterministic, and the switch between fidelities must depend on a
+   rule chosen for the run, never on what the camera sees, or a run's outcome would depend
+   on what the player looked at. Its drift from the full simulation has to be measured.
+
+* What the evidence does not cover
+
+No verified claim addresses:
+
+- decoupling the simulation from rendering for headless runs;
+- cache efficiency, struct-of-arrays layout or spatial partitioning beyond amortized
+  decisions;
+- deterministic multithreading, lockstep job systems, or running independent seeds in
+  parallel (only Lubachevsky's dated parallel figures);
+- checkpointing, branching and replay mechanics.
+
+Advice on these rests on engineering practice, not this evidence. Most sources are single
+primary papers, several are old (1997, 2000, 2005), and the speedups depend on the
+problem. Level of detail and statistical sampling trade bit-exact agreement for speed,
+which conflicts with this project's determinism rule unless the coarse model is
+deterministic and used consistently. The floating point evidence comes from JavaScript.
+Early stopping and common random numbers come from evolutionary search and epidemiology.
+
+* Open questions
+
+- How can a deterministic coarse model of unwatched tribes be designed so that switching
+  fidelity is itself reproducible, and how far do long-run outcomes drift from the full
+  simulation?
+- Which of this simulation's systems — needs, tasks, routes, construction, combat — are
+  sparse enough for event-driven scheduling to pay off, given a priority queue costs
+  O(log n) per event?
+- What is the best-documented way to multithread a fixed-step simulation
+  deterministically (fixed job order, double-buffered columns, per-thread random streams),
+  and how does it compare with running many seeds in separate processes?
+- How can snapshot-and-branch exploration be combined with per-decision random streams,
+  so that branches differ only in the intervention?
+
+* Sources
+
+| Source | Kind | Angle |
+|--------+------+-------|
+| [[https://www.cs.princeton.edu/courses/archive/spr01/cs598b/papers/chenney97.pdf][Chenney and Forsyth, I3D 1997]] | primary | level of detail |
+| [[https://www.springerprofessional.de/en/simulation-level-of-detail-for-virtual-humans/2882154][Brom, Šerý and Poch, IVA 2007]] | primary | level of detail |
+| [[https://link.springer.com/content/pdf/10.1007/978-3-642-16958-8_20.pdf][Wißner, Kistler and André, MIG 2010]] | primary | level of detail |
+| [[https://constellation.uqac.ca/6034/1/ICAART2013.pdf][Mahdi et al., ICAART 2013]] | primary | level of detail |
+| [[https://gamedeveloper.com/design/-i-dwarf-fortress-i-figuring-out-how-to-simulate-the-universe-one-step-at-a-time][Dwarf Fortress interview, Game Developer]] | secondary | level of detail |
+| [[https://link.springer.com/10.1007/978-3-319-14627-0_1][Meyer, MABS 2014]] | primary | discrete-event scheduling |
+| [[https://jasss.soc.surrey.ac.uk/27/1/10.html][ML3-Rust, JASSS 2024]] | primary | discrete-event scheduling |
+| [[https://aamas.csc.liv.ac.uk/Proceedings/aamas2015/aamas/p1763.pdf][Montagna, Omicini and Pianini, AAMAS 2015]] | primary | discrete-event scheduling |
+| [[https://arxiv.org/pdf/cs/0405077][Lubachevsky, arXiv cs/0405077]] | primary | discrete-event scheduling |
+| [[https://depts.washington.edu/dslab/MASS/reports/KevinWang_whitepaper.pdf][Wang, MASS white paper]] | primary | parallel ABM (claim rejected) |
+| [[https://arxiv.org/pdf/1705.09704][Breitner and Smith, ICFP 2017]] | primary | determinism |
+| [[https://arxiv.org/pdf/2409.02086][Klein et al., arXiv 2409.02086]] | primary | random streams |
+| [[https://box2d.org/posts/2024/08/determinism/][Box2D, determinism]] | blog | determinism |
+| [[https://gafferongames.com/post/floating_point_determinism][Gaffer on Games, floating point determinism]] | blog | determinism |
+| [[https://www.cs.uky.edu/~sgware/reading/papers/orkin2005agent.pdf][Orkin, AIIDE 2005]] | primary | amortized decisions |
+| [[https://allenchou.net/2017/03/timeslicing-batched-algorithms-across-multiple-frames/][Chou, time-slicing batched algorithms]] | blog | amortized decisions |
+| [[https://gamedeveloper.com/programming/more-ai-in-less-processor-time-egocentric-ai][Egocentric AI, Game Developer]] | secondary | amortized decisions |
+| [[https://arxiv.org/abs/2308.03574][Arza, Le Goff and Hart, ACM TELO 2023]] | primary | early stopping |
+
+Four further sources were fetched but judged unreliable and contributed no claims.

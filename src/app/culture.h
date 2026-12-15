@@ -11,9 +11,9 @@
 #ifndef APP_CULTURE_H
 #define APP_CULTURE_H
 
-#include "app/data/actor_reference.h"
-#include "app/data/block_reference.h"
-#include "app/data/design.h"
+#include "app/nation.h"
+#include "app/block.h"
+#include "app/design.h"
 #include "core/types.h"
 
 // ----------------------------------------------------------------------------
@@ -38,14 +38,18 @@ typedef struct Culture
     // Each nation's voxel designs: its crown and class hats; keyed by the target's
     // slot (DESIGN_TARGET_TABLE), then NationType.
     VoxelDesign voxel[DESIGN_VOXEL_SLOT_COUNT][NATION_TYPE_COUNT];
+
     // Each nation's patterns: its insignia; keyed by the target's slot, then
     // NationType.
     PatternDesign pattern[DESIGN_PATTERN_SLOT_COUNT][NATION_TYPE_COUNT];
+
     // Revision of each design; keyed by DesignTarget, then NationType.
     s32 revision[DESIGN_TARGET_COUNT][NATION_TYPE_COUNT];
+
     // Generation of each design now in use, from 0; keyed by DesignTarget, then
     // NationType.
     s32 generation[DESIGN_TARGET_COUNT][NATION_TYPE_COUNT];
+
     // Each generation each nation has of each pattern; keyed by the target's slot, then
     // NationType, then generation.
     PatternDesign pattern_generation[DESIGN_PATTERN_SLOT_COUNT][NATION_TYPE_COUNT][DESIGN_GENERATION_CAPACITY];

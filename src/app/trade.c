@@ -6,16 +6,95 @@
 
 #include "app/trade.h"
 
-#include "app/construction.h"
+#include <string.h>
 
-#include "app/data/direction.h"
+#include "app/combat.h"
+#include "app/constants.h"
+#include "app/construction.h"
+#include "app/direction.h"
 #include "app/held_block.h"
 #include "app/navigation.h"
 #include "app/population.h"
 #include "app/rule.h"
 #include "app/scavenge.h"
 #include "app/world.h"
+
 #include "core/geometry.h"
+#include "core/log.h"
+
+const s32 SHIP_PHASE_STEPS[SHIP_PHASE_COUNT] =
+{
+    SHIP_AWAY_STEPS,
+    SHIP_FLIGHT_STEPS,
+    SHIP_TRADER_WALK_STEPS,
+    SHIP_OPEN_STEPS,
+    SHIP_TRADER_WALK_STEPS,
+    SHIP_FLIGHT_STEPS
+};
+
+const char *const SHIP_PHASE_NAME[SHIP_PHASE_COUNT] =
+{
+    "away",
+    "arriving",
+    "docked",
+    "open for trade",
+    "closing",
+    "leaving"
+};
+
+// Documented in src/app/trade.h.
+void
+ship_table_init(ShipTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->phase = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->steps_left = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->ration_stock = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->water_stock = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->next_ticket = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->yaw = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    table->trader_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+
+    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+    {
+        table->position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+        table->previous_position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    }
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/trade.h.
+s32
+ship_table_insert(ShipTable *table,
+                  const s32 steps_left,
+                  const f32 yaw)
+{
+    const s32 row = table->row_count;
+
+    table_require_room("ship", row + 1, table->row_capacity);
+
+    table->phase[row] = (u8)SHIP_PHASE_AWAY;
+    table->steps_left[row] = steps_left;
+    table->ration_stock[row] = 0;
+    table->water_stock[row] = 0;
+    table->next_ticket[row] = 0;
+    table->yaw[row] = yaw;
+    table->trader_id[row] = TABLE_KEY_NONE;
+
+    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+    {
+        table->position[axis][row] = 0.0f;
+        table->previous_position[axis][row] = 0.0f;
+    }
+
+    table->row_count = row + 1;
+
+    return row;
+}
 
 // ----------------------------------------------------------------------------
 // Constants: trading layout
@@ -67,7 +146,8 @@ static const ShipWarningRecord SHIP_WARNING_TABLE[SHIP_WARNING_COUNT] =
 // Function: trade_warn_player
 // Purpose:  Tells the player when the ship of its own nation is a warning's distance
 //           from docking. Coming in is the phases before docking; the moment it docks
-//           is the first step of unloading.
+//           is the first step of unloading. Before the player has chosen a tribe,
+//           as in a headless run with none, there is no one to warn.
 // Params:   population - population database
 // Returns:  nothing
 // Reads:    population.ship, population.judge_id, SHIP_WARNING_TABLE
@@ -76,6 +156,11 @@ static const ShipWarningRecord SHIP_WARNING_TABLE[SHIP_WARNING_COUNT] =
 static void
 trade_warn_player(Population *population)
 {
+    if (population->judge_id == TABLE_KEY_NONE)
+    {
+        return;
+    }
+
     const ShipTable *ship = &population->ship;
     const NationType nation = rule_get_judge_nation(population);
     s32 steps_before = -1;
@@ -140,17 +225,22 @@ trade_get_platform_point(const NationType nation,
 //           from one side to the dock beside the platform and carries on to the
 //           other side when it leaves, slowing as it docks and picking up speed as
 //           it goes. Its trader rides standing in the middle of its hold, and once it
-//           docks walks out through the door to its post.
-// Params:   ship - table to edit
-//           row  - row of the ship, which is the nation served
+//           docks walks out through the door to its post, facing the tower. To go back
+//           it turns round at its post, over TRADER_TURN_SHARE of the walk, and walks
+//           back aboard facing the ship, as it rides away.
+// Params:   population - population database
+//           row        - row of the ship, which is the nation served
 // Returns:  nothing
-// Reads:    ship.phase, ship.steps_left, SHIP_PHASE_STEPS
-// Writes:   ship.position, ship.trader_position
+// Reads:    ship.phase, ship.steps_left, ship.trader_id, SHIP_PHASE_STEPS
+// Writes:   ship.position; the trader's actor.position, actor.movement_yaw and
+//           actor.rotation_target
 // ----------------------------------------------------------------------------
 static void
-trade_place_ship(ShipTable *ship,
+trade_place_ship(Population *population,
                  const s32 row)
 {
+    ShipTable *ship = &population->ship;
+    ActorTable *actor = &population->actor;
     const NationType nation = (NationType)row;
     const ShipPhase phase = (ShipPhase)ship->phase[row];
     const Vec3 dock = trade_get_platform_point(nation, SHIP_DOCK_DEPTH, (f32)ROOF_Z);
@@ -166,6 +256,9 @@ trade_place_ship(ShipTable *ship,
     f32 flight = 0.0f;
     // How far from the hold the trader is, from 0.0 aboard to 1.0 at its post.
     f32 out = 0.0f;
+    // How far round the trader has turned, from 0.0 facing the tower to 1.0 facing
+    // the ship.
+    f32 turn = 0.0f;
 
     switch (phase)
     {
@@ -186,11 +279,13 @@ trade_place_ship(ShipTable *ship,
             break;
 
         case SHIP_PHASE_LOADING:
-            out = 1.0f - done / (1.0f - TRADER_HOLD_SHARE);
+            turn = f32_min(done / TRADER_TURN_SHARE, 1.0f);
+            out = f32_min(1.0f, 1.0f - (done - TRADER_TURN_SHARE) / (1.0f - TRADER_HOLD_SHARE - TRADER_TURN_SHARE));
             break;
 
         case SHIP_PHASE_LEAVING:
             flight = done * done;
+            turn = 1.0f;
             break;
 
         default:
@@ -205,9 +300,76 @@ trade_place_ship(ShipTable *ship,
     ship->position[AXIS_Y][row] = dock.y + along_y * SHIP_FLIGHT_DISTANCE * flight;
     ship->position[AXIS_Z][row] = dock.z + SHIP_FLIGHT_HEIGHT * height;
 
-    ship->trader_position[AXIS_X][row] = ship->position[AXIS_X][row] + (stand.x - ship->position[AXIS_X][row]) * out;
-    ship->trader_position[AXIS_Y][row] = ship->position[AXIS_Y][row] + (stand.y - ship->position[AXIS_Y][row]) * out;
-    ship->trader_position[AXIS_Z][row] = ship->position[AXIS_Z][row] + 1.0f + TRADER_CENTER_HEIGHT;
+    const s32 trader_row = actor_table_find_row(actor, ship->trader_id[row]);
+
+    if (trader_row == TABLE_ROW_NONE)
+    {
+        return;
+    }
+
+    actor->position[AXIS_X][trader_row] = ship->position[AXIS_X][row] + (stand.x - ship->position[AXIS_X][row]) * out;
+    actor->position[AXIS_Y][trader_row] = ship->position[AXIS_Y][row] + (stand.y - ship->position[AXIS_Y][row]) * out;
+    actor->position[AXIS_Z][trader_row] = ship->position[AXIS_Z][row] + 1.0f + TRADER_CENTER_HEIGHT;
+
+    // Facing the tower is facing away from the way the ship looks; it turns round
+    // through the half circle to face the ship. Its target heading goes with it, so
+    // that nothing turns it back.
+    const f32 trader_yaw = ship->yaw[row] + 180.0f + 180.0f * turn;
+
+    actor->movement_yaw[trader_row] = trader_yaw >= 360.0f ? trader_yaw - 360.0f : trader_yaw;
+    actor->rotation_target[AXIS_Z][trader_row] = actor->movement_yaw[trader_row];
+}
+
+// ----------------------------------------------------------------------------
+// Function: trade_add_trader
+// Purpose:  Adds a nation's trader: one of its people, named from its list, in its
+//           look, a merchant in the merchant's cap of the nation's design, in the
+//           personal shield every one of them wears. It is not an agent, so it has no
+//           tasks, route or needs; the ship system moves it, so physics leaves it
+//           alone, and it never collides.
+// Params:   population - population database
+//           nation     - nation the trader serves
+//           yaw        - heading it starts with, in degrees
+// Returns:  The key of the trader.
+// Reads:    NATION_TYPE_NAME
+// Writes:   population.actor, population.inventory, population.equipment
+// ----------------------------------------------------------------------------
+static s32
+trade_add_trader(Population *population,
+                 const NationType nation,
+                 const f32 yaw)
+{
+    ActorRecord trader;
+    trader.actor_id = sequence_next(&population->actor.id_sequence);
+    trader.actor_type = ACTOR_TYPE_TRADER;
+    trader.nation_type = nation;
+    trader.move_speed = 0.0f;
+    trader.turn_speed = 0.0f;
+    trader.position = vec3_make(0.0f, 0.0f, 0.0f);
+    trader.position_target = trader.position;
+    trader.rotation_target = vec3_make(0.0f, 0.0f, yaw);
+    trader.movement_yaw = yaw;
+    trader.velocity = vec3_make(0.0f, 0.0f, 0.0f);
+    trader.collision_enabled = false;
+    trader.collider_radius = vec3_make(0.30f, 0.30f, TRADER_CENTER_HEIGHT);
+    trader.is_grounded = true;
+
+    const s32 row = actor_table_insert(&population->actor, &trader);
+
+    population->actor.is_kinematic[row] = 1;
+    population_assign_gender(population, row);
+    population_name_actor(population, row);
+
+    inventory_table_insert(&population->inventory, trader.actor_id);
+
+    const s32 equipment_row = equipment_table_insert(&population->equipment, trader.actor_id);
+
+    equipment_table_wear(&population->equipment, equipment_row, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+    population_set_specialization(population, row, SPECIALIZATION_ECONOMIC);
+
+    LOG_INFO("Generated %s trader, ID: %i", NATION_TYPE_NAME[nation], (int)trader.actor_id);
+
+    return trader.actor_id;
 }
 
 // Documented in src/app/trade.h.
@@ -222,8 +384,23 @@ trade_init_ships(Population *population)
         yaw = yaw < 0.0f ? yaw + 360.0f : yaw;
 
         const s32 row = ship_table_insert(&population->ship, SHIP_FIRST_ARRIVAL_STEPS + nation * SHIP_ARRIVAL_STAGGER_STEPS, yaw);
+        ShipTable *ship = &population->ship;
+        ActorTable *actor = &population->actor;
 
-        trade_place_ship(&population->ship, row);
+        ship->trader_id[row] = trade_add_trader(population, (NationType)nation, yaw);
+
+        trade_place_ship(population, row);
+
+        // They are drawn where they are until the first step moves them.
+        const s32 trader_row = actor_table_find_row(actor, ship->trader_id[row]);
+
+        for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+        {
+            ship->previous_position[axis][row] = ship->position[axis][row];
+            actor->previous_position[axis][trader_row] = actor->position[axis][trader_row];
+        }
+
+        actor->previous_yaw[trader_row] = actor->movement_yaw[trader_row];
     }
 }
 
@@ -249,7 +426,7 @@ trade_update_ships(Population *population)
             }
         }
 
-        trade_place_ship(ship, row);
+        trade_place_ship(population, row);
     }
 
     if (ship->row_count > 0)

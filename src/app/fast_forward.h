@@ -23,9 +23,11 @@
 // Constants: fast forward pacing
 // Purpose:   How fast a run goes.
 // ----------------------------------------------------------------------------
-// Real seconds of each frame a run may spend on simulation steps, leaving the rest
-// to drawing its progress and reading the key that stops it.
-#define FAST_FORWARD_FRAME_BUDGET 0.035
+// Real seconds of each frame a run may spend on simulation steps. A frame of a run
+// is mostly steps: its progress is drawn, and the key that stops it read, five times
+// a second, which is often enough to follow and to stop it, so that little of the
+// run's time goes to drawing and to waiting for the display.
+#define FAST_FORWARD_FRAME_BUDGET 0.2
 // Real seconds the shortest run takes, so that its progress can be read; a long one
 // goes as fast as the frame budget lets it.
 #define FAST_FORWARD_SHORTEST_SECONDS 2.0
@@ -36,8 +38,8 @@
 // Constants: fast forward status
 // Purpose:   Size of the text shown during a run.
 // ----------------------------------------------------------------------------
-// Lines of the status.
-#define FAST_FORWARD_STATUS_LINE_COUNT 7
+// Lines of the status: the day now, then the target, the speed and how much is done.
+#define FAST_FORWARD_STATUS_LINE_COUNT 4
 // Longest line of the status, with terminator.
 #define FAST_FORWARD_STATUS_LINE_CAPACITY (CALENDAR_TEXT_CAPACITY + 16)
 
@@ -68,17 +70,23 @@ typedef struct FastForward
 {
     // Time to run to, on the hour: its minute and second are 0.
     CalendarDate target;
+
     // Non-zero while a run is under way and the world is not drawn.
     int is_running;
+
     // Step of the clock at which the run began.
     u64 start_step;
+
     // Step of the clock at which the run ends.
     u64 target_step;
+
     // Steps a real second the run is held to, so that a short jump takes
     // FAST_FORWARD_SHORTEST_SECONDS.
     f64 pace;
+
     // Steps the pace allows that have not been taken yet.
     f64 steps_owed;
+
     // Steps a real second the run has managed, smoothed; 0 before it is measured.
     f64 rate;
 } FastForward;
@@ -171,9 +179,11 @@ f32 fast_forward_get_progress(const FastForward *fast_forward,
 
 // ----------------------------------------------------------------------------
 // Function: fast_forward_format_status
-// Purpose:  Writes the lines of the screen shown during a run: what it is, the
-//           time now, the target, the speed, how much is done, how long is left
-//           and how to stop it.
+// Purpose:  Writes the lines of the screen shown during a run: the day now, its day,
+//           month and year only, on its own; then the target, its time, day, month
+//           and year; the speed, as a multiple of real time; and the share of the run
+//           complete, rounded down. The time of day now is not shown: it changes too
+//           fast to read.
 // Params:   fast_forward - state of the run
 //           clock        - the world's clock
 //           line         - receives the lines

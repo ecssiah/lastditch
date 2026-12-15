@@ -1,17 +1,18 @@
 // ============================================================================
 // File:    src/app/rule.h
 // Layer:   app
-// Purpose: The ruling system. Every nation is under one rule at a time. A rule
-//          plans the tasks an agent takes up whenever it has none; giving a new
-//          rule interrupts the tasks agents have. A judge rules only its own
-//          nation.
+// Purpose: The ruling system. A judge rules only its own nation, and its rules shape
+//          how agents go about their own lives (app/survival.h); none of them tells
+//          an agent what to do. The first rule is the judge's focus, its aim as a
+//          ruler: expansion, devotion or stability. A judge also sets the split of
+//          its agents' callings.
 // ============================================================================
 
 #ifndef APP_RULE_H
 #define APP_RULE_H
 
-#include "app/data/actor.h"
-#include "app/data/actor_reference.h"
+#include "app/actor.h"
+#include "app/nation.h"
 
 #include "core/types.h"
 
@@ -19,96 +20,121 @@ struct World;
 struct Population;
 
 // ----------------------------------------------------------------------------
-// Enum:    RuleType
-// Purpose: Key of RULE_TABLE and domain of Population.nation_rule. Zero, the
-//          first rule, is the rule of a nation nobody has ruled yet.
+// Enum:    FocusType
+// Purpose: Key of FOCUS_TABLE and domain of Population.nation_focus: a judge's aim
+//          as a ruler.
 // ----------------------------------------------------------------------------
-typedef enum RuleType
+typedef enum FocusType
 {
-    // Wander the temple, recover and consume rations from the storage block.
-    RULE_REST,
-    // Search the tower down to the nation's lowest floor and bring server blocks home.
-    RULE_SCAVENGE,
-    // Economic agents carry server blocks to the trader and bring back food and water.
-    // The others rest.
-    RULE_TRADE,
-    // Raise a plating station, recover plating from server blocks and put up buildings
-    // near the temple. With nothing left to build, agents rest.
-    RULE_DEVELOP,
-    // Number of rules.
-    RULE_COUNT
-} RuleType;
+    // Growth: agents work harder and longer, keep a bigger reserve and build beyond a
+    // shelter, on a lean store. It wears down the tribe's devotion and stability.
+    FOCUS_EXPANSION,
+    // Faith: agents worship at the temple, the religious first and the rest once there
+    // is nothing to build. Devotion grows, at the cost of building and of the shocks
+    // religious reform brings to stability.
+    FOCUS_DEVOTION,
+    // Order: agents rest well and keep a full store, build no more than a shelter, and
+    // the religious keep devotion steady. Stability grows, at the cost of expansion.
+    FOCUS_STABILITY,
+    // Number of focuses.
+    FOCUS_COUNT
+} FocusType;
 
 // ----------------------------------------------------------------------------
-// Type:    RulePlanFunction
-// Purpose: Gives an agent with no tasks the next ones its rule asks of it.
+// Record:  FocusRecord
+// Purpose: Row type of FOCUS_TABLE: the levers a focus sets for a nation's agents,
+//          and what it does to the nation's stability and devotion.
 // ----------------------------------------------------------------------------
-typedef void (*RulePlanFunction)(struct World *world,
-                                 struct Population *population,
-                                 s32 row,
-                                 s32 actor_row);
-
-// ----------------------------------------------------------------------------
-// Record:  RuleRecord
-// Purpose: Row type of RULE_TABLE.
-// ----------------------------------------------------------------------------
-typedef struct RuleRecord
+typedef struct FocusRecord
 {
     // Name shown to the player.
     const char *name;
-    // The tasks an agent with none takes up under the rule.
-    RulePlanFunction plan;
-    // Change in an agent's rest per simulation step under the rule.
-    f32 energy_per_step;
-} RuleRecord;
+
+    // Rest below which an agent stops what it is doing and goes home to rest.
+    f32 rest_below;
+
+    // Rest an agent waits for at home before it goes back to work.
+    f32 rest_until;
+
+    // Rations, and as many water, per agent an economic agent wants in store.
+    s32 stock_per_agent;
+
+    // Components per agent the tribe wants in credit, piles and hands; its agents
+    // scavenge while it has less.
+    s32 reserve_per_agent;
+
+    // Projects, rooms and hallways, the tribe builds: Population.nation_structure_limit.
+    s32 structure_limit;
+
+    // Devotion the tribe's agents worship toward: they worship only while the
+    // tribe's devotion is below it.
+    f32 devotion_aim;
+
+    // Non-zero when every agent with nothing to build worships, not only the
+    // religious.
+    int everyone_worships;
+
+    // Shift the focus itself brings to the stability the tribe settles at.
+    f32 stability_shift;
+
+    // Change in the tribe's devotion per minute that the focus itself brings.
+    f32 devotion_per_minute;
+
+    // Children a woman of the tribe has over her fertile years, on average, while she
+    // is well: about 2.1 replaces the tribe, more grows it.
+    f32 births_per_woman;
+
+    // Agents of each specialization a judge ruling by itself aims for, out of
+    // INITIAL_POPULATION_SIZE.
+    s32 specialization_count[SPECIALIZATION_COUNT];
+} FocusRecord;
 
 // ----------------------------------------------------------------------------
-// Reference: RULE_TABLE
-// Purpose:   What each rule means. Adding a rule is adding a row.
-// Key:       RuleType
-// Order:     rows in RuleType order
+// Reference: FOCUS_TABLE
+// Purpose:   What each focus means. Adding a focus is adding a row.
+// Key:       FocusType
+// Order:     rows in FocusType order
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const RuleRecord RULE_TABLE[RULE_COUNT];
+extern const FocusRecord FOCUS_TABLE[FOCUS_COUNT];
 
 // ----------------------------------------------------------------------------
-// Function: rule_set_nation_rule
-// Purpose:  Puts a nation under a rule and interrupts the tasks of its agents.
-//           Giving the rule the nation is already under does nothing.
+// Function: rule_set_focus
+// Purpose:  Gives a nation a focus and sets the levers that follow from it. A change
+//           of focus is a shock: the nation loses FOCUS_CHANGE_SHOCK of its stability.
+//           Giving the focus the nation already has does nothing.
+// Params:   population - population database
+//           nation     - nation to rule
+//           focus      - focus to give
+// Returns:  nothing
+// Reads:    FOCUS_TABLE
+// Writes:   population.nation_focus, population.nation_structure_limit,
+//           population.nation_stability
+// ----------------------------------------------------------------------------
+void rule_set_focus(struct Population *population,
+                    NationType nation,
+                    FocusType focus);
+
+// ----------------------------------------------------------------------------
+// Function: rule_follow_focus
+// Purpose:  Has a judge that rules by itself move its split of callings one agent
+//           toward the split its focus aims for: one agent of a calling it has too
+//           many of becomes unassigned, or an unassigned one takes a calling it has
+//           too few of.
 // Params:   world      - the world the agents act in
 //           population - population database
 //           nation     - nation to rule
-//           rule       - rule to give
 // Returns:  nothing
-// Reads:    population.tasks, actor.nation_type
-// Writes:   population.nation_rule; see task_interrupt
+// Reads:    population.nation_focus, FOCUS_TABLE, actor.specialization
+// Writes:   see rule_add_specialization and rule_remove_specialization
 // ----------------------------------------------------------------------------
-void rule_set_nation_rule(struct World *world,
-                          struct Population *population,
-                          NationType nation,
-                          RuleType rule);
-
-// ----------------------------------------------------------------------------
-// Function: rule_set_nation_scavenge_floor
-// Purpose:  Sets the parameter of the Scavenge rule: the lowest floor a nation's
-//           agents go to. Agents on their way to or working below a raised limit
-//           are interrupted; those on their way home with a block carry on.
-// Params:   world        - the world the agents act in
-//           population   - population database
-//           nation       - nation to rule
-//           floor_number - the floor, held between 0 and the floor below the roof
-// Returns:  nothing
-// Reads:    population.tasks, actor.position, actor.nation_type
-// Writes:   population.nation_scavenge_floor; see task_interrupt
-// ----------------------------------------------------------------------------
-void rule_set_nation_scavenge_floor(struct World *world,
-                                    struct Population *population,
-                                    NationType nation,
-                                    s32 floor_number);
+void rule_follow_focus(struct World *world,
+                       struct Population *population,
+                       NationType nation);
 
 // ----------------------------------------------------------------------------
 // Function: rule_count_specialization
-// Purpose:  Counts a nation's agents with a specialization.
+// Purpose:  Counts a nation's grown agents with a specialization; children are none.
 // Params:   population     - population database
 //           nation         - nation to count
 //           specialization - specialization to count, or SPECIALIZATION_NONE
@@ -122,15 +148,17 @@ s32 rule_count_specialization(const struct Population *population,
 
 // ----------------------------------------------------------------------------
 // Function: rule_add_specialization
-// Purpose:  Gives one of a nation's unassigned agents a specialization. An agent
-//           changing calling under the Trade rule takes up its new part at once, and
-//           one leaving the trader's line gives up its place.
+// Purpose:  Gives one of a nation's unassigned grown agents a specialization; a child
+//           is never given one. An agent
+//           dealing with the trader that changes its calling gives up its place in
+//           line and decides again what to do.
 // Params:   world          - the world the agents act in
 //           population     - population database
 //           nation         - nation to rule
 //           specialization - specialization to give
 // Returns:  false, changing nothing, when no agent is unassigned.
-// Reads:    population.tasks, actor.nation_type, actor.specialization
+// Reads:    population.tasks, actor.nation_type, actor.specialization,
+//           actor.activity
 // Writes:   actor.specialization and the agent's hat; see task_interrupt
 // ----------------------------------------------------------------------------
 int rule_add_specialization(struct World *world,
@@ -141,13 +169,15 @@ int rule_add_specialization(struct World *world,
 // ----------------------------------------------------------------------------
 // Function: rule_remove_specialization
 // Purpose:  Takes a specialization from one of a nation's agents, leaving it
-//           unassigned, with the same effect on an agent under Trade as above.
+//           unassigned, with the same effect on an agent dealing with the trader as
+//           above.
 // Params:   world          - the world the agents act in
 //           population     - population database
 //           nation         - nation to rule
 //           specialization - specialization to take
 // Returns:  false, changing nothing, when no agent has it.
-// Reads:    population.tasks, actor.nation_type, actor.specialization
+// Reads:    population.tasks, actor.nation_type, actor.specialization,
+//           actor.activity
 // Writes:   actor.specialization and the agent's hat; see task_interrupt
 // ----------------------------------------------------------------------------
 int rule_remove_specialization(struct World *world,
@@ -164,29 +194,5 @@ int rule_remove_specialization(struct World *world,
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 NationType rule_get_judge_nation(const struct Population *population);
-
-// ----------------------------------------------------------------------------
-// Function: rule_get_judge_rule
-// Purpose:  Reads the rule of the judge's nation.
-// Params:   population - population database
-// Returns:  The rule the judge's nation is under.
-// Reads:    population.judge_id, actor.nation_type, population.nation_rule
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-RuleType rule_get_judge_rule(const struct Population *population);
-
-// ----------------------------------------------------------------------------
-// Function: rule_set_judge_rule
-// Purpose:  Puts the judge's nation under a rule. Other nations are untouched.
-// Params:   world      - the world the agents act in
-//           population - population database
-//           rule       - rule to give
-// Returns:  nothing
-// Reads:    population.judge_id, actor.nation_type
-// Writes:   see rule_set_nation_rule
-// ----------------------------------------------------------------------------
-void rule_set_judge_rule(struct World *world,
-                         struct Population *population,
-                         RuleType rule);
 
 #endif

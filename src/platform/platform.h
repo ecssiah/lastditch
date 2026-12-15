@@ -149,47 +149,68 @@ typedef struct Platform
 {
     // False once the user has asked to quit.
     int active;
+
     // Real time since the previous frame, in seconds.
     f64 delta_time;
+
     // delta_time limited to FRAME_TIME_MAX; what the simulation consumes.
     f64 frame_time;
+
     // Horizontal pointer motion accumulated this frame.
     f64 pointer_delta_x;
+
     // Vertical pointer motion accumulated this frame.
     f64 pointer_delta_y;
+
     // Pointer position from the drawable's left edge, in pixels.
     f32 pointer_x;
+
     // Pointer position from the drawable's top edge, in pixels.
     f32 pointer_y;
+
     // True while the mouse turns the camera and the cursor is hidden.
     int pointer_captured;
+
     // Drawable width, in pixels.
     s32 window_width;
+
     // Drawable height, in pixels.
     s32 window_height;
+
     // Drawable width divided by height.
     f32 aspect_ratio;
+
     // The application window; NULL before platform_init.
     SDL_Window *window;
+
     // Directory of the executable, ending with a separator; owned by SDL.
     const char *base_path;
+
     // Clock reading at the previous frame, in nanoseconds.
     u64 time_previous_ns;
+
     // True to discard this frame's pointer motion (after a focus change).
     int ignore_pointer_delta;
+
     // Non-zero while the button is held, this frame; keyed by ButtonType.
     u8 button_current[BUTTON_TYPE_COUNT];
+
     // The same state as of the previous frame; keyed by ButtonType.
     u8 button_previous[BUTTON_TYPE_COUNT];
+
     // Non-zero while the window takes typed text, set by platform_set_text_input.
     int is_text_input;
+
     // Text typed this frame while is_text_input is set, null-terminated UTF-8.
     char text[PLATFORM_TEXT_CAPACITY];
+
     // Times Backspace went down this frame while is_text_input is set, counting
     // the repeats of a held key.
     s32 text_backspace_count;
+
     // Mouse wheel motion this frame, away from the user positive.
     f32 wheel_delta;
+
     // The player's own directory, where what they make is kept between games,
     // ending with a separator; owned by SDL. NULL when there is none.
     char *pref_path;

@@ -50,37 +50,6 @@ fast_forward_fit_day(FastForward *fast_forward)
     target->week_day = target->month == CALENDAR_NEW_YEAR_MONTH ? -1 : target->day % CALENDAR_DAYS_PER_WEEK;
 }
 
-// ----------------------------------------------------------------------------
-// Function: fast_forward_format_span
-// Purpose:  Writes a span of world time in its two largest units, as "3 days 4
-//           hours".
-// Params:   seconds  - the span, in world seconds
-//           text     - receives the text
-//           capacity - size of text, in bytes
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   text
-// ----------------------------------------------------------------------------
-static void
-fast_forward_format_span(const u64 seconds,
-                         char *text,
-                         const size_t capacity)
-{
-    const u64 hour = (u64)(CALENDAR_SECONDS_PER_MINUTE * CALENDAR_MINUTES_PER_HOUR);
-    const u64 days = seconds / (u64)CALENDAR_SECONDS_PER_DAY;
-    const u64 hours = seconds % (u64)CALENDAR_SECONDS_PER_DAY / hour;
-    const u64 minutes = seconds % hour / (u64)CALENDAR_SECONDS_PER_MINUTE;
-
-    if (days > 0)
-    {
-        SDL_snprintf(text, capacity, "%llu days %llu hours", (unsigned long long)days, (unsigned long long)hours);
-    }
-    else
-    {
-        SDL_snprintf(text, capacity, "%llu hours %llu minutes", (unsigned long long)hours, (unsigned long long)minutes);
-    }
-}
-
 // Documented in src/app/fast_forward.h.
 void
 fast_forward_init(FastForward *fast_forward,
@@ -240,52 +209,24 @@ fast_forward_format_status(const FastForward *fast_forward,
                            const Clock *clock,
                            char line[FAST_FORWARD_STATUS_LINE_COUNT][FAST_FORWARD_STATUS_LINE_CAPACITY])
 {
-    char now[CALENDAR_TEXT_CAPACITY];
-    char target[CALENDAR_TEXT_CAPACITY];
-    char span[CALENDAR_TEXT_CAPACITY];
+    char day[CALENDAR_TEXT_CAPACITY];
+    const CalendarDate target = fast_forward->target;
+    const f32 done = fast_forward_get_progress(fast_forward, clock);
 
-    calendar_format(clock_get_date(clock), now, sizeof(now));
-    calendar_format(fast_forward->target, target, sizeof(target));
+    calendar_format_day(clock_get_date(clock), line[0], FAST_FORWARD_STATUS_LINE_CAPACITY);
 
-    const u64 steps_left = fast_forward->target_step > clock->step ? fast_forward->target_step - clock->step : 0;
-    const u64 target_seconds = calendar_to_seconds(fast_forward->target);
-    const u64 now_seconds = clock_get_world_seconds(clock);
-
-    fast_forward_format_span(target_seconds > now_seconds ? target_seconds - now_seconds : 0, span, sizeof(span));
-
-    SDL_strlcpy(line[0], "Fast forward", FAST_FORWARD_STATUS_LINE_CAPACITY);
-    SDL_snprintf(line[1], FAST_FORWARD_STATUS_LINE_CAPACITY, "Now:     %s", now);
-    SDL_snprintf(line[2], FAST_FORWARD_STATUS_LINE_CAPACITY, "Target:  %s", target);
+    calendar_format_day(target, day, sizeof(day));
+    SDL_snprintf(line[1], FAST_FORWARD_STATUS_LINE_CAPACITY, "Target:  %02d:%02d, %s", (int)target.hour, (int)target.minute, day);
 
     if (fast_forward->rate > 0.0)
     {
-        const f64 real_seconds_left = (f64)steps_left / fast_forward->rate;
-
-        SDL_snprintf(
-            line[3], FAST_FORWARD_STATUS_LINE_CAPACITY, "Speed:   %.0fx real time, %.0f steps a second",
-            fast_forward->rate / FRAMES_PER_SECOND, fast_forward->rate
-        );
-        if (real_seconds_left < 60.0)
-        {
-            SDL_snprintf(
-                line[5], FAST_FORWARD_STATUS_LINE_CAPACITY, "Left:    %s of world time, about %.1fs",
-                span, real_seconds_left
-            );
-        }
-        else
-        {
-            SDL_snprintf(
-                line[5], FAST_FORWARD_STATUS_LINE_CAPACITY, "Left:    %s of world time, about %dm %02ds",
-                span, (int)(real_seconds_left / 60.0), (int)real_seconds_left % 60
-            );
-        }
+        SDL_snprintf(line[2], FAST_FORWARD_STATUS_LINE_CAPACITY, "Speed:   %.0fx real time", fast_forward->rate / FRAMES_PER_SECOND);
     }
     else
     {
-        SDL_strlcpy(line[3], "Speed:   measuring", FAST_FORWARD_STATUS_LINE_CAPACITY);
-        SDL_snprintf(line[5], FAST_FORWARD_STATUS_LINE_CAPACITY, "Left:    %s of world time", span);
+        SDL_strlcpy(line[2], "Speed:   measuring", FAST_FORWARD_STATUS_LINE_CAPACITY);
     }
 
-    SDL_snprintf(line[4], FAST_FORWARD_STATUS_LINE_CAPACITY, "Done:    %d%%", (int)(fast_forward_get_progress(fast_forward, clock) * 100.0f));
-    SDL_strlcpy(line[6], "Tab  stop here and return to the world", FAST_FORWARD_STATUS_LINE_CAPACITY);
+    // Rounded down, so that it reads 100% only when the run is done.
+    SDL_snprintf(line[3], FAST_FORWARD_STATUS_LINE_CAPACITY, "%d%% complete", (int)(done * 100.0f));
 }

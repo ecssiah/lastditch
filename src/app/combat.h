@@ -1,22 +1,56 @@
 // ============================================================================
 // File:    src/app/combat.h
 // Layer:   app
-// Purpose: The fighting in the tower. Fighters carry firearms that fire
-//          projectiles, and everyone wears a personal shield that takes the hits
-//          and loses some of its charge to each. Once it has none left, the next
-//          hit kills. A fighter looks out for its enemies, the raiders for the
-//          tribes' agents and the tribes' armed agents for the raiders, and
-//          shoots at those it sees within range. A tribe's agent with no firearm
-//          runs for the roof instead. The dead keep what they had, and
-//          any agent, of a tribe or not, can take it from them.
+// Purpose: The fighting in the tower and the projectile table. Fighters carry
+//          firearms that fire projectiles, and everyone wears a personal shield that
+//          takes the hits and loses some of its charge to each. Once it has none left,
+//          the next hit kills. A fighter looks out for its enemies, the raiders for the
+//          tribes' agents and the tribes' armed agents for the raiders, and shoots at
+//          those it sees within range. A tribe's agent with no firearm runs for the roof
+//          instead. The dead keep what they had, and any agent, of a tribe or not, can
+//          take it from them.
 // ============================================================================
 
 #ifndef APP_COMBAT_H
 #define APP_COMBAT_H
 
-#include "app/data/item.h"
+#include "app/constants.h"
+#include "app/item.h"
 #include "app/task.h"
+
+#include "core/geometry.h"
 #include "core/types.h"
+
+// ----------------------------------------------------------------------------
+// Table:    ProjectileTable
+// Purpose:  One row per projectile in flight, fired from a firearm. A projectile
+//           flies straight until it strikes an enemy of its shooter or a block, or
+//           runs out of range.
+// Key:      slot number; a slot is free while is_active is zero
+// Order:    none; a new projectile takes the first free slot
+// Lifetime: starts empty, all slots free; a slot is taken when a firearm fires and
+//           freed when its projectile stops; never allocated or released
+// ----------------------------------------------------------------------------
+typedef struct ProjectileTable
+{
+    // Non-zero while the slot holds a projectile in flight.
+    u8 is_active[PROJECTILE_CAPACITY];
+
+    // [FK -> ActorTable.actor_id] Who fired it.
+    s32 shooter_id[PROJECTILE_CAPACITY];
+
+    // Damage it does to what it strikes.
+    f32 damage[PROJECTILE_CAPACITY];
+
+    // Simulation steps it may still fly.
+    s32 steps_left[PROJECTILE_CAPACITY];
+
+    // Where it is, in world space, one column per axis.
+    f32 position[AXIS_COUNT][PROJECTILE_CAPACITY];
+
+    // Its velocity in cells per second, one column per axis.
+    f32 velocity[AXIS_COUNT][PROJECTILE_CAPACITY];
+} ProjectileTable;
 
 struct World;
 struct Population;
@@ -76,34 +110,43 @@ int combat_are_enemies(const struct Population *population,
 // Function: combat_strike
 // Purpose:  Lands a hit on an actor: its shield, if it has charge left, takes the
 //           damage and loses that share of its charge; if not, the hit kills it.
-//           An armed actor hit by an enemy with none of its own in its sights turns
-//           on the one who shot it; a tribe's agent with no firearm flees.
+//           The hit holds off the shield's recharge (see combat_update). An armed
+//           actor hit by an enemy with none of its own in its sights turns on the
+//           one who shot it; a tribe's agent with no firearm, or with less than
+//           COMBAT_RETREAT_SHARE of its shield's charge left, flees.
 // Params:   population  - population database
 //           victim_row  - row of the actor hit
 //           shooter_row - row of the one who fired
 //           damage      - damage of the hit
+//           now         - world time, in seconds since the world began
 // Returns:  nothing
-// Reads:    population.equipment, actor.target_id
-// Writes:   the victim's shield, actor.target_id; see combat_kill
+// Reads:    population.equipment, actor.target_id, population.combat_step
+// Writes:   the victim's shield, actor.struck_step, actor.target_id; see
+//           combat_kill and combat_flee
 // ----------------------------------------------------------------------------
 void combat_strike(struct Population *population,
                    s32 victim_row,
                    s32 shooter_row,
-                   f32 damage);
+                   f32 damage,
+                   s64 now);
 
 // ----------------------------------------------------------------------------
 // Function: combat_kill
 // Purpose:  Kills an actor. It stops where it is, gives up what it was doing and
-//           where it was going, and falls; its body keeps everything it had.
+//           where it was going, and falls; its body keeps everything it had until
+//           it decays, LIFE_BODY_DECAY_SECONDS later (see life_update).
 // Params:   population - population database
 //           row        - row of the actor
+//           now        - world time, in seconds since the world began
 // Returns:  nothing
 // Reads:    population.tasks, population.path
-// Writes:   actor.condition, actor.target_id, actor.velocity, actor.is_kinematic,
-//           actor.climb_direction, population.tasks, population.path
+// Writes:   actor.condition, actor.death_seconds, actor.target_id, actor.velocity,
+//           actor.is_kinematic, actor.climb_direction, population.tasks,
+//           population.path
 // ----------------------------------------------------------------------------
 void combat_kill(struct Population *population,
-                 s32 row);
+                 s32 row,
+                 s64 now);
 
 // ----------------------------------------------------------------------------
 // Function: combat_flee
@@ -123,7 +166,9 @@ void combat_flee(struct Population *population,
 
 // ----------------------------------------------------------------------------
 // Function: combat_update
-// Purpose:  One simulation step of the fighting: every armed fighter keeps its eye
+// Purpose:  One simulation step of the fighting: every living shield that has gone
+//           SHIELD_RECHARGE_DELAY_STEPS unhit recharges, filling from empty in
+//           SHIELD_RECHARGE_SECONDS; every armed fighter keeps its eye
 //           on its enemy, or looks out for one, and fires at it when its firearm
 //           is ready; a tribe's agent with no firearm that sees a raider flees;
 //           then every projectile flies on, and strikes what it meets. A raider
@@ -132,8 +177,8 @@ void combat_flee(struct Population *population,
 //           population - population database
 // Returns:  nothing
 // Reads:    world.cell.block_type, actor.position, actor.movement_yaw,
-//           population.equipment
-// Writes:   actor.target_id, actor.fire_cooldown, actor.rotation_target,
+//           actor.struck_step, population.equipment
+// Writes:   the shields, actor.target_id, actor.fire_cooldown, actor.rotation_target,
 //           population.projectile, population.hostile_random, population.combat_step;
 //           see combat_strike
 // ----------------------------------------------------------------------------
@@ -182,7 +227,7 @@ s32 combat_loot(struct Population *population,
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
 // Returns:  true when it was sent, with a walk to the body and the looting after.
-// Reads:    actor.position, actor.movement_yaw, actor.condition, population.tasks;
+// Reads:    population.actor_grid; actor.position, actor.movement_yaw, actor.condition, population.tasks;
 //           see combat_can_loot
 // Writes:   population.tasks
 // ----------------------------------------------------------------------------

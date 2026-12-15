@@ -31,8 +31,10 @@
 // ----------------------------------------------------------------------------
 // Function: scavenge_choose_floor
 // Purpose:  Chooses the floor an agent scavenges: the one it is on if that is among
-//           the floors from the roof down to its nation's lowest, or else a random
-//           one of them.
+//           the floors from the roof down to its nation's lowest, or else one of
+//           them drawn twice and the higher kept. The deeper the floor, the more
+//           raiders it holds and the stronger they are, so agents keep mostly to the
+//           shallower floors and go down to their lowest only now and then.
 // Params:   population  - population database
 //           nation      - nation of the agent
 //           actor_floor - floor the agent is on
@@ -52,7 +54,10 @@ scavenge_choose_floor(Population *population,
         return actor_floor;
     }
 
-    return random_uniform_s32(&population->random, lowest, ROOF_FLOOR_NUMBER - 1);
+    const s32 first = random_uniform_s32(&population->random, lowest, ROOF_FLOOR_NUMBER - 1);
+    const s32 second = random_uniform_s32(&population->random, lowest, ROOF_FLOOR_NUMBER - 1);
+
+    return s32_max(first, second);
 }
 
 // Documented in src/app/scavenge.h.
@@ -645,9 +650,9 @@ scavenge_search_move(const World *world,
     }
     else
     {
-        // Both ways have been checked: there is nowhere to go.
+        // Both ways have been checked: there is nowhere to go for now.
         task_table_pop_front(tasks, row);
-        task_table_push_front(tasks, row, TASK_TYPE_IDLE, 0, 0, floor_number, 0);
+        task_table_push_front(tasks, row, TASK_TYPE_IDLE, 0, 0, floor_number, SEARCH_IDLE_STEPS);
     }
 
     return false;
@@ -795,7 +800,7 @@ scavenge_update_stash(World *world,
         return TASK_STATUS_RUNNING;
     }
 
-    if (held_block_place(world, actor, actor_row, x, y, z))
+    if (held_block_place(world, actor, &population->actor_grid, actor_row, x, y, z))
     {
         return TASK_STATUS_DONE;
     }

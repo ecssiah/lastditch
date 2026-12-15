@@ -12,8 +12,8 @@
 
 #include <string.h>
 
-#include "app/data/direction.h"
-#include "app/data/nation.h"
+#include "app/direction.h"
+#include "app/nation.h"
 #include "app/physics.h"
 #include "app/world.h"
 
@@ -29,9 +29,9 @@
 // Rows of the link table.
 #define TEST_WORLD_LINK_COUNT 6557
 // FNV-1a hash of cell.block_type.
-#define TEST_WORLD_BLOCK_HASH 0x03E50ED8402455B4ULL
+#define TEST_WORLD_BLOCK_HASH 0xB214094CA8B7B2D9ULL
 // FNV-1a hash of cell.direction_mask.
-#define TEST_WORLD_MASK_HASH 0x30A37AB29F565364ULL
+#define TEST_WORLD_MASK_HASH 0x9F251C722BE516F7ULL
 
 // ----------------------------------------------------------------------------
 // Function: test_world_coordinates
@@ -228,6 +228,7 @@ test_world_shapes_and_queries(void)
 
     area = 0;
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 2; row < world.area.row_count; ++row)
     {
         const IVec2 piece_size = ibounds2_size(area_table_get_bounds(&world.area, row));
@@ -238,6 +239,7 @@ test_world_shapes_and_queries(void)
 
         area += piece_size.x * piece_size.y;
     }
+    TEST_TALLY_END();
 
     TEST_CHECK_S32(area, 40 * 40 - 20 * 20);
     TEST_CHECK_S32(world.area_change_set.delete_count, 0);
@@ -340,12 +342,15 @@ test_world_generated_areas(const World *world)
     TEST_CHECK_S32(area->id_sequence.next_value > area->area_id[area->row_count - 1], 1);
     TEST_CHECK_S32(link->id_sequence.next_value, link->row_count);
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 1; row < area->row_count; ++row)
     {
         TEST_CHECK(area->area_id[row - 1] < area->area_id[row]);
     }
+    TEST_TALLY_END();
 
     s32 floor_number;
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < area->row_count; ++row)
     {
         TEST_CHECK(area->bounds_min[AXIS_X][row] < area->bounds_max[AXIS_X][row]);
@@ -353,7 +358,9 @@ test_world_generated_areas(const World *world)
         TEST_CHECK(area->area_type[row] < AREA_TYPE_COUNT);
         TEST_CHECK(area->floor_number[row] >= 0 && area->floor_number[row] < ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT);
     }
+    TEST_TALLY_END();
 
+    TEST_TALLY_BEGIN();
     for (floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
     {
         s32 row_count;
@@ -399,9 +406,11 @@ test_world_generated_areas(const World *world)
             TEST_CHECK_S32(row_count, 0);
         }
     }
+    TEST_TALLY_END();
 
     TEST_CHECK_S32(indexed_area_count, area->row_count);
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < link->row_count; ++row)
     {
         const s32 area_1_row = area_table_find_row(area, link->area_1_id[row]);
@@ -450,7 +459,9 @@ test_world_generated_areas(const World *world)
             TEST_CHECK(link->position[AXIS_Y][row] >= border.bounds.min.y && link->position[AXIS_Y][row] < border.bounds.max.y);
         }
     }
+    TEST_TALLY_END();
 
+    TEST_TALLY_BEGIN();
     // Every link appears in the index exactly twice: once per area.
     for (s32 row = 0; row < area->row_count; ++row)
     {
@@ -467,6 +478,7 @@ test_world_generated_areas(const World *world)
             TEST_CHECK(index == 0 || link_row_array[index - 1] < link_row);
         }
     }
+    TEST_TALLY_END();
 
     TEST_CHECK_S32(indexed_link_count, 2 * link->row_count);
 }
@@ -496,14 +508,158 @@ test_world_generated_cells(const World *world)
     TEST_CHECK(block_hash == TEST_WORLD_BLOCK_HASH);
     TEST_CHECK(mask_hash == TEST_WORLD_MASK_HASH);
 
-    // Landmarks from the blueprint tables.
-    for (s32 row = 0; row < TEST_BLOCK_COUNT; ++row)
+    // Above the elevator's top segment stands a cap nobody can reach: a band of wall
+    // two cells high, with a square of two by two compass blocks in the middle of each
+    // side, so that each side shows which way it faces, and over it a closed pyramid
+    // stepping in by a cell on every side with each layer, up to a flat top four cells
+    // across. It has no area of its own, and nothing else there is a compass block.
     {
-        const TestBlockRecord *block = &TEST_BLOCK_TABLE[row];
+        enum
+        {
+            COMPASS_SIZE = 2,
+            TOP_SIZE = 4,
+            PYRAMID_LAYERS = (ELEVATOR_SIZE - TOP_SIZE) / 2 + 1
+        };
 
-        TEST_CHECK_S32(world_get_block_type(world, block->coordinate.x, block->coordinate.y, block->coordinate.z), block->block_type);
+        const s32 base_z = ROOF_Z + FLOOR_SIZE_Z + 1;
+        const s32 pyramid_z = base_z + COMPASS_SIZE;
+        const s32 top_z = pyramid_z + PYRAMID_LAYERS - 1;
+        const s32 elevator_max = elevator_min + ELEVATOR_SIZE - 1;
+        const s32 middle = elevator_min + ELEVATOR_SIZE / 2;
+        const s32 along = elevator_min + (ELEVATOR_SIZE - COMPASS_SIZE) / 2;
+        s32 compass_count = 0;
+        s32 open_band_cells = 0;
+
+        TEST_TALLY_BEGIN();
+        for (s32 z = base_z; z < base_z + COMPASS_SIZE; ++z)
+        {
+            for (s32 k = along; k < along + COMPASS_SIZE; ++k)
+            {
+                TEST_CHECK_S32(world_get_block_type(world, k, elevator_min, z), BLOCK_TYPE_COMPASS);
+                TEST_CHECK_S32(world_get_block_type(world, elevator_max, k, z), BLOCK_TYPE_COMPASS);
+                TEST_CHECK_S32(world_get_block_type(world, k, elevator_max, z), BLOCK_TYPE_COMPASS);
+                TEST_CHECK_S32(world_get_block_type(world, elevator_min, k, z), BLOCK_TYPE_COMPASS);
+            }
+
+            for (s32 k = elevator_min; k <= elevator_max; ++k)
+            {
+                open_band_cells += !world_is_solid(world, k, elevator_min, z) + !world_is_solid(world, k, elevator_max, z);
+                open_band_cells += !world_is_solid(world, elevator_min, k, z) + !world_is_solid(world, elevator_max, k, z);
+            }
+        }
+        TEST_TALLY_END();
+
+        TEST_CHECK_S32(open_band_cells, 0);
+
+        TEST_TALLY_BEGIN();
+        // Each layer of the pyramid stands a cell further in than the one below, two
+        // cells thick and hollow within, up to the flat top.
+        for (s32 layer = 0; layer < PYRAMID_LAYERS; ++layer)
+        {
+            const s32 z = pyramid_z + layer;
+
+            TEST_CHECK(!world_is_solid(world, elevator_min + layer - 1, middle, z));
+            TEST_CHECK(world_is_solid(world, elevator_min + layer, middle, z));
+            TEST_CHECK(world_is_solid(world, elevator_min + layer + 1, middle, z));
+
+            if (layer < PYRAMID_LAYERS - 1)
+            {
+                TEST_CHECK(!world_is_solid(world, elevator_min + layer + 2, middle, z));
+            }
+        }
+        TEST_TALLY_END();
+
+        TEST_TALLY_BEGIN();
+        for (s32 y = middle - TOP_SIZE / 2; y < middle + TOP_SIZE / 2; ++y)
+        {
+            for (s32 x = middle - TOP_SIZE / 2; x < middle + TOP_SIZE / 2; ++x)
+            {
+                TEST_CHECK(world_is_solid(world, x, y, top_z));
+                TEST_CHECK(!world_is_solid(world, x, y, top_z + 1));
+            }
+        }
+        TEST_TALLY_END();
+
+        for (s32 z = ROOF_Z; z <= top_z + FLOOR_SIZE_Z; ++z)
+        {
+            for (s32 y = elevator_min - 1; y <= elevator_max + 1; ++y)
+            {
+                for (s32 x = elevator_min - 1; x <= elevator_max + 1; ++x)
+                {
+                    compass_count += world_get_block_type(world, x, y, z) == BLOCK_TYPE_COMPASS;
+                }
+            }
+        }
+
+        TEST_CHECK_S32(compass_count, 4 * COMPASS_SIZE * COMPASS_SIZE);
+        TEST_CHECK_S32(world_find_area(world, middle, middle, ROOF_FLOOR_NUMBER + 1), TABLE_ROW_NONE);
+
+        // Closed: air flooding in from all around the cap never reaches its hollow.
+        {
+            enum
+            {
+                SPAN = ELEVATOR_SIZE + 2,
+                LAYERS = COMPASS_SIZE + PYRAMID_LAYERS + 1
+            };
+
+            static u8 reached[LAYERS][SPAN][SPAN];
+            static s32 queue[LAYERS * SPAN * SPAN][3];
+            s32 head = 0;
+            s32 tail = 0;
+
+            memset(reached, 0, sizeof(reached));
+
+            for (s32 layer = 0; layer < LAYERS; ++layer)
+            {
+                for (s32 y = 0; y < SPAN; ++y)
+                {
+                    for (s32 x = 0; x < SPAN; ++x)
+                    {
+                        const int is_border = x == 0 || y == 0 || x == SPAN - 1 || y == SPAN - 1 || layer == LAYERS - 1;
+
+                        if (is_border && !world_is_solid(world, elevator_min - 1 + x, elevator_min - 1 + y, base_z + layer))
+                        {
+                            reached[layer][y][x] = 1;
+                            queue[tail][0] = x;
+                            queue[tail][1] = y;
+                            queue[tail][2] = layer;
+                            ++tail;
+                        }
+                    }
+                }
+            }
+
+            while (head < tail)
+            {
+                static const s32 step[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+                const s32 *at = queue[head++];
+
+                for (s32 k = 0; k < 6; ++k)
+                {
+                    const s32 x = at[0] + step[k][0];
+                    const s32 y = at[1] + step[k][1];
+                    const s32 layer = at[2] + step[k][2];
+
+                    if (x < 0 || y < 0 || layer < 0 || x >= SPAN || y >= SPAN || layer >= LAYERS || reached[layer][y][x] ||
+                        world_is_solid(world, elevator_min - 1 + x, elevator_min - 1 + y, base_z + layer))
+                    {
+                        continue;
+                    }
+
+                    reached[layer][y][x] = 1;
+                    queue[tail][0] = x;
+                    queue[tail][1] = y;
+                    queue[tail][2] = layer;
+                    ++tail;
+                }
+            }
+
+            TEST_CHECK(!world_is_solid(world, middle, middle, base_z + 1));
+            TEST_CHECK_S32(reached[1][middle - elevator_min + 1][middle - elevator_min + 1], 0);
+        }
     }
 
+    TEST_TALLY_BEGIN();
     for (s32 row = 0; row < TERRITORY_COUNT; ++row)
     {
         const TerritoryRecord *territory = &TERRITORY_TABLE[row];
@@ -544,6 +700,7 @@ test_world_generated_cells(const World *world)
         // Every platform has a floor slab.
         TEST_CHECK_S32(world_get_block_type(world, platform.min.x + 1, platform.min.y + 1, ROOF_Z), BLOCK_TYPE_SMOOTH2);
     }
+    TEST_TALLY_END();
 
     // Every platform is the same one turned to face its nation's direction:
     // a quarter turn counterclockwise takes east to north, north to west and
@@ -683,14 +840,15 @@ test_world_walk_through_link(const World *world,
 
     actor_table_insert(&actor, &record);
 
-    for (s32 step = 0; step < 150; ++step)
+    // It walks until it is through, and no further: past the far side it may step off
+    // whatever lies beyond.
+    for (s32 step = 0; step < STEPS_FROM_SECONDS(5) && actor.position[axis][0] < target; ++step)
     {
         actor.velocity[axis][0] = 1.0f;
         physics_update_actor(world, &actor, 0);
     }
 
     int passed = actor.position[axis][0] >= target && actor.position[AXIS_Z][0] >= floor_top;
-
 
     return passed;
 }
@@ -771,6 +929,7 @@ test_world_walkability(const World *world)
     TEST_CHECK(!world_is_on_tower(TOWER_BORDER, WORLD_CENTER_S32, 3));
     TEST_CHECK(!world_is_on_tower(tower_max - 1, WORLD_CENTER_S32, 3));
 
+    TEST_TALLY_BEGIN();
     for (s32 floor_number = 0; floor_number <= ROOF_FLOOR_NUMBER; ++floor_number)
     {
         s32 area_count;
@@ -878,6 +1037,7 @@ test_world_walkability(const World *world)
         TEST_CHECK_S32(unlinked_step_count, 0);
         TEST_CHECK_S32(stranded_room_count, 0);
     }
+    TEST_TALLY_END();
 }
 
 // ----------------------------------------------------------------------------
@@ -1016,6 +1176,7 @@ test_world_crossings(const World *world)
     TEST_CHECK(checked_count > 0);
     TEST_CHECK_S32(crossing_count, checked_count * 8);
 
+    TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         s32 clear_count = 0;
@@ -1030,6 +1191,7 @@ test_world_crossings(const World *world)
 
         TEST_CHECK(clear_count >= STASH_ROW_COUNT * STASH_COLUMN_COUNT / 2);
     }
+    TEST_TALLY_END();
 }
 
 // Documented in tests/test.h.

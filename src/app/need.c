@@ -6,24 +6,94 @@
 
 #include "app/need.h"
 
+#include <assert.h>
+#include <string.h>
+
+#include "app/constants.h"
 #include "app/population.h"
-#include "app/rule.h"
 #include "app/scavenge.h"
+#include "app/survival.h"
 #include "app/world.h"
+
 #include "core/geometry.h"
 
-// ----------------------------------------------------------------------------
-// Function: need_clamp
-// Purpose:  Holds a need to its range.
-// Params:   value - the need
-// Returns:  The value, from 0.0 to 1.0.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static f32
-need_clamp(const f32 value)
+// Documented in src/app/need.h.
+void
+need_table_delete_row(NeedTable *table,
+                      const s32 row)
 {
-    return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+    assert(row >= 0 && row < table->row_count);
+    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
+    column_close_row(table->food, sizeof(f32), table->row_count, row);
+    column_close_row(table->water, sizeof(f32), table->row_count, row);
+    column_close_row(table->energy, sizeof(f32), table->row_count, row);
+
+    table->row_count -= 1;
+}
+
+// Documented in src/app/need.h.
+void
+need_table_init(NeedTable *table,
+                MemoryArena *arena,
+                const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->food = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    table->water = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+    table->energy = (f32 *)column_reserve(arena, sizeof(f32), capacity);
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/need.h.
+s32
+need_table_insert(NeedTable *table,
+                  const s32 actor_id)
+{
+    const s32 row = table->row_count;
+
+    assert(row == 0 || table->actor_id[row - 1] < actor_id);
+
+    table_require_room("need", row + 1, table->row_capacity);
+
+    table->actor_id[row] = actor_id;
+    table->food[row] = 1.0f;
+    table->water[row] = 1.0f;
+    table->energy[row] = 1.0f;
+
+    table->row_count = row + 1;
+
+    return row;
+}
+
+// Documented in src/app/need.h.
+s32
+need_table_find_row(const NeedTable *table,
+                    const s32 actor_id)
+{
+    return key_column_find_row(table->actor_id, table->row_count, actor_id);
+}
+
+// Documented in src/app/need.h.
+f32
+need_get_strength(const f32 food,
+                  const f32 water,
+                  const f32 energy)
+{
+    f32 lowest = food < water ? food : water;
+
+    lowest = lowest < energy ? lowest : energy;
+
+    if (lowest >= NEED_WEAK_BELOW)
+    {
+        return 1.0f;
+    }
+
+    lowest = lowest < 0.0f ? 0.0f : lowest;
+
+    return NEED_STRENGTH_MIN + (1.0f - NEED_STRENGTH_MIN) * lowest / NEED_WEAK_BELOW;
 }
 
 // Documented in src/app/need.h.
@@ -43,19 +113,11 @@ need_update(Population *population)
             continue;
         }
 
-        const RuleType nation_rule = (RuleType)population->nation_rule[actor->nation_type[actor_row]];
-        
-        // Only economic agents work under Trade. The others rest, and recover as such.
-        const RuleType rule =
-            nation_rule == RULE_TRADE && actor->specialization[actor_row] != SPECIALIZATION_ECONOMIC
-            ? RULE_REST
-            : nation_rule;
-
         const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
-        f32 energy_change = RULE_TABLE[rule].energy_per_step;
+        f32 energy_change = ACTIVITY_TABLE[actor->activity[actor_row]].energy_per_step;
 
-        need->food[row] = need_clamp(need->food[row] - 1.0f / (f32)NEED_FOOD_EMPTY_STEPS);
-        need->water[row] = need_clamp(need->water[row] - 1.0f / (f32)NEED_WATER_EMPTY_STEPS);
+        need->food[row] = f32_clamp(need->food[row] - 1.0f / (f32)NEED_FOOD_EMPTY_STEPS, 0.0f, 1.0f);
+        need->water[row] = f32_clamp(need->water[row] - 1.0f / (f32)NEED_WATER_EMPTY_STEPS, 0.0f, 1.0f);
 
         if (energy_change > 0.0f)
         {
@@ -70,7 +132,7 @@ need_update(Population *population)
             }
         }
 
-        need->energy[row] = need_clamp(need->energy[row] + energy_change);
+        need->energy[row] = f32_clamp(need->energy[row] + energy_change, 0.0f, 1.0f);
 
         actor->strength[actor_row] =
             need_get_strength(need->food[row], need->water[row], need->energy[row]);
@@ -152,13 +214,13 @@ need_update_consume(World *world,
     if (need->food[need_row] < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0)
     {
         --population->nation_rations[nation];
-        need->food[need_row] = need_clamp(need->food[need_row] + NEED_RATION_FOOD);
+        need->food[need_row] = f32_clamp(need->food[need_row] + NEED_RATION_FOOD, 0.0f, 1.0f);
     }
 
     if (need->water[need_row] < NEED_CONSUME_BELOW && population->nation_water[nation] > 0)
     {
         --population->nation_water[nation];
-        need->water[need_row] = need_clamp(need->water[need_row] + NEED_WATER_DRINK);
+        need->water[need_row] = f32_clamp(need->water[need_row] + NEED_WATER_DRINK, 0.0f, 1.0f);
     }
 
     return TASK_STATUS_DONE;

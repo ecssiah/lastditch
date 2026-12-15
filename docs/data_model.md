@@ -44,10 +44,9 @@ explicit.
   enumerations and flags; key types such as `BlockType` use a compile-time capacity check).
 * Vector attributes are stored as **one column per component**, indexed by
   `Axis`: `actor->position[AXIS_Z][row]`. Systems that work one axis at a
-  time (physics, area splitting) then index the axis directly. The one
-  exception is `ActorTable.orientation`, a quaternion that is always read
-  and written whole and is therefore stored as a single column of
-  `Quaternion` values.
+  time (physics, area splitting) then index the axis directly. An actor is
+  turned by its heading alone, `movement_yaw`; nothing in the simulation or the
+  renderer needs more of its orientation.
 * Tables whose row layout is dictated by the GPU (vertex tables) have a
   single column of a `Record` struct in exactly the layout that is uploaded.
 * Items are a fat struct: `Item` holds every stat any item has, a stat that means
@@ -63,7 +62,7 @@ Each database takes one block of memory from the system when it starts, a
 renderer takes `RENDER_MEMORY_BYTES` for its staging tables in `render_init`. Every
 table is set up from its database's block by its `*_init` function, with room for
 every row it will ever hold: the capacities are the `Constants: memory` of
-`src/app/data/constants.h`, set well above what a long game needs. No column grows
+`src/app/constants.h`, set well above what a long game needs. No column grows
 after that and none is freed on its own; the whole block goes back at once when the
 database is released.
 
@@ -79,6 +78,16 @@ frame refills is made at its largest, and a sector's or a design's mesh is refil
 in place, its buffer made again only when the mesh outgrows it. The test
 `test_simulation_memory` plays minutes of every system at work and checks that the
 system's heap holds no more blocks at the end than at the start.
+
+Because every table is set up in the same order and at the same capacity, a database's
+arena is laid out the same way every time: only where it lies in memory differs. That is
+what saved games rest on. `snapshot_write` (`src/core/snapshot.h`) writes a database's
+struct as it is and its arena as far as it is used, long runs of one byte as counts.
+`snapshot_read` reads one into a database freshly set up with `world_init_tables` or
+`population_init_tables`: a word of the struct holding a pointer into the fresh arena, at
+the offset the saved word held into the saved one, keeps the fresh pointer; everything
+else comes from the file, and the arena keeps its own record. So every pointer a database
+holds must point into its own arena; a pointer to anything else would come back stale.
 
 ### Keys
 
@@ -99,6 +108,37 @@ Because clustered tables are scanned in key order, every pass that walks a
 table does so in the same order on every run and every platform. World
 generation depends on this: the random numbers it draws per area, and the
 keys it issues, follow the order of the scan.
+
+### Searches look near, never everywhere
+
+Nothing that runs in the simulation finds what is near a place by reading a whole table.
+Space is partitioned, and a search looks only at the part around the place. The
+ladders are chained by column of cells (`LadderTable.column_first`, `column_next`), so
+`ladder_table_find_at` and `ladder_table_find_touching` look only at the columns under a
+point or a box, and adding a span only at its own column. The actors are sorted by
+floor and by square of `ACTOR_GRID_SQUARE_CELLS` cells into `Population.actor_grid`
+(`ActorGridIndex`), which `actor_grid_build` rebuilds as the task and combat systems
+begin, in time proportional to the actors. `actor_grid_find` lists the actors of the
+squares a rectangle of a floor touches, for the caller to look at closely: an enemy in
+firing range, the actors about a projectile's flight, a body within sight, an actor next
+to a block about to be set, and the agent under the player's crosshair. Where several are
+as near, each search picks by actor row, so what it finds does not hang on the order of
+the squares. The area that holds a cell is found the same way: `AreaFloorIndex` lists, for each square
+of `AREA_SQUARE_CELLS` cells of each floor, the areas that reach into it, so
+`world_find_area`, which the route search and every line of sight sample cell after cell,
+looks at the few areas of one square rather than every area of the floor, and
+`area_floor_index_find_overlapping` lists the areas a rectangle overlaps, as carving a new
+building's area out of the open floor does. The links of an area come from
+`AreaLinkIndex`, so a ladder coming up in a column is found among the links of the one
+area that holds its top. The tribes' projects are sorted into
+`Population.structure_grid` (`StructureGridIndex`) by floor and by the square of
+`STRUCTURE_GRID_SQUARE_CELLS` cells of their lower corner as each is started, and
+`structure_grid_find` reaches `STRUCTURE_GRID_REACH`, the longest a project can be, back
+from a rectangle, so planning finds the projects it would run into, keeps the gap
+between buildings, and finds the rooms in an agent's sight and the room a hallway would
+reach, without reading every project. A search through any of them returns rows in
+ascending order, and its caller picks among equals by row as a scan of the whole table
+did. Routes search the area graph, each leg only around its own areas.
 
 ### Indexes are derived and versioned
 
@@ -129,9 +169,11 @@ program:
   struct, one initialiser per row, because that is the readable way to write
   and review rows with many attributes.
 
-The block, face and nation tables are defined in `data/*.def` (see
-[build.md](build.md)); the others are written by hand in
-`src/app/data/*.c`.
+The block, face and nation tables, and each nation's personal names with the gender of
+each (`NATION_PERSONAL_NAME`, `NATION_PERSONAL_NAME_GENDER`, from
+`data/names_<nation>.def`), are defined in `data/*.def` (see
+[build.md](build.md)); the others are written by hand in the `src/app` module
+that uses them, beside the code that reads them.
 
 Reference tables replace branching code. What a direction's normal is, what
 gets built for an area type, which systems run on which step and which key
@@ -171,7 +213,7 @@ table: each row names a system, how often it runs and with which phase.
 | `AreaFloorIndex` | Index | `floor_number` | area rows grouped by floor | "Which areas lie on floor F?" |
 | `AreaLinkIndex` | Index | area row | link rows grouped by area | "Which links touch area A?" — the many-to-many relation between areas and links. |
 | `AreaChangeSet` | Table (staging) | `area_id` | staged inserts, staged deletes | Used by the layout passes. |
-| `LadderTable` | Table | row | `x`, `y`, `z_min`, `z_max`, `direction` [FK → direction] | The ladders of the vertical links. Models, not part of `CellTable`. |
+| `LadderTable` | Table | row | `x`, `y`, `z_min`, `z_max`, `direction` [FK → direction], `column_first` [derived], `column_next` [derived] | The ladders of the vertical links. Models, not part of `CellTable`. |
 | `BreachTable` | Table | row, `BREACHES_PER_FLOOR` to a floor from the bottom | `floor_number`, `direction` [FK → direction], `x`, `y` | The gaps broken through the outer walls of every tower floor, each in its own side, and the cell just inside each where a hoverbike puts a raider in. Fixed capacity, filled once by `world_init` from `BREACH_SEED`. |
 | `ItemTable` | Table | `item_id` (surrogate, clustered) | `item`, `position[x,y,z]` | Items lying anywhere on a floor. They are not blocks: they are off the cell grid, a cell can hold several, and agents walk through them. Empty at present. |
 
@@ -186,30 +228,44 @@ table: each row names a system, how often it runs and with which phase.
 
 | Table | Kind | Key | Columns | Notes |
 | --- | --- | --- | --- | --- |
-| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `orientation`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `collision_enabled`, `collider_radius[x,y,z]`, `is_grounded` [derived], `is_kinematic`, `held_block` [FK → block types], `technical_ability`, `specialization`, `strength` [derived], `climb_direction`, `condition`, `level`, `home_floor`, `target_id` [FK → actor], `fire_cooldown`, `stays_put` | Everything that moves: judges, the tribes' agents and the raiders, whose `nation_type` is `NATION_TYPE_NONE`. An actor holds at most one block, drawn in front of it. The dead keep their rows: a body lies where it fell, with everything it had until someone loots it. |
-| `TaskTable` | Table | `actor_id` [FK → actor] | `task_count`; per task: `type`, `phase`, `x`, `y`, `floor_number`, `counter` | The ordered tasks of each actor that steers itself. Membership replaces a type test: judges have no row, so the task system never sees them. |
+| `ActorGridIndex` | Index | square of a floor | `first_row`, `next_row`, `square` | The actors of each square of each floor, rebuilt by `actor_grid_build`; see "Searches look near". |
+| `StructureGridIndex` | Index | square of a floor | `first_row`, `next_row` | The projects of each square of each floor, by the square of each one's lower corner, added by `structure_grid_add` as a project starts; see "Searches look near". |
+| `ActorTable` | Table | `actor_id` (surrogate, clustered, append-only) | `actor_type`, `nation_type` [FK → nation], `move_speed`, `turn_speed`, `position[x,y,z]`, `position_target[x,y,z]`, `rotation_target[x,y,z]`, `movement_yaw`, `velocity[x,y,z]`, `previous_position[x,y,z]` [derived], `previous_yaw` [derived], `collision_enabled`, `collider_radius[x,y,z]`, `motion`, `is_grounded` [derived], `is_kinematic`, `held_block` [FK → block types], `technical_ability`, `specialization`, `gender`, `birth_seconds`, `last_birth_seconds`, `death_seconds`, `mother_id` [FK → actor], `father_id` [FK → actor], `is_child`, `name` [FK → `NATION_PERSONAL_NAME` of its nation], `activity`, `strength` [derived], `climb_direction`, `condition`, `level`, `home_floor`, `target_id` [FK → actor], `fire_cooldown`, `struck_step`, `stays_put` | Everything that moves: judges, the tribes' agents, their traders and the raiders, whose `nation_type` is `NATION_TYPE_NONE`. An actor holds at most one block, drawn in front of it. Every actor has a `GenderType`, drawn by `population_assign_gender` to keep each nation about half men and half women; with `is_child` it picks the actor's body, `ACTOR_BODY_OF(gender, is_child)` (man, woman, boy or girl: `actor_<body>.obj`), and texture layer (`look * ACTOR_BODY_COUNT + body`). Everyone of a nation has a name of its gender from its nation's list, drawn by `population_name_actor` from a stream of its own seeded with `NAME_SEED` and its key, so naming shifts no other draw; raiders have `ACTOR_NAME_NONE`. The dead keep their rows for `LIFE_BODY_DECAY_SECONDS` after `death_seconds`: a body lies where it fell, with everything it had until someone loots it, and then `life_update` removes it. |
+| `TaskTable` | Table | `actor_id` [FK → actor] | `task_count`; per task: `type`, `phase`, `x`, `y`, `floor_number`, `counter` | The ordered tasks of each actor that steers itself. Membership replaces a type test: judges and traders have no row, so the task system never sees them. |
 | `InventoryTable` | Table | `actor_id` [FK → actor] | `item_count`; `INVENTORY_CAPACITY` entries of `item` per row | What each actor carries, in the order it was picked up. Items alike in everything else stack in one entry, with a `quantity`. Every actor has a row, the judges too. |
 | `EquipmentTable` | Table | `actor_id` [FK → actor] | `EQUIPMENT_SLOT_COUNT` entries of `is_worn` and `item` per row | What each actor wears, by slot. Every actor has a row, the judges too. |
 | `MessageTable` | Table | row number, oldest first | `text`, `age` | What the game has told the player lately. Fixed capacity, and never allocates. |
 | `NeedTable` | Table | `actor_id` [FK → actor] | `food`, `water`, `energy` | How fed, watered and rested each agent is. Judges have no row and never weaken. |
 | `StructureTable` | Table | `structure_id` (surrogate, clustered, append-only) | `nation_type` [FK → nation], `first_slice`, `slice_count`, `is_complete`, `top_min_x`, `top_min_y`, `top_max_x`, `top_max_y`, `has_upper_room`, `upper_min_x`, `upper_min_y`, `upper_max_x`, `upper_max_y` | The buildings each nation has planned, one to a plot. |
 | `StructureSliceTable` | Table | row number, grouped by building | `structure` [FK → structure], `kind`, `x`, `y`, `z_min`, `height`, `stand_floor`, `stage`, `base_block` [FK → block types], `block_type` [FK → block types], `insignia_z`, `insignia_block` [FK → block types], `ladder_direction` [FK → direction], `is_post`, `window_part`, `is_built` | The vertical slices of each building, the unit of building work: an agent takes the parts for a whole slice (its `height`) and builds it from the bottom up. Walls, then a ladder, then the floor above, block by block. A column of wall with a window in it is two slices, the sill below the window and the head above it; a window covered by a project built against its wall is filled in by a slice of that project. A slice showing the insignia takes its block when that cell is set, so it keeps that generation. |
-| `ShipTable` | Table | row number, the nation served | `phase`, `steps_left`, `ration_stock`, `water_stock`, `next_ticket`, `yaw`, `position[x,y,z]`, `trader_position[x,y,z]` | The trading ship of each nation and its trader. |
+| `ShipTable` | Table | row number, the nation served | `phase`, `steps_left`, `ration_stock`, `water_stock`, `next_ticket`, `yaw`, `position[x,y,z]`, `previous_position[x,y,z]` [derived], `trader_id` [FK → actor] | The trading ship of each nation, and the actor who is its trader. |
 | `ProjectileTable` | Table | slot, free while `is_active` is zero | `is_active`, `shooter_id` [FK → actor], `damage`, `steps_left`, `position[x,y,z]`, `velocity[x,y,z]` | The projectiles in flight. A fixed pool of `PROJECTILE_CAPACITY`: firing takes a free slot and never allocates. |
-| `HoverbikeTable` | Table | slot, free while `is_active` is zero | `is_active`, `phase`, `steps_left`, `breach` [FK → breach], `passenger_id` [FK → actor], `has_rider`, `street_side`, `yaw`, `position[x,y,z]` | The hoverbikes the raiders ride to and from the breaches, one trip each: a new raider rides one in, or one comes empty for a raider leaving. A fixed pool of `HOVERBIKE_CAPACITY`. |
+| `HoverbikeTable` | Table | slot, free while `is_active` is zero | `is_active`, `phase`, `steps_left`, `breach` [FK → breach], `passenger_id` [FK → actor], `has_rider`, `yaw`, `position[x,y,z]`, `rider_position[x,y,z]`, `previous_position[x,y,z]`, `previous_yaw`, `previous_rider_position[x,y,z]` [derived] | The hoverbikes the raiders ride to and from the breaches, one trip each: a new raider rides one in, or one comes empty for a raider leaving. `rider_position` is where its rider is drawn, in the cabin or walking between it and the breach. A fixed pool of `HOVERBIKE_CAPACITY`. |
 | `PathTable` | Table | `actor_id` [FK → actor] | status, stage, goal, corridor of links, waypoints, floor change and progress state | One route per actor that steers itself. The waypoints are consolidated from the corridor; they are what the actor walks and what the overlay draws. |
 
-`Population.nation_rule` holds the rule each nation is under, keyed by nation
-type. A judge rules only its own nation. `nation_scavenge_floor` is the parameter of
-the Scavenge rule, `nation_rations` and `nation_water` are what is in the nation's
+The per-nation columns of `Population` are keyed by nation type. `nation_scavenge_floor`
+is the lowest floor a nation's agents scavenge down to, `nation_structure_limit` the most
+projects they put up, `nation_focus` its judge's `FocusType`, `nation_stability` and
+`nation_devotion` how settled and how devout it is, `nation_rations` and `nation_water` are what is in the nation's
 storage block, and `nation_components` is its unspent credit with its trader.
-`nation_pile_value` is a derived count of the components it has in blocks,
-`nation_judge_is_ai` says whether its judge decides for itself, and `judge_rule_steps`
-and `judge_shift_wealth` are that judge's memory. See "Ruling" in section 3.
+`nation_pile_value` and `nation_held_value` are derived counts of the components it has
+in its piles and in its agents' hands, and `nation_agent_count` of its living agents.
+`nation_judge_is_ai` says whether its judge decides for itself. `nation_plating` is the
+metal plating it has recovered and not yet used, `nation_station_parts` the server blocks
+worked into its plating station while it is raised, and `nation_insignia_block` and
+`nation_corner_post_block` the generations of its insignia and corner post that it sets
+into what it builds now. See "Survival" and "Ruling" in section 3.
+
+`Population.dialog` is what an actor last said to the player's judge, while the
+conversation lasts. `Population.raiders_are_placed` is set once the tower's floors have
+had their first raiders, and `Population.raiders_are_enabled`, set by `population_init`,
+lets raiders come at all; a test about something else, or a headless run given
+`--no-raiders`, clears it before the first step.
 
 `Population.judge_id` and `Control.actor_id` are foreign keys into
-`ActorTable`; `Control.actor_id == TABLE_KEY_NONE` means the camera flies
-freely.
+`ActorTable`; `Population.judge_id == TABLE_KEY_NONE` means no game is under way
+yet, and `Control.actor_id == TABLE_KEY_NONE` means the camera flies freely or
+shows the view from above the tower.
 
 ### Cultures (`Culture`, `src/app/culture.h`)
 
@@ -228,20 +284,19 @@ freely.
 | `BLOCK_TYPE_NAME` | `BlockTypeId` | name | defined in `data/block_types.def` |
 | `BLOCK_FACE_TYPE` | (`BlockTypeId`, `Direction`) | face type shown on each side | defined in `data/block_types.def` |
 | `NATION_TYPE_NAME`, `NATION_TEXTURE_NAME`, `NATION_DIRECTION` | `NationTypeId` | name, actor texture, side of the tower: the source of every position in the nation's territory | defined in `data/nation_types.def` |
-| `ITEM_TYPE_NAME`, `ITEM_DISPLAY_NAME`, `ITEM_DESCRIPTION`, `ITEM_CATEGORY`, `ITEM_EQUIPMENT_SLOT` | `ItemType` | base name of its model, name and short description of a new item, what it is for and the slot it is worn in | `src/app/data/item.c` |
-| `ITEM_TEXTURE_NAME` | item texture layer | base name of the layer's image | `src/app/data/item.c` |
-| `EQUIPMENT_SLOT_HEIGHT` | `EquipmentSlot` | height of what the slot holds, above the wearer's center | `src/app/data/item.c` |
-| `SPECIALIZATION_NAME` | `SpecializationType` | name of each specialization | `src/app/data/actor.c` |
-| `NATION_SPAWN_ORDER` | row | the order in which nations' agents spawn | `src/app/data/nation.c` |
-| `DIRECTION_NORMAL`, `DIRECTION_OPPOSITE`, `DIRECTION_STRIDE`, `DIRECTION_NAME` | `Direction` | cell offset, opposite direction, cell index stride, name | `src/app/data/direction.c` |
-| `SECTION_TABLE` | `SectionType` | origin, size and area type of the 25 sections of a tower floor | `src/app/data/blueprint.c` |
-| `ELEVATOR_ACCESS_TABLE` | row | column and side of each of the elevator's four access points | `src/app/data/blueprint.c` |
-| `AREA_STRUCTURE_TABLE` | (`area_type`, position) | block-writing operations that build an area of each type | `src/app/data/blueprint.c` |
-| `TERRITORY_TABLE` | `nation_type` | blocks of each nation's temple and totems | `src/app/data/blueprint.c` |
-| `PLATFORM_STAMP_TABLE` | row | blocks of a platform, including its starting stock, in the nation's frame | `src/app/data/blueprint.c` |
-| `TEST_BLOCK_TABLE` | coordinate | the sample blocks on the roof | `src/app/data/blueprint.c` |
-| `CONTENT_BLOCK_TABLE` | (`content_level`, `block_type`) | block types of room content per level | `src/app/data/blueprint.c` |
-| `STATION_TABLE` | `StationType` | each station's name and block: the storage block and the plating station | `src/app/data/station.c` |
+| `ITEM_TYPE_NAME`, `ITEM_DISPLAY_NAME`, `ITEM_DESCRIPTION`, `ITEM_CATEGORY`, `ITEM_EQUIPMENT_SLOT` | `ItemType` | base name of its model, name and short description of a new item, what it is for and the slot it is worn in | `src/app/item.c` |
+| `ITEM_TEXTURE_NAME` | item texture layer | base name of the layer's image | `src/app/item.c` |
+| `EQUIPMENT_SLOT_HEIGHT` | `EquipmentSlot` | height of what the slot holds, above the wearer's center | `src/app/item.c` |
+| `SPECIALIZATION_NAME` | `SpecializationType` | name of each specialization | `src/app/actor.c` |
+| `NATION_SPAWN_ORDER` | row | the order in which nations' agents spawn | `src/app/nation.c` |
+| `DIRECTION_NORMAL`, `DIRECTION_OPPOSITE`, `DIRECTION_STRIDE`, `DIRECTION_NAME` | `Direction` | cell offset, opposite direction, cell index stride, name | `src/app/direction.c` |
+| `SECTION_TABLE` | `SectionType` | origin, size and area type of the 25 sections of a tower floor | `src/app/blueprint.c` |
+| `ELEVATOR_ACCESS_TABLE` | row | column and side of each of the elevator's four access points | `src/app/blueprint.c` |
+| `AREA_STRUCTURE_TABLE` | (`area_type`, position) | block-writing operations that build an area of each type | `src/app/blueprint.c` |
+| `TERRITORY_TABLE` | `nation_type` | blocks of each nation's temple and totems | `src/app/blueprint.c` |
+| `PLATFORM_STAMP_TABLE` | row | blocks of a platform, including its starting stock, in the nation's frame | `src/app/blueprint.c` |
+| `CONTENT_BLOCK_TABLE` | (`content_level`, `block_type`) | block types of room content per level | `src/app/blueprint.c` |
+| `STATION_TABLE` | `StationType` | each station's name and block: the storage block and the plating station | `src/app/block.c` |
 | `WORK_TABLE` | row | the simulation schedule: frequency, phase, system | `src/app/action.c` |
 | `PLATFORM_KEY_BINDING_TABLE`, `PLATFORM_MOUSE_BINDING_TABLE` | scancode / mouse button | which physical input drives which `ButtonType` | `src/platform/platform.c` |
 | `RENDER_PIPELINE_TABLE` | `RenderPipelineType` | shader, primitive type, vertex size, depth/cull/blend, sampler use | `src/app/render.c` |
@@ -249,20 +304,31 @@ freely.
 | `VOXEL_VERTEX_TABLE`, `VOXEL_VERTEX_INDEX_TABLE` | `Direction` / vertex | cube face corners and triangulation | `src/app/mesh.c` |
 | `STRUCTURE_SHAPE_BOUNDARY_COUNT` | `StructureShape` | how a shape selects cells of a region | `src/app/world.c` |
 | `DEBUG_FLOOR_TABLE` | floor | floors shown by the debug overlay | `src/app/debug.c` |
+| `DEBUG_OPTION_TABLE` | `DebugOption` | name the command line knows each debug option by, and whether it is on at the start | `src/app/debug.c` |
 | `MENU_PAGE_TABLE` | `MenuPageType` | name, tab text and button of each page of the primary menu | `src/app/menu.c` |
 | `MENU_BUTTON_TABLE` | row | page, column, slot, text and action of each menu button | `src/app/menu.c` |
-| `RULE_TABLE` | `RuleType` | name of each rule, the tasks an agent with none takes up under it, and what it does to rest | `src/app/rule.c` |
-| `SERVER_BLOCK_TABLE` | block type | gathering cost and components of each server block | `src/app/data/block_reference.c` |
-| `SHIP_PHASE_STEPS`, `SHIP_PHASE_NAME` | `ShipPhase` | how long each phase of a ship's round lasts and what it is called | `src/app/data/ship.c` |
+| `ACTIVITY_TABLE` | `ActivityType` | name of each activity an agent sets itself to, and what it does to rest | `src/app/survival.c` |
+| `FOCUS_TABLE` | `FocusType` | name of each focus, the levers it sets for a nation's agents, what it does to stability and devotion, and the split of callings a judge aims for under it | `src/app/rule.c` |
+| `SERVER_BLOCK_TABLE` | block type | gathering cost and components of each server block | `src/app/block.c` |
+| `SHIP_PHASE_STEPS`, `SHIP_PHASE_NAME` | `ShipPhase` | how long each phase of a ship's round lasts and what it is called | `src/app/trade.c` |
 | `SHIP_WARNING_TABLE` | `steps_before` | what the player is told as its ship draws near | `src/app/trade.c` |
-| `JUDGE_TEMPERAMENT_TABLE` | `NationTypeId` | how each nation's judge rules when the player does not embody it, and the split of agents each nation starts with | `src/app/judge.c` |
-| `TASK_TABLE` | `TaskType` | name of each kind of task, one step of its work, whether it finishes when a new rule is given | `src/app/task.c` |
-| `DESIGN_TARGET_TABLE` | `DesignTarget` | kind, slot, worn item, name and purpose of each design a tribe has, the base name of its templates, the name of its save file and what the player is told when it is adopted | `src/app/data/design.c` |
-| `DESIGN_PALETTE` | row | the colors offered to design with | `src/app/data/design.c` |
-| `DESIGN_FACE_SHADE` | `Direction` | brightness of a voxel's face by the way it looks | `src/app/data/design.c` |
-| `DESIGN_HEAD_BOX` | row | the wearer's head as seen from the head slot | `src/app/data/design.c` |
+| `JUDGE_TEMPERAMENT_TABLE` | `NationTypeId` | the lowest floor and the first focus of each nation's judge | `src/app/judge.c` |
+| `TASK_TABLE` | `TaskType` | name of each kind of task, one step of its work, whether it finishes when the agent is interrupted | `src/app/task.c` |
+| `DESIGN_TARGET_TABLE` | `DesignTarget` | kind, slot, worn item, name and purpose of each design a tribe has, the base name of its templates, the name of its save file and what the player is told when it is adopted | `src/app/design.c` |
+| `DESIGN_PALETTE` | row | the colors offered to design with | `src/app/design.c` |
+| `DESIGN_FACE_SHADE` | `Direction` | brightness of a voxel's face by the way it looks | `src/app/design.c` |
+| `DESIGN_HEAD_BOX` | row | the wearer's head as seen from the head slot | `src/app/design.c` |
 | `EDITOR_BUTTON_TABLE` | row | text, action, place and kinds of design of each editor button | `src/app/editor.c` |
 | `COLOR_*` | name | named colors | `src/core/color.c` |
+
+### Games (`src/app/save.h`, `src/app/title.h`)
+
+| Table | Kind | Key | Columns | Notes |
+| --- | --- | --- | --- | --- |
+| `SaveHeader` | Record | – | `magic`, `version`, `nation` [FK → nation], `action_size`, `culture_size`, `world_size`, `population_size`, `world_used`, `population_used`, `file_size`, `saved_time`, `date` | The start of a saved game. A file whose magic, `SAVE_FORMAT_VERSION`, sizes or length do not match this build is refused before anything is replaced. |
+| `SaveList` | Table | row | `name`, `nation` [FK → nation], `saved_time`, `date` | The saved games in the player's `saves/` directory that this build can load, the latest `SAVE_LIST_CAPACITY` first. Filled by `save_list_scan` each time the list is shown. |
+| `TITLE_ELEMENT_TABLE` | Reference | row | `view`, `kind`, `text`, `action`, `index`, `top`, `height`, `column`, `column_count` | The window at the start of a session: New Game, a symbol for each tribe, the line naming the tribe chosen, Load Game and Exit; and a row for each saved game listed, and Back. |
+| `Title` | State | – | `is_open`, `is_in_game`, `view`, `tribe`, `save_count`, `hover_element`, `pressed_element`, `action`, `action_index` | The window's state. `is_in_game` is set when the System page opens the list over a game. |
 
 ### Presentation tables
 
@@ -270,6 +336,7 @@ freely.
 | --- | --- | --- | --- | --- |
 | `ScreenLabelTable` | Table (rebuilt per frame) | row | text, x, y and alignment of each HUD label | `Screen` |
 | `ScreenPanelTable` | Table (rebuilt per frame) | row | x, y, width, height, color of each solid panel | `Screen` |
+| `ScreenSymbolTable` | Table (rebuilt per frame) | row | x, y, size and nation of each tribe's symbol shown, drawn over the panels with `TextContext.symbol_texture` | `Screen` |
 | `UiVertexTable` | Staging | row | this frame's panel vertices | `UiContext` |
 | `DebugVertexTable` | Table | row (two rows per line) | debug line end points in GPU layout | `Debug` |
 | `SectorQuadTable` | Staging | (local x, y, z, direction) | visible faces of the sector being meshed | `VoxelContext` |
@@ -289,21 +356,50 @@ freely.
 
 ## 3. Systems and the data they touch
 
+The simulation advances in fixed steps, `SIMULATION_STEPS_PER_SECOND` (15) to a second of
+game time, whatever the frame rate, and nothing it does depends on the frame. Every
+duration is written in seconds and turned into whole steps by `STEPS_FROM_SECONDS` or
+`STEPS_FROM_MILLISECONDS`, integer arithmetic only, and every rate per step is a rate
+per second divided by the step rate (gathering work, the route search budget, a
+hoverbike's turn), so the game runs the same in game time at any step rate. An agent
+loses no step between tasks: `task_step_agent` hands a finished task on to the next in
+the same step, up to `TASK_ROUNDS_PER_STEP`. The renderer draws actors, ships,
+hoverbikes, their riders and projectiles between the last two steps, by the share of a
+step since the last one (`Render.blend`), from the `previous_*` columns `work_remember`
+keeps; the camera follows the judge the same way and turns with the pointer every
+frame. That is drawing only: the simulation never reads it, so it stays deterministic.
+
+Not everything runs at the step rate. What moves is carried out every step: motion,
+following routes, turning, projectiles, the hoverbikes, and the work of the task in
+hand. Decisions run on slower clocks. A `WORK_TABLE` row's frequency runs a whole system
+every so many steps: the judges every `JUDGE_DECISION_STEPS`, the raiders' stays every
+`DECISION_STEPS`. A decision each actor makes for itself is staggered instead, so that
+the actors' decisions spread across the steps: `population_is_deciding` gives each actor
+one step in every `DECISION_STEPS`, set by its key, on which a wanderer still on a route
+looks again for somewhere better; a fighter looks for an enemy every
+`COMBAT_SCAN_STEPS`, and a searcher looks around every `SCAVENGE_SCAN_STEPS`, each
+staggered the same way. A slower system counts its timers down by the steps it stands
+for, so durations keep their length in game time.
+
 Simulation systems, in the order `WORK_TABLE` runs them within a step:
 
 | System | Runs | Reads | Writes |
 | --- | --- | --- | --- |
-| `work_judges` (`judge_update`) | every `JUDGE_DECISION_STEPS` | `NeedTable`, `ShipTable`, the nation columns of `Population`, the stash piles | `nation_pile_value`, `judge_rule_steps`, `judge_shift_wealth`; see `rule_set_nation_rule` |
+| `work_remember` | every step | actor `position`, `movement_yaw`; `ShipTable` `position`; `HoverbikeTable` `position`, `yaw`, `rider_position` | the `previous_*` columns of the same, which only the renderer reads |
+| `work_judges` (`judge_update`) | on the first step, then every `JUDGE_DECISION_STEPS` | actor `actor_type`, `nation_type`, `condition`, `held_block`, the stash piles and yards | `nation_pile_value`, `nation_held_value`, `nation_yard_is_full`, `nation_agent_count`, `nation_construction_wait` |
+| `work_life` (`life_update`) | every `LIFE_STEPS` | world clock; actor `birth_seconds`, `last_birth_seconds`, `death_seconds`, `gender`, `is_child`, `condition`; `NeedTable`; `nation_focus`, `FOCUS_TABLE` | children grown, children born, the old taken and decayed bodies removed: `ActorTable` and every table keyed by actor, `life_random`, `MessageTable` |
+| `work_clock` (`clock_advance`) | every step | `World.clock` | `World.clock.step` |
 | `work_messages` (`message_table_update`) | every step | `MessageTable` | `MessageTable` |
 | `work_ships` (`trade_update_ships`) | every step | `ShipTable`, `SHIP_PHASE_STEPS`, `SHIP_WARNING_TABLE` | `ShipTable`, `MessageTable` |
 | `work_raiders` (`raider_update`) | every step | `BreachTable`, `AreaTable`, `CellTable.block_type`, `HoverbikeTable`, actor `actor_type`, `condition`, `home_floor` | `HoverbikeTable`, `Population.raider_arrival_wait`, `Population.hostile_random`; new raiders in `ActorTable`, `TaskTable`, `PathTable`, `InventoryTable`, `EquipmentTable` |
-| `work_needs` (`need_update`) | every step | `NeedTable`, `Population.nation_rule`, `RULE_TABLE`, actor `position`, `specialization` | `NeedTable`, actor `strength` |
-| `work_tasks` (`task_update`) | every step | `TaskTable`, `Population.nation_rule`, `PathTable`, `InventoryTable`, `NeedTable`, `ShipTable`, actor `position`, `held_block`, `technical_ability`, `strength`, `specialization`, the world's areas and cells | `TaskTable`, actor `held_block`, `PathTable`, `Population.random`, blocks through `held_block_pick_up` and `held_block_place`, `InventoryTable`, `NeedTable`, `ShipTable` and the nation stores through the trade and need tasks |
+| `work_raider_stays` (`raider_update_stays`) | every `DECISION_STEPS` | actor `actor_type`, `condition`, `stays_put`, `home_floor`, `target_id` | actor `stay_steps` |
+| `work_needs` (`need_update`) | every step | `NeedTable`, `ACTIVITY_TABLE`, actor `activity`, `position` | `NeedTable`, actor `strength` |
+| `work_tasks` (`task_update`) | every step, after building `Population.actor_grid` | `TaskTable`, the nation columns of `Population`, `PathTable`, `InventoryTable`, `NeedTable`, `ShipTable`, actor `position`, `held_block`, `technical_ability`, `strength`, `specialization`, the world's areas and cells | `TaskTable`, actor `held_block`, `PathTable`, `Population.random`, blocks through `held_block_pick_up` and `held_block_place`, `InventoryTable`, `NeedTable`, `ShipTable` and the nation stores through the trade and need tasks |
 | `work_navigate` (`navigation_update`) | every step | world areas, links, cells; actor `position`; `PathTable` | `PathTable`, `NavigationSearch` |
 | `work_follow` (`navigation_follow`) | every step | world areas, links, cells; actor `position`, `move_speed`, `strength`, `is_grounded`; `PathTable` | `PathTable`; actor `velocity`, `rotation_target[z]`, `is_kinematic`, and `position` during a floor change |
-| `work_orient` | every step | actor `turn_speed`, `rotation_target`, `movement_yaw`, `orientation` | actor `movement_yaw`, `orientation` |
-| `work_move` (`physics_update_actor`) | every step | `CellTable.block_type`, `LadderTable`; actor `velocity`, `position`, `collider_radius`, `collision_enabled`, `climb_direction` | actor `velocity`, `position`, `is_grounded` |
-| `work_combat` (`combat_update`) | every step | `CellTable.block_type`, `EquipmentTable`, actor `position`, `movement_yaw`, `collider_radius`, `condition`, `target_id`, `fire_cooldown` | `ProjectileTable`, `EquipmentTable` (shield charge), actor `target_id`, `fire_cooldown`, `rotation_target`, `condition` and, for the killed, `TaskTable` and `PathTable`; `Population.hostile_random` |
+| `work_orient` | every step, but for an actor already facing its target | actor `turn_speed`, `rotation_target`, `movement_yaw` | actor `movement_yaw` |
+| `work_move` (`physics_update_actor`) | every step | `CellTable.block_type`, `LadderTable`; actor `velocity`, `position`, `collider_radius`, `motion`, `collision_enabled`, `climb_direction` | actor `velocity`, `position`, `is_grounded` |
+| `work_combat` (`combat_update`) | every step, after building `Population.actor_grid` | `CellTable.block_type`, `EquipmentTable`, actor `position`, `movement_yaw`, `collider_radius`, `condition`, `target_id`, `fire_cooldown`, `struck_step`; world clock | `ProjectileTable`, `EquipmentTable` (shield charge, lost and recharged), actor `target_id`, `fire_cooldown`, `struck_step`, `rotation_target`, `condition`, `death_seconds` and, for the killed, `TaskTable` and `PathTable`; `Population.hostile_random` |
 
 Per-frame systems, in the order `app_update` runs them:
 
@@ -312,7 +408,7 @@ Per-frame systems, in the order `app_update` runs them:
 | `platform_begin_frame` | SDL events and clock; the binding tables | `Platform` |
 | `action_update` | `WORK_TABLE` | `Action.tick_count`, plus the due systems above |
 | `menu_update` | `Platform` buttons; `MENU_PAGE_TABLE` | `Menu` |
-| `app_update`, carrying out `Menu.action` | `Menu.action` | what the rule functions write: `nation_rule`, `nation_scavenge_floor`, actor `specialization`, `TaskTable` |
+| `app_update`, carrying out `Menu.action` | `Menu.action` | what the rule functions write: actor `specialization`, `TaskTable` |
 | `debug_update_visibility` | `Platform` buttons | `Debug.is_visible` |
 | `control_update` | `Platform` buttons and pointer; the possessed actor's row | `Control`; the possessed actor's `velocity`, `rotation_target`, `move_speed` |
 | `render_update` | `Control` camera; actor `nation_type`, `position`, `movement_yaw`, `held_block`, `specialization`; `ItemTable`; `InventoryTable`; `EquipmentTable`; `NeedTable`; `ShipTable`; `MessageTable`; the nation columns of `Population`; `PathTable`; `World.sector_dirty`; GPU tables | `ScreenLabelTable`, `ScreenPanelTable`, `DebugVertexTable` route rows, text and panel staging tables, dynamic GPU buffers |
@@ -327,17 +423,16 @@ database; each pass is a function in `src/app/world.c`:
 | 3 | `world_layout_tower_areas` | `SECTION_TABLE` | `AreaTable` (via `AreaChangeSet`), `World.random` |
 | 4 | `world_layout_roof_areas` | – | `AreaTable` |
 | 5 | `world_layout_elevator_areas` | `AreaTable` | `AreaTable` (via `world_place_area`) |
-| 6 | `world_place_test_blocks` | `TEST_BLOCK_TABLE` | `CellTable.block_type` |
-| 7 | `world_layout_territory` × 4, which also places the storage block | `TERRITORY_TABLE`, `NATION_DIRECTION`, `PLATFORM_STAMP_TABLE` | `AreaTable`, `CellTable.block_type` |
-| 8 | `area_floor_index_build` | `AreaTable` | `AreaFloorIndex` |
-| 9 | `world_calculate_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
-| 10 | `world_construct_areas` | `AreaTable` ⋈ `AREA_STRUCTURE_TABLE` on area type | `CellTable.block_type` |
-| 11 | `world_construct_doors` | `LinkTable` ⋈ `AreaTable` | `CellTable.block_type` |
-| 12 | `world_resolve_links` | `AreaTable`, `CellTable.block_type` | `LinkTable` |
-| 13 | `world_calculate_elevator_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
-| 14 | `world_place_content` × 6 | `AreaTable`, `CONTENT_BLOCK_TABLE` | `CellTable.block_type`, `World.random` |
-| 15 | `area_link_index_build` | `AreaTable`, `LinkTable` | `AreaLinkIndex` |
-| 16 | `world_calculate_direction_masks` | `CellTable.block_type`, direction tables | `CellTable.direction_mask` |
+| 6 | `world_layout_territory` × 4, which also places the storage block, and `world_stock_yard` × 4 | `TERRITORY_TABLE`, `NATION_DIRECTION`, `PLATFORM_STAMP_TABLE` | `AreaTable`, `CellTable.block_type` |
+| 7 | `area_floor_index_build` | `AreaTable` | `AreaFloorIndex` |
+| 8 | `world_calculate_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
+| 9 | `world_construct_areas` | `AreaTable` ⋈ `AREA_STRUCTURE_TABLE` on area type | `CellTable.block_type` |
+| 10 | `world_construct_doors` | `LinkTable` ⋈ `AreaTable` | `CellTable.block_type` |
+| 11 | `world_resolve_links` | `AreaTable`, `CellTable.block_type` | `LinkTable` |
+| 12 | `world_calculate_elevator_links` | `AreaTable`, `AreaFloorIndex` | `LinkTable` |
+| 13 | `world_place_content` × each tower floor: rows of server racks in every room, one random draw for each rack's block type | `AreaTable`, `CONTENT_BLOCK_TABLE` | `CellTable.block_type`, `World.random` |
+| 14 | `area_link_index_build` | `AreaTable`, `LinkTable` | `AreaLinkIndex` |
+| 15 | `world_calculate_direction_masks` | `CellTable.block_type`, direction tables | `CellTable.direction_mask` |
 
 After `world_init` returns, areas and links are read-only. Blocks change only
 through `world_edit_block`, which keeps the direction masks correct and flags the
@@ -389,40 +484,64 @@ overlaps the ladder lets go, and a floor must be under it by then or it falls. A
 crosses by the floor change described above, and is held the same way on either side of
 it. Wandering never chooses a ladder's cell as a goal.
 
+`ActorTable.motion` says how physics moves an actor. Every unit the simulation steers
+moves over the cells, `ACTOR_MOTION_GRID`: `physics_move_on_grid` looks only at the column
+of cells under the actor's middle and the ladders it touches. It walks along its
+velocity, which `navigation_follow` aims at the next waypoint of a route already checked
+to keep an agent-sized footprint on walkable cells, and stops short of a column with a
+block at the height of its body, which the stuck check then turns into a new route. It
+lands on the top of the first block below its feet, which is how it stands, falls
+straight down its column when nothing holds it, and is held by a ladder it reaches. One
+standing still on a block is not stepped at all, since a step would leave it exactly
+as it is, and within a step a ladder is looked for again only when the cells its
+collider reaches into change. The
+step is cut into sub-steps of at most half a cell either way, horizontal and vertical
+together, so nothing is passed over. No unit the simulation steers ever runs continuous
+collision. Only the actor the player drives does, `ACTOR_MOTION_PHYSICS`, which
+`control_drive_actor` gives it and `control_toggle_possession` takes back when the player
+lets go. It is a capsule: the points within `collider_radius[x]` of an upright segment,
+its ends that radius short of the top and bottom of its height, so its feet are where a
+unit's are. `physics_move_capsule` moves it in sub-steps of at most `CAPSULE_STEP_LENGTH`
+and `physics_push_capsule` pushes it out of the blocks it reaches into, the deepest first,
+taking away only the share of its velocity that heads into each. Climbing up off the
+center of the opening in a floor, its rounded top meets the edge of the opening and is
+pushed sideways into it. A push at least `CAPSULE_GROUND_NORMAL_Z` upward lands it.
+
 ### Nation positions
 
 `NATION_DIRECTION` is core nation data: Bear north, Lion south, Wolf east, Eagle
 west. A nation's home, temple, platform and storage block are never written down. The
-functions in `src/app/data/nation.h` derive them from one layout, rotated around the
+functions in `src/app/nation.h` derive them from one layout, rotated around the
 world center to face the nation's direction, so they cannot disagree and every nation
 is an exact quarter turn of its neighbor. Its stash spots, trader's line and ship's dock
 are derived the same way.
 
-### Tasks and rules
+### Tasks
 
 Every agent has an ordered list of tasks in `TaskTable`. The first is the one it is
 doing; `task_update` gives it one step of work each simulation step. A finished task
-gives way to the next. A failed one abandons the list. An agent with no tasks asks
-its nation's rule for more, through `RULE_TABLE[rule].plan`.
+gives way to the next. A failed one abandons the list. An agent with no tasks decides
+for itself what to do next, through `survival_plan` (see "Survival").
 
-Giving a new rule calls `task_interrupt` for each of the nation's agents. A kind of
-task with `finishes_when_interrupted` set in `TASK_TABLE` stays on the list, along
-with the tasks before it; everything else is dropped. Only stashing a block and storing
-provisions finish. Whatever stays is finished first, and the new rule's tasks follow when the
-list runs out. Rules never need to know what an agent was doing.
+`task_interrupt` cuts an agent's list short, as when its calling changes while it deals
+with the trader. A kind of task with `finishes_when_interrupted` set in `TASK_TABLE`
+stays on the list, along with the tasks before it; everything else is dropped. Only
+stashing a block, storing provisions, building a slice and fleeing finish. Whatever stays
+is finished first, and the agent decides again when the list runs out.
 
-Every rule starts the same way: an agent holding a block plans to put it away, or to take
-it to the trader if it is an economic agent under Trade, and one carrying provisions takes
-them to the storage block. After that, Rest plans a visit to the storage block if the agent
+Each activity starts the same way: an agent holding a block plans to put it away, or to
+take it to the trader if it is trading, and one carrying provisions takes them to the
+storage block. After that, resting plans a visit to the storage block if the agent
 wants something the store has. Otherwise it plans a walk straight home if the agent is
 away, or a leg of wandering if it is within `NATION_WANDER_RADIUS` of home, and a pause.
 Wandering looks for where to walk just as a search does, with its shots stopping at that
-distance from home. Scavenge plans searching one of the floors from the roof down to
-`nation_scavenge_floor`: the one the agent is on if it can, or else a random one that it
-goes down to first. The search looks for a server block in the agent's view, and is then
+distance from home. Scavenging plans searching one of the floors from the roof down to
+`nation_scavenge_floor`: the one the agent is on if it can, or else the higher of two
+drawn, so that agents keep mostly to the shallow floors, where the raiders are fewest and
+weakest, and it goes down to it first. The search looks for a server block in the agent's view, and is then
 replaced by walking beside the block and gathering it. Gathering adds `technical_ability`,
 scaled by `strength`, per step until it reaches `block_get_gather_work`, then picks up the
-stack's top block. The list is then empty, so the rule's next plan is to put that block
+stack's top block. The list is then empty, so the agent's next plan is to put that block
 away.
 
 A search is driven by what the agent sees ahead of it. Its
@@ -432,8 +551,13 @@ where to walk, `scavenge_wander` shoots a fan of `VIEW_SHOT_COUNT` lines of sigh
 that view. Each shot runs until it meets anything an agent cannot walk on, and the agent
 walks to the far end of a random one of those that got anywhere. If none did, it turns
 to face the other way and shoots again. If there is still nowhere to go, the search
-becomes `TASK_TYPE_IDLE`: the agent stands still until a new rule is given. It keeps no
-memory of where it has been.
+becomes `TASK_TYPE_IDLE` for `SEARCH_IDLE_STEPS`: the agent stands still a while and then
+decides again. It keeps no memory of where it has been. An idle task started with no
+time, for a unit put down to hold its ground, lasts until it is interrupted.
+
+Every yard starts stocked: `world_stock_yard` stacks `YARD_STOCK_PILE_COUNT` piles of
+`YARD_STOCK_PILE_HEIGHT` server blocks, the cheapest and the next by turns, on the
+first stash spots, so a tribe can build from the start.
 
 Putting a block away means walking along the main path to the middle of the yard behind the temple and then choosing a spot,
 looking along `scavenge_get_stash_spot`, backmost row first. The agent joins the
@@ -451,61 +575,167 @@ the share of that charge left. `combat_make_firearm` and `combat_make_shield` ma
 at a level. Everyone in the tribes wears a shield of `COMBAT_TRIBAL_LEVEL`, and each soldier
 is issued a firearm by `population_set_specialization`.
 
-`combat_update` runs after the actors have moved. An armed fighter keeps the enemy in
+`combat_update` runs after the actors have moved. First every living actor's shield that
+has gone `SHIELD_RECHARGE_DELAY_STEPS` since its last hit (`struck_step`, in
+`Population.combat_step`) recharges, from empty to full in `SHIELD_RECHARGE_SECONDS`. An
+armed fighter keeps the enemy in
 `target_id` while it can shoot at it, and otherwise looks for the nearest one in view
 every `COMBAT_SCAN_STEPS`. The raiders are enemies of the tribes' agents, and judges
 are not fought. A tribe's agent with no firearm looks out the same way, and when it sees
-an enemy, or is hit, `combat_flee` replaces its tasks with `TASK_TYPE_FLEE` to the rim of
+an enemy, or is hit, or an armed one is hit to below `COMBAT_RETREAT_SHARE` of its
+shield's charge, `combat_flee` replaces its tasks with `TASK_TYPE_FLEE` to the rim of
 the nearest elevator access on the roof and a pause of `FLEE_REST_STEPS` there. Firing takes a free slot of `ProjectileTable`. Each step a projectile
 flies on, strikes the first enemy of its shooter whose collider it meets, and stops at a
 block or after its range. `combat_strike` takes a hit off the victim's shield; with no
-charge left, `combat_kill` marks it dead, clears its tasks and route, and lets it fall.
-Bodies keep their rows, their tasks are never planned again, and the systems that
-look at actors (needs, building, rendering) skip or lay them down.
+charge left, `combat_kill` marks it dead, notes `death_seconds`, clears its tasks and
+route, and lets it fall: no ladder holds the dead, so one killed climbing falls down it.
+Bodies keep their rows until they decay, their tasks are never planned again, and the
+systems that look at actors (needs, building, rendering) skip or lay them down.
 
 Any living agent, of a tribe or not, takes from a body what `combat_can_loot` says it
 would: a firearm or shield it lacks or one better than its own, which is swapped with
 the old one, and whatever the body carries that it has room for. Hats and crowns stay
-on the dead. An agent with no tasks loots the nearest body in view before it asks its
-rule, or its own plan, for anything else.
+on the dead. An agent with no tasks loots the nearest body in view before it decides on
+anything else.
 
 `raider_update` places every tower floor's `raider_get_floor_quota` raiders on
-the first step, each of the floor's `raider_get_floor_level`: more, and of a higher
-level, the deeper the floor. Each is given a stay, `actor.stay_steps`, and when it runs
+the first step, each of the floor's `raider_get_floor_level`. The `RAIDER_NEAR_FLOOR_COUNT`
+near floors below the roof hold `RAIDER_FLOOR_QUOTA_BASE` each, of `RAIDER_LEVEL_BASE`,
+well below `COMBAT_TRIBAL_LEVEL`; the first floor below them holds raiders of the tribes'
+own level, and each further down `RAIDER_LEVELS_PER_DEEP_FLOOR` levels more and one more
+raider every `RAIDER_FLOORS_PER_QUOTA` floors. Each is given a stay, `actor.stay_steps`, and when it runs
 out the raider walks to a breach with `TASK_TYPE_DEPART` and sends for a hoverbike,
 which removes it with `population_remove_actor`: its rows leave every table keyed by
 actor_id, so turnover never fills them. `raider_count_on_floor` counts only those
 staying, so a floor short of its number, by deaths or by one deciding to leave, gets
 up to `RAIDER_ARRIVALS_PER_WAVE` new raiders in the wave of hoverbikes sent every
 `RAIDER_ARRIVAL_STEPS`; a floor over its number sends its surplus away. Each
-hoverbike flies a route laid out by `raider_get_route`: in from `HOVERBIKE_STREET_DISTANCE`
-down the street in front of its breach, `HOVERBIKE_FLIGHT_RISE` above the floor,
-round a turn of `HOVERBIKE_TURN_RADIUS` and in to hang `HOVERBIKE_STANDOFF` off the
-wall. Its rider gets out into the tower or the one leaving gets in, and it backs out
-and flies off down the street, either way, `street_side` being drawn again from
-`hostile_random`. Its `yaw` turns towards the way it flies, or towards the tower while
-it hangs and backs out, by at most `HOVERBIKE_TURN_DEGREES` a step. It is an enclosed
-craft, so the renderer draws no rider. A raider answers to no rule: `raider_plan`
-goes after its enemy with `TASK_TYPE_ENGAGE`, or loots, or wanders its `home_floor`
+hoverbike flies a route laid out by `raider_get_route`, and never turns: its `yaw`
+faces down the street in front of its breach, with the hatch in its left side towards
+the tower, all the way. It comes in from `HOVERBIKE_STREET_DISTANCE` up the street,
+`HOVERBIKE_FLIGHT_RISE` above the floor, down the middle of the street to
+`HOVERBIKE_APPROACH_LENGTH` short of the breach, and from there drifts in on a straight
+diagonal to hang `HOVERBIKE_STANDOFF` out from the cell inside the breach, slowing
+all the way in, with its deck,
+`HOVERBIKE_DECK_HEIGHT` above its bottom, level with the floor. Like the trader in a
+ship's hold, its rider is not an actor while aboard: `raider_place_rider` sets
+`rider_position`, standing `HOVERBIKE_CABIN_OFFSET` ahead of its center, and while
+it hangs walks it between the cabin and the cell inside the breach, after or before
+standing in the cabin for `HOVERBIKE_HOLD_SHARE` of the hang. A raider leaving is
+removed with `population_remove_actor` as the hoverbike turns in, if it waits at the
+breach, and walks aboard; a new one walks out and is put in the tower with
+`raider_spawn` at the end of the hang, or stays aboard if there is no room for
+another actor. Then it leaves the same way, going on: out on a diagonal ahead and on
+down the street, picking up speed. The renderer draws its rider with the raiders' model
+and look, facing the nose, or the cabin as it walks in. A raider makes its own plans:
+`raider_plan` goes after its enemy with `TASK_TYPE_ENGAGE`, or loots, or wanders its `home_floor`
 and pauses. It never leaves that floor. The raiders' arrivals and every shot draw
 from `Population.hostile_random`, apart from the tribes' own stream.
 
+### Survival
+
+Nobody tells an agent what to do. Whenever its list runs out, `survival_plan` has it choose
+an `ActivityType` for itself with `survival_choose_activity`, stores it in
+`ActorTable.activity`, and plans the next step of it. The choice looks only at the agent's
+own needs and at what its tribe has, by the levers of its judge's focus
+(`FOCUS_TABLE[nation_focus]`), in this order:
+
+- **Rest** when its rest is below the focus's `rest_below`, or below its `rest_until` while
+  it is already resting (fully, in unrest), or when it wants food or water the store has.
+- **Trade**, for an economic agent only, when the store holds less than the focus's
+  `stock_per_agent` rations or water per agent, the ship has something to sell, the tribe
+  can pay for the cheapest thing and the trader opens within `SURVIVAL_TRADE_LEAD_STEPS`.
+  Agents carry blocks to the trader on the platform, from the two stacks that stand there
+  at the start and then from the piles. The trader credits their components to
+  `nation_components` and sells provisions at `TRADE_PRICE_RATION` and `TRADE_PRICE_WATER`,
+  and agents carry what they buy to the storage block.
+- **Scavenge** while the tribe has less than the focus's `reserve_per_agent` components per
+  agent, in credit, in its piles and in its agents' hands, and room in its yard: search the
+  floors from the roof down to `nation_scavenge_floor` for server blocks and pile them in
+  the yard behind the temple.
+- **Worship**, for a religious agent, while the tribe's devotion is below the focus's
+  `devotion_aim`: walk to a spot in the temple and stand in prayer for `WORSHIP_STEPS`.
+- **Build**, unless the tribe is in unrest, while `construction_nation_has_work`: see what
+  the tribe's buildings lack, in vertical slices (`app/construction.h`). A tribe starts no
+  more projects than `nation_structure_limit`, which its focus sets.
+- **Worship**, for anyone, under a focus with `everyone_worships`, while devotion is short.
+- **Rest** otherwise.
+
+The tribe's own figures the choice reads, `nation_pile_value`, `nation_held_value`,
+`nation_yard_is_full` and `nation_agent_count`, are refreshed by `judge_update` on the first
+step and every `JUDGE_DECISION_STEPS` after.
+
+### Life
+
+Every actor has a birth time, `birth_seconds`, in world seconds since the world began; its
+age is the whole calendar years since (`LIFE_YEAR_SECONDS`, an ordinary year). At the start
+`life_init_age` gives agents ages of 20 to 29, judges 40 to 44 and traders 30 to 45, each
+from a stream of the actor's own (`LIFE_SEED`); raiders have no age. `life_update`, the
+`life` system, then runs every `LIFE_STEPS` over the world time since:
+
+- A child of `LIFE_ADULT_AGE` grows up: its collider grows from a child's to an agent's,
+  its feet where they were, and it puts on the personal shield.
+- Old age may take a tribe's agent of `LIFE_OLD_AGE_START` or more: its chance in a year
+  is the square of its share of the way to `LIFE_OLD_AGE_END`, where it is certain. It is
+  removed with `population_remove_actor`, as one buried.
+- A body that has lain `LIFE_BODY_DECAY_SECONDS` (three months) since its `death_seconds`
+  has decayed, and is removed with `population_remove_actor`, with whatever it carried.
+- A tribe's woman of `LIFE_FERTILE_AGE_MIN` to `LIFE_MOTHER_AGE_MAX`, well (her lowest need
+  at `NEED_WEAK_BELOW` or more), whose last child was `LIFE_BIRTH_SPACING_YEARS` or more ago,
+  with a man of `LIFE_FERTILE_AGE_MIN` to `LIFE_FATHER_AGE_MAX` in her tribe, may have a
+  child by one of them, drawn from `life_random`, while the actor table has room. Her
+  chance in a year is her focus's `births_per_woman` over her fertile years: 2.1, about
+  replacement, under Stability; 2.8 under Devotion; 4.0 under Expansion, more than a tribe
+  can feed, and since a hungry woman has none, hunger brakes it.
+- A child is born at its tribe's home with `population_spawn_agent`, its gender the one
+  its tribe has fewer of, named, its `mother_id` and `father_id` set, and made a child by
+  `life_make_child`: small (`LIFE_CHILD_RADIUS`, `LIFE_CHILD_HALF_HEIGHT`), wearing
+  nothing, with no calling. A child always rests.
+
+The player hears of each birth and death in its own tribe, and an agent spoken to gives
+its age. Judges and traders age but are not yet taken.
+
 ### Ruling
 
-A judge chooses among four rules for its nation, with one parameter:
+A judge rules only its own nation, and its rules work on how agents go about their own
+lives, the choices above, and never tell them what to do. The first rule is the focus,
+`nation_focus`, a row of `FOCUS_TABLE`: Expansion, Devotion or Stability. A row holds the
+levers it sets (`rest_below`, `rest_until`, `stock_per_agent`, `reserve_per_agent`,
+`structure_limit`, `devotion_aim`, `everyone_worships`, `births_per_woman`), what it does
+to stability and devotion (`stability_shift`, `devotion_per_minute`), and the split of
+callings, `specialization_count`, a judge ruling by itself aims for. The levers are read
+only where agents decide: `survival_choose_activity` and its helpers for rest, the store,
+building and worship, and `life_update` for births. `rule_set_focus` gives a nation a
+focus, sets `nation_structure_limit` from it, and takes `FOCUS_CHANGE_SHOCK` off its
+stability.
 
-- **Scavenge** sends agents to floors from the roof down to `nation_scavenge_floor`,
-  to recover server blocks and pile them in the yard behind the temple. Raising that floor interrupts
-  agents working below it, through `rule_set_nation_scavenge_floor`.
-- **Trade** has economic agents carry blocks to the trader on the platform, from the two
-  stacks that stand there at the start and then from the piles. The trader credits their
-  components to `nation_components` and sells provisions at `TRADE_PRICE_RATION` and
-  `TRADE_PRICE_WATER`. Agents carry what they buy to the storage block. Other agents rest.
-- **Rest** has agents wander near home, recover, and consume from the storage block when
-  food or water is below `NEED_CONSUME_BELOW`.
+| Lever | Expansion | Devotion | Stability |
+| --- | --- | --- | --- |
+| Rest below / until | 0.20 / 0.60 | 0.30 / 0.80 | 0.35 / 0.90 |
+| Store per agent / reserve per agent | 1 / 24 | 2 / 12 | 3 / 16 |
+| Projects | 8 | 2 | 2 |
+| Devotion aimed for; everyone worships | 0.00; no | 1.00; yes | 0.50; no |
+| Stability shift; devotion per minute | -0.20; -0.005 | -0.10; 0 | +0.25; 0 |
+| Children per woman | 4.0 | 2.8 | 2.1 |
+| Callings: military, religious, economic | 3, 1, 4 | 1, 4, 3 | 2, 2, 4 |
 
-- **Develop** has every agent see to what its nation's buildings lack, in vertical slices:
-  see `app/construction.h`.
+Each focus trades one thing for another, and every one must leave a tribe able to keep
+itself going; `test_ruling_tribes_survive` runs a whole game under the judges' first focuses
+and checks both, and a headless run (`lastditch --headless`) shows how each tribe fares over
+months.
+
+Every nation has a stability and a devotion, from 0.0 to 1.0, starting at `STABILITY_START`
+and `DEVOTION_START`, which `judge_update` moves each look. Devotion gains
+`DEVOTION_PER_WORSHIP` per minute in proportion to the share of the nation's agents at
+worship, loses `DEVOTION_DECAY_RATE` of itself per minute, and takes the focus's
+`devotion_per_minute`, so it settles where worship makes up the loss. Stability moves
+`STABILITY_RATE` of the way per minute toward the stability the nation settles at: one half,
+plus `STABILITY_WELLBEING_WEIGHT` for each step of its agents' wellbeing above half (the
+average of each agent's lowest need), plus `STABILITY_DEVOTION_WEIGHT` for each step of its
+devotion above half, plus the focus's `stability_shift`. Below `STABILITY_UNREST` a nation
+is in unrest: its agents build nothing, and rest until fully rested. The player is never
+shown either figure: a well agent of the player's nation says so when its people are
+restless (`STABILITY_RESTLESS`) or its faith fading (`DEVOTION_FADING`).
 
 The storage block, `nation_get_storage_cell`, is one `BLOCK_TYPE_STORAGE` in the yard behind each temple.
 Its contents are the counts `nation_rations` and `nation_water`, which start at
@@ -517,23 +747,25 @@ components in a nation's stash piles and on its platform.
 deep floors hold costlier types as well, through `CONTENT_BLOCK_TABLE`.
 
 `NeedTable` holds each agent's food, water and rest. Food and water always run down.
-`RuleRecord.energy_per_step` runs rest down or, on the roof only, back up. Rest recovers
-slowly with food or water at nothing, under Rest and for non-economic agents under Trade
-alike. `need_get_strength` turns the lowest need into `ActorTable.strength`, which scales
+`ACTIVITY_TABLE[activity].energy_per_step` runs rest down or, while resting on the roof
+only, back up. Rest recovers slowly with food or water at nothing. `need_get_strength` turns the lowest need into `ActorTable.strength`, which scales
 walking, climbing and gathering.
 
-Each agent has an `ActorTable.specialization`: military, religious or economic, or none
-until its judge gives it one. Each nation starts with the split in
-`JUDGE_TEMPERAMENT_TABLE`, which other judges keep throughout. The player changes theirs from the Rule page through
+A judge also sets the split of its agents' callings. Each agent has an
+`ActorTable.specialization`: military, religious or economic, or none until its judge gives
+it one; children have none until they grow up. Each nation starts with the split its first
+focus aims for (`specialization_count`), and a judge ruling by itself keeps stepping toward
+the split of its focus. The player changes theirs from the Rule page through
 `rule_add_specialization` and `rule_remove_specialization`, moving one agent at a time
-through unassigned. Only economic agents trade: `rule_plan_trade` sends the others to
-rest, and `need_update` lets them recover as if they were under Rest. Specializations do
-nothing else yet.
+through unassigned. Military agents are issued a firearm and fight, religious agents
+worship when their tribe's devotion is short of its aim, and only economic agents trade.
+An agent leaving the trader's line because its calling changed is interrupted and decides
+again.
 
 The trader deals with one agent at a time. An agent going to trade takes the next
 ticket from `ShipTable.next_ticket`, and `trade_get_line_place` counts the lower tickets
 among the nation's agents currently in line. Nothing stores the line itself, so an agent
-called away by a new rule simply stops counting and those behind move up.
+that leaves for any reason simply stops counting and those behind move up.
 `trade_get_line_spot` places the line straight back from the trader toward the tower, far
 enough apart for the blocks agents hold. Only place 0 deals, for `TRADE_DEAL_STEPS`, and
 buys up to `INVENTORY_CAPACITY` provisions. The line waits while the trader is sold out.
@@ -542,19 +774,23 @@ buys up to `INVENTORY_CAPACITY` provisions. The line waits while the trader is s
 `SHIP_PHASE_STEPS`. It restocks on the way in. It flies parallel to the tower edge, down
 from one side to a dock just beyond the platform's outer edge, and leaves out the other
 side. Models do not collide, and the dock is outside the cell grid. The ship is hollow:
-its trader rides standing in the hold and walks out through the door once docked. The trader is not an actor: nobody
-steers it and it never collides, so the ship system moves it and the renderer draws it
-on the actor model with its own texture.
+its trader rides standing in the hold and walks out through the door once docked.
 
-`judge_update` runs every `JUDGE_DECISION_STEPS` for each nation with
-`nation_judge_is_ai` set, which is all but the player's. It decides from its nation's
-average needs, store, wealth and ship, and acts only through `rule_set_nation_rule` and
-`rule_set_nation_scavenge_floor`, the calls the menu makes. A judge calls its agents home
-when they are worn out, sends them to trade when the ship is near and the store is short,
-keeps them home while they can eat or are not yet rested, and otherwise sends them to
-scavenge. A scavenging shift that brings in too little sends the next one a floor deeper.
-`JUDGE_TEMPERAMENT_TABLE` is what makes one judge differ from another. The other judges
-do not change their split of specializations during play.
+The trader, `ShipTable.trader_id`, is an actor of `ACTOR_TYPE_TRADER` and of the nation
+the ship serves: one of the nation's broader people. It wears the nation's look, the
+personal shield and, as a merchant, the merchant's cap of the nation's design. It is not
+one of the agents on the roof: it has no task, path or need row, nothing counts it among
+the nation's agents or plans for it, and no rule will reach it. It is kinematic and never
+collides: `trade_place_ship` moves it with its ship, and it is drawn with the other
+actors. Nothing strikes it in a fight, as nothing strikes a judge.
+
+`judge_update` runs on the first step and every `JUDGE_DECISION_STEPS` after, for every
+nation: it refreshes the figures its agents decide from and moves its stability and
+devotion. `nation_judge_is_ai` is set for every nation until the player chooses a tribe,
+and for all but the player's after; each judge it marks takes a step each look toward the
+split of callings its focus aims for, through `rule_follow_focus`, which goes through the
+same calls the menu makes. `JUDGE_TEMPERAMENT_TABLE` sets the lowest floor and the first
+focus of each nation; its split of callings starts as that focus aims for.
 
 ### Messages
 
@@ -586,11 +822,14 @@ such pixel: their corners and texture coordinates fall on whole pixels, their fa
 axis aligned, and every pixel of surface has exactly one texel, so that all their pixels
 render at the size of a block's. A texture may be larger than 64 texels to hold more
 faces; only the ratio matters. The ladder and actor models and their textures are
-checked-in assets with no generator in the repository; the head items are written by
-`tools/head_items.py`, the firearm, shield and raiders' look by
-`tools/combat_items.py`, the trading ship and the hoverbike by `tools/ships.py`, each a
-shaped model of its own with a texture painted for it, and the insignia templates by
-`tools/insignia.py`.
+checked-in assets with no generator in the repository. Everything else is written by
+the asset generator, `build/lastditch_assets` (`make assets`), from tables of data in
+`tools/`: the head items, the firearm, the shield, the trading ship and the hoverbike
+are rows of `BOX_MODEL_TABLE` (`tools/model_data.c`), each a table of boxes and
+materials from which `box_model_generate` writes the model, a texture painted for it
+and, for what a tribe can redesign, its voxel designs; the insignia templates are a
+row of `TILE_PATTERN_TABLE`, a list of bands painted by `tile_pattern_generate`; and the
+raiders' look is a row of `RECOLOR_TABLE` (`tools/texture_data.c`).
 `test_presentation_pixel_grid` holds the models to the grid, and voxel designs are on it
 by construction.
 
@@ -621,8 +860,9 @@ it wherever its purpose calls for it:
 
 `culture_init` gives every nation the template of every design:
 `assets/designs/<item>_<nation>.ldv` for the crown and the three class hats, written by
-`tools/head_items.py` from the same boxes as the items' models, and `assets/textures/block/insignia_<nation>.png`,
-written by `tools/insignia.py`. A voxel design file is text: an `ldv 1` line, a `color`
+the asset generator from the same boxes as the items' models, and
+`assets/textures/block/insignia_<nation>.png`, written by it from `INSIGNIA_BANDS`. A
+voxel design file is text: an `ldv 1` line, a `color`
 line per color and a `run` line per run of voxels of one color along X.
 
 The menu's Design page opens the `Editor` on a copy of the player's nation's design. On
@@ -659,7 +899,7 @@ nothing, when the item is not equipment or the slot is taken; no system calls it
 everything worn starts on. `equipment_table_take_off` empties a slot. `render_draw_equipment`
 draws what actors wear, except on the actor the camera looks out of. The head slot is at
 the actor model's brow, `EQUIPMENT_SLOT_HEIGHT`, and the models and textures of what is
-worn there are generated by `tools/head_items.py`.
+worn there are generated from their rows of `BOX_MODEL_TABLE` in `tools/model_data.c`.
 
 An agent's class shows on its head: `SPECIALIZATION_HAT` gives a military cap to the
 military, a head wrap to the religious and a merchant's cap to the economic, and an
@@ -667,10 +907,11 @@ unassigned agent wears nothing. Every change of class goes through
 `population_set_specialization`, which swaps the hat with the class.
 
 Every nation has one judge, told apart from its agents by its crown, a golden band about
-the brow. The player embodies
-the Lion judge, `Population.judge_id`. The others stand at their nations' homes, which
-are never stash spots. They rule from there through `judge_update` and do not walk:
-like the player's judge, they have no task row. Crowns never lie in the world: `population_init`
+the brow. `population_init` places every judge at its nation's home, which is never a
+stash spot, after the agents. `population_choose_nation` gives the player one of them,
+`Population.judge_id`, clears its `nation_judge_is_ai` and starts its tribe scavenging
+from `ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE`. The others rule from their homes through
+`judge_update` and do not walk: like the player's judge, they have no task row. Crowns never lie in the world: `population_init`
 makes one for each judge, its stone in the color of its nation, already on its head. There is
 one item type for all of them: `Item.nation_type` sets the color, through
 `item_get_texture_layer`.
@@ -684,6 +925,29 @@ cells. Nothing puts any there at present. An item moves from the world to an inv
 only through `item_pick_up`, which also logs what the agent now carries: a topic line
 about the agent and an indented line per item. No system calls it yet. Rations and water
 reach an agent's inventory from the trader.
+
+### Starting, saving and loading
+
+A session starts with no game under way. `app_init` generates the world and the
+population as `world_init` and `population_init` leave them, every judge ruling for itself
+and `judge_id` empty, opens the `Title` window and leaves `App.is_evolving` clear, so no
+simulation step runs. `control_view_overview` circles the camera above the tower, looking
+down across the roof. Choosing a tribe and pressing New Game calls
+`population_choose_nation`, adopts the designs the player saved for that tribe in earlier
+games, names the game's file from its tribe and the time (`save_make_name`), and starts
+time.
+
+`save_write_game` writes a `SaveHeader`, the `Action` and `Culture` structs as they are,
+and snapshots of the `World` and the `Population`, beside the file and then over it.
+`save_read_stream` checks the header, then quits both databases, sets their tables up
+afresh and reads the snapshots into them, and marks every sector to be meshed again. It
+answers `SAVE_READ_DONE`, `SAVE_READ_REFUSED`, when nothing was replaced, or
+`SAVE_READ_FAILED`, when a file spoiled past its header has left nothing to go on with, in
+which case the application starts the session over. After a load,
+`render_reload_designs` uploads every design and every older generation of a pattern
+again. The System page's Save Game writes the game in hand to its file, and its Load
+Game opens the `Title` window's list over the game, with time standing still, Back
+returning to the menu.
 
 ### How a route is made
 

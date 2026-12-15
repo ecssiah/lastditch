@@ -9,8 +9,9 @@
 #include <assert.h>
 #include <string.h>
 
-#include "app/data/constants.h"
-#include "app/data/design.h"
+#include "app/nation.h"
+#include "app/constants.h"
+#include "app/design.h"
 #include "app/population.h"
 #include "app/rule.h"
 #include "app/trade.h"
@@ -26,8 +27,6 @@
 #define SCREEN_MENU_TEXT_INSET 18.0f
 // Distance of text from the left edge of its panel.
 #define SCREEN_MENU_PADDING 28.0f
-// Distance of the current rule's text from the left edge of the page.
-#define SCREEN_MENU_RULE_TEXT_X 180.0f
 // Distance of the Judge page's first line from the top edge of the page.
 #define SCREEN_MENU_JUDGE_TOP 84.0f
 // Distance between the lines of the Judge page.
@@ -43,11 +42,14 @@
 #define SCREEN_MENU_STATUS_TOP 380.0f
 // Distance of a button pair's label from the pair's right edge.
 #define SCREEN_MENU_PAIR_LABEL_GAP 16.0f
+// Distance of a section's heading above the first button of the section.
+#define SCREEN_MENU_SECTION_LABEL_GAP 40.0f
+// Length of each bar of the sign on a + or - button, as a share of the button's edge.
+#define SCREEN_MENU_SIGN_LENGTH 0.5f
+// Thickness of each bar of the sign on a + or - button, in pixels.
+#define SCREEN_MENU_SIGN_THICKNESS 6.0f
 // Distance between the lines of the Rule page's status.
 #define SCREEN_MENU_STATUS_LINE 24.0f
-// Distance of the Time page's target from the top edge of the page: below its four
-// rows of paired buttons and its Fast Forward button.
-#define SCREEN_MENU_TIME_TOP 456.0f
 
 // ----------------------------------------------------------------------------
 // Constants: fast forward screen
@@ -57,6 +59,8 @@
 #define SCREEN_FAST_FORWARD_WIDTH 760.0f
 // Distance between the status lines.
 #define SCREEN_FAST_FORWARD_LINE 40.0f
+// Distance from the top of the date, in the large font, to the first line below it.
+#define SCREEN_FAST_FORWARD_DATE_LINE 96.0f
 
 // ----------------------------------------------------------------------------
 // Constants: messages
@@ -106,6 +110,18 @@
 #define SCREEN_CROSSHAIR_OUTLINE 1.0f
 
 // ----------------------------------------------------------------------------
+// Constants: title window
+// Purpose:   How the window at the start of a session is drawn, in screen pixels.
+//            Where its elements lie is app/title.h's.
+// ----------------------------------------------------------------------------
+// Height of the band at the top of the window its heading is centered in.
+#define SCREEN_TITLE_HEADING_HEIGHT 76.0f
+// Width of the square's edge left showing about a tribe's symbol.
+#define SCREEN_TITLE_SYMBOL_BORDER 6.0f
+// Distance of a saved game's text from the top of its row.
+#define SCREEN_TITLE_SAVE_TEXT_INSET 9.0f
+
+// ----------------------------------------------------------------------------
 // Reference: menu colors
 // Purpose:   Colors of the primary menu's panels.
 // Key:       name
@@ -120,6 +136,8 @@ static const Color SCREEN_COLOR_MENU_PAGE = { 0.20f, 0.24f, 0.29f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON = { 0.30f, 0.36f, 0.43f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON_HOVER = { 0.40f, 0.48f, 0.57f, 1.0f };
 static const Color SCREEN_COLOR_MENU_BUTTON_PRESSED = { 0.14f, 0.17f, 0.21f, 1.0f };
+// The sign on a + or - button.
+static const Color SCREEN_COLOR_MENU_SIGN = { 0.92f, 0.90f, 0.84f, 1.0f };
 // The ring around the swatch of the color in hand, and the edge of the canvas.
 static const Color SCREEN_COLOR_EDITOR_HIGHLIGHT = { 0.92f, 0.90f, 0.84f, 1.0f };
 // The arms of the crosshair, light and half seen through.
@@ -174,8 +192,37 @@ screen_draw_text(Screen *screen,
     label->x[row] = x;
     label->y[row] = y;
     label->is_right_aligned[row] = false;
+    label->is_large[row] = false;
 
     label->row_count = row + 1;
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_large_text
+// Purpose:  Appends a label drawn in the large font, the main line of a screen.
+// Params:   screen - screen state
+//           text   - label text; truncated to fit SCREEN_LABEL_TEXT_CAPACITY
+//           x      - left edge of the label, in screen pixels
+//           y      - top edge of the label, in screen pixels
+// Returns:  nothing
+// Reads:    text
+// Writes:   screen.label
+// Notes:    A label beyond SCREEN_LABEL_CAPACITY is dropped.
+// ----------------------------------------------------------------------------
+static void
+screen_draw_large_text(Screen *screen,
+                       const char *text,
+                       const f32 x,
+                       const f32 y)
+{
+    const s32 row = screen->label.row_count;
+
+    screen_draw_text(screen, text, x, y);
+
+    if (row < screen->label.row_count)
+    {
+        screen->label.is_large[row] = true;
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -570,9 +617,9 @@ screen_draw_pair_label(Screen *screen,
 
 // ----------------------------------------------------------------------------
 // Function: screen_draw_rule_status
-// Purpose:  Adds what a judge knows of its own nation in order to rule: the lowest
-//           floor of the Scavenge rule and the split of its agents beside the buttons
-//           that change them, and its nation's stores and ship. Nothing here is
+// Purpose:  Adds what a judge knows of its own nation in order to rule: the split of
+//           its agents beside the buttons that change them, and its nation's stores
+//           and ship. Nothing here is
 //           about another nation, and how its agents are doing is for them to say
 //           (app/interact.h).
 // Params:   screen     - screen state
@@ -605,9 +652,6 @@ screen_draw_rule_status(Screen *screen,
     f32 y = layout->page.y + SCREEN_MENU_STATUS_TOP;
 
     char text[SCREEN_LABEL_TEXT_CAPACITY];
-
-    SDL_snprintf(text, sizeof(text), "Lowest floor: T-%d", (int)population->nation_scavenge_floor[nation]);
-    screen_draw_pair_label(screen, MENU_ACTION_FLOOR_HIGHER, text, width, height);
 
     for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
     {
@@ -661,8 +705,8 @@ screen_draw_rule_status(Screen *screen,
 
 // ----------------------------------------------------------------------------
 // Function: screen_draw_time_page
-// Purpose:  Adds the Time page: the date now, each field of the fast forward
-//           target beside the buttons that move it, and the whole target below.
+// Purpose:  Adds the Time page: the date now, and each field of the fast forward
+//           target beside the buttons that move it.
 // Params:   screen - screen state
 //           layout - where the page lies
 //           width  - width of the screen, in pixels
@@ -684,7 +728,7 @@ screen_draw_time_page(Screen *screen,
     {
         calendar_format(clock_get_date(screen->clock), date, sizeof(date));
         SDL_snprintf(text, sizeof(text), "Now: %s", date);
-        screen_draw_text(screen, text, layout->page.x + SCREEN_MENU_RULE_TEXT_X, layout->page.y + SCREEN_MENU_PADDING);
+        screen_draw_text(screen, text, layout->page.x + SCREEN_MENU_PADDING, layout->page.y + SCREEN_MENU_PADDING);
     }
 
     if (screen->fast_forward == NULL)
@@ -705,30 +749,69 @@ screen_draw_time_page(Screen *screen,
     SDL_snprintf(text, sizeof(text), "%02d:00", (int)target.hour);
     screen_draw_pair_label(screen, MENU_ACTION_TARGET_HOUR_LATER, text, width, height);
 
-    calendar_format(target, date, sizeof(date));
-    SDL_snprintf(text, sizeof(text), "Target: %s", date);
-    screen_draw_text(screen, text, layout->page.x + SCREEN_MENU_PADDING, layout->page.y + SCREEN_MENU_TIME_TOP);
+}
 
-    screen_draw_text(
-        screen, "The world runs ahead unseen. Tab stops it.",
-        layout->page.x + SCREEN_MENU_PADDING, layout->page.y + SCREEN_MENU_TIME_TOP + SCREEN_MENU_STATUS_LINE + SCREEN_MENU_STATUS_LINE
+// ----------------------------------------------------------------------------
+// Function: screen_draw_sign
+// Purpose:  Draws the sign of a button whose text is a lone + or -, as bars in its
+//           middle: one across for -, and one down as well for +.
+// Params:   screen - screen state
+//           text   - text of the button
+//           rect   - where the button lies
+// Returns:  true when the text was a sign and was drawn, false when it is to be
+//           written out instead.
+// Reads:    nothing
+// Writes:   screen.panel
+// ----------------------------------------------------------------------------
+static int
+screen_draw_sign(Screen *screen,
+                 const char *text,
+                 const MenuRect rect)
+{
+    if ((text[0] != '+' && text[0] != '-') || text[1] != '\0')
+    {
+        return false;
+    }
+
+    const f32 length = SCREEN_MENU_SIGN_LENGTH * (rect.width < rect.height ? rect.width : rect.height);
+    const f32 center_x = rect.x + 0.5f * rect.width;
+    const f32 center_y = rect.y + 0.5f * rect.height;
+
+    screen_draw_panel(
+        screen,
+        center_x - 0.5f * length, center_y - 0.5f * SCREEN_MENU_SIGN_THICKNESS,
+        length, SCREEN_MENU_SIGN_THICKNESS,
+        SCREEN_COLOR_MENU_SIGN
     );
+
+    if (text[0] == '+')
+    {
+        screen_draw_panel(
+            screen,
+            center_x - 0.5f * SCREEN_MENU_SIGN_THICKNESS, center_y - 0.5f * length,
+            SCREEN_MENU_SIGN_THICKNESS, length,
+            SCREEN_COLOR_MENU_SIGN
+        );
+    }
+
+    return true;
 }
 
 // ----------------------------------------------------------------------------
 // Function: screen_draw_menu
 // Purpose:  Adds the primary menu: a frame centered on the screen, a row of
 //           tabs with the current page's tab highlighted and joined to the page
-//           below it, the page itself and its buttons.
+//           below it, the page itself and its buttons. The page's name is on its
+//           tab alone. A + or - button shows a large sign.
 // Params:   screen - screen state
 //           menu   - state of the primary menu
-//           population - source of the rule of the judge's nation, and of what
-//                        the judge wears and carries
+//           population - source of what the judge knows of its nation, and of
+//                        what the judge wears and carries
 //           width  - width of the screen, in pixels
 //           height - height of the screen, in pixels
 // Returns:  nothing
-// Reads:    menu, MENU_PAGE_TABLE, MENU_BUTTON_TABLE, population.nation_rule,
-//           population.equipment, population.inventory
+// Reads:    menu, MENU_PAGE_TABLE, MENU_BUTTON_TABLE, the judge's nation's
+//           population.nation_* columns, population.equipment, population.inventory
 // Writes:   screen.label, screen.panel
 // ----------------------------------------------------------------------------
 static void
@@ -763,9 +846,6 @@ screen_draw_menu(Screen *screen,
         screen_draw_text(screen, MENU_PAGE_TABLE[page].tab_text, tab_x + SCREEN_MENU_PADDING, layout.tabs.y + SCREEN_MENU_TEXT_INSET);
     }
 
-    screen_draw_text(screen, MENU_PAGE_TABLE[menu->page].name, layout.page.x + SCREEN_MENU_PADDING, layout.page.y + SCREEN_MENU_PADDING);
-    screen_draw_text(screen, "1 - 5  change page     Tab  close", layout.page.x + SCREEN_MENU_PADDING, layout.page.y + layout.page.height - layout.tabs.height);
-
     if (menu->page == MENU_PAGE_JUDGE)
     {
         screen_draw_judge_page(screen, &layout, population);
@@ -773,11 +853,6 @@ screen_draw_menu(Screen *screen,
 
     if (menu->page == MENU_PAGE_RULE)
     {
-        char rule_text[SCREEN_LABEL_TEXT_CAPACITY];
-
-        SDL_snprintf(rule_text, sizeof(rule_text), "Current rule: %s", RULE_TABLE[rule_get_judge_rule(population)].name);
-
-        screen_draw_text(screen, rule_text, layout.page.x + SCREEN_MENU_RULE_TEXT_X, layout.page.y + SCREEN_MENU_PADDING);
         screen_draw_rule_status(screen, &layout, population, width, height);
     }
 
@@ -806,7 +881,18 @@ screen_draw_menu(Screen *screen,
         {
             const MenuRect rect = menu_get_button_rect(button, width, height);
             const int is_hover = menu->hover_button == button;
-            const int is_pressed = is_hover && menu->pressed_button == button;
+            const FocusType focus = menu_get_focus(MENU_BUTTON_TABLE[button].action);
+
+            // The focus the judge's nation has stays lit, as a pressed button.
+            const int is_current_focus = focus != FOCUS_COUNT && population->judge_id != TABLE_KEY_NONE &&
+                population->nation_focus[rule_get_judge_nation(population)] == (u8)focus;
+            const int is_pressed = (is_hover && menu->pressed_button == button) || is_current_focus;
+
+            // The heading of the focus buttons stands above the first of them.
+            if (focus == FOCUS_EXPANSION)
+            {
+                screen_draw_text(screen, "Focus", rect.x, rect.y - SCREEN_MENU_SECTION_LABEL_GAP);
+            }
 
             screen_draw_panel(
                 screen,
@@ -814,7 +900,10 @@ screen_draw_menu(Screen *screen,
                 is_pressed ? SCREEN_COLOR_MENU_BUTTON_PRESSED : (is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON)
             );
 
-            screen_draw_text(screen, MENU_BUTTON_TABLE[button].text, rect.x + SCREEN_MENU_PADDING, rect.y + SCREEN_MENU_TEXT_INSET);
+            if (!screen_draw_sign(screen, MENU_BUTTON_TABLE[button].text, rect))
+            {
+                screen_draw_text(screen, MENU_BUTTON_TABLE[button].text, rect.x + SCREEN_MENU_PADDING, rect.y + SCREEN_MENU_TEXT_INSET);
+            }
         }
     }
 }
@@ -862,11 +951,179 @@ screen_draw_centered_text(Screen *screen,
 }
 
 // ----------------------------------------------------------------------------
+// Function: screen_format_tribe
+// Purpose:  Writes the name of a tribe as it is shown: "Lion".
+// Params:   text     - receives the name
+//           capacity - size of text, in bytes
+//           nation   - the tribe
+// Returns:  nothing
+// Reads:    NATION_TYPE_NAME
+// Writes:   text
+// ----------------------------------------------------------------------------
+static void
+screen_format_tribe(char *text,
+                    const size_t capacity,
+                    const NationType nation)
+{
+    SDL_strlcpy(text, NATION_TYPE_NAME[nation], capacity);
+
+    if (text[0] != '\0')
+    {
+        text[0] = (char)SDL_toupper((unsigned char)text[0]);
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_symbol
+// Purpose:  Appends a tribe's symbol to the symbol table.
+// Params:   screen - screen state
+//           x      - left edge, in screen pixels
+//           y      - top edge, in screen pixels
+//           size   - width and height, in screen pixels
+//           nation - the tribe
+// Returns:  nothing
+// Reads:    arguments only
+// Writes:   screen.symbol
+// Notes:    A symbol beyond the table's capacity is dropped.
+// ----------------------------------------------------------------------------
+static void
+screen_draw_symbol(Screen *screen,
+                   const f32 x,
+                   const f32 y,
+                   const f32 size,
+                   const NationType nation)
+{
+    ScreenSymbolTable *symbol = &screen->symbol;
+    const s32 row = symbol->row_count;
+
+    if (row >= NATION_TYPE_COUNT)
+    {
+        return;
+    }
+
+    symbol->x[row] = x;
+    symbol->y[row] = y;
+    symbol->size[row] = size;
+    symbol->nation[row] = nation;
+    symbol->row_count = row + 1;
+}
+
+// ----------------------------------------------------------------------------
+// Function: screen_draw_title
+// Purpose:  Adds the window at the start of a session: centered, with its heading
+//           and the elements of its view. A button is lit under the pointer and
+//           dimmed while it cannot be pressed; each tribe's symbol stands on a
+//           square, lit when it is the one chosen, and the line below names it;
+//           each saved game shows its tribe and the date in its world.
+// Params:   screen - screen state
+//           title  - the window's state
+//           saves  - the saved games listed, or NULL for none
+//           width  - width of the screen, in pixels
+//           height - height of the screen, in pixels
+// Returns:  nothing
+// Reads:    title, saves, TITLE_ELEMENT_TABLE
+// Writes:   screen.label, screen.panel, screen.symbol
+// ----------------------------------------------------------------------------
+static void
+screen_draw_title(Screen *screen,
+                  const Title *title,
+                  const SaveList *saves,
+                  const f32 width,
+                  const f32 height)
+{
+    const MenuRect frame = title_get_frame(title->view, width, height);
+    const s32 save_count = saves != NULL ? saves->row_count : 0;
+    char text[SCREEN_LABEL_TEXT_CAPACITY];
+    MenuRect heading = frame;
+
+    heading.height = SCREEN_TITLE_HEADING_HEIGHT;
+
+    screen_draw_panel(screen, frame.x, frame.y, frame.width, frame.height, SCREEN_COLOR_MENU_FRAME);
+    screen_draw_centered_text(screen, title->view == TITLE_VIEW_MAIN ? "Last Ditch" : "Load Game", heading);
+
+    for (s32 element = 0; element < TITLE_ELEMENT_COUNT; ++element)
+    {
+        const TitleElementRecord *record = &TITLE_ELEMENT_TABLE[element];
+
+        if (!title_element_is_shown(title, element))
+        {
+            continue;
+        }
+
+        const MenuRect rect = title_get_element_rect(element, width, height);
+        const int is_hover = title->hover_element == element;
+        const int is_pressed = is_hover && title->pressed_element == element;
+        const Color color = !title_element_is_enabled(title, element) ? SCREEN_COLOR_MENU_TAB :
+            is_pressed ? SCREEN_COLOR_MENU_BUTTON_PRESSED : is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON;
+
+        if (record->kind == TITLE_ELEMENT_CAPTION)
+        {
+            if (title->tribe < NATION_TYPE_COUNT)
+            {
+                char tribe[SCREEN_LABEL_TEXT_CAPACITY];
+
+                screen_format_tribe(tribe, sizeof(tribe), title->tribe);
+                SDL_snprintf(text, sizeof(text), "The %s tribe", tribe);
+            }
+            else
+            {
+                SDL_strlcpy(text, "Choose a tribe", sizeof(text));
+            }
+
+            screen_draw_centered_text(screen, text, rect);
+
+            continue;
+        }
+
+        if (record->kind == TITLE_ELEMENT_SYMBOL)
+        {
+            const f32 size = f32_min(rect.width, rect.height);
+            const f32 x = rect.x + (rect.width - size) / 2.0f;
+            const int is_chosen = (s32)title->tribe == record->index;
+
+            screen_draw_panel(screen, x, rect.y, size, size, is_chosen ? SCREEN_COLOR_EDITOR_HIGHLIGHT : color);
+            screen_draw_symbol(
+                screen, x + SCREEN_TITLE_SYMBOL_BORDER, rect.y + SCREEN_TITLE_SYMBOL_BORDER,
+                size - 2.0f * SCREEN_TITLE_SYMBOL_BORDER, (NationType)record->index
+            );
+
+            continue;
+        }
+
+        screen_draw_panel(screen, rect.x, rect.y, rect.width, rect.height, color);
+
+        if (record->kind == TITLE_ELEMENT_SAVE && saves != NULL)
+        {
+            char tribe[SCREEN_LABEL_TEXT_CAPACITY];
+
+            screen_format_tribe(tribe, sizeof(tribe), (NationType)saves->nation[record->index]);
+            SDL_snprintf(text, sizeof(text), "%s    %s", tribe, saves->date[record->index]);
+            screen_fit_text(screen, text, rect.width - 2.0f * SCREEN_TEXT_PANEL_PADDING, false);
+            screen_draw_text(screen, text, rect.x + SCREEN_TEXT_PANEL_PADDING, rect.y + SCREEN_TITLE_SAVE_TEXT_INSET);
+
+            continue;
+        }
+
+        screen_draw_centered_text(screen, record->text, rect);
+    }
+
+    // An empty list says so where its first game would be.
+    for (s32 element = 0; element < TITLE_ELEMENT_COUNT && title->view == TITLE_VIEW_LOAD && save_count == 0; ++element)
+    {
+        if (TITLE_ELEMENT_TABLE[element].kind == TITLE_ELEMENT_SAVE)
+        {
+            screen_draw_centered_text(screen, "No saved games", title_get_element_rect(element, width, height));
+            break;
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: screen_draw_editor
 // Purpose:  Adds the design editor around the design: a header that says what the
 //           design is and what the tribe does with it, a column with the color in
 //           hand, the palette and the tools, a column with the color picker, and a
-//           footer with how to work and the buttons that undo, redo, save, start
+//           footer with what the pointer is on and the buttons that undo, redo, save, start
 //           over and leave. For a pattern, the room around
 //           the canvas and a frame for it, which the canvas is drawn over; for a
 //           voxel design, the work area is left open for the renderer's view.
@@ -1053,30 +1310,26 @@ screen_draw_editor(Screen *screen,
         screen_draw_text(screen, text, tool.x, tool.y + tool.height + SCREEN_EDITOR_PADDING);
     }
 
-    // The footer: how to work, and what the pointer is on.
+    // The footer: what the pointer is on.
     {
-        const MenuRect help = { layout.footer.x + SCREEN_EDITOR_PADDING, layout.footer.y, 0.0f, layout.footer.height };
+        const MenuRect info = { layout.footer.x + SCREEN_EDITOR_PADDING, layout.footer.y, 0.0f, layout.footer.height };
         f32 text_width = 0.0f;
         f32 text_height = 0.0f;
 
-        if (is_voxel)
+        if (!is_voxel && editor->has_hover)
         {
-            SDL_strlcpy(text, "Left click  paint    Right click  erase    Right drag  turn    Wheel  zoom    Tab  back", sizeof(text));
-        }
-        else if (editor->has_hover)
-        {
-            SDL_snprintf(
-                text, sizeof(text), "Left drag  paint    Tab  back    Pixel %d, %d",
-                (int)editor->hover[AXIS_X], (int)editor->hover[AXIS_Y]
-            );
+            SDL_snprintf(text, sizeof(text), "Pixel %d, %d", (int)editor->hover[AXIS_X], (int)editor->hover[AXIS_Y]);
         }
         else
         {
-            SDL_strlcpy(text, "Left drag  paint    Tab  back", sizeof(text));
+            text[0] = '\0';
         }
 
-        screen_measure_text(screen, text, &text_width, &text_height);
-        screen_draw_text(screen, text, help.x, help.y + f32_max(0.0f, (help.height - text_height) / 2.0f));
+        if (text[0] != '\0')
+        {
+            screen_measure_text(screen, text, &text_width, &text_height);
+            screen_draw_text(screen, text, info.x, info.y + f32_max(0.0f, (info.height - text_height) / 2.0f));
+        }
     }
 }
 
@@ -1211,14 +1464,15 @@ screen_update_fast_forward(Screen *screen,
     fast_forward_format_status(fast_forward, clock, line);
 
     const f32 x = f32_max(SCREEN_MENU_PADDING, (width - SCREEN_FAST_FORWARD_WIDTH) / 2.0f);
-    const f32 top = (height - (f32)FAST_FORWARD_STATUS_LINE_COUNT * SCREEN_FAST_FORWARD_LINE) / 2.0f;
+    const f32 block_height = SCREEN_FAST_FORWARD_DATE_LINE + (f32)(FAST_FORWARD_STATUS_LINE_COUNT - 1) * SCREEN_FAST_FORWARD_LINE;
+    const f32 top = (height - block_height) / 2.0f;
 
-    for (s32 row = 0; row < FAST_FORWARD_STATUS_LINE_COUNT; ++row)
+    // The date now leads, large, and the rest of the run stands below it.
+    screen_draw_large_text(screen, line[0], x, top);
+
+    for (s32 row = 1; row < FAST_FORWARD_STATUS_LINE_COUNT; ++row)
     {
-        // The heading and the key that stops the run stand a line apart from the rest.
-        const f32 gap = row == 0 ? 0.0f : (row == FAST_FORWARD_STATUS_LINE_COUNT - 1 ? 2.0f : 1.0f);
-
-        screen_draw_text(screen, line[row], x, top + ((f32)row + gap) * SCREEN_FAST_FORWARD_LINE);
+        screen_draw_text(screen, line[row], x, top + SCREEN_FAST_FORWARD_DATE_LINE + (f32)(row - 1) * SCREEN_FAST_FORWARD_LINE);
     }
 }
 
@@ -1282,6 +1536,16 @@ screen_update(Screen *screen,
 
     screen->label.row_count = 0;
     screen->panel.row_count = 0;
+    screen->symbol.row_count = 0;
+
+    // The window at the start of a session stands alone, over the view of the tower.
+    if (screen->title != NULL && screen->title->is_open)
+    {
+        screen_draw_title(screen, screen->title, screen->saves, width, height);
+        screen_draw_messages(screen, &population->message, width, height);
+
+        return;
+    }
 
     if (is_editing)
     {

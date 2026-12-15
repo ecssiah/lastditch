@@ -12,8 +12,28 @@
 #include <float.h>
 #include <string.h>
 
-#include "app/data/nation.h"
+#include "app/direction.h"
+#include "app/nation.h"
+#include "app/scavenge.h"
+
 #include "core/log.h"
+#include "core/table.h"
+
+// Documented in src/app/world.h.
+void
+cell_table_init(CellTable *table,
+                MemoryArena *arena)
+{
+    table->block_type = (BlockType *)column_reserve(arena, sizeof(BlockType), WORLD_VOLUME_IN_CELLS);
+    table->direction_mask = (u8 *)column_reserve(arena, sizeof(u8), WORLD_VOLUME_IN_CELLS);
+
+    for (s32 cell_index = 0; cell_index < WORLD_VOLUME_IN_CELLS; ++cell_index)
+    {
+        table->block_type[cell_index] = BLOCK_TYPE_NONE;
+    }
+
+    memset(table->direction_mask, DIRECTION_MASK_NONE, (size_t)WORLD_VOLUME_IN_CELLS * sizeof(u8));
+}
 
 // ----------------------------------------------------------------------------
 // Reference: STRUCTURE_SHAPE_BOUNDARY_COUNT
@@ -30,8 +50,54 @@ static const s32 STRUCTURE_SHAPE_BOUNDARY_COUNT[STRUCTURE_SHAPE_COUNT] =
     1,
     // Only the upright faces count for this shape: see world_set_shape.
     1,
-    2
+    2,
+    // Not used: a pyramid chooses its cells itself; see world_set_pyramid.
+    0
 };
+
+// ----------------------------------------------------------------------------
+// Function: world_set_pyramid
+// Purpose:  Writes the shell of a pyramid: each layer is the ring of cells one and two
+//           in from the edge of the layer below, starting from the region's edge, and
+//           the last layer is the whole square left, its flat top. A layer's outer
+//           cells stand on the inner cells of the one below, so the shell is closed
+//           and hollow within.
+// Params:   world      - world to edit
+//           origin     - lower corner of the region
+//           size       - extent of the region; its height is the pyramid's layers
+//           block_type - block to store; BLOCK_TYPE_NONE carves
+// Returns:  nothing
+// Reads:    arguments only
+// Writes:   world.cell.block_type
+// ----------------------------------------------------------------------------
+static void
+world_set_pyramid(World *world,
+                  const IVec3 origin,
+                  const IVec3 size,
+                  const BlockType block_type)
+{
+    for (s32 layer = 0; layer < size.z; ++layer)
+    {
+        const int is_top = layer == size.z - 1;
+
+        for (s32 y = origin.y + layer; y < origin.y + size.y - layer; ++y)
+        {
+            for (s32 x = origin.x + layer; x < origin.x + size.x - layer; ++x)
+            {
+                // How far in from the region's edge the cell is.
+                const s32 inset = s32_min(
+                    s32_min(x - origin.x, origin.x + size.x - 1 - x),
+                    s32_min(y - origin.y, origin.y + size.y - 1 - y)
+                );
+
+                if (is_top || inset <= layer + 1)
+                {
+                    world_set_block(world, x, y, origin.z + layer, block_type);
+                }
+            }
+        }
+    }
+}
 
 // Documented in src/app/world.h.
 int
@@ -373,17 +439,7 @@ world_is_ladder(const World *world,
                 const s32 y,
                 const s32 z)
 {
-    const LadderTable *ladder = &world->ladder;
-
-    for (s32 row = 0; row < ladder->row_count; ++row)
-    {
-        if (ladder->x[row] == x && ladder->y[row] == y && z >= ladder->z_min[row] && z < ladder->z_max[row])
-        {
-            return true;
-        }
-    }
-
-    return false;
+    return ladder_table_find_at(&world->ladder, x, y, z) != TABLE_ROW_NONE;
 }
 
 // Documented in src/app/world.h.
@@ -524,22 +580,7 @@ world_find_area(const World *world,
                 const s32 y,
                 const s32 floor_number)
 {
-    const AreaTable *area = &world->area;
-    s32 row_count;
-    const s32 *rows = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &row_count);
-
-    for (s32 index = 0; index < row_count; ++index)
-    {
-        const s32 row = rows[index];
-
-        if (x >= area->bounds_min[AXIS_X][row] && x < area->bounds_max[AXIS_X][row] &&
-            y >= area->bounds_min[AXIS_Y][row] && y < area->bounds_max[AXIS_Y][row])
-        {
-            return row;
-        }
-    }
-
-    return TABLE_ROW_NONE;
+    return area_floor_index_find(&world->area_floor_index, &world->area, x, y, floor_number);
 }
 
 // Documented in src/app/world.h.
@@ -626,6 +667,12 @@ world_set_shape(World *world,
 {
     const IVec3 max = ivec3_make(origin.x + size.x, origin.y + size.y, origin.z + size.z);
     const s32 boundary_count_required = STRUCTURE_SHAPE_BOUNDARY_COUNT[shape];
+
+    if (shape == STRUCTURE_SHAPE_PYRAMID)
+    {
+        world_set_pyramid(world, origin, size, block_type);
+        return;
+    }
 
     for (s32 cell_z = origin.z; cell_z < max.z; ++cell_z)
     {
@@ -973,6 +1020,8 @@ world_add_door_link(World *world,
 #define WORLD_CARVE_AREA_MAX 16
 // Most pieces left of them.
 #define WORLD_CARVE_PIECE_MAX (WORLD_CARVE_AREA_MAX * IBOUNDS2_LIST_CAPACITY)
+// Most links of the areas it covers, together.
+#define WORLD_CARVE_LINK_MAX 4096
 
 // Documented in src/app/world.h.
 s32
@@ -990,18 +1039,61 @@ world_carve_area(World *world,
     IBounds2 piece_bounds[WORLD_CARVE_PIECE_MAX];
     s32 piece_old[WORLD_CARVE_PIECE_MAX];
     s32 piece_count = 0;
+    s32 old_row[WORLD_CARVE_AREA_MAX];
+    const s32 overlap_count = area_floor_index_find_overlapping(
+        &world->area_floor_index,
+        area,
+        bounds,
+        floor_number,
+        old_row,
+        WORLD_CARVE_AREA_MAX
+    );
 
-    for (s32 row = 0; row < area->row_count; ++row)
+    for (s32 index = 0; index < overlap_count; ++index)
     {
-        const IBounds2 test_bounds = area_table_get_bounds(area, row);
+        const s32 row = old_row[index];
 
-        if (area->floor_number[row] == floor_number && ibounds2_overlaps(test_bounds, bounds))
+        assert(area->area_type[row] != AREA_TYPE_ROOM);
+
+        old_id[old_count] = area->area_id[row];
+        old_bounds[old_count] = area_table_get_bounds(area, row);
+        ++old_count;
+    }
+
+    // The links of the covered areas, taken from the index while it still holds, each
+    // once, in descending order, so that deleting one leaves the rows of the rest.
+    s32 moved_link[WORLD_CARVE_LINK_MAX];
+    s32 moved_link_count = 0;
+
+    for (s32 index = 0; index < overlap_count; ++index)
+    {
+        s32 touching_count = 0;
+        const s32 *touching = area_link_index_get_rows(&world->area_link_index, area, link, old_row[index], &touching_count);
+
+        for (s32 entry = 0; entry < touching_count; ++entry)
         {
-            assert(area->area_type[row] != AREA_TYPE_ROOM && old_count < WORLD_CARVE_AREA_MAX);
+            const s32 row = touching[entry];
+            s32 at = moved_link_count;
 
-            old_id[old_count] = area->area_id[row];
-            old_bounds[old_count] = test_bounds;
-            ++old_count;
+            while (at > 0 && moved_link[at - 1] < row)
+            {
+                --at;
+            }
+
+            if (at > 0 && moved_link[at - 1] == row)
+            {
+                continue;
+            }
+
+            table_require_room("carved links", moved_link_count + 1, WORLD_CARVE_LINK_MAX);
+
+            for (s32 move = moved_link_count; move > at; --move)
+            {
+                moved_link[move] = moved_link[move - 1];
+            }
+
+            moved_link[at] = row;
+            ++moved_link_count;
         }
     }
 
@@ -1039,8 +1131,9 @@ world_carve_area(World *world,
     area_table_insert(area, &record);
 
     // Each link of a covered area moves to the piece its own side of the crossing is in.
-    for (s32 row = link->row_count - 1; row >= 0; --row)
+    for (s32 moved = 0; moved < moved_link_count; ++moved)
     {
+        const s32 row = moved_link[moved];
         int is_lost = false;
 
         for (s32 end = 0; end < 2; ++end)
@@ -1233,28 +1326,50 @@ world_place_content(World *world,
             continue;
         }
 
-        // The walls take one cell and the lane beside them another, on each
-        // side; what remains must hold at least one stack.
-        if (size.x < 5 || size.y < 5)
+        // The walls take one cell and the lane beside them another, on each side;
+        // the racks stand in what remains.
+        const s32 inside_x = size.x - 4;
+        const s32 inside_y = size.y - 4;
+
+        if (inside_x < 1 || inside_y < 1)
         {
             continue;
         }
 
-        s32 stack_count = size.x * size.y / 14;
+        // The rows run the long way of the room, an aisle between each two.
+        const int rows_run_along_x = inside_x >= inside_y;
+        const s32 inside_along = rows_run_along_x ? inside_x : inside_y;
+        const s32 inside_across = rows_run_along_x ? inside_y : inside_x;
+        const s32 row_pitch = 1 + ROOM_RACK_AISLE_WIDTH;
+        const s32 row_count = (inside_across + ROOM_RACK_AISLE_WIDTH) / row_pitch;
+        const s32 across_start = (inside_across - (row_count * row_pitch - ROOM_RACK_AISLE_WIDTH)) / 2;
+        // Each row is broken into racks, with a gap between each two to cross to the
+        // next aisle; a room too short for one whole rack gets one as long as it allows.
+        const s32 rack_pitch = ROOM_RACK_LENGTH + ROOM_RACK_GAP;
+        const s32 rack_count = s32_max(1, (inside_along + ROOM_RACK_GAP) / rack_pitch);
+        const s32 rack_length = s32_min(ROOM_RACK_LENGTH, inside_along);
+        const s32 along_start = (inside_along - (rack_count * rack_pitch - ROOM_RACK_GAP)) / 2;
 
-        for (s32 stack_index = 0; stack_index < stack_count; ++stack_index)
+        for (s32 rack_row = 0; rack_row < row_count; ++rack_row)
         {
-            const s32 stack_x = bounds.min.x + 2 + 2 * random_uniform_s32(&world->random, 0, (size.x - 5) / 2);
-            const s32 stack_y = bounds.min.y + 2 + 2 * random_uniform_s32(&world->random, 0, (size.y - 5) / 2);
-            const s32 stack_size_z = random_uniform_s32(&world->random, 1, ROOM_CONTENT_HEIGHT_MAX);
-            const s32 block_index = random_uniform_s32(&world->random, 0, content_count - 1);
+            const s32 across = across_start + rack_row * row_pitch;
 
-            world_set_cube(
-                world,
-                stack_x, stack_y, floor_z + 1,
-                1, 1, stack_size_z,
-                CONTENT_BLOCK_TABLE[content_first + block_index].block_type
-            );
+            for (s32 rack = 0; rack < rack_count; ++rack)
+            {
+                const s32 along = s32_max(0, along_start + rack * rack_pitch);
+                const s32 block_index = random_uniform_s32(&world->random, 0, content_count - 1);
+                const s32 x = bounds.min.x + 2 + (rows_run_along_x ? along : across);
+                const s32 y = bounds.min.y + 2 + (rows_run_along_x ? across : along);
+
+                world_set_cube(
+                    world,
+                    x, y, floor_z + 1,
+                    rows_run_along_x ? rack_length : 1,
+                    rows_run_along_x ? 1 : rack_length,
+                    ROOM_CONTENT_HEIGHT_MAX,
+                    CONTENT_BLOCK_TABLE[content_first + block_index].block_type
+                );
+            }
         }
     }
 }
@@ -1663,25 +1778,6 @@ world_layout_elevator_areas(World *world)
 }
 
 // ----------------------------------------------------------------------------
-// Function: world_place_test_blocks
-// Purpose:  Places the sample blocks on the roof.
-// Params:   world - world to edit
-// Returns:  nothing
-// Reads:    TEST_BLOCK_TABLE
-// Writes:   world.cell.block_type
-// ----------------------------------------------------------------------------
-static void
-world_place_test_blocks(World *world)
-{
-    for (s32 row = 0; row < TEST_BLOCK_COUNT; ++row)
-    {
-        const TestBlockRecord *block = &TEST_BLOCK_TABLE[row];
-
-        world_set_block(world, block->coordinate.x, block->coordinate.y, block->coordinate.z, block->block_type);
-    }
-}
-
-// ----------------------------------------------------------------------------
 // Function: world_layout_territory
 // Purpose:  Lays out one nation's territory on the roof, facing the nation's
 //           direction: places the temple area and builds the temple (floor,
@@ -1800,6 +1896,34 @@ world_layout_territory(World *world,
             box_size.x, box_size.y, stamp->z_size,
             stamp->block_type
         );
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: world_stock_yard
+// Purpose:  Stacks the server blocks a nation's yard starts with: piles of
+//           YARD_STOCK_PILE_HEIGHT on the first YARD_STOCK_PILE_COUNT stash spots,
+//           the cheapest and the next by turns, as scavengers would pile them.
+// Params:   world       - world to edit
+//           nation_type - nation whose yard is stocked
+// Returns:  nothing
+// Reads:    the stash spots of scavenge_get_stash_spot
+// Writes:   world.cell.block_type
+// ----------------------------------------------------------------------------
+static void
+world_stock_yard(World *world,
+                 const NationType nation_type)
+{
+    for (s32 spot = 0; spot < YARD_STOCK_PILE_COUNT; ++spot)
+    {
+        const BlockType block_type = spot % 2 == 0 ? BLOCK_TYPE_SERVER1 : BLOCK_TYPE_SERVER2;
+        s32 x;
+        s32 y;
+
+        if (scavenge_get_stash_spot(nation_type, spot, &x, &y))
+        {
+            world_set_cube(world, x, y, ROOF_Z + 1, 1, 1, YARD_STOCK_PILE_HEIGHT, block_type);
+        }
     }
 }
 
@@ -2135,11 +2259,11 @@ world_init(World *world)
     world_layout_roof_areas(world);
 
     world_layout_elevator_areas(world);
-    world_place_test_blocks(world);
 
     for (s32 row = 0; row < TERRITORY_COUNT; ++row)
     {
         world_layout_territory(world, &TERRITORY_TABLE[row]);
+        world_stock_yard(world, TERRITORY_TABLE[row].nation_type);
     }
 
     area_floor_index_build(&world->area_floor_index, &world->area);

@@ -26,6 +26,19 @@
 #define TEST_CHECK_F32(actual, expected, tolerance) test_check_f32((f32)(actual), (f32)(expected), (f32)(tolerance), #actual, __FILE__, __LINE__)
 
 // ----------------------------------------------------------------------------
+// Macro:   TEST_TALLY_BEGIN, TEST_TALLY_END
+// Purpose: Gather the checks of a loop into one. Between the two, every check,
+//          those of the helpers the loop calls included, is tallied instead of
+//          counted, and TEST_TALLY_END asserts the tally once: one check that
+//          passes when none of them failed, and that reports how many failed and
+//          the first failure when any did. A loop over thousands of cells or steps
+//          then counts as the one rule it checks, and a broken rule reports one
+//          line. Tallies may nest; only the outermost one counts.
+// ----------------------------------------------------------------------------
+#define TEST_TALLY_BEGIN() test_tally_begin(__FILE__, __LINE__)
+#define TEST_TALLY_END() test_tally_end()
+
+// ----------------------------------------------------------------------------
 // Type:    TestSuiteFunction
 // Purpose: Signature of a test suite: a function that runs the checks of
 //          one area of the code base.
@@ -87,6 +100,31 @@ void test_check_f32(f32 actual,
                     int line);
 
 // ----------------------------------------------------------------------------
+// Function: test_tally_begin
+// Purpose:  Starts gathering checks into a tally, or goes one tally deeper when
+//           one is already open.
+// Params:   file - source file of the tally
+//           line - source line of the tally
+// Returns:  nothing
+// Reads:    the tally state
+// Writes:   the tally state
+// ----------------------------------------------------------------------------
+void test_tally_begin(const char *file,
+                      int line);
+
+// ----------------------------------------------------------------------------
+// Function: test_tally_end
+// Purpose:  Closes the innermost tally. Closing the outermost asserts it as one
+//           check, reporting the number of gathered checks that failed and the
+//           first of them.
+// Params:   none
+// Returns:  nothing
+// Reads:    the tally state
+// Writes:   the tally state, the check counters; stderr on failure
+// ----------------------------------------------------------------------------
+void test_tally_end(void);
+
+// ----------------------------------------------------------------------------
 // Function: test_hash_bytes
 // Purpose:  Folds a run of bytes into a 64-bit FNV-1a hash, used to compare
 //           whole table columns against recorded values.
@@ -122,6 +160,43 @@ u64 test_hash_begin(void);
 // Writes:   the scratch arena
 // ----------------------------------------------------------------------------
 MemoryArena *test_get_arena(void);
+
+// ----------------------------------------------------------------------------
+// Function: test_init_population
+// Purpose:  Spawns the initial population and gives the player the Lion tribe, as a
+//           new game as the Lion begins: what most tests start from.
+// Params:   population - population to fill; must be zero-initialised
+// Returns:  nothing
+// Reads:    see population_init
+// Writes:   population; see population_init and population_choose_nation
+// ----------------------------------------------------------------------------
+void test_init_population(Population *population);
+
+// ----------------------------------------------------------------------------
+// Function: test_clear_yard_stock
+// Purpose:  Takes away the server blocks every nation's yard starts with, for a test
+//           about how agents fill an empty yard or what a tribe has to trade.
+// Params:   world - world to edit, freshly generated
+// Returns:  nothing
+// Reads:    the stash spots of scavenge_get_stash_spot
+// Writes:   world.cell.block_type, through world_edit_block
+// ----------------------------------------------------------------------------
+void test_clear_yard_stock(World *world);
+
+// ----------------------------------------------------------------------------
+// Function: test_keep_tribes_home
+// Purpose:  Leaves every tribe well off, with a full store and nothing to build, under
+//           Stability and fully devout, so that its agents decide to rest at home: for a test about
+//           something else that must not see them scavenge, build or go to worship, or
+//           change a shared world.
+// Params:   population - population to edit
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   population.nation_components, population.nation_rations,
+//           population.nation_water, population.nation_structure_limit,
+//           population.nation_focus, population.nation_devotion
+// ----------------------------------------------------------------------------
+void test_keep_tribes_home(Population *population);
 
 // ----------------------------------------------------------------------------
 // Function: test_get_world
@@ -161,15 +236,15 @@ const char *test_get_asset_directory(void);
 void test_core_run(void);
 
 // ----------------------------------------------------------------------------
-// Function: test_data_run
-// Purpose:  Runs the checks of the data layer: the runtime tables, their
+// Function: test_tables_run
+// Purpose:  Runs the checks of the tables: the runtime tables, their
 //           indexes and the reference tables.
 // Params:   none
 // Returns:  nothing
 // Reads:    the reference tables
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
-void test_data_run(void);
+void test_tables_run(void);
 
 // ----------------------------------------------------------------------------
 // Function: test_world_run
@@ -213,6 +288,18 @@ void test_construction_run(void);
 // Writes:   the check counters
 // ----------------------------------------------------------------------------
 void test_combat_run(void);
+
+// ----------------------------------------------------------------------------
+// Function: test_life_run
+// Purpose:  Runs the checks of the actors' lives: their ages at the start, children
+//           born, growing up and only resting, old age, and how many a tribe grows or
+//           holds to over a century under each focus.
+// Params:   none
+// Returns:  nothing
+// Reads:    the code under test
+// Writes:   the check counters
+// ----------------------------------------------------------------------------
+void test_life_run(void);
 
 // ----------------------------------------------------------------------------
 // Function: test_ruling_run

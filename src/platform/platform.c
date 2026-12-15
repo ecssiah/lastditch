@@ -10,7 +10,7 @@
 #include <assert.h>
 #include <string.h>
 
-#include "app/data/constants.h"
+#include "app/constants.h"
 #include "core/log.h"
 
 const KeyBindingRecord PLATFORM_KEY_BINDING_TABLE[PLATFORM_KEY_BINDING_COUNT] =

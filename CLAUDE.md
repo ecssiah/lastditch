@@ -2,27 +2,55 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Last Ditch is a C99 simulation game, built on SDL3, in which four judges rule four tribes on top of a tower. The player is the Lion judge. `README.md` describes the game as it currently plays and is kept up to date with every feature. `docs/data_model.md` lists every table and system.
+Last Ditch is a tribal simulation in which four judges rule their tribes on top of a tower. It is written in C99, and its only dependencies are the SDL libraries: SDL3, SDL3_ttf and SDL3_image today. Everything in the project, the game, the tests and every tool and asset generator, is C built by the Makefile.
+
+`README.md` describes the game as it currently plays and is kept up to date with every feature. `docs/data_model.md` lists every table and system.
 
 ## Commands
 
-- `make -j` builds the game, `./build/lastditch` runs it, and `make check` builds and runs the tests. `make shaders` compiles only the shaders.
+- `make -j` builds the game, `./build/lastditch` runs it, and `make check` builds and runs the tests. `make shaders` compiles only the shaders. These are debug builds, at `-O0`. `make release` builds the optimised game (`-O2`) in `build/release/` (run `./build/release/lastditch`), about three to four times faster, and `make release-check` runs the tests against it in seconds.
+- Every build compiles with `DETERMINISM_FLAGS` (`-ffp-contract=off -fno-fast-math`), so the debug and optimised builds play the same game to the bit and share save files. Never add a flag that loosens floating point (`-ffast-math`, `-Ofast`, contraction).
 - The Makefile needs GNU Make 4.3+. On macOS that is Homebrew's `gmake`; see `build.md`. Under Apple's `/usr/bin/make` (3.81) the game and tests still build, but `compile_commands.json` is never written, because `$(file ...)` needs Make 4. clangd then reports false "file not found / unknown type `s32`" errors on every file. Trust the compiler output, not those diagnostics.
 - `make check` always runs every suite in `TEST_SUITE_TABLE` (`tests/test_main.c`). There is no flag for a single suite or test. To focus on one, temporarily comment out the others in `TEST_SUITE_TABLE` or in a suite's `*_run` function. A full run takes a minute or two. Its only argument is the asset directory.
-- The asset generators are `python3 tools/head_items.py`, `tools/combat_items.py`, `tools/ships.py` (the trading ship and the hoverbike) and `tools/insignia.py`. They use only the standard library and run from the repo root, writing models (`assets/model/*.obj`), textures and voxel designs.
+- A check inside a loop never counts once per pass. Put `TEST_TALLY_BEGIN()` before the outermost loop and `TEST_TALLY_END()` after it (`tests/test.h`): every check in between, those of helpers it calls included, is gathered and asserted once, and a failure reports how many failed and the first. A `return` out of the middle of a tallied loop fails the suite.
+- `make headless HEADLESS="..."` builds the optimised game and runs the simulation headless; see **Headless runs** below.
+- `make assets` builds and runs the asset generator. Its workflow, and how to add a generated asset, is in `tools/CLAUDE.md`.
+
+## Headless runs
+
+`./build/release/lastditch --headless [options]` (or `make headless HEADLESS="[options]"`, which builds the release first) runs the whole simulation with no window, renderer or assets, at about 5000x real time: six game months in about 20 seconds, a year in under a minute. It prints a report every `--report-days` (default 7) and a final one for the whole run: for each tribe its focus, agents, children, births, deaths by fighting and by old age, stability, devotion, credit and projects, and the raiders in the tower and killed.
+
+Options: `--days N`, `--months N`, `--years N` (they add up; six months if none), `--report-days N`, `--nation bear|eagle|lion|wolf|none` (the player's tribe; `none`, the default, leaves every judge ruling for itself), `--no-raiders`.
+
+**When to use it.** `make check` tells whether the code is right; a headless run tells whether the game plays right. Run one whenever a change could move how the game plays out over game time, and whenever the user asks how tribes fare or something seems off in play:
+- any change to combat, raiders, needs, trade, scavenging, building, life (births, ageing, deaths), rules or focuses, or a constant they read;
+- before answering a balancing question, so that the answer rests on numbers, not on reading code;
+- before and after a change, to show what it did. The simulation is deterministic, so two runs of the same code and options give the same report, and any difference between a run before a change and one after it is the change's doing.
+
+Run at least six months (`--months 6`), a year for anything slow such as births and ageing, and with `--report-days 28` or more when only the trend matters. Give the user the figures that matter, from both runs when comparing.
+
+**Never write a one-off harness for this.** If a question needs something the report does not show (shots fired, flights, where agents die, anything new worth watching), add it to `HeadlessReport` and `headless_write_report` in `src/app/headless.c`, so that it is there for the next time. A temporary diagnostic print is fine for chasing one bug, but take it out after.
+
+The headless run is a permanent feature: it will run the player's ruling schematic before the game starts. Its report shows every tribe's hidden figures, which is right for balancing; whatever a player is shown of such a run must keep to the rule that the player gets no behind-the-scenes information. It must keep working, so it needs nothing but the simulation (no SDL video, renderer or assets), and `test_simulation_headless` checks it. `headless_run` leaves the world and population as they end, for the caller to inspect, play on from or take down with `population_quit` and `world_quit`.
 
 ## Project rules
 
+- **C and SDL are the only dependencies.** Nothing added to the project may bring in another language, runtime or library: no Python, no shell or other scripting tools, no third-party C libraries. The one exception is another official SDL extension library (such as SDL3_mixer or SDL3_net) when a feature needs it; add it to `SDL_PACKAGES` and `SDL_REQUIREMENTS` in the Makefile and to the install lines in `build.md`. A tool or generator that will stay in the repository is written in C, documented to the standard below, listed in the Makefile and built and run by it, as `tools/` and `make assets` are. Python and other scripts are fine for your own temporary work (checking output, comparing files, one-off edits) as long as they stay in the scratchpad and nothing in the project depends on them.
 - **No end-of-line comments.** Every comment goes on the line above the code it describes.
 - **Allocate up front.** Memory is allocated in one large block up front and handed out in chunks, never during play:
   - Each database takes one `MemoryArena` (`src/core/memory.h`) at init. `World` takes `WORLD_MEMORY_BYTES`, `Population` takes `POPULATION_MEMORY_BYTES` and the renderer takes `RENDER_MEMORY_BYTES`.
   - Every table is set up from its database's arena by a `*_table_init(table, arena, capacity)` with a fixed capacity (`Constants: memory` in `constants.h`) and never grows. There are no `*_free` functions; the arena is released whole.
   - Inserts call `table_require_room`, which logs and exits on a full table. Growth that play can reach must ask first and back off, as `population_has_room_for_actor` does for raider arrivals and debug spawns.
   - Short-lived rows go in fixed pools inside their database (`ProjectileTable`, `HoverbikeTable`).
+  - Saved games are snapshots of the databases (`src/core/snapshot.h`, `src/app/save.h`): the struct as it is and the arena as far as it is used, read back into tables freshly set up. So a database may hold no pointer except into its own arena, and its tables must be set up in the same order and at the same capacities every time. Bump `SAVE_FORMAT_VERSION` whenever the layout of `World`, `Population`, `Culture` or `Action` changes; the size check alone misses a reordering.
   - GPU buffers refilled each frame are created once at their largest. Meshes are refilled in place through one upload transfer buffer.
   - `test_simulation_memory` fails if minutes of play leave more heap blocks in use. A new table needs its `*_init` call in `world_init_tables`, `population_init_tables` or `render_init_staging`, and its bytes must fit the arena: each init logs `used of capacity` MB.
   - Tests set up standalone tables from `test_get_arena()`, and bare worlds or populations with `world_init_tables` / `population_init_tables`.
+
+- **Search near, never everywhere.** Nothing in the simulation finds what is near a place by scanning a whole table. Partition the space and look only at the part around the place: `ladder_table_find_at` / `ladder_table_find_touching` follow the ladders' cell columns, `actor_grid_find` lists the actors of the squares about a rectangle of a floor (`Population.actor_grid`, rebuilt as the task and combat systems begin), `structure_grid_find` the tribes' projects near a rectangle (`Population.structure_grid`, added to as each project starts), `world_find_area` and `area_floor_index_find_overlapping` the areas at a cell or over a rectangle, and `area_link_index_get_rows` the links of one area. A new kind of search gets an index of its own, returns rows in ascending order, and picks among equals by row, so its result does not depend on the index's order. Looping over every actor to update each is fine; looping over a table to find the rows near a place is not.
+- **Only the player's actor runs physics.** Every unit the simulation steers moves over the cells (`ACTOR_MOTION_GRID`, `physics_move_on_grid`): along its route, standing on the block under its middle, falling straight down its column. Continuous collision (`ACTOR_MOTION_PHYSICS`, the capsule) is for the actor the player drives alone.
 - **The player gets no behind-the-scenes information.** Everything the player learns comes from in-game sources. Menus never show the state of other tribes or of the raiders. An agent may report something to the player only if it observed it directly. Debug mode (`DEBUG_TOOLS_ENABLED`) is the only exception.
+
 - **Documentation standard.** `docs/documentation_standard.md` is followed in every C file, and new code matches it:
   - Every type, table, constant group and function has a block with fixed fields; a function's block includes `Reads:`/`Writes:`, which say what data it touches.
   - A function declared in a header is documented once, at its prototype, and its definition carries `// Documented in <header>.`
@@ -35,33 +63,62 @@ Last Ditch is a C99 simulation game, built on SDL3, in which four judges rule fo
 
 **Layers.**
 - `src/core` knows nothing of the game: tables, random streams, geometry, logging.
-- `src/app` is the game.
+- `src/app` is the game. Every type and table is declared in the header of the module that owns it, with its functions beside it in the matching `.c`: the task table in `task.h`, the path table in `navigation.h`, the ship table in `trade.h`, the vertex formats in `mesh.h`. There is no separate directory of data structures.
 - `src/platform` is the SDL boundary.
-- The reference tables in `data/*.def` (nations, faces, blocks) are pulled in through the C preprocessor. Row order defines the IDs, so existing rows must not be reordered.
+- The reference tables in `data/*.def` (nations, faces, blocks, each tribe's personal names) are pulled in through the C preprocessor. Row order defines the IDs, so existing rows must not be reordered or removed; new rows go at the end. A saved game keeps an actor's name as its row in `names_<nation>.def`.
 
 **Two databases of column-oriented tables.**
 - `World` (`src/app/world.h`): cells, areas, links, ladders, breaches.
 - `Population` (`src/app/population.h`): actors, tasks, paths, inventory, equipment, needs, ships, structures, projectiles, hoverbikes, and per-nation columns.
-- A table is a struct of column arrays. Rows are only ever appended, and they are looked up by binary search on surrogate keys issued by a `Sequence` in increasing order, so rows are never deleted. Dead actors, for example, keep their rows (`ActorTable.condition`).
+- A table is a struct of column arrays. Rows are only ever appended, and they are looked up by binary search on surrogate keys issued by a `Sequence` in increasing order, so the rows stay in key order. An actor leaves only through `population_remove_actor`, which takes it out of every table keyed by it: a departing raider, one taken by old age, or a body that has decayed. The dead keep their rows (`ActorTable.condition`) for three months first, so anything that holds an actor key must expect `*_find_row` to return `TABLE_ROW_NONE`.
 - Any table keyed by `actor_id` (tasks, paths, inventory, equipment, needs) gets a row when the actor is added.
 
 **Simulation.**
-- `action_update` runs the `WORK_TABLE` schedule (`src/app/action.c`) once per fixed 30 Hz step. The order of its rows is the order of the systems within a step: judges, clock, ships, raiders, needs, tasks, navigation, following, orientation, physics, combat.
+- `action_update` runs the `WORK_TABLE` schedule (`src/app/action.c`) once per fixed step, `SIMULATION_STEPS_PER_SECOND` (15) to a second. The order of its rows is the order of the systems within a step: remember, judges, life, clock, messages, ships, raiders, raider stays, needs, tasks, navigation, following, orientation, physics, combat.
 - Rendering (`render.c`) and the HUD (`screen.c`) only read the databases.
-- Agents work through a task list (`TaskTable`). When the list is empty, a raider plans for itself (`raider_plan`), and a tribe's agent first loots any body in view and otherwise asks its nation's rule for a plan (`RULE_TABLE[rule].plan`). This is in `task_step_agent` in `src/app/task.c`.
-- The simulation is deterministic. Each concern draws from its own `Random` stream: `WORLD_SEED`, `POPULATION_SEED`, `WORK_SEED`, `BREACH_SEED` and `HOSTILE_SEED` in `constants.h`. A new draw on an existing stream changes everything after it. To add randomness to world generation without disturbing the rest, give it its own seed, as `world_construct_breaches` does.
+- Agents work through a task list (`TaskTable`). When the list is empty, a raider plans for itself (`raider_plan`), and a tribe's agent first loots any body in view and otherwise decides for itself (`survival_plan` in `src/app/survival.c`): it chooses an `ActivityType` (rest, trade, scavenge, build, worship) from its own needs and its tribe's store, wealth, yard and buildings, stores it in `ActorTable.activity`, and plans the next step of it. This is in `task_step_agent` in `src/app/task.c`.
+- **Rules shape choices; they never give orders.** A judge's rules change how agents make their own choices (thresholds, preferences, limits such as `Population.nation_structure_limit`), never put agents into a mode. The first rule is the focus (`FOCUS_TABLE`, `Population.nation_focus`: Expansion, Devotion, Stability): a row of the levers `survival_choose_activity` reads, and of what it does to each nation's stability and devotion, which `judge_update` moves every look. Every focus must leave a tribe able to keep itself going; each trades one thing for another, and `test_ruling_tribes_survive` checks that each shows. A new rule is a new column of levers, or a new table like it, read where agents decide. See **The ruling system** below.
+- **Decide slowly, act every step.** Motion and the work of the task in hand run every step; decisions run on slower clocks. A whole system that decides goes in `WORK_TABLE` with a frequency (judges every `JUDGE_DECISION_STEPS`, raider stays every `DECISION_STEPS`) and counts its timers down by the steps it stands for. A decision each actor makes for itself is staggered by actor key so they spread across steps: `population_is_deciding(world->clock.step, actor_id)` for the general `DECISION_STEPS` cadence, or its own interval in the same pattern (`COMBAT_SCAN_STEPS`, `SCAVENGE_SCAN_STEPS`).
+- Durations are written in game time and never as raw step counts: `STEPS_FROM_SECONDS(n)` or `STEPS_FROM_MILLISECONDS(n)` for a constant counted in steps, and a rate per second divided by `SIMULATION_STEPS_PER_SECOND` (or times `FIXED_FRAME_TIME_32`) for anything applied per step, so that changing the step rate keeps the game's pace. Tests that let time pass do the same.
+- Rendering draws what moves between the last two steps from the `previous_*` columns `work_remember` fills (`Render.blend`). Something new that moves on screen needs a previous column filled there, or it is drawn a step behind or jumps.
+- The simulation is deterministic. Each concern draws from its own `Random` stream: `WORLD_SEED`, `POPULATION_SEED`, `WORK_SEED`, `BREACH_SEED`, `HOSTILE_SEED` and `LIFE_SEED` (`Population.life_random`, births and old age) in `constants.h`. A new draw on an existing stream changes everything after it. To add randomness to world generation without disturbing the rest, give it its own seed, as `world_construct_breaches` does. A draw about one actor that must not shift anyone else's (its name, its gender, its starting age) comes from a stream of its own, seeded with a seed of its kind and the actor's key (`population_seed_stream`: `NAME_SEED`, `GENDER_SEED`, `LIFE_SEED`).
+- **Time.** The world clock counts steps; `clock_get_world_seconds` turns them into calendar seconds. A day is `DAY_LENGTH_SECONDS` (600) of play, so a calendar second is far shorter than a real one, and a game year (13 months of 28 days and a New Year Month of 1 day, 2 in leap years: 365 days) is about 61 hours of play. Ages, births, old age and the decay of bodies are in calendar time (`LIFE_*`); fighting, walking and work are in real seconds. That gap is still open: births come too slowly to make good any steady loss in a fight, and the day length has not been retuned.
 
-**Naming.** The hostile, unaffiliated faction is the raiders (`raider.c`, `ACTOR_TYPE_RAIDER`, `RAIDER_*`). "Scavenge" is only the tribes' own gathering of server blocks: the Scavenge rule and `scavenge.c`. Fighting, shields, looting and fleeing are in `combat.c`.
+**Lives.** Every actor has a `gender` and, apart from raiders, a name from its nation's `data/names_<nation>.def` and a `birth_seconds`. `life_update` (`src/app/life.c`, the `life` system) grows children up at `LIFE_ADULT_AGE`, takes the old from `LIFE_OLD_AGE_START`, lets a well woman with a man of her tribe have children as often as her focus's `births_per_woman` says, and removes bodies `LIFE_BODY_DECAY_SECONDS` (three months) after `death_seconds`. Children are agents (`is_child`) on smaller bodies; they only rest, wear nothing and are given no calling. The body drawn is `ACTOR_BODY_OF(gender, is_child)`: man, woman, boy or girl.
+
+**Naming.** The hostile, unaffiliated faction is the raiders (`raider.c`, `ACTOR_TYPE_RAIDER`, `RAIDER_*`). "Scavenge" is only the tribes' own gathering of server blocks: `ACTIVITY_SCAVENGE` and `scavenge.c`. Fighting, shields, looting and fleeing are in `combat.c`.
+
+## The ruling system
+
+Serious work on ruling began with the focus. This is where it stands and where it is meant to go.
+
+**How it works now.**
+- `src/app/rule.c` holds `FOCUS_TABLE`, `rule_set_focus` and the callings (`rule_add_specialization`, `rule_remove_specialization`, `rule_follow_focus`). `src/app/judge.c` holds `JUDGE_TEMPERAMENT_TABLE` (each nation's first focus and lowest scavenging floor) and `judge_update`, which every `JUDGE_DECISION_STEPS` refreshes the figures agents decide from, moves each nation's stability and devotion, and has each judge that rules by itself (`nation_judge_is_ai`) step its callings toward its focus.
+- A judge ruling by itself goes through the same functions the player's Rule page calls. Keep it that way: every rule the player can set, a judge sets through the same call, so the two can never drift apart.
+- The levers of a focus are read where agents decide (`survival_choose_activity` and its helpers, `life_update` for births). The lever values of each focus are tabulated under "Ruling" in `docs/data_model.md`.
+- Stability and devotion are never shown to the player. A well agent of the player's tribe says when its people are restless or its faith fading, and that is all the player learns.
+- At the start the Eagle rules by Expansion and scavenges down to floor 8, the Lion by Devotion to floor 10, the Wolf by Stability to floor 10, and the Bear by Stability to floor 13; the player's tribe goes to floor 11 (`SCAVENGE_FLOOR_RANGE`). The Bear and the Wolf share Stability, so a player who takes the Eagle or the Lion leaves one focus with no tribe following it. Whether the others should then cover all three is undecided.
+- Agents left to themselves build only a few simple structures for their basic needs (`structure_limit` of the focus); large projects are to come from the judge's rules, not from agents. Traders are economic only.
+
+**The intended shape of a game.** The near floors (`RAIDER_NEAR_FLOOR_COUNT`, the eight below the roof) hold one weak raider each, well below the tribes' level, and every judge's starting floor lies among them. The early game is meant to be easy: tribes build stable, fairly advanced settlements, their soldiers win most fights, and each tribe develops the character of the way it is ruled. Serious opposition starts below the near floors, where raiders' numbers and levels climb steeply, and a tribe meets it only as its judge pushes down the tower to advance. Agents are to advance with experience of fighting and building; that is not built yet, and the early game exists to give them a fair chance to gain it.
+
+**Planned, not built.** Experience and advancement of agents; judge-level building projects beyond the agents' basic structures; rules that send a tribe deeper; a ruling schematic the player sets out and has played out by a headless run before the game starts; retuning the length of a day so that generations pass at a pace that fits the fighting.
+
+**Checking a change to ruling.** Run `make check` (`test_ruling_tribes_survive` checks that every focus keeps its tribe going and that each shows), then a headless run of at least six months before and after the change, and report how each tribe's agents, children, deaths, stability, devotion, credit and projects moved.
 
 ## Things to register by hand
 
 Nothing is discovered automatically:
 
-- **New `.c` file:** add it to the Makefile source lists. Simulation code goes in `SIMULATION_SOURCES`; renderer and app-only code in `GAME_SOURCES`; tests in `TEST_SOURCES`.
+- **New `.c` file:** add it to the Makefile source lists. Simulation code goes in `SIMULATION_SOURCES`; renderer and app-only code in `GAME_SOURCES`; tests in `TEST_SOURCES`; the asset generator in `TOOL_SOURCES`.
+- **New generated asset:** see `tools/CLAUDE.md`.
 - **New test suite:** add a row to `TEST_SUITE_TABLE`, bump `TEST_SUITE_COUNT` and declare it in `tests/test.h`.
 - **New system:** add a row to `WORK_TABLE` and bump `WORK_COUNT`.
 - **New task:** add a `TaskType` and a row in `TASK_TABLE` in the same order.
-- **New actor column:** add it in `actor_table_reserve`, `actor_table_insert` and `actor_table_free`. Other tables follow the same pattern.
+- **New actor column:** add it in `actor_table_init` (`column_reserve`), `actor_table_insert` (its starting value) and `actor_table_delete_row` (`column_close_row`), document it in `actor.h` and in the `ActorTable` row of `docs/data_model.md`, and bump `SAVE_FORMAT_VERSION`. Other tables follow the same pattern.
+- **New focus:** a `FocusType` before `FOCUS_COUNT`, a row of `FOCUS_TABLE` (`src/app/rule.c`) in the same order, a column in the lever table under "Ruling" in `docs/data_model.md`, and a row in the README's focus table. It must keep a tribe going; check with `test_ruling_tribes_survive` and a headless run.
+- **New lever:** a column of `FocusRecord` with a value in every row of `FOCUS_TABLE`, read only where agents decide (`survival.c`, `life.c`), never applied to agents directly.
+- **New personal name:** append `NAME("...", MALE|FEMALE)` to the end of `data/names_<nation>.def`; never reorder or remove a row, since saves keep names by row.
 - **New item type:** it goes before `ITEM_TYPE_JUDGE_CROWN`, which must stay last. It needs entries in every item reference table, an `assets/model/<name>.obj` and an `assets/textures/item/<name>.png`. The presentation tests check both assets.
 
 ## Things that commonly break tests
@@ -71,7 +128,13 @@ Nothing is discovered automatically:
   - `TEST_MESH_VERTEX_COUNT` (`tests/test_presentation.c`);
   - the spawn table in `tests/test_simulation.c`;
   - HUD panel counts, which include `SCREEN_CROSSHAIR_PANEL_COUNT` during play.
+- **The player's tribe.** `population_init` leaves `judge_id` empty and every judge ruling for itself, as at the start of a session before a tribe is chosen. Tests start from `test_init_population`, which then gives the player the Lion, as a new game as the Lion begins.
+- **Stocked yards.** `world_init` stocks every tribe's yard with piles of server blocks (`world_stock_yard`, `YARD_STOCK_*`). A test that watches agents fill an empty yard, or counts exactly what a tribe has to trade, calls `test_clear_yard_stock` after `world_init`.
 - **Raiders.** They are placed on the first simulation step and fight any tribe's agent on their floor. A test about some other system sets `population.raiders_are_enabled = 0` after `population_init`.
+- **Tribes act on their own.** From the first step every tribe's agents scavenge, trade and build as their needs and wealth say. A test about something else, and any test on the shared world from `test_get_world()`, calls `test_keep_tribes_home` so they only rest. A test that wants an activity sets up the circumstances that lead to it (an empty store for trading, no wealth for scavenging, a raised `nation_structure_limit` for building), and calls `task_interrupt` to have an agent decide again at once.
+- **Traders.** Each nation's trader is an actor of that nation (`ACTOR_TYPE_TRADER`, `ShipTable.trader_id`), placed after the judges, with an inventory and equipment row but no task, path or need row. It is not an agent: anything that counts or rules a tribe's agents tests `ACTOR_TYPE_AGENT`, never just the nation.
+- **Births and deaths.** A test that lets calendar time pass, or that counts a tribe's agents, may see children born and the old or the long dead removed. `test_life.c` sets the time and the ages it needs (`birth_seconds`, `last_birth_seconds`) and uses a hundred years where it needs a chance to be a certainty.
+- **Shields recharge.** A shield left unhit for `SHIELD_RECHARGE_DELAY_STEPS` recharges. A test that drains one and then lets time pass must expect it to fill again, and an armed agent hit below `COMBAT_RETREAT_SHARE` of its charge flees.
 - **Actors of no nation.** Raiders have `nation_type == NATION_TYPE_NONE` (equal to `NATION_TYPE_COUNT`). Never index a per-nation array with an actor's nation unless the actor is a tribe's agent or judge.
 
 ## Debug mode

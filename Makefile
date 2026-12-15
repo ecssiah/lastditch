@@ -24,10 +24,20 @@ WARNINGS := -Wall			\
 
 CFLAGS ?= -g
 
+# The simulation must come out the same in every build: a debug build and an
+# optimised one, and so a game saved by one and loaded by the other. The compiler
+# may not fuse a multiply and an add into one rounding where the source has two,
+# nor loosen floating point in any other way.
+DETERMINISM_FLAGS := -ffp-contract=off -fno-fast-math
+
+# Flags of the optimised build that `make release` makes in $(BUILD_DIR)/release.
+RELEASE_CFLAGS := -O2 -g
+
 SIMULATION_SOURCES := src/core/table.c	\
 	src/core/memory.c					\
 	src/core/log.c						\
 	src/core/random.c					\
+	src/core/snapshot.c					\
 	src/core/color.c					\
 	src/core/geometry/scalar.c			\
 	src/core/geometry/vector.c			\
@@ -37,30 +47,24 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/core/geometry/bounds.c			\
 	src/core/geometry/interpolation.c	\
 	src/core/geometry/ray.c				\
-	src/app/data/actor_reference.c		\
-	src/app/data/block_reference.c		\
-	src/app/data/direction.c			\
-	src/app/data/cell.c					\
-	src/app/data/area.c					\
-	src/app/data/path.c					\
-	src/app/data/task.c					\
-	src/app/data/item.c					\
-	src/app/data/need.c					\
-	src/app/data/ship.c					\
-	src/app/data/message.c				\
-	src/app/data/dialog.c				\
-	src/app/data/ladder.c				\
-	src/app/data/blueprint.c			\
-	src/app/data/construction.c		\
-	src/app/data/design.c			\
-	src/app/data/nation.c				\
-	src/app/data/actor.c				\
-	src/app/data/station.c				\
+	src/app/nation.c					\
+	src/app/block.c						\
+	src/app/direction.c					\
+	src/app/area.c						\
+	src/app/message.c					\
+	src/app/dialog.c					\
+	src/app/ladder.c					\
+	src/app/blueprint.c					\
+	src/app/design.c					\
+	src/app/actor.c						\
+	src/app/actor_grid.c				\
 	src/app/world.c						\
 	src/app/population.c				\
 	src/app/held_block.c				\
 	src/app/item.c						\
 	src/app/rule.c						\
+	src/app/survival.c					\
+	src/app/life.c						\
 	src/app/need.c						\
 	src/app/trade.c						\
 	src/app/construction.c				\
@@ -77,6 +81,8 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/control.c					\
 	src/app/interact.c					\
 	src/app/menu.c						\
+	src/app/save.c						\
+	src/app/title.c						\
 	src/app/editor.c				\
 	src/app/screen.c					\
 	src/app/debug.c						\
@@ -84,7 +90,8 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/skyline.c					\
 	src/app/clock.c						\
 	src/app/calendar.c					\
-	src/app/fast_forward.c
+	src/app/fast_forward.c				\
+	src/app/headless.c
 
 GAME_SOURCES := src/app/render.c	\
 	src/app/app.c					\
@@ -92,21 +99,36 @@ GAME_SOURCES := src/app/render.c	\
 
 TEST_SOURCES := tests/test_main.c	\
 	tests/test_core.c				\
-	tests/test_data.c				\
+	tests/test_tables.c				\
 	tests/test_world.c				\
 	tests/test_simulation.c			\
 	tests/test_navigation.c			\
 	tests/test_ruling.c				\
+	tests/test_life.c				\
 	tests/test_construction.c		\
 	tests/test_combat.c				\
 	tests/test_presentation.c
 
+# The asset generator, which writes the generated models, textures and voxel
+# designs into assets/. It is built and run only by `make assets`.
+TOOL_SOURCES := tools/asset_tool.c	\
+	tools/tool.c					\
+	tools/image.c					\
+	tools/box_model.c				\
+	tools/actor_model.c				\
+	tools/tile_pattern.c			\
+	tools/recolor.c					\
+	tools/model_data.c				\
+	tools/texture_data.c
+
 COMMON_OBJECTS := $(addprefix $(BUILD_DIR)/obj/,$(SIMULATION_SOURCES:.c=.o))
 GAME_OBJECTS := $(addprefix $(BUILD_DIR)/obj/,$(GAME_SOURCES:.c=.o)) $(COMMON_OBJECTS)
 TEST_OBJECTS := $(addprefix $(BUILD_DIR)/obj/,$(TEST_SOURCES:.c=.o)) $(COMMON_OBJECTS)
+TOOL_OBJECTS := $(addprefix $(BUILD_DIR)/obj/,$(TOOL_SOURCES:.c=.o))
 
 GAME := $(BUILD_DIR)/lastditch$(EXE_SUFFIX)
 TEST := $(BUILD_DIR)/lastditch_tests$(EXE_SUFFIX)
+ASSET_TOOL := $(BUILD_DIR)/lastditch_assets$(EXE_SUFFIX)
 
 SHADER_SOURCE_DIR := assets/shaders
 SHADER_OUTPUT_DIR := $(BUILD_DIR)/$(SHADER_SOURCE_DIR)/compiled
@@ -130,19 +152,19 @@ endif
 
 include make/spirv.mk
 
-COMPILE_FLAGS = $(CPPFLAGS) $(SDL_CPPFLAGS) -Isrc -Itests -Idata $(CFLAGS) -std=c99 $(WARNINGS)
+COMPILE_FLAGS = $(CPPFLAGS) $(SDL_CPPFLAGS) -Isrc -Itests -Idata $(CFLAGS) $(DETERMINISM_FLAGS) -std=c99 $(WARNINGS)
 
 # clangd reads compile_commands.json for each file's flags. Make writes it
 # from the source lists, so it covers every file without a rebuild.
 COMPILE_DATABASE := compile_commands.json
-COMPILE_DATABASE_SOURCES := $(sort $(SIMULATION_SOURCES) $(GAME_SOURCES) $(TEST_SOURCES))
+COMPILE_DATABASE_SOURCES := $(sort $(SIMULATION_SOURCES) $(GAME_SOURCES) $(TEST_SOURCES) $(TOOL_SOURCES))
 comma := ,
 empty :=
 space := $(empty) $(empty)
 compile_database_arguments = $(subst "$(space)","$(comma)$(space)",$(patsubst %,"%",$(CC) $(COMPILE_FLAGS) -c $(1)))
 compile_database_entry = {"directory": "$(CURDIR)", "file": "$(CURDIR)/$(1)", "arguments": [$(call compile_database_arguments,$(1))]}
 
-.PHONY: all build run shaders check check-sdl compile-database
+.PHONY: all build run shaders check assets release release-check headless check-sdl compile-database
 all: $(GAME) $(COMPILE_DATABASE)
 
 build: all
@@ -152,8 +174,25 @@ run: all
 
 shaders: $(SHADER_OUTPUTS)
 
+# The optimised game, in $(BUILD_DIR)/release, for playing and for long fast forward runs.
+release:
+	$(MAKE) BUILD_DIR="$(BUILD_DIR)/release" CFLAGS="$(RELEASE_CFLAGS)" all
+
+# The tests, against the optimised build.
+release-check:
+	$(MAKE) BUILD_DIR="$(BUILD_DIR)/release" CFLAGS="$(RELEASE_CFLAGS)" check
+
+# A headless run of the optimised game: the simulation alone, with no window, for
+# balancing. Options go in HEADLESS, as in make headless HEADLESS="--years 1".
+headless: release
+	"$(BUILD_DIR)/release/lastditch$(EXE_SUFFIX)" --headless $(HEADLESS)
+
 check: $(TEST) $(COMPILE_DATABASE)
 	$(TEST) "$(CURDIR)/assets"
+
+# Writes every generated asset into assets/ from the tables in tools/.
+assets: $(ASSET_TOOL)
+	$(ASSET_TOOL) "$(CURDIR)/assets"
 
 compile-database: $(COMPILE_DATABASE)
 
@@ -177,8 +216,11 @@ $(GAME): $(GAME_OBJECTS) | $(STAGED_FILES) shaders
 $(TEST): $(TEST_OBJECTS)
 	$(CC) $(LDFLAGS) -o "$@" $^ $(SDL_LDLIBS) $(PLATFORM_LDLIBS) $(LDLIBS)
 
+$(ASSET_TOOL): $(TOOL_OBJECTS)
+	$(CC) $(LDFLAGS) -o "$@" $^ $(SDL_LDLIBS) $(PLATFORM_LDLIBS) $(LDLIBS)
+
 $(STAGED_FILES): $(BUILD_DIR)/%: %
 	@mkdir -p "$(@D)"
 	cp "$<" "$@"
 
--include $(sort $(GAME_OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d))
+-include $(sort $(GAME_OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d) $(TOOL_OBJECTS:.o=.d))

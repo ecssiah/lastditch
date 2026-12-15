@@ -15,9 +15,9 @@
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
-#include "app/data/actor.h"
-#include "app/data/constants.h"
-#include "app/data/direction.h"
+#include "app/actor.h"
+#include "app/constants.h"
+#include "app/direction.h"
 #include "app/held_block.h"
 #include "app/mesh.h"
 #include "core/geometry.h"
@@ -36,6 +36,8 @@
 #define RENDER_DYNAMIC_CAPACITY_MIN 256
 // Point size of the heads-up display font.
 #define RENDER_FONT_SIZE 22.0f
+// Point size of the large heads-up display font, for the main line of a screen.
+#define RENDER_LARGE_FONT_SIZE 48.0f
 // Most sector meshes rebuilt in one frame.
 #define RENDER_SECTOR_REBUILDS_PER_FRAME 4
 // Bytes per texel of an RGBA8 texture.
@@ -137,14 +139,18 @@ typedef struct CameraUniform
 {
     // View-to-clip transform.
     Mat4 projection;
+
     // World-to-view transform.
     Mat4 view;
+
     // Color of the haze: red, green, blue, unused.
     f32 haze_color[4];
+
     // Distance from the eye at which the haze starts, then one over the distance over
     // which it thickens until it hides everything, then two unused. All zero for no
     // haze.
     f32 haze_range[4];
+
     // Daylight that every surface's color is multiplied by: red, green, blue, unused.
     f32 light[4];
 } CameraUniform;
@@ -1108,9 +1114,59 @@ render_load_face_textures(Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_load_symbols
+// Purpose:  Loads each tribe's symbol, the block face that shows its animal, into
+//           a 2D texture of its own, for the screen to show.
+// Params:   render   - render state
+//           platform - locates the image files
+// Returns:  nothing
+// Reads:    NATION_TYPE_NAME; assets/textures/block/symbol_<nation>.png
+// Writes:   render.text_context.symbol_texture
+// ----------------------------------------------------------------------------
+static void
+render_load_symbols(Render *render,
+                    const Platform *platform)
+{
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        char relative_path[RENDER_PATH_CAPACITY];
+        char path[RENDER_PATH_CAPACITY];
+
+        SDL_snprintf(relative_path, sizeof(relative_path), "assets/textures/block/symbol_%s.png", NATION_TYPE_NAME[nation]);
+        platform_resolve_path(platform, relative_path, path, sizeof(path));
+
+        SDL_Surface *loaded = IMG_Load(path);
+
+        if (loaded == NULL)
+        {
+            LOG_ERROR("Failed to load texture %s: %s", relative_path, SDL_GetError());
+        }
+
+        assert(loaded != NULL);
+
+        SDL_Surface *surface = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+
+        SDL_DestroySurface(loaded);
+        assert(surface != NULL && surface->pitch == surface->w * RENDER_BYTES_PER_PIXEL);
+
+        render->text_context.symbol_texture[nation] = render_create_blank_texture(
+            render, SDL_GPU_TEXTURETYPE_2D, (u32)surface->w, (u32)surface->h, 1
+        );
+
+        render_upload_texture_layer(
+            render, render->text_context.symbol_texture[nation], 0,
+            (u32)surface->w, (u32)surface->h, (const u8 *)surface->pixels, false
+        );
+
+        SDL_DestroySurface(surface);
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_load_actor_textures
-// Purpose:  Loads the actor texture array: one layer per look, the nations' in
-//           NationTypeId order and then the raiders'.
+// Purpose:  Loads the actor texture array: one layer per actor model, each look's
+//           men's, women's, boys' and girls', the nations' in NationTypeId order and then the
+//           raiders'.
 // Params:   render   - render state
 //           platform - locates the image files
 // Returns:  nothing
@@ -1123,7 +1179,7 @@ render_load_actor_textures(Render *render,
 {
     render->model_context.texture = render_create_texture_array(
         render, platform,
-        ACTOR_TEXTURE_SIZE, ACTOR_TEXTURE_SIZE, ACTOR_LOOK_COUNT,
+        ACTOR_TEXTURE_SIZE, ACTOR_TEXTURE_SIZE, ACTOR_MODEL_COUNT,
         "actor", ACTOR_TEXTURE_NAME,
         true
     );
@@ -1169,11 +1225,11 @@ render_load_model_file(Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_load_model_data
-// Purpose:  Loads the actor model of one look and uploads it.
-// Params:   render            - render state
-//           platform          - locates the model file
-//           nation_type_index - look whose row of ModelGpuTable is filled: a nation,
-//                               or NATION_TYPE_NONE for the raiders
+// Purpose:  Loads one actor model, the body of its row in the look of its layer,
+//           and uploads it.
+// Params:   render      - render state
+//           platform    - locates the model file
+//           model_index - row of ModelGpuTable to fill: look * ACTOR_BODY_COUNT + body
 // Returns:  nothing
 // Reads:    the model file
 // Writes:   render.model_context.model, render.model_context.vertex
@@ -1181,16 +1237,16 @@ render_load_model_file(Render *render,
 static void
 render_load_model_data(Render *render,
                        const Platform *platform,
-                       const s32 nation_type_index)
+                       const s32 model_index)
 {
     ModelGpuTable *model = &render->model_context.model;
+    char relative_path[RENDER_PATH_CAPACITY];
 
-    model->texture_layer[nation_type_index] = nation_type_index;
+    SDL_snprintf(relative_path, sizeof(relative_path), "assets/model/actor_%s.obj", ACTOR_BODY_FILE_NAME[model_index % ACTOR_BODY_COUNT]);
 
-    render_load_model_file(
-        render, platform, "assets/model/actor.obj",
-        &model->buffer[nation_type_index], &model->vertex_count[nation_type_index]
-    );
+    model->texture_layer[model_index] = model_index;
+
+    render_load_model_file(render, platform, relative_path, &model->buffer[model_index], &model->vertex_count[model_index]);
 }
 
 // ----------------------------------------------------------------------------
@@ -1228,9 +1284,8 @@ render_load_items(Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_load_ship
-// Purpose:  Loads the trading ship's texture and model, the trader's texture, and
-//           the raiders' hoverbike's texture and model.
-//           The trader wears it on the actor model.
+// Purpose:  Loads the trading ship's texture and model, and the raiders'
+//           hoverbike's texture and model.
 // Params:   render   - render state
 //           platform - locates the asset files
 // Returns:  nothing
@@ -1239,26 +1294,18 @@ render_load_items(Render *render,
 //           hoverbike_vertex_count, render.model_context.ship_texture,
 //           render.model_context.ship_buffer,
 //           render.model_context.ship_vertex_count,
-//           render.model_context.trader_texture, render.model_context.vertex
+//           render.model_context.vertex
 // ----------------------------------------------------------------------------
 static void
 render_load_ship(Render *render,
                  const Platform *platform)
 {
     static const char *const ship_name_array[1] = { "ship" };
-    static const char *const trader_name_array[1] = { "trader" };
 
     render->model_context.ship_texture = render_create_texture_array(
         render, platform,
         SHIP_TEXTURE_SIZE, SHIP_TEXTURE_SIZE, 1,
         "ship", ship_name_array,
-        true
-    );
-
-    render->model_context.trader_texture = render_create_texture_array(
-        render, platform,
-        ACTOR_TEXTURE_SIZE, ACTOR_TEXTURE_SIZE, 1,
-        "actor", trader_name_array,
         true
     );
 
@@ -1561,9 +1608,9 @@ render_init_model_render(Render *render,
 {
     render_load_actor_textures(render, platform);
 
-    for (s32 look = 0; look < ACTOR_LOOK_COUNT; ++look)
+    for (s32 model_index = 0; model_index < ACTOR_MODEL_COUNT; ++model_index)
     {
-        render_load_model_data(render, platform, look);
+        render_load_model_data(render, platform, model_index);
     }
 
     render_load_items(render, platform);
@@ -1604,13 +1651,14 @@ render_measure_text(const void *context,
 
 // ----------------------------------------------------------------------------
 // Function: render_init_text_render
-// Purpose:  Starts SDL_ttf, opens the heads-up display font and creates
+// Purpose:  Starts SDL_ttf, opens the heads-up display fonts and creates
 //           the GPU text engine.
 // Params:   render   - render state
 //           platform - locates the font file
 // Returns:  nothing
 // Reads:    the font file; render.device
-// Writes:   render.text_context.font, render.text_context.engine
+// Writes:   render.text_context.font, render.text_context.large_font,
+//           render.text_context.engine
 // ----------------------------------------------------------------------------
 static void
 render_init_text_render(Render *render,
@@ -1638,6 +1686,15 @@ render_init_text_render(Render *render,
 
     assert(context->font != NULL);
 
+    context->large_font = TTF_OpenFont(path, RENDER_LARGE_FONT_SIZE);
+
+    if (context->large_font == NULL)
+    {
+        LOG_ERROR("Failed to open large HUD font: %s", SDL_GetError());
+    }
+
+    assert(context->large_font != NULL);
+
     context->engine = TTF_CreateGPUTextEngine(render->device);
 
     if (context->engine == NULL)
@@ -1653,6 +1710,7 @@ render_init_text_render(Render *render,
     {
         context->cache.ttf_text[row] = TTF_CreateText(context->engine, context->font, "", 0);
         context->cache.text[row][0] = '\0';
+        context->cache.is_large[row] = false;
 
         if (context->cache.ttf_text[row] == NULL)
         {
@@ -1672,10 +1730,13 @@ render_init_text_render(Render *render,
 //           text changed and collects their glyph quads and draw batches. The
 //           canvas of a pattern being painted, when there is one, is drawn by the
 //           same pipeline: it is the first batch, a quad of the canvas texture.
+//           The tribes' symbols on the screen come next, a quad of its texture
+//           each, so that the text is drawn over them.
 // Params:   render - render state
 //           canvas - where the canvas lies on the screen, or NULL for none
 // Returns:  nothing
-// Reads:    render.screen.label, render.design_context.canvas_texture
+// Reads:    render.screen.label, render.screen.symbol,
+//           render.design_context.canvas_texture, render.text_context.symbol_texture
 // Writes:   render.text_context: cache, vertex, index, batch
 // ----------------------------------------------------------------------------
 static void
@@ -1699,7 +1760,6 @@ render_prepare_text_geometry(Render *render,
         static const f32 corner_v[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
         static const u32 corner_index[6] = { 0, 1, 2, 0, 2, 3 };
 
-
         for (s32 corner = 0; corner < 4; ++corner)
         {
             TextVertex *text_vertex = &vertex->vertex[vertex->row_count++];
@@ -1722,6 +1782,42 @@ render_prepare_text_geometry(Render *render,
         batch->row_count = 1;
     }
 
+    for (s32 row = 0; row < render->screen.symbol.row_count; ++row)
+    {
+        static const f32 corner_u[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+        static const f32 corner_v[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+        static const u32 corner_index[6] = { 0, 1, 2, 0, 2, 3 };
+        const ScreenSymbolTable *symbol = &render->screen.symbol;
+        const s32 vertex_offset = vertex->row_count;
+        const u32 first_index = (u32)index->row_count;
+
+        table_require_room("text vertex", vertex->row_count + 4, vertex->row_capacity);
+        table_require_room("text index", index->row_count + 6, index->row_capacity);
+        table_require_room("text batch", batch->row_count + 1, batch->row_capacity);
+
+        for (s32 corner = 0; corner < 4; ++corner)
+        {
+            TextVertex *text_vertex = &vertex->vertex[vertex->row_count++];
+
+            text_vertex->position[0] = symbol->x[row] + corner_u[corner] * symbol->size[row];
+            text_vertex->position[1] = symbol->y[row] + corner_v[corner] * symbol->size[row];
+            text_vertex->uv[0] = corner_u[corner];
+            text_vertex->uv[1] = corner_v[corner];
+        }
+
+        for (s32 element = 0; element < 6; ++element)
+        {
+            index->index[index->row_count++] = corner_index[element];
+        }
+
+        const s32 batch_row = batch->row_count++;
+
+        batch->index_count[batch_row] = 6;
+        batch->first_index[batch_row] = first_index;
+        batch->vertex_offset[batch_row] = vertex_offset;
+        batch->texture[batch_row] = context->symbol_texture[symbol->nation[row]];
+    }
+
     for (s32 label_row = 0; label_row < label->row_count; ++label_row)
     {
         TTF_Text *text = cache->ttf_text[label_row];
@@ -1735,6 +1831,17 @@ render_prepare_text_geometry(Render *render,
             }
 
             strcpy(cache->text[label_row], label->text[label_row]);
+        }
+
+        if (cache->is_large[label_row] != label->is_large[label_row])
+        {
+            if (!TTF_SetTextFont(text, label->is_large[label_row] ? context->large_font : context->font))
+            {
+                LOG_ERROR("Failed to change SDL_ttf font: %s", SDL_GetError());
+                assert(0 && "Failed to change SDL_ttf font");
+            }
+
+            cache->is_large[label_row] = label->is_large[label_row];
         }
 
         // A right-aligned label is placed by its width, which only the layout knows.
@@ -2072,9 +2179,88 @@ render_draw_skyline(const Render *render,
 }
 
 // ----------------------------------------------------------------------------
+// Function: render_blend_point
+// Purpose:  Finds a point the frame's blend of the way from where a simulation step
+//           found it to where it left it.
+// Params:   render   - render state, for its blend
+//           previous - where the step found it
+//           current  - where the step left it
+// Returns:  The point to draw at.
+// Reads:    render.blend
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static Vec3
+render_blend_point(const Render *render,
+                   const Vec3 previous,
+                   const Vec3 current)
+{
+    return vec3_lerp(previous, current, render->blend);
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_blend_yaw
+// Purpose:  Finds a heading the frame's blend of the way, the short way round, from
+//           the one a simulation step found to the one it left.
+// Params:   render   - render state, for its blend
+//           previous - heading the step found, in degrees
+//           current  - heading the step left, in degrees
+// Returns:  The heading to draw with, in degrees.
+// Reads:    render.blend
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static f32
+render_blend_yaw(const Render *render,
+                 const f32 previous,
+                 const f32 current)
+{
+    return previous + angle_get_shortest_delta(previous, current) * render->blend;
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_get_actor_position
+// Purpose:  Finds where an actor is drawn this frame, between steps.
+// Params:   render - render state, for its blend
+//           actor  - actor table
+//           row    - row of the actor
+// Returns:  The center of its collider to draw at.
+// Reads:    actor.previous_position, actor.position, render.blend
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static Vec3
+render_get_actor_position(const Render *render,
+                          const ActorTable *actor,
+                          const s32 row)
+{
+    return render_blend_point(
+        render,
+        vec3_make(actor->previous_position[AXIS_X][row], actor->previous_position[AXIS_Y][row], actor->previous_position[AXIS_Z][row]),
+        actor_table_get_position(actor, row)
+    );
+}
+
+// ----------------------------------------------------------------------------
+// Function: render_get_actor_yaw
+// Purpose:  Finds the heading an actor is drawn with this frame, between steps.
+// Params:   render - render state, for its blend
+//           actor  - actor table
+//           row    - row of the actor
+// Returns:  The heading, in degrees.
+// Reads:    actor.previous_yaw, actor.movement_yaw, render.blend
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static f32
+render_get_actor_yaw(const Render *render,
+                     const ActorTable *actor,
+                     const s32 row)
+{
+    return render_blend_yaw(render, actor->previous_yaw[row], actor->movement_yaw[row]);
+}
+
+// ----------------------------------------------------------------------------
 // Function: render_draw_models
-// Purpose:  Draws every actor with the model and texture layer of its
-//           nation, or the raiders', at its position and heading; the dead lie
+// Purpose:  Draws every actor with the model of its body, by its gender and whether it
+//           is a child, and the texture layer of
+//           its nation, or the raiders', at its position and heading; the dead lie
 //           on the floor.
 // Params:   render     - render state
 //           pass       - render pass of the frame
@@ -2082,7 +2268,9 @@ render_draw_skyline(const Render *render,
 //           control    - source of the camera matrices
 //           population - actors to draw
 // Returns:  nothing
-// Reads:    actor.nation_type, actor.position, actor.movement_yaw,
+// Reads:    actor.nation_type, actor.gender, actor.is_child, actor.position,
+//           actor.movement_yaw,
+//           actor.previous_position, actor.previous_yaw, render.blend,
 //           actor.condition, actor.collider_radius; render.model_context,
 //           render.pipeline, render.sampler
 // Writes:   nothing
@@ -2111,9 +2299,9 @@ render_draw_models(const Render *render,
     for (s32 row = 0; row < actor->row_count; ++row)
     {
         // A nation's look, or the raiders', which is kept at NATION_TYPE_NONE.
-        const s32 model_row = actor->nation_type[row];
+        const s32 model_row = actor->nation_type[row] * ACTOR_BODY_COUNT + ACTOR_BODY_OF(actor->gender[row], actor->is_child[row]);
         const int is_dead = actor->condition[row] != ACTOR_CONDITION_ALIVE;
-        Vec3 position = actor_table_get_position(actor, row);
+        Vec3 position = render_get_actor_position(render, actor, row);
 
         // A body lies on its back on the floor, its feet where it stood.
         if (is_dead)
@@ -2125,7 +2313,7 @@ render_draw_models(const Render *render,
         object.model = mat4_translate(mat4_diagonal(1.0f), position);
         object.model = mat4_rotate(
             object.model,
-            f32_to_radians(actor->movement_yaw[row]),
+            f32_to_radians(render_get_actor_yaw(render, actor, row)),
             vec3_make(0.0f, 0.0f, 1.0f)
         );
 
@@ -2161,6 +2349,7 @@ render_draw_models(const Render *render,
 //           population - actors to read
 // Returns:  nothing
 // Reads:    actor.held_block, actor.position, actor.movement_yaw,
+//           actor.previous_position, actor.previous_yaw, render.blend,
 //           actor.collider_radius; render.voxel_context, render.pipeline,
 //           render.sampler
 // Writes:   nothing
@@ -2199,8 +2388,12 @@ render_draw_held_blocks(const Render *render,
         ObjectUniform object;
         // The cube's vertices run from 0 to 1, so it is centered before it is
         // turned and moved into place. It keeps the size of a block in the world.
-        object.model = mat4_translate(mat4_diagonal(1.0f), held_block_get_center(actor, row));
-        object.model = mat4_rotate(object.model, f32_to_radians(actor->movement_yaw[row]), vec3_make(0.0f, 0.0f, 1.0f));
+        // The block keeps its place before the actor, which is drawn between steps.
+        const Vec3 drawn = render_get_actor_position(render, actor, row);
+        const Vec3 center = vec3_add(held_block_get_center(actor, row), vec3_subtract(drawn, actor_table_get_position(actor, row)));
+
+        object.model = mat4_translate(mat4_diagonal(1.0f), center);
+        object.model = mat4_rotate(object.model, f32_to_radians(render_get_actor_yaw(render, actor, row)), vec3_make(0.0f, 0.0f, 1.0f));
         object.model = mat4_translate(object.model, vec3_make(-0.5f, -0.5f, -0.5f));
 
         SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
@@ -2286,7 +2479,8 @@ render_draw_items(const Render *render,
 //           population - actors and equipment to read
 // Returns:  nothing
 // Reads:    population.equipment, EQUIPMENT_SLOT_HEIGHT, actor.position,
-//           actor.movement_yaw, actor.nation_type, control.actor_id;
+//           actor.movement_yaw, actor.previous_position, actor.previous_yaw,
+//           render.blend, actor.nation_type, control.actor_id;
 //           DESIGN_TARGET_TABLE; render.model_context, render.design_context,
 //           render.pipeline, render.sampler
 // Writes:   nothing
@@ -2334,9 +2528,9 @@ render_draw_equipment(const Render *render,
             ObjectUniform object;
             object.model = mat4_translate(
                 mat4_diagonal(1.0f),
-                vec3_add(actor_table_get_position(actor, actor_row), vec3_make(0.0f, 0.0f, EQUIPMENT_SLOT_HEIGHT[slot]))
+                vec3_add(render_get_actor_position(render, actor, actor_row), vec3_make(0.0f, 0.0f, EQUIPMENT_SLOT_HEIGHT[slot]))
             );
-            object.model = mat4_rotate(object.model, f32_to_radians(actor->movement_yaw[actor_row]), vec3_make(0.0f, 0.0f, 1.0f));
+            object.model = mat4_rotate(object.model, f32_to_radians(render_get_actor_yaw(render, actor, actor_row)), vec3_make(0.0f, 0.0f, 1.0f));
 
             // What a tribe designed is worn only by its own: the wearer's nation picks
             // the design.
@@ -2383,11 +2577,13 @@ render_draw_equipment(const Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_draw_ship_model
-// Purpose:  Draws one model of the ship or trader, with its one-layer texture.
+// Purpose:  Draws one model of a craft or of the one riding it, with a layer of its
+//           texture.
 // Params:   render       - render state
 //           pass         - render pass of the frame
 //           commands     - command buffer of the frame
 //           texture      - texture of the model
+//           layer_index  - layer of the texture to draw with
 //           buffer       - vertex buffer of the model
 //           vertex_count - number of vertices in the buffer
 //           position     - where the model goes
@@ -2401,6 +2597,7 @@ render_draw_ship_model(const Render *render,
                        SDL_GPURenderPass *pass,
                        SDL_GPUCommandBuffer *commands,
                        SDL_GPUTexture *texture,
+                       const s32 layer_index,
                        SDL_GPUBuffer *buffer,
                        const u32 vertex_count,
                        const Vec3 position,
@@ -2419,6 +2616,7 @@ render_draw_ship_model(const Render *render,
 
     LayerUniform layer;
     SDL_zero(layer);
+    layer.layer = layer_index;
 
     SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
     SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
@@ -2433,15 +2631,16 @@ render_draw_ship_model(const Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_draw_ships
-// Purpose:  Draws every ship that is in sight and its trader, facing the tower, in its
-//           hold or on the platform.
+// Purpose:  Draws every ship that is in sight. Its trader is an actor, drawn with
+//           the others.
 // Params:   render     - render state
 //           pass       - render pass of the frame
 //           commands   - command buffer of the frame
 //           control    - source of the camera matrices
 //           population - ships to read
 // Returns:  nothing
-// Reads:    population.ship; render.model_context, render.pipeline, render.sampler
+// Reads:    population.ship, its previous positions and render.blend;
+//           render.model_context, render.pipeline, render.sampler
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static void
@@ -2468,15 +2667,13 @@ render_draw_ships(const Render *render,
         }
 
         render_draw_ship_model(
-            render, pass, commands, context->ship_texture, context->ship_buffer, context->ship_vertex_count,
-            vec3_make(ship->position[AXIS_X][row], ship->position[AXIS_Y][row], ship->position[AXIS_Z][row]),
+            render, pass, commands, context->ship_texture, 0, context->ship_buffer, context->ship_vertex_count,
+            render_blend_point(
+                render,
+                vec3_make(ship->previous_position[AXIS_X][row], ship->previous_position[AXIS_Y][row], ship->previous_position[AXIS_Z][row]),
+                vec3_make(ship->position[AXIS_X][row], ship->position[AXIS_Y][row], ship->position[AXIS_Z][row])
+            ),
             ship->yaw[row]
-        );
-
-        render_draw_ship_model(
-            render, pass, commands, context->trader_texture, context->model.buffer[0], context->model.vertex_count[0],
-            vec3_make(ship->trader_position[AXIS_X][row], ship->trader_position[AXIS_Y][row], ship->trader_position[AXIS_Z][row]),
-            ship->yaw[row] + 180.0f
         );
     }
 }
@@ -2491,8 +2688,8 @@ render_draw_ships(const Render *render,
 //           control    - source of the camera matrices
 //           population - projectiles to draw
 // Returns:  nothing
-// Reads:    population.projectile; render.voxel_context, render.pipeline,
-//           render.sampler
+// Reads:    population.projectile, render.blend; render.voxel_context,
+//           render.pipeline, render.sampler
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static void
@@ -2537,9 +2734,16 @@ render_draw_projectiles(const Render *render,
         // The cube's vertices run from 0 to 1: it is centered, stretched along X and
         // turned to the flight.
         ObjectUniform object;
+        // It flies straight at one speed, so the step found it a step's flight back.
+        const f32 behind = (1.0f - render->blend) * FIXED_FRAME_TIME_32;
+
         object.model = mat4_translate(
             mat4_diagonal(1.0f),
-            vec3_make(projectile->position[AXIS_X][slot], projectile->position[AXIS_Y][slot], projectile->position[AXIS_Z][slot])
+            vec3_make(
+                projectile->position[AXIS_X][slot] - vx * behind,
+                projectile->position[AXIS_Y][slot] - vy * behind,
+                projectile->position[AXIS_Z][slot] - vz * behind
+            )
         );
         object.model = mat4_rotate(object.model, f32_atan2(vy, vx), vec3_make(0.0f, 0.0f, 1.0f));
         object.model = mat4_rotate(object.model, -f32_atan2(vz, across), vec3_make(0.0f, 1.0f, 0.0f));
@@ -2553,15 +2757,19 @@ render_draw_projectiles(const Render *render,
 
 // ----------------------------------------------------------------------------
 // Function: render_draw_hoverbikes
-// Purpose:  Draws every hoverbike on its trip, facing the way it is turned. A
-//           raider riding one is shut inside it, out of sight.
+// Purpose:  Draws every hoverbike on its trip, facing down the street, and the
+//           raider riding it, with the raiders' model and look: standing in its
+//           cabin facing the nose, or walking sideways between the cabin and the
+//           breach, through the hatch in the left side, facing the way it walks.
 // Params:   render     - render state
 //           pass       - render pass of the frame
 //           commands   - command buffer of the frame
 //           control    - source of the camera matrices
 //           population - hoverbikes to draw
 // Returns:  nothing
-// Reads:    population.hoverbike; render.model_context, render.pipeline,
+// Reads:    population.hoverbike, its previous positions and headings and
+//           render.blend; the passenger's actor.gender; render.model_context,
+//           render.pipeline,
 //           render.sampler
 // Writes:   nothing
 // ----------------------------------------------------------------------------
@@ -2586,12 +2794,42 @@ render_draw_hoverbikes(const Render *render,
             continue;
         }
 
-        const Vec3 position = vec3_make(hoverbike->position[AXIS_X][slot], hoverbike->position[AXIS_Y][slot], hoverbike->position[AXIS_Z][slot]);
-        const f32 yaw = hoverbike->yaw[slot];
+        const Vec3 position = render_blend_point(
+            render,
+            vec3_make(hoverbike->previous_position[AXIS_X][slot], hoverbike->previous_position[AXIS_Y][slot], hoverbike->previous_position[AXIS_Z][slot]),
+            vec3_make(hoverbike->position[AXIS_X][slot], hoverbike->position[AXIS_Y][slot], hoverbike->position[AXIS_Z][slot])
+        );
+        const f32 yaw = render_blend_yaw(render, hoverbike->previous_yaw[slot], hoverbike->yaw[slot]);
 
         render_draw_ship_model(
-            render, pass, commands, context->hoverbike_texture, context->hoverbike_buffer, context->hoverbike_vertex_count,
+            render, pass, commands, context->hoverbike_texture, 0, context->hoverbike_buffer, context->hoverbike_vertex_count,
             position, yaw
+        );
+
+        if (!hoverbike->has_rider[slot])
+        {
+            continue;
+        }
+
+        // The hatch is in the left side: a rider walking out faces the tower, and one
+        // walking in faces away from it.
+        const int is_unloading = hoverbike->phase[slot] == HOVERBIKE_PHASE_UNLOADING;
+        const int is_boarding = is_unloading && hoverbike->passenger_id[slot] != TABLE_KEY_NONE;
+        const Vec3 rider = render_blend_point(
+            render,
+            vec3_make(hoverbike->previous_rider_position[AXIS_X][slot], hoverbike->previous_rider_position[AXIS_Y][slot], hoverbike->previous_rider_position[AXIS_Z][slot]),
+            vec3_make(hoverbike->rider_position[AXIS_X][slot], hoverbike->rider_position[AXIS_Y][slot], hoverbike->rider_position[AXIS_Z][slot])
+        );
+
+        // A raider leaving rides in its own body; one yet to step out is drawn a man.
+        const s32 passenger_row = actor_table_find_row(&population->actor, hoverbike->passenger_id[slot]);
+        const s32 rider_model = NATION_TYPE_NONE * ACTOR_BODY_COUNT +
+            (passenger_row != TABLE_ROW_NONE ? population->actor.gender[passenger_row] : GENDER_MALE);
+
+        render_draw_ship_model(
+            render, pass, commands, context->texture, context->model.texture_layer[rider_model],
+            context->model.buffer[rider_model], context->model.vertex_count[rider_model],
+            rider, is_boarding ? yaw - 90.0f : is_unloading ? yaw + 90.0f : yaw
         );
     }
 }
@@ -2921,6 +3159,40 @@ render_update_designs(Render *render,
     }
 }
 
+// Documented in src/app/render.h.
+void
+render_reload_designs(Render *render,
+                      const Culture *culture)
+{
+    DesignContext *context = &render->design_context;
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
+        {
+            // No revision is ever below zero, so every design is uploaded again.
+            context->revision[target][nation] = -1;
+
+            if (DESIGN_TARGET_TABLE[target].kind != DESIGN_KIND_PATTERN)
+            {
+                continue;
+            }
+
+            // The blocks built with an older generation show its layer.
+            for (s32 generation = 0; generation < culture->generation[target][nation]; ++generation)
+            {
+                const FaceType face = design_get_generation_face((DesignTarget)target, (NationType)nation, generation);
+
+                render_upload_texture_layer(
+                    render, render->voxel_context.texture, mesh_encode_face_texture_index(face) - 1u,
+                    PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE,
+                    culture->pattern_generation[DESIGN_TARGET_TABLE[target].slot][nation][generation].pixel, true
+                );
+            }
+        }
+    }
+}
+
 // ----------------------------------------------------------------------------
 // Function: render_push_box_lines
 // Purpose:  Adds the twelve edges of a box to the editor view's guide lines.
@@ -3098,17 +3370,20 @@ render_draw_editor_view(const Render *render,
 
         LayerUniform layer;
         SDL_zero(layer);
-        layer.layer = model->texture_layer[editor->nation_type];
+        // The figure the design is shown on is a man of the tribe.
+        const s32 figure = editor->nation_type * ACTOR_BODY_COUNT + ACTOR_BODY_MALE;
+
+        layer.layer = model->texture_layer[figure];
 
         SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
         SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
 
         SDL_GPUBufferBinding binding;
         SDL_zero(binding);
-        binding.buffer = model->buffer[editor->nation_type];
+        binding.buffer = model->buffer[figure];
 
         SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
-        SDL_DrawGPUPrimitives(pass, model->vertex_count[editor->nation_type], 1, 0, 0);
+        SDL_DrawGPUPrimitives(pass, model->vertex_count[figure], 1, 0, 0);
     }
 
     if (context->editor_buffer != NULL && context->editor_vertex_count > 0)
@@ -3258,6 +3533,7 @@ render_init(Render *render,
     render_init_sky_render(render);
     render_init_model_render(render, platform);
     render_init_text_render(render, platform);
+    render_load_symbols(render, platform);
 
     // The designs are uploaded by render_update, as each culture revision is seen.
     render->design_context.texture = render_create_blank_texture(
@@ -3289,11 +3565,14 @@ void
 render_update(Render *render,
               const Control *control,
               const Menu *menu,
+              const Title *title,
+              const SaveList *saves,
               World *world,
               const Population *population,
               const Culture *culture,
               const Editor *editor,
-              const FastForward *fast_forward)
+              const FastForward *fast_forward,
+              const f32 blend)
 {
     SDL_GPUTexture *swapchain = NULL;
     Uint32 width = 0;
@@ -3302,8 +3581,11 @@ render_update(Render *render,
     const int is_editing_voxels = is_editing && editor_get_kind(editor) == DESIGN_KIND_VOXEL;
     const EditorLayout editor_layout = editor_get_layout((f32)render->drawable_width, (f32)render->drawable_height);
 
+    render->blend = f32_clamp(blend, 0.0f, 1.0f);
     render->screen.clock = &world->clock;
     render->screen.fast_forward = fast_forward;
+    render->screen.title = title;
+    render->screen.saves = saves;
 
     screen_update(&render->screen, control, menu, population, (f32)render->drawable_width, (f32)render->drawable_height, &render->debug, editor);
 
@@ -3608,8 +3890,14 @@ render_quit(Render *render)
         TTF_CloseFont(text->font);
     }
 
+    if (text->large_font != NULL)
+    {
+        TTF_CloseFont(text->large_font);
+    }
+
     text->engine = NULL;
     text->font = NULL;
+    text->large_font = NULL;
 
     if (TTF_WasInit())
     {
@@ -3634,7 +3922,7 @@ render_quit(Render *render)
         }
     }
 
-    for (s32 row = 0; row < ACTOR_LOOK_COUNT; ++row)
+    for (s32 row = 0; row < ACTOR_MODEL_COUNT; ++row)
     {
         if (render->model_context.model.buffer[row] != NULL)
         {
@@ -3680,6 +3968,15 @@ render_quit(Render *render)
     {
         SDL_ReleaseGPUTexture(render->device, render->design_context.canvas_texture);
         render->design_context.canvas_texture = NULL;
+    }
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        if (render->text_context.symbol_texture[nation] != NULL)
+        {
+            SDL_ReleaseGPUTexture(render->device, render->text_context.symbol_texture[nation]);
+            render->text_context.symbol_texture[nation] = NULL;
+        }
     }
 
     render_release_dynamic_buffer(render, &render->design_context.line_buffer);
@@ -3772,12 +4069,6 @@ render_quit(Render *render)
     {
         SDL_ReleaseGPUTexture(render->device, render->model_context.ship_texture);
         render->model_context.ship_texture = NULL;
-    }
-
-    if (render->model_context.trader_texture != NULL)
-    {
-        SDL_ReleaseGPUTexture(render->device, render->model_context.trader_texture);
-        render->model_context.trader_texture = NULL;
     }
 
     if (render->model_context.ladder_texture != NULL)

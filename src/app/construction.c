@@ -10,15 +10,272 @@
 #include <assert.h>
 #include <string.h>
 
+#include "app/constants.h"
 #include "app/held_block.h"
 #include "app/need.h"
 #include "app/population.h"
-#include "app/rule.h"
 #include "app/scavenge.h"
 #include "app/task.h"
 #include "app/trade.h"
 #include "app/world.h"
+
 #include "core/geometry.h"
+#include "core/log.h"
+#include "core/table.h"
+
+// Documented in src/app/construction.h.
+void
+structure_table_init(StructureTable *table,
+                     MemoryArena *arena,
+                     const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->structure_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->nation_type = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->first_slice = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->slice_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->is_complete = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->kind = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->cluster = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->floor_number = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->top_min_x = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->top_min_y = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->top_max_x = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->top_max_y = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->parent = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->other = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->ladder_x = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->ladder_y = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->area_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->door_count = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->door_x = (s32 *)column_reserve(arena, sizeof(s32), capacity * STRUCTURE_DOOR_COUNT);
+    table->door_y = (s32 *)column_reserve(arena, sizeof(s32), capacity * STRUCTURE_DOOR_COUNT);
+    table->door_axis = (u8 *)column_reserve(arena, sizeof(u8), capacity * STRUCTURE_DOOR_COUNT);
+    table->door_far_x = (s32 *)column_reserve(arena, sizeof(s32), capacity * STRUCTURE_DOOR_COUNT);
+    table->door_far_y = (s32 *)column_reserve(arena, sizeof(s32), capacity * STRUCTURE_DOOR_COUNT);
+    table->wall_block = (BlockType *)column_reserve(arena, sizeof(BlockType), capacity);
+    table->base_block = (BlockType *)column_reserve(arena, sizeof(BlockType), capacity);
+    table->floor_block = (BlockType *)column_reserve(arena, sizeof(BlockType), capacity);
+    table->is_joined = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/construction.h.
+s32
+structure_table_insert(StructureTable *table,
+                       const NationType nation_type,
+                       const s32 first_slice)
+{
+    const s32 row = table->row_count;
+
+    table_require_room("structure", row + 1, table->row_capacity);
+
+    table->structure_id[row] = sequence_next(&table->id_sequence);
+    table->nation_type[row] = (u8)nation_type;
+    table->first_slice[row] = first_slice;
+    table->slice_count[row] = 0;
+    table->is_complete[row] = 0;
+    table->kind[row] = (u8)STRUCTURE_KIND_ROOM;
+    table->cluster[row] = table->structure_id[row];
+    table->floor_number[row] = ROOF_FLOOR_NUMBER;
+    table->top_min_x[row] = 0;
+    table->top_min_y[row] = 0;
+    table->top_max_x[row] = 0;
+    table->top_max_y[row] = 0;
+    table->parent[row] = TABLE_ROW_NONE;
+    table->other[row] = TABLE_ROW_NONE;
+    table->ladder_x[row] = TABLE_ROW_NONE;
+    table->ladder_y[row] = TABLE_ROW_NONE;
+    table->area_id[row] = TABLE_ROW_NONE;
+    table->door_count[row] = 0;
+    table->wall_block[row] = (BlockType)BLOCK_TYPE_METAL1;
+    table->base_block[row] = (BlockType)BLOCK_TYPE_METAL1;
+    table->floor_block[row] = (BlockType)BLOCK_TYPE_METAL1;
+    table->is_joined[row] = 0;
+
+    for (s32 door = 0; door < STRUCTURE_DOOR_COUNT; ++door)
+    {
+        const s32 index = row * STRUCTURE_DOOR_COUNT + door;
+
+        table->door_x[index] = 0;
+        table->door_y[index] = 0;
+        table->door_axis[index] = (u8)AXIS_X;
+        table->door_far_x[index] = 0;
+        table->door_far_y[index] = 0;
+    }
+
+    table->row_count = row + 1;
+
+    return row;
+}
+
+// Documented in src/app/construction.h.
+void
+structure_slice_table_init(StructureSliceTable *table,
+                           MemoryArena *arena,
+                           const s32 capacity)
+{
+    memset(table, 0, sizeof(*table));
+
+    table->structure = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->kind = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->x = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->y = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->z_min = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->height = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->stand_floor = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->stage = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->base_block = (BlockType *)column_reserve(arena, sizeof(BlockType), capacity);
+    table->block_type = (BlockType *)column_reserve(arena, sizeof(BlockType), capacity);
+    table->insignia_z = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    table->insignia_block = (BlockType *)column_reserve(arena, sizeof(BlockType), capacity);
+    table->ladder_direction = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->is_post = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->window_part = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+    table->is_built = (u8 *)column_reserve(arena, sizeof(u8), capacity);
+
+    table->row_capacity = capacity;
+}
+
+// Documented in src/app/construction.h.
+s32
+structure_slice_table_insert(StructureSliceTable *table,
+                             const s32 structure,
+                             const SliceKind kind,
+                             const IVec3 cell,
+                             const s32 height,
+                             const s32 stand_floor,
+                             const u8 stage,
+                             const BlockType base_block,
+                             const BlockType block_type)
+{
+    const s32 row = table->row_count;
+
+    table_require_room("structure slice", row + 1, table->row_capacity);
+
+    table->structure[row] = structure;
+    table->kind[row] = (u8)kind;
+    table->x[row] = cell.x;
+    table->y[row] = cell.y;
+    table->z_min[row] = cell.z;
+    table->height[row] = height;
+    table->stand_floor[row] = stand_floor;
+    table->stage[row] = stage;
+    table->base_block[row] = base_block;
+    table->block_type[row] = block_type;
+    table->insignia_z[row] = TABLE_ROW_NONE;
+    table->insignia_block[row] = (BlockType)BLOCK_TYPE_NONE;
+    table->ladder_direction[row] = 0;
+    table->is_post[row] = 0;
+    table->window_part[row] = (u8)WINDOW_PART_NONE;
+    table->is_built[row] = 0;
+
+    table->row_count = row + 1;
+
+    return row;
+}
+
+// ----------------------------------------------------------------------------
+// Function: structure_grid_get_side_square
+// Purpose:  Finds which square along one side of a floor a cell falls in.
+// Params:   value - the cell
+// Returns:  The square, from 0 to STRUCTURE_GRID_SIDE - 1.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static s32
+structure_grid_get_side_square(const s32 value)
+{
+    return s32_max(0, s32_min(value / STRUCTURE_GRID_SQUARE_CELLS, STRUCTURE_GRID_SIDE - 1));
+}
+
+// Documented in src/app/construction.h.
+void
+structure_grid_init(StructureGridIndex *index,
+                    MemoryArena *arena,
+                    const s32 capacity)
+{
+    index->first_row = (s32 *)column_reserve(arena, sizeof(s32), STRUCTURE_GRID_SQUARE_COUNT);
+    index->next_row = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+
+    for (s32 square = 0; square < STRUCTURE_GRID_SQUARE_COUNT; ++square)
+    {
+        index->first_row[square] = TABLE_ROW_NONE;
+    }
+}
+
+// Documented in src/app/construction.h.
+void
+structure_grid_add(StructureGridIndex *index,
+                   const s32 row,
+                   const IBounds2 bounds,
+                   const s32 floor_number)
+{
+    if (bounds.max.x - bounds.min.x > STRUCTURE_GRID_REACH || bounds.max.y - bounds.min.y > STRUCTURE_GRID_REACH ||
+        floor_number < 0 || floor_number >= FLOOR_COUNT)
+    {
+        LOG_FATAL("Project %d does not fit the structure grid", (int)row);
+    }
+
+    const s32 square =
+        structure_grid_get_side_square(bounds.min.x) +
+        structure_grid_get_side_square(bounds.min.y) * STRUCTURE_GRID_SIDE +
+        floor_number * STRUCTURE_GRID_SIDE * STRUCTURE_GRID_SIDE;
+
+    index->next_row[row] = index->first_row[square];
+    index->first_row[square] = row;
+}
+
+// Documented in src/app/construction.h.
+s32
+structure_grid_find(const StructureGridIndex *index,
+                    const s32 floor_number,
+                    const IBounds2 bounds,
+                    s32 *rows,
+                    const s32 capacity)
+{
+    s32 count = 0;
+
+    if (floor_number < 0 || floor_number >= FLOOR_COUNT)
+    {
+        return 0;
+    }
+
+    // A project overlapping the rectangle has its lower corner at most
+    // STRUCTURE_GRID_REACH before it, and before its upper edge.
+    const s32 square_x_min = structure_grid_get_side_square(bounds.min.x - STRUCTURE_GRID_REACH);
+    const s32 square_x_max = structure_grid_get_side_square(bounds.max.x - 1);
+    const s32 square_y_min = structure_grid_get_side_square(bounds.min.y - STRUCTURE_GRID_REACH);
+    const s32 square_y_max = structure_grid_get_side_square(bounds.max.y - 1);
+
+    for (s32 square_y = square_y_min; square_y <= square_y_max; ++square_y)
+    {
+        for (s32 square_x = square_x_min; square_x <= square_x_max; ++square_x)
+        {
+            const s32 square = square_x + square_y * STRUCTURE_GRID_SIDE + floor_number * STRUCTURE_GRID_SIDE * STRUCTURE_GRID_SIDE;
+
+            for (s32 row = index->first_row[square]; row != TABLE_ROW_NONE; row = index->next_row[row])
+            {
+                table_require_room("structure grid search", count + 1, capacity);
+
+                // Kept in ascending order as it is listed.
+                s32 at = count++;
+
+                while (at > 0 && rows[at - 1] > row)
+                {
+                    rows[at] = rows[at - 1];
+                    --at;
+                }
+
+                rows[at] = row;
+            }
+        }
+    }
+
+    return count;
+}
 
 // ----------------------------------------------------------------------------
 // Constants: building plan
@@ -90,17 +347,23 @@ typedef struct PlanDoor
 {
     // First cell of the door in the wall along X.
     s32 x;
+
     // First cell of the door in the wall along Y.
     s32 y;
+
     // AXIS_X or AXIS_Y: the axis along which the wall runs; the door's two cells lie
     // along it.
     s32 axis;
+
     // Lower cell across the border at the door, along X.
     s32 link_x;
+
     // Lower cell across the border at the door, along Y.
     s32 link_y;
+
     // The cell just past the wall along X, in the area the door opens into.
     s32 far_x;
+
     // The cell just past the wall along Y.
     s32 far_y;
 } PlanDoor;
@@ -114,33 +377,47 @@ typedef struct PlanLayout
 {
     // StructureKind of the project.
     StructureKind kind;
+
     // Outer edge of the project, its walls included.
     IBounds2 bounds;
+
     // Floor it is walked on.
     s32 floor_number;
+
     // Building it belongs to; TABLE_ROW_NONE for a new one.
     s32 cluster;
+
     // Room it is built on to or starts from, or TABLE_ROW_NONE.
     s32 parent;
+
     // Room a hallway reaches, or TABLE_ROW_NONE.
     s32 other;
+
     // Doors of a room: its door out first, then the one into its parent, if any; or
     // the two ends of a hallway, at its parent first.
     PlanDoor door[STRUCTURE_DOOR_COUNT];
+
     // Number of doors.
     s32 door_count;
+
     // Doorways to cut into the walls of other rooms, a cell of wall each, in pairs.
     IVec2 opening[2 * CONSTRUCTION_DOOR_WIDTH];
+
     // Number of cells of doorway to cut.
     s32 opening_count;
+
     // Column of a room's ladder along X.
     s32 ladder_x;
+
     // Column of a room's ladder along Y.
     s32 ladder_y;
+
     // [FK -> Direction] Wall of its cell the ladder is mounted on.
     u8 ladder_direction;
+
     // AXIS_X or AXIS_Y: the axis a hallway runs along.
     s32 axis;
+
     // Non-zero when a hallway starts at its lower end along its axis.
     int starts_at_min;
 } PlanLayout;
@@ -299,7 +576,7 @@ construction_bounds_are_reserved(const NationType nation,
 //           ignore_a     - row of a project to leave out, or TABLE_ROW_NONE
 //           ignore_b     - row of another to leave out, or TABLE_ROW_NONE
 // Returns:  The row of the project, or TABLE_ROW_NONE.
-// Reads:    population.structure
+// Reads:    population.structure, population.structure_grid
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static s32
@@ -310,11 +587,14 @@ construction_find_structure(const Population *population,
                             const s32 ignore_b)
 {
     const StructureTable *table = &population->structure;
+    s32 rows[STRUCTURE_CAPACITY];
+    const s32 count = structure_grid_find(&population->structure_grid, floor_number, bounds, rows, STRUCTURE_CAPACITY);
 
-    for (s32 row = 0; row < table->row_count; ++row)
+    for (s32 index = 0; index < count; ++index)
     {
-        if (row != ignore_a && row != ignore_b && table->floor_number[row] == floor_number &&
-            ibounds2_overlaps(construction_get_bounds(table, row), bounds))
+        const s32 row = rows[index];
+
+        if (row != ignore_a && row != ignore_b && ibounds2_overlaps(construction_get_bounds(table, row), bounds))
         {
             return row;
         }
@@ -368,7 +648,7 @@ construction_cell_can_be_floored(const World *world,
 //           cluster_a  - building it belongs to, or TABLE_ROW_NONE for a new one
 //           cluster_b  - another building it belongs to, or TABLE_ROW_NONE
 // Returns:  true when the gap is kept.
-// Reads:    population.structure
+// Reads:    population.structure, population.structure_grid
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static int
@@ -379,13 +659,22 @@ construction_crown_is_clear(const Population *population,
 {
     const StructureTable *table = &population->structure;
     const IBounds2 crown = construction_expand(bounds, CONSTRUCTION_CROWN_GAP);
+    s32 rows[STRUCTURE_CAPACITY];
 
-    for (s32 row = 0; row < table->row_count; ++row)
+    // The gap is kept on every floor.
+    for (s32 floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
     {
-        if (table->cluster[row] != cluster_a && table->cluster[row] != cluster_b &&
-            ibounds2_overlaps(construction_get_bounds(table, row), crown))
+        const s32 count = structure_grid_find(&population->structure_grid, floor_number, crown, rows, STRUCTURE_CAPACITY);
+
+        for (s32 index = 0; index < count; ++index)
         {
-            return false;
+            const s32 row = rows[index];
+
+            if (table->cluster[row] != cluster_a && table->cluster[row] != cluster_b &&
+                ibounds2_overlaps(construction_get_bounds(table, row), crown))
+            {
+                return false;
+            }
         }
     }
 
@@ -400,7 +689,7 @@ construction_crown_is_clear(const Population *population,
 //           y            - column along Y
 //           floor_number - floor it would come up on
 // Returns:  true when one does.
-// Reads:    world.link, world.area
+// Reads:    world.area, world.area_floor_index, world.link, world.area_link_index
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static int
@@ -410,11 +699,23 @@ construction_cell_is_landing(const World *world,
                              const s32 floor_number)
 {
     const LinkTable *link = &world->link;
+    const s32 area_row = world_find_area(world, x, y, floor_number);
 
-    for (s32 row = 0; row < link->row_count; ++row)
+    if (area_row == TABLE_ROW_NONE)
     {
+        return false;
+    }
+
+    // A ladder comes up in the area holding its top, as one of that area's links.
+    s32 count = 0;
+    const s32 *rows = area_link_index_get_rows(&world->area_link_index, &world->area, link, area_row, &count);
+
+    for (s32 index = 0; index < count; ++index)
+    {
+        const s32 row = rows[index];
+
         if (link->link_type[row] == LINK_TYPE_VERTICAL && link->position[AXIS_X][row] == x && link->position[AXIS_Y][row] == y &&
-            world->area.floor_number[area_table_find_row(&world->area, link->area_2_id[row])] == floor_number)
+            link->area_2_id[row] == world->area.area_id[area_row])
         {
             return true;
         }
@@ -436,7 +737,8 @@ construction_cell_is_landing(const World *world,
 //           counted         - rectangle whose reached columns are counted apart
 //           counted_reached - receives the number of columns reached in it
 // Returns:  The number of columns reached.
-// Reads:    world.cell.block_type, world.area, world.link
+// Reads:    world.cell.block_type, world.area, world.area_floor_index, world.link,
+//           world.area_link_index
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static s32
@@ -478,17 +780,29 @@ construction_count_reachable(const World *world,
     }
     else
     {
-        for (s32 row = 0; row < world->link.row_count; ++row)
-        {
-            const s32 x = world->link.position[AXIS_X][row];
-            const s32 y = world->link.position[AXIS_Y][row];
+        // The ladders that come up in the window: links of the areas the window
+        // overlaps, each coming up in the area holding its top.
+        static s32 area_rows[AREA_CAPACITY];
+        const s32 area_count = area_floor_index_find_overlapping(&world->area_floor_index, &world->area, window, floor_number, area_rows, AREA_CAPACITY);
 
-            if (world->link.link_type[row] == LINK_TYPE_VERTICAL &&
-                world->area.floor_number[area_table_find_row(&world->area, world->link.area_2_id[row])] == floor_number &&
-                CONSTRUCTION_IS_FLOOR(x, y) && !seen[y][x])
+        for (s32 area_index = 0; area_index < area_count; ++area_index)
+        {
+            s32 link_count = 0;
+            const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, &world->area, &world->link, area_rows[area_index], &link_count);
+
+            for (s32 link_index = 0; link_index < link_count; ++link_index)
             {
-                seen[y][x] = 1;
-                queue[tail++] = y * WORLD_SIZE_IN_CELLS + x;
+                const s32 row = link_rows[link_index];
+                const s32 x = world->link.position[AXIS_X][row];
+                const s32 y = world->link.position[AXIS_Y][row];
+
+                if (world->link.link_type[row] == LINK_TYPE_VERTICAL &&
+                    world->link.area_2_id[row] == world->area.area_id[area_rows[area_index]] &&
+                    CONSTRUCTION_IS_FLOOR(x, y) && !seen[y][x])
+                {
+                    seen[y][x] = 1;
+                    queue[tail++] = y * WORLD_SIZE_IN_CELLS + x;
+                }
             }
         }
     }
@@ -1201,7 +1515,7 @@ construction_try_upper_room(const World *world,
 //           start      - row of the room it starts from
 //           layout     - receives the layout
 // Returns:  true when it fits.
-// Reads:    world, population.structure
+// Reads:    world, population.structure, population.structure_grid
 // Writes:   layout, population.random
 // ----------------------------------------------------------------------------
 static int
@@ -1221,6 +1535,15 @@ construction_try_hallway(const World *world,
     s32 length = 0;
     s32 lane_min = 0;
     s32 lane_max = -1;
+    // Every room that could face a side of this one across a gap a hallway spans.
+    s32 near[STRUCTURE_CAPACITY];
+    const s32 near_count = structure_grid_find(
+        &population->structure_grid,
+        floor,
+        construction_expand(a, CONSTRUCTION_HALLWAY_MAX + 1),
+        near,
+        STRUCTURE_CAPACITY
+    );
 
     // Each side is looked out of in turn, from a random one, until a room faces it.
     for (s32 turn = 0; turn < PLAN_SIDE_COUNT && target == TABLE_ROW_NONE; ++turn)
@@ -1235,10 +1558,12 @@ construction_try_hallway(const World *world,
         // side across the gap, along a stretch wide enough for the hallway. The hallway's
         // first wall lies along the side; its walkway is the two cells after, which keep a
         // cell from the corners of both rooms.
-        for (s32 row = 0; row < table->row_count; ++row)
+        for (s32 index = 0; index < near_count; ++index)
         {
+            const s32 row = near[index];
+
             if (row == start || table->nation_type[row] != (u8)nation || table->kind[row] != (u8)STRUCTURE_KIND_ROOM ||
-                !table->is_complete[row] || table->floor_number[row] != floor)
+                !table->is_complete[row])
             {
                 continue;
             }
@@ -1616,8 +1941,8 @@ construction_fill_covered_windows(Population *population,
 //           layout     - the layout
 // Returns:  The row of the project.
 // Reads:    population.structure
-// Writes:   population.structure, population.structure_slice, population.random; see
-//           world_carve_area and world_add_door_link
+// Writes:   population.structure, population.structure_grid, population.structure_slice,
+//           population.random; see world_carve_area and world_add_door_link
 // ----------------------------------------------------------------------------
 static s32
 construction_start(World *world,
@@ -1639,6 +1964,7 @@ construction_start(World *world,
     table->top_min_y[row] = b.min.y;
     table->top_max_x[row] = b.max.x;
     table->top_max_y[row] = b.max.y;
+    structure_grid_add(&population->structure_grid, row, b, floor);
     table->parent[row] = layout->parent;
     table->other[row] = layout->other;
     table->ladder_x[row] = layout->kind == STRUCTURE_KIND_ROOM ? layout->ladder_x : TABLE_ROW_NONE;
@@ -1901,6 +2227,31 @@ construction_count_rooms(const Population *population,
 }
 
 // ----------------------------------------------------------------------------
+// Function: construction_may_start
+// Purpose:  Tests whether a nation may start another project: whether it has fewer,
+//           rooms and hallways together, than its limit.
+// Params:   population - population database
+//           nation     - nation to query
+// Returns:  true when it may.
+// Reads:    population.structure, population.nation_structure_limit
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+construction_may_start(const Population *population,
+                       const NationType nation)
+{
+    const StructureTable *table = &population->structure;
+    s32 count = 0;
+
+    for (s32 row = 0; row < table->row_count; ++row)
+    {
+        count += table->nation_type[row] == (u8)nation;
+    }
+
+    return count < population->nation_structure_limit[nation];
+}
+
+// ----------------------------------------------------------------------------
 // Function: construction_list_anchors
 // Purpose:  Lists the finished rooms of a nation that an agent of it has in sight, to
 //           build on to: those within CONSTRUCTION_SIGHT of where it stands, or all of
@@ -1910,7 +2261,7 @@ construction_count_rooms(const Population *population,
 //           actor_row  - row of the agent choosing, or TABLE_ROW_NONE for every room
 //           anchor     - receives the rows of the rooms
 // Returns:  The number of rooms.
-// Reads:    population.structure, actor.position
+// Reads:    population.structure, population.structure_grid, actor.position
 // Writes:   anchor
 // ----------------------------------------------------------------------------
 static s32
@@ -1923,13 +2274,57 @@ construction_list_anchors(const Population *population,
     const int sees_all = actor_row == TABLE_ROW_NONE;
     const f32 x = sees_all ? 0.0f : population->actor.position[AXIS_X][actor_row];
     const f32 y = sees_all ? 0.0f : population->actor.position[AXIS_Y][actor_row];
+    s32 seen[STRUCTURE_CAPACITY];
+    s32 seen_count = 0;
+
+    // The rooms in sight, on any floor: those whose middle is within
+    // CONSTRUCTION_SIGHT lie within a square that far about the agent.
+    if (!sees_all)
+    {
+        const IBounds2 sight = ibounds2_make(
+            (s32)f32_floor(x) - CONSTRUCTION_SIGHT - 1,
+            (s32)f32_floor(y) - CONSTRUCTION_SIGHT - 1,
+            (s32)f32_floor(x) + CONSTRUCTION_SIGHT + 2,
+            (s32)f32_floor(y) + CONSTRUCTION_SIGHT + 2
+        );
+
+        for (s32 floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
+        {
+            seen_count += structure_grid_find(
+                &population->structure_grid,
+                floor_number,
+                sight,
+                seen + seen_count,
+                STRUCTURE_CAPACITY - seen_count
+            );
+        }
+
+        // Each floor's are in ascending order; together they must be too.
+        for (s32 index = 1; index < seen_count; ++index)
+        {
+            const s32 row = seen[index];
+            s32 at = index;
+
+            while (at > 0 && seen[at - 1] > row)
+            {
+                seen[at] = seen[at - 1];
+                --at;
+            }
+
+            seen[at] = row;
+        }
+    }
 
     for (s32 pass = sees_all ? 1 : 0; pass < 2; ++pass)
     {
         s32 count = 0;
+        // Out of sight, the agent knows of all its tribe's rooms.
+        const s32 listed = pass == 0 ? seen_count : table->row_count;
 
-        for (s32 row = 0; row < table->row_count && count < PLAN_ANCHOR_CAPACITY; ++row)
+        for (s32 index = 0; index < listed && count < PLAN_ANCHOR_CAPACITY; ++index)
         {
+            const s32 row = pass == 0 ? seen[index] : index;
+
             if (table->nation_type[row] != (u8)nation || table->kind[row] != (u8)STRUCTURE_KIND_ROOM || !table->is_complete[row])
             {
                 continue;
@@ -2148,7 +2543,8 @@ int
 construction_nation_has_work(const Population *population,
                              const NationType nation)
 {
-    return construction_find_unfinished(population, nation) != TABLE_ROW_NONE || population->nation_construction_wait[nation] <= 0;
+    return construction_find_unfinished(population, nation) != TABLE_ROW_NONE ||
+        (population->nation_construction_wait[nation] <= 0 && construction_may_start(population, nation));
 }
 
 // Documented in src/app/construction.h.
@@ -2207,7 +2603,7 @@ construction_try_finish_station(World *world,
 
     if (population->nation_station_parts[nation] >= PLATING_STATION_PARTS &&
         !world_is_solid(world, cell.x, cell.y, cell.z) &&
-        !held_block_cell_is_occupied(&population->actor, cell.x, cell.y, cell.z))
+        !held_block_cell_is_occupied(&population->actor, &population->actor_grid, cell.x, cell.y, cell.z))
     {
         world_edit_block(world, cell.x, cell.y, cell.z, (BlockType)BLOCK_TYPE_PLATING_STATION);
 
@@ -2609,7 +3005,7 @@ construction_get_building(World *world,
         return unfinished;
     }
 
-    if (population->nation_construction_wait[nation] > 0)
+    if (population->nation_construction_wait[nation] > 0 || !construction_may_start(population, nation))
     {
         return TABLE_ROW_NONE;
     }
@@ -3278,7 +3674,7 @@ construction_use_plating(Population *population,
 //           y          - cell along Y
 //           z          - cell along Z
 // Returns:  true when the block would shut an actor in.
-// Reads:    world.cell.block_type, actor.position
+// Reads:    world.cell.block_type, actor.position; population.actor_grid
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static int
@@ -3297,8 +3693,14 @@ construction_block_would_box_in(const World *world,
         return false;
     }
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    s32 near[ACTOR_CAPACITY];
+    const s32 near_count = actor_grid_find(
+        &population->actor_grid, floor, (f32)(x - 1), (f32)(y - 1), (f32)(x + 2), (f32)(y + 2), near, ACTOR_CAPACITY
+    );
+
+    for (s32 index = 0; index < near_count; ++index)
     {
+        const s32 row = near[index];
         const s32 actor_x = (s32)f32_floor(actor->position[AXIS_X][row]);
         const s32 actor_y = (s32)f32_floor(actor->position[AXIS_Y][row]);
 
@@ -3380,7 +3782,7 @@ construction_update_build(World *world,
         // Someone is standing in the cell, or would be shut in by the block, which is only for
         // a moment: wait for them. Until the first block is down there is still time to
         // choose another slice.
-        if (held_block_cell_is_occupied(actor, x, y, z) || construction_block_would_box_in(world, population, x, y, z))
+        if (held_block_cell_is_occupied(actor, &population->actor_grid, x, y, z) || construction_block_would_box_in(world, population, x, y, z))
         {
             if (tasks->counter[offset] == 0 && ++tasks->y[offset] > CONSTRUCTION_WAIT_MAX)
             {

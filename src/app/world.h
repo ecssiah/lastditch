@@ -1,29 +1,94 @@
 // ============================================================================
 // File:    src/app/world.h
 // Layer:   app
-// Purpose: The world database (cells, areas, links and their indexes), the
-//          coordinate conversions between its key spaces, the queries other
-//          systems run against it and the generation passes that fill it.
+// Purpose: The world database (cells, areas, links, ladders and breaches, and their
+//          indexes), the coordinate conversions between its key spaces, the queries
+//          other systems run against it and the generation passes that fill it.
 // ============================================================================
 
 #ifndef APP_WORLD_H
 #define APP_WORLD_H
 
-#include "app/data/block_reference.h"
-
+#include "app/area.h"
+#include "app/block.h"
+#include "app/blueprint.h"
 #include "app/clock.h"
-#include "app/data/area.h"
-#include "app/data/blueprint.h"
-#include "app/data/cell.h"
-#include "app/data/combat.h"
-#include "app/data/constants.h"
-#include "app/data/direction.h"
-#include "app/data/item.h"
-#include "app/data/ladder.h"
+#include "app/constants.h"
+#include "app/direction.h"
+#include "app/item.h"
+#include "app/ladder.h"
+
 #include "core/geometry.h"
 #include "core/memory.h"
 #include "core/random.h"
 #include "core/types.h"
+
+// ----------------------------------------------------------------------------
+// Constants: breach capacity
+// Purpose:   How many breaches the tower's outer walls have.
+// ----------------------------------------------------------------------------
+// Breaches in the walls of all the tower's floors.
+#define BREACH_CAPACITY (TOWER_FLOOR_COUNT * BREACHES_PER_FLOOR)
+
+// ----------------------------------------------------------------------------
+// Table:    BreachTable
+// Purpose:  The gaps broken through the outer walls of the tower's floors, where
+//           hoverbikes put raiders in. Each is BREACH_WIDTH cells wide and open
+//           from the floor up to the beam under the floor above.
+// Key:      row number
+// Order:    by floor from the bottom, BREACHES_PER_FLOOR to a floor
+// Lifetime: filled by world_init; read-only after; never allocated or released
+// ----------------------------------------------------------------------------
+typedef struct BreachTable
+{
+    // Number of rows stored.
+    s32 row_count;
+
+    // Floor the breach is on.
+    s32 floor_number[BREACH_CAPACITY];
+
+    // [FK -> Direction] Way out through the breach: the side of the tower it is in.
+    u8 direction[BREACH_CAPACITY];
+
+    // Cell just inside the breach along X, where a raider steps in.
+    s32 x[BREACH_CAPACITY];
+
+    // Cell just inside the breach along Y.
+    s32 y[BREACH_CAPACITY];
+} BreachTable;
+
+// ----------------------------------------------------------------------------
+// Table:    CellTable
+// Purpose:  What occupies every cell of the world. The faces a cell shows
+//           are not stored per cell: they follow from its block type through
+//           the BLOCK_FACE_TYPE reference table.
+// Key:      cell index, implicit: the row number. The cell at coordinate
+//           (x, y, z) is row x + y * WORLD_STRIDE_Y + z * WORLD_STRIDE_Z.
+// Order:    by cell index; the table always has WORLD_VOLUME_IN_CELLS rows
+// Lifetime: set up by cell_table_init from the world's arena, which releases it;
+//           written during world generation, read-only afterwards
+// ----------------------------------------------------------------------------
+typedef struct CellTable
+{
+    // [FK -> BLOCK_TYPE_NAME] Block occupying the cell; BLOCK_TYPE_NONE when empty.
+    BlockType *block_type;
+
+    // [derived] Direction bits whose neighbouring cell is empty or outside the world.
+    u8 *direction_mask;
+} CellTable;
+
+// ----------------------------------------------------------------------------
+// Function: cell_table_init
+// Purpose:  Takes the cell table's columns from an arena, a row for every cell
+//           of the world, and makes every cell empty.
+// Params:   table - table to initialise
+//           arena - arena of the world
+// Returns:  nothing
+// Reads:    nothing
+// Writes:   table, all rows of block_type and direction_mask; arena.used
+// ----------------------------------------------------------------------------
+void cell_table_init(CellTable *table,
+                     MemoryArena *arena);
 
 // ----------------------------------------------------------------------------
 // State:   World
@@ -35,28 +100,40 @@ typedef struct World
 {
     // The one block every table of the world takes its storage from.
     MemoryArena memory;
+
     // Random stream of world generation, seeded with WORLD_SEED.
     Random random;
+
     // The voxel grid.
     CellTable cell;
+
     // Rectangular areas of each floor.
     AreaTable area;
+
     // Doorway positions between adjacent areas.
     LinkTable link;
+
     // Areas grouped by floor; valid once world_init returns.
     AreaFloorIndex area_floor_index;
+
     // Links grouped by area; valid once world_init returns.
     AreaLinkIndex area_link_index;
+
     // Scratch batch used while editing the area table; empty between passes.
     AreaChangeSet area_change_set;
+
     // Items lying in the world. Nothing puts any there at present.
     ItemTable item;
+
     // The ladders of the vertical links.
     LadderTable ladder;
+
     // The breaches in the outer walls of the tower's floors.
     BreachTable breach;
+
     // The time of day.
     Clock clock;
+
     // Non-zero for each sector whose blocks changed since the renderer last meshed it.
     u8 sector_dirty[WORLD_AREA_IN_SECTORS];
 } World;
@@ -535,7 +612,7 @@ void world_add_floor_above(World *world,
 //           floor_number - floor it is on
 //           area_type    - type of the new area
 // Returns:  The row of the new area.
-// Reads:    world.area, world.link
+// Reads:    world.area, world.area_floor_index, world.link, world.area_link_index
 // Writes:   world.area, world.area_floor_index, world.link, world.area_link_index
 // Notes:    Every area it covers must be open floor, and no walking link of theirs
 //           may lie inside bounds.
@@ -678,7 +755,8 @@ void world_edit_block(World *world,
 // ----------------------------------------------------------------------------
 // Function: world_set_shape
 // Purpose:  Writes one block type into the cells of a box-shaped region
-//           that a shape selects: all of them, the faces or the edges.
+//           that a shape selects: all of them, the faces, the edges, or a stepped
+//           pyramid standing on its footprint.
 // Params:   world      - world to edit
 //           shape      - which cells of the region are written
 //           origin     - lower corner of the region
@@ -742,12 +820,15 @@ void world_place_area(World *world,
 
 // ----------------------------------------------------------------------------
 // Function: world_place_content
-// Purpose:  Scatters stacks of content blocks through the rooms of one floor,
-//           choosing block types from CONTENT_BLOCK_TABLE by the floor's content
-//           level. Stacks stand only on every other cell, at least two cells
-//           from the walls, so the row along each wall and the lanes between
-//           stacks stay walkable: no stack can block a door or seal off part of
-//           a room.
+// Purpose:  Fills the rooms of one floor with rows of server racks, as in a data
+//           hall: the rows run the long way of each room, ROOM_RACK_AISLE_WIDTH
+//           apart, centered in it, and each is broken into racks of
+//           ROOM_RACK_LENGTH with a gap of ROOM_RACK_GAP between them to cross from
+//           aisle to aisle. Every rack is ROOM_CONTENT_HEIGHT_MAX high and of one
+//           block type, drawn from CONTENT_BLOCK_TABLE by the floor's content level,
+//           so deeper floors hold better servers. The racks stand at least two cells
+//           from the walls, so the lane along each wall stays clear: no rack can
+//           block a door or seal off part of a room.
 // Params:   world        - world to edit
 //           floor_number - floor whose rooms receive content
 // Returns:  nothing

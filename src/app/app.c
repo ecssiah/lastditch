@@ -7,8 +7,10 @@
 
 #include "app/app.h"
 
+#include <SDL3/SDL_time.h>
+
 #include "app/construction.h"
-#include "app/data/constants.h"
+#include "app/constants.h"
 #include "app/interact.h"
 #include "app/rule.h"
 #include "core/log.h"
@@ -152,12 +154,263 @@ app_update_fast_forward(App *app)
     render_update_fast_forward(&app->render, &app->fast_forward, &app->world);
 }
 
+// ----------------------------------------------------------------------------
+// Function: app_list_saves
+// Purpose:  Lists the saved games in the player's own directory.
+// Params:   app - application state
+// Returns:  nothing
+// Reads:    app.platform.pref_path; the saves directory
+// Writes:   app.saves
+// ----------------------------------------------------------------------------
+static void
+app_list_saves(App *app)
+{
+    char directory[CULTURE_PATH_CAPACITY];
+    const int has_directory = save_get_directory(app->platform.pref_path, directory, sizeof(directory));
+
+    save_list_scan(&app->saves, has_directory ? directory : NULL);
+}
+
+// ----------------------------------------------------------------------------
+// Function: app_enter_game
+// Purpose:  Leaves the window at the start of a session for the game in hand, begun
+//           or loaded: the player takes its judge, the menu is closed and time
+//           moves on.
+// Params:   app - application state
+// Returns:  nothing
+// Reads:    app.population.judge_id, app.world.clock
+// Writes:   app.title, app.control, app.menu, app.fast_forward, app.is_evolving,
+//           app.simulation_time
+// ----------------------------------------------------------------------------
+static void
+app_enter_game(App *app)
+{
+    app->title.is_open = false;
+    app->title.is_in_game = false;
+    app->is_evolving = true;
+    app->simulation_time = 0.0;
+
+    control_init(&app->control, &app->population);
+    menu_init(&app->menu);
+    fast_forward_init(&app->fast_forward, &app->world.clock);
+}
+
+// ----------------------------------------------------------------------------
+// Function: app_begin_game
+// Purpose:  Begins a new game in the world as it stands at the start, the player
+//           ruling a tribe: its judge becomes the player's, its designs are those
+//           the player saved in earlier games, and its file is named.
+// Params:   app    - application state
+//           nation - the tribe chosen
+// Returns:  nothing
+// Reads:    app.platform.pref_path; the saved designs
+// Writes:   app.population, app.culture, app.save_path, app.population.message;
+//           see app_enter_game
+// ----------------------------------------------------------------------------
+static void
+app_begin_game(App *app,
+               const NationType nation)
+{
+    char directory[CULTURE_PATH_CAPACITY];
+    char name[SAVE_NAME_CAPACITY];
+    char text[MESSAGE_TEXT_CAPACITY];
+    SDL_Time now = 0;
+
+    population_choose_nation(&app->population, nation);
+
+    app->save_path[0] = '\0';
+
+    if (app->platform.pref_path != NULL)
+    {
+        for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
+        {
+            culture_load_saved(&app->culture, (DesignTarget)target, nation, app->platform.pref_path);
+        }
+    }
+
+    if (save_get_directory(app->platform.pref_path, directory, sizeof(directory)))
+    {
+        SDL_GetCurrentTime(&now);
+        save_make_name(name, sizeof(name), nation, now);
+        SDL_snprintf(app->save_path, sizeof(app->save_path), "%s%s", directory, name);
+    }
+
+    app_enter_game(app);
+
+    SDL_snprintf(text, sizeof(text), "You are the judge of the %c%s tribe.", SDL_toupper(NATION_TYPE_NAME[nation][0]), NATION_TYPE_NAME[nation] + 1);
+    message_table_send(&app->population.message, text);
+}
+
+// ----------------------------------------------------------------------------
+// Function: app_restart
+// Purpose:  Starts over from the world at the start of a session, its window open
+//           and time standing still, as when the application starts: what is left
+//           when a saved game turns out spoiled after the game in hand was given up
+//           for it.
+// Params:   app - application state
+// Returns:  nothing
+// Reads:    app.asset_directory
+// Writes:   app.action, app.world, app.population, app.culture, app.title,
+//           app.control, app.is_evolving, app.save_path; the renderer's designs
+// ----------------------------------------------------------------------------
+static void
+app_restart(App *app)
+{
+    world_quit(&app->world);
+    population_quit(&app->population);
+
+    world_init(&app->world);
+    population_init(&app->population);
+    action_init(&app->action);
+    culture_init(&app->culture, app->asset_directory);
+    title_init(&app->title);
+    control_init(&app->control, &app->population);
+    render_reload_designs(&app->render, &app->culture);
+
+    app->is_evolving = false;
+    app->save_path[0] = '\0';
+}
+
+// ----------------------------------------------------------------------------
+// Function: app_load_game
+// Purpose:  Loads a saved game of the list in place of the game in hand, or of the
+//           world at the start, and goes into it. A file this build cannot load
+//           leaves things as they were; one spoiled past its header leaves nothing
+//           to go on with, and the session starts over.
+// Params:   app - application state
+//           row - row of app.saves
+// Returns:  nothing
+// Reads:    app.saves, app.platform.pref_path; the file
+// Writes:   app.action, app.world, app.population, app.culture, app.save_path,
+//           app.population.message; see app_enter_game and app_restart
+// ----------------------------------------------------------------------------
+static void
+app_load_game(App *app,
+              const s32 row)
+{
+    char directory[CULTURE_PATH_CAPACITY];
+    char path[CULTURE_PATH_CAPACITY];
+    NationType nation = NATION_TYPE_COUNT;
+
+    if (row < 0 || row >= app->saves.row_count || !save_get_directory(app->platform.pref_path, directory, sizeof(directory)))
+    {
+        return;
+    }
+
+    SDL_snprintf(path, sizeof(path), "%s%s", directory, app->saves.name[row]);
+
+    switch (save_read_game(path, &app->action, &app->world, &app->population, &app->culture, &nation))
+    {
+        case SAVE_READ_DONE:
+            SDL_strlcpy(app->save_path, path, sizeof(app->save_path));
+            render_reload_designs(&app->render, &app->culture);
+            app_enter_game(app);
+            message_table_send(&app->population.message, "Game loaded.");
+            break;
+
+        case SAVE_READ_REFUSED:
+            message_table_send(&app->population.message, "That game could not be loaded.");
+            break;
+
+        case SAVE_READ_FAILED:
+        default:
+            app_restart(app);
+            message_table_send(&app->population.message, "That game was damaged, and could not be loaded.");
+            break;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Function: app_save_game
+// Purpose:  Saves the game in hand to its file, and tells the player how it went.
+// Params:   app - application state
+// Returns:  nothing
+// Reads:    app.save_path, app.action, app.world, app.population, app.culture
+// Writes:   the file, app.population.message
+// ----------------------------------------------------------------------------
+static void
+app_save_game(App *app)
+{
+    if (app->save_path[0] == '\0')
+    {
+        message_table_send(&app->population.message, "There is nowhere to keep a saved game.");
+        return;
+    }
+
+    const int is_saved = save_write_game(
+        app->save_path, rule_get_judge_nation(&app->population),
+        &app->action, &app->world, &app->population, &app->culture
+    );
+
+    message_table_send(&app->population.message, is_saved ? "Game saved." : "The game could not be saved.");
+}
+
+// ----------------------------------------------------------------------------
+// Function: app_update_title
+// Purpose:  Runs one frame of the window at the start of a session, or of the list
+//           of saved games in play, with time standing still: carries out what it
+//           asks, moves the view from above the tower on while no game is under
+//           way, and draws.
+// Params:   app - application state; the window must be open
+// Returns:  nothing
+// Reads:    app.platform
+// Writes:   app.title, app.overview_time, app.control; see app_begin_game,
+//           app_list_saves and app_load_game
+// ----------------------------------------------------------------------------
+static void
+app_update_title(App *app)
+{
+    Title *title = &app->title;
+
+    platform_set_pointer_captured(&app->platform, false);
+    title_update(title, &app->platform);
+
+    switch (title->action)
+    {
+        case TITLE_ACTION_NEW_GAME:
+            app_begin_game(app, title->tribe);
+            break;
+
+        case TITLE_ACTION_SHOW_SAVES:
+            app_list_saves(app);
+            title_show_saves(title, app->saves.row_count, false);
+            break;
+
+        case TITLE_ACTION_LOAD_SAVE:
+            app_load_game(app, title->action_index);
+            break;
+
+        case TITLE_ACTION_EXIT:
+            platform_request_quit(&app->platform);
+            break;
+
+        default:
+            break;
+    }
+
+    // In play the list stands over the game, seen as it was left.
+    if (title->is_open && !title->is_in_game)
+    {
+        app->overview_time += app->platform.frame_time;
+        control_view_overview(&app->control, &app->platform, app->overview_time);
+    }
+
+    render_update(
+        &app->render, &app->control, &app->menu, title->is_open ? title : NULL, &app->saves,
+        &app->world, &app->population, &app->culture, &app->editor, &app->fast_forward,
+        (f32)(app->simulation_time / FIXED_FRAME_TIME_64)
+    );
+}
+
 // Documented in src/app/app.h.
 void
 app_init(App *app)
 {
-    app->is_evolving = true;
+    // Time stands still until a game is begun or loaded.
+    app->is_evolving = false;
     app->simulation_time = 0.0;
+    app->overview_time = 0.0;
+    app->save_path[0] = '\0';
 
     log_init();
 
@@ -171,26 +424,23 @@ app_init(App *app)
 
     control_init(&app->control, &app->population);
     menu_init(&app->menu);
+    title_init(&app->title);
     editor_init(&app->editor);
 
     platform_resolve_path(&app->platform, "assets/", app->asset_directory, sizeof(app->asset_directory));
     culture_init(&app->culture, app->asset_directory);
 
-    // The player's tribe takes on what the player designed in earlier games, and
-    // the player gets back the palette they mixed.
+    // The player gets back the palette they mixed. Their tribe takes on what they
+    // designed in earlier games once they choose it.
     if (app->platform.pref_path != NULL)
     {
         char path[CULTURE_PATH_CAPACITY];
 
         SDL_snprintf(path, sizeof(path), "%s%s", app->platform.pref_path, EDITOR_PALETTE_SAVE_NAME);
         editor_load_palette(&app->editor, path);
-
-        for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
-        {
-            culture_load_saved(&app->culture, (DesignTarget)target, rule_get_judge_nation(&app->population), app->platform.pref_path);
-        }
     }
 
+    control_view_overview(&app->control, &app->platform, app->overview_time);
     render_init(&app->render, &app->platform, &app->control, &app->world);
 }
 
@@ -200,13 +450,19 @@ app_update(App *app)
 {
     platform_begin_frame(&app->platform);
 
+    if (app->title.is_open)
+    {
+        app_update_title(app);
+        return;
+    }
+
     if (app->fast_forward.is_running)
     {
         app_update_fast_forward(app);
         return;
     }
 
-    app->simulation_time += app->platform.frame_time;
+    app->simulation_time += app->is_evolving ? app->platform.frame_time : 0.0;
 
     while (app->simulation_time >= FIXED_FRAME_TIME_64)
     {
@@ -266,31 +522,15 @@ app_update(App *app)
             platform_request_quit(&app->platform);
             break;
 
-        case MENU_ACTION_RULE_REST:
-            rule_set_judge_rule(&app->world, &app->population, RULE_REST);
+        case MENU_ACTION_SAVE_GAME:
+            app_save_game(app);
             break;
 
-        case MENU_ACTION_RULE_SCAVENGE:
-            rule_set_judge_rule(&app->world, &app->population, RULE_SCAVENGE);
+        case MENU_ACTION_SHOW_SAVES:
+            // The list stands over the game, and time stands still while it does.
+            app_list_saves(app);
+            title_show_saves(&app->title, app->saves.row_count, true);
             break;
-
-        case MENU_ACTION_RULE_TRADE:
-            rule_set_judge_rule(&app->world, &app->population, RULE_TRADE);
-            break;
-
-        case MENU_ACTION_RULE_DEVELOP:
-            rule_set_judge_rule(&app->world, &app->population, RULE_DEVELOP);
-            break;
-
-        case MENU_ACTION_FLOOR_DEEPER:
-        case MENU_ACTION_FLOOR_HIGHER:
-        {
-            const NationType nation = rule_get_judge_nation(&app->population);
-            const s32 change = app->menu.action == MENU_ACTION_FLOOR_DEEPER ? -1 : 1;
-
-            rule_set_nation_scavenge_floor(&app->world, &app->population, nation, app->population.nation_scavenge_floor[nation] + change);
-            break;
-        }
 
         case MENU_ACTION_MILITARY_FEWER:
             rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_MILITARY);
@@ -314,6 +554,12 @@ app_update(App *app)
 
         case MENU_ACTION_ECONOMIC_MORE:
             rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_ECONOMIC);
+            break;
+
+        case MENU_ACTION_FOCUS_EXPANSION:
+        case MENU_ACTION_FOCUS_DEVOTION:
+        case MENU_ACTION_FOCUS_STABILITY:
+            rule_set_focus(&app->population, rule_get_judge_nation(&app->population), menu_get_focus(app->menu.action));
             break;
 
         case MENU_ACTION_DESIGN_JUDGE_CROWN:
@@ -353,9 +599,16 @@ app_update(App *app)
     }
 
     // The free camera is a debug option: debug mode alone keeps the judge in hand.
-    control_update(&app->control, &app->platform, &app->population, input_enabled, debug_option_is_active(debug, DEBUG_OPTION_FLYING));
+    // What moves is drawn between the last step and the one before, as far as the time
+    // since the last step reaches into the next.
+    const f32 blend = (f32)(app->simulation_time / FIXED_FRAME_TIME_64);
+
+    control_update(&app->control, &app->platform, &app->population, input_enabled, debug_option_is_active(debug, DEBUG_OPTION_FLYING), blend);
     interact_update(&app->world, &app->population, &app->control, &app->platform, input_enabled);
-    render_update(&app->render, &app->control, &app->menu, &app->world, &app->population, &app->culture, &app->editor, &app->fast_forward);
+    render_update(
+        &app->render, &app->control, &app->menu, NULL, &app->saves,
+        &app->world, &app->population, &app->culture, &app->editor, &app->fast_forward, blend
+    );
 }
 
 // Documented in src/app/app.h.

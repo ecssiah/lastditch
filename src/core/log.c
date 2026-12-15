@@ -50,6 +50,10 @@ typedef struct LogState
     FILE *file;
     // Log file under the repository root, or NULL.
     FILE *repository_file;
+
+    // Lowest LogLevel written to the console. Zero, LOG_LEVEL_TRACE, lets every
+    // message through.
+    LogLevel console_level;
 } LogState;
 
 // ----------------------------------------------------------------------------
@@ -257,6 +261,13 @@ log_format_path(char *path,
 
 // Documented in src/core/log.h.
 void
+log_set_console_level(const LogLevel level)
+{
+    log_state.console_level = level;
+}
+
+// Documented in src/core/log.h.
+void
 log_init(void)
 {
     static const char log_directory[] = "logs/";
@@ -354,7 +365,7 @@ log_write(const LogLevel level,
     const char *level_string = log_level_to_string(level);
 
     FILE *stream_array[3];
-    stream_array[0] = level >= LOG_LEVEL_WARN ? stderr : stdout;
+    stream_array[0] = level < log_state.console_level ? NULL : level >= LOG_LEVEL_WARN ? stderr : stdout;
     stream_array[1] = log_state.file;
     stream_array[2] = log_state.repository_file;
 

@@ -10,8 +10,8 @@
 #ifndef APP_SCAVENGE_H
 #define APP_SCAVENGE_H
 
-#include "app/data/actor.h"
-#include "app/data/actor_reference.h"
+#include "app/actor.h"
+#include "app/nation.h"
 
 #include "app/task.h"
 #include "core/types.h"
@@ -43,7 +43,7 @@ typedef enum SearchPhase
 
 // ----------------------------------------------------------------------------
 // Function: scavenge_plan
-// Purpose:  What the Scavenge rule asks of an agent with no tasks: put away the
+// Purpose:  The next step of scavenging for an agent with no tasks: put away the
 //           block it holds and the provisions it carries, or else search one of the
 //           floors from the roof down to its nation's lowest floor: the one it is on
 //           if it can, or a random one that it first goes to.
@@ -242,7 +242,7 @@ TaskStatus scavenge_update_gather(struct World *world,
 // Purpose:  One step of putting a held block away: chooses a spot, walks beside
 //           it and places the block. It chooses again only if the spot can no
 //           longer take the block; someone standing there only makes it wait.
-//           This task finishes when a new rule is given, so an agent never
+//           This task finishes when the agent is interrupted, so an agent never
 //           walks off with a block it was about to put down.
 // Params:   world      - the world to edit
 //           population - population database

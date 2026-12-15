@@ -13,8 +13,8 @@
 
 #include <SDL3/SDL_iostream.h>
 
-#include "app/data/constants.h"
-#include "app/data/direction.h"
+#include "app/constants.h"
+#include "app/direction.h"
 #include "core/table.h"
 #include "core/log.h"
 

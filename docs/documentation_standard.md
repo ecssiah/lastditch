@@ -1,6 +1,6 @@
 # Documentation standard
 
-The same documentation standard applies to every C file in `src/` and `tests/`.
+The same documentation standard applies to every C file in `src/`, `tests/` and `tools/`.
 
 The standard answers four questions, always in the same place:
 
@@ -41,7 +41,8 @@ Every file starts with a banner with exactly these fields, in this order:
 
 * `File` is the path of the file relative to the repository root.
 * `Layer` is one of `core` (no knowledge of the game), `app` (the game),
-  `platform` (the operating system boundary) or `test`.
+  `platform` (the operating system boundary), `test` or `tool` (the asset
+  generator, which is never part of the game).
 * `Purpose` says what the file is responsible for.
 
 ## 3. Data structures
@@ -164,7 +165,7 @@ Function definitions are written with the return type on its own line so that
 the function name starts the line:
 
 ```c
-// Documented in src/app/data/area.h.
+// Documented in src/app/area.h.
 void
 area_table_delete(AreaTable *table,
                   const s32 area_id)

@@ -7,7 +7,7 @@
 #include "app/raider.h"
 
 #include "app/combat.h"
-#include "app/data/direction.h"
+#include "app/direction.h"
 #include "app/navigation.h"
 #include "app/population.h"
 #include "app/scavenge.h"
@@ -22,6 +22,20 @@
 // Cells tried for a raider before it is left out.
 #define RAIDER_PLACE_ATTEMPTS 64
 
+// ----------------------------------------------------------------------------
+// Function: raider_get_floors_past_near
+// Purpose:  Tells how far a floor lies below the near floors.
+// Params:   floor_number - the floor, below the roof
+// Returns:  Zero for a near floor; 1 for the first below them, and so on down.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static s32
+raider_get_floors_past_near(const s32 floor_number)
+{
+    return s32_max(0, ROOF_FLOOR_NUMBER - RAIDER_NEAR_FLOOR_COUNT - floor_number);
+}
+
 // Documented in src/app/raider.h.
 s32
 raider_get_floor_quota(const s32 floor_number)
@@ -31,14 +45,18 @@ raider_get_floor_quota(const s32 floor_number)
         return 0;
     }
 
-    return RAIDER_FLOOR_QUOTA_BASE + (ROOF_FLOOR_NUMBER - 1 - floor_number) / RAIDER_FLOORS_PER_QUOTA;
+    const s32 past = raider_get_floors_past_near(floor_number);
+
+    return RAIDER_FLOOR_QUOTA_BASE + (past + 1) / RAIDER_FLOORS_PER_QUOTA;
 }
 
 // Documented in src/app/raider.h.
 s32
 raider_get_floor_level(const s32 floor_number)
 {
-    return RAIDER_LEVEL_BASE + (ROOF_FLOOR_NUMBER - 1 - floor_number);
+    const s32 past = raider_get_floors_past_near(floor_number);
+
+    return past == 0 ? RAIDER_LEVEL_BASE : RAIDER_DEEP_LEVEL_BASE + (past - 1) * RAIDER_LEVELS_PER_DEEP_FLOOR;
 }
 
 // Documented in src/app/raider.h.
@@ -85,9 +103,8 @@ raider_spawn_at_level(Population *population,
     raider.nation_type = NATION_TYPE_NONE;
     raider.move_speed = ACTOR_DEFAULT_MOVE_SPEED * RAIDER_SPEED_SHARE;
     raider.turn_speed = ACTOR_DEFAULT_TURN_SPEED;
-    raider.position = vec3_make((f32)x + 0.5f, (f32)y + 0.5f, (f32)(world_get_height(floor_number) + 1) + 0.90f);
+    raider.position = vec3_make((f32)x + 0.5f, (f32)y + 0.5f, (f32)(world_get_height(floor_number) + 1) + RAIDER_CENTER_HEIGHT);
     raider.position_target = raider.position;
-    raider.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, yaw);
     raider.rotation_target = vec3_make(0.0f, 0.0f, yaw);
     raider.movement_yaw = yaw;
     raider.velocity = vec3_make(0.0f, 0.0f, 0.0f);
@@ -96,6 +113,8 @@ raider_spawn_at_level(Population *population,
     raider.is_grounded = false;
 
     const s32 row = actor_table_insert(&population->actor, &raider);
+
+    population_assign_gender(population, row);
 
     population->actor.level[row] = level;
     population->actor.home_floor[row] = floor_number;
@@ -123,7 +142,7 @@ raider_spawn_at_level(Population *population,
 //           x            - receives the cell along X
 //           y            - receives the cell along Y
 // Returns:  true when one was found within RAIDER_PLACE_ATTEMPTS tries.
-// Reads:    world.area, world.cell.block_type
+// Reads:    world.area, world.area_floor_index, world.cell.block_type
 // Writes:   x, y, population.hostile_random
 // ----------------------------------------------------------------------------
 static int
@@ -135,25 +154,27 @@ raider_find_place(const World *world,
 {
     const AreaTable *area = &world->area;
     Random *random = &population->hostile_random;
+    s32 floor_count = 0;
+    const s32 *floor_rows = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &floor_count);
     s32 count = 0;
 
-    for (s32 row = 0; row < area->row_count; ++row)
+    for (s32 index = 0; index < floor_count; ++index)
     {
-        count += area->floor_number[row] == floor_number &&
-            (area->area_type[row] == AREA_TYPE_FREE || area->area_type[row] == AREA_TYPE_ROOM);
+        count += area->area_type[floor_rows[index]] == AREA_TYPE_FREE || area->area_type[floor_rows[index]] == AREA_TYPE_ROOM;
     }
 
     for (s32 attempt = 0; attempt < RAIDER_PLACE_ATTEMPTS && count > 0; ++attempt)
     {
         s32 chosen = random_uniform_s32(random, 0, count - 1);
-        s32 row = 0;
+        s32 row = TABLE_ROW_NONE;
 
-        for (; row < area->row_count; ++row)
+        for (s32 index = 0; index < floor_count && row == TABLE_ROW_NONE; ++index)
         {
-            if (area->floor_number[row] == floor_number &&
-                (area->area_type[row] == AREA_TYPE_FREE || area->area_type[row] == AREA_TYPE_ROOM) && chosen-- == 0)
+            const s32 candidate = floor_rows[index];
+
+            if ((area->area_type[candidate] == AREA_TYPE_FREE || area->area_type[candidate] == AREA_TYPE_ROOM) && chosen-- == 0)
             {
-                break;
+                row = candidate;
             }
         }
 
@@ -209,214 +230,174 @@ raider_place_all(const World *world,
 
 // ----------------------------------------------------------------------------
 // Record:  HoverbikeRoute
-// Purpose: The way a hoverbike flies between a breach and the far end of the street
-//          in front of it: straight out from the wall to near the middle of the
-//          street, round a turn, and straight down the street, rising.
+// Purpose: The way a hoverbike flies to and from a breach, along the street in front
+//          of it, never turning: it faces down the street all the way, the hatch in
+//          its left side towards the tower. It comes from far up the street, down its
+//          middle and above the breach, to HOVERBIKE_APPROACH_LENGTH short of the
+//          breach, and from there drifts in on a straight diagonal to hang at it.
+//          It leaves the same way, going on: out on the diagonal ahead, then down the
+//          middle of the street to its far end, rising. It flies with the deck of its
+//          cabin level with the floor of the breach.
 // ----------------------------------------------------------------------------
 typedef struct HoverbikeRoute
 {
     // Where the hoverbike hangs at the breach, its bottom center.
     Vec3 hover;
-    // Where the straight run out from the wall ends and the turn begins.
-    Vec3 turn_start;
-    // Corner of the turn, in the middle of the street in front of the breach.
-    Vec3 corner;
-    // Where the turn ends and the straight run down the street begins.
-    Vec3 turn_end;
-    // Far end of the street, out in the haze and above the breach.
-    Vec3 far;
-    // [derived] Length of the run out from the wall, in cells.
-    f32 out_length;
-    // [derived] Length of the turn, in cells.
-    f32 turn_length;
-    // [derived] Length of the run down the street, in cells.
-    f32 street_length;
+
+    // Where the diagonal in to the breach begins, in the middle of the street.
+    Vec3 approach;
+
+    // Far up the street, where it comes from, out in the haze.
+    Vec3 start;
+
+    // Where the diagonal out from the breach ends, in the middle of the street.
+    Vec3 departure;
+
+    // Far down the street, where it goes to.
+    Vec3 end;
+
+    // Heading of the hoverbike all the way, in degrees.
+    f32 yaw;
 } HoverbikeRoute;
 
 // ----------------------------------------------------------------------------
 // Function: raider_get_route
-// Purpose:  Lays out the route of a hoverbike between a breach and one end of the
-//           street in front of it.
+// Purpose:  Lays out the route of a hoverbike to and from a breach.
 // Params:   world  - the world, for its breaches
 //           breach - row of the breach
-//           side   - which way down the street: 1 or -1
 // Returns:  The route.
 // Reads:    world.breach, DIRECTION_NORMAL
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static HoverbikeRoute
 raider_get_route(const World *world,
-                 const s32 breach,
-                 const s32 side)
+                 const s32 breach)
 {
     const BreachTable *table = &world->breach;
     const s32 *normal = DIRECTION_NORMAL[table->direction[breach]];
     const Vec3 out = vec3_make((f32)normal[AXIS_X], (f32)normal[AXIS_Y], 0.0f);
-    // Down the street, along the face of the tower.
-    const Vec3 along = vec3_make(-out.y * (f32)side, out.x * (f32)side, 0.0f);
+    // Down the street, along the face of the tower: the way that has the tower on
+    // the left.
+    const Vec3 along = vec3_make(-out.y, out.x, 0.0f);
+    // The cell inside the breach, at the height of the hoverbike's bottom when its
+    // deck is level with that cell's floor.
     const Vec3 inside = vec3_make(
         (f32)table->x[breach] + 0.5f,
         (f32)table->y[breach] + 0.5f,
-        (f32)(world_get_height(table->floor_number[breach]) + 1)
+        (f32)(world_get_height(table->floor_number[breach]) + 1) - HOVERBIKE_DECK_HEIGHT
     );
     // The middle of the street, which runs SKYLINE_STREET_WIDTH wide beside the
     // tower's face, one cell out from the cell inside the breach.
     const f32 middle = 1.0f + (f32)SKYLINE_STREET_WIDTH * 0.5f;
-    const f32 standoff = 1.0f + HOVERBIKE_STANDOFF;
+    const Vec3 rise = vec3_make(0.0f, 0.0f, HOVERBIKE_FLIGHT_RISE);
     HoverbikeRoute route;
 
-    route.hover = vec3_add(inside, vec3_scale(standoff, out));
-    route.corner = vec3_add(inside, vec3_scale(middle, out));
-    route.turn_start = vec3_add(route.corner, vec3_scale(-HOVERBIKE_TURN_RADIUS, out));
-    route.turn_end = vec3_add(route.corner, vec3_scale(HOVERBIKE_TURN_RADIUS, along));
-    route.far = vec3_add(route.corner, vec3_scale(HOVERBIKE_STREET_DISTANCE, along));
-    route.far.z += HOVERBIKE_FLIGHT_RISE;
-    route.out_length = middle - HOVERBIKE_TURN_RADIUS - standoff;
-    // A quarter turn's length, as a quadratic curve through the corner gives it.
-    route.turn_length = HOVERBIKE_TURN_RADIUS * 1.61f;
-    route.street_length = HOVERBIKE_STREET_DISTANCE - HOVERBIKE_TURN_RADIUS;
+    route.hover = vec3_add(inside, vec3_scale(1.0f + HOVERBIKE_STANDOFF, out));
+    route.approach = vec3_add(vec3_add(inside, vec3_scale(middle, out)), vec3_scale(-HOVERBIKE_APPROACH_LENGTH, along));
+    route.departure = vec3_add(vec3_add(inside, vec3_scale(middle, out)), vec3_scale(HOVERBIKE_APPROACH_LENGTH, along));
+    route.start = vec3_add(vec3_add(route.approach, vec3_scale(-HOVERBIKE_STREET_DISTANCE, along)), rise);
+    route.end = vec3_add(vec3_add(route.departure, vec3_scale(HOVERBIKE_STREET_DISTANCE, along)), rise);
+    route.yaw = f32_to_degrees(f32_atan2(along.y, along.x));
+    route.yaw = route.yaw < 0.0f ? route.yaw + 360.0f : route.yaw;
 
     return route;
 }
 
 // ----------------------------------------------------------------------------
-// Function: raider_get_route_length
-// Purpose:  Gives the whole length of a hoverbike's route.
-// Params:   route - the route
-// Returns:  Its length, in cells.
-// Reads:    route
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static f32
-raider_get_route_length(const HoverbikeRoute *route)
-{
-    return route->out_length + route->turn_length + route->street_length;
-}
-
-// ----------------------------------------------------------------------------
-// Function: raider_get_route_point
-// Purpose:  Finds the point some way along a hoverbike's route from its breach.
-// Params:   route    - the route
+// Function: raider_get_flight_point
+// Purpose:  Finds the point some way along one half of a hoverbike's route, from the
+//           breach out: the diagonal, then the run down the street.
+// Params:   hover    - where it hangs at the breach
+//           turn     - where the diagonal meets the middle of the street
+//           far      - far end of the street
 //           distance - how far from the breach, in cells; held to the route
 // Returns:  The bottom center of a hoverbike there, in world space.
-// Reads:    route
+// Reads:    arguments only
 // Writes:   nothing
 // ----------------------------------------------------------------------------
 static Vec3
-raider_get_route_point(const HoverbikeRoute *route,
-                       const f32 distance)
+raider_get_flight_point(const Vec3 hover,
+                        const Vec3 turn,
+                        const Vec3 far,
+                        const f32 distance)
 {
-    const f32 d = f32_clamp(distance, 0.0f, raider_get_route_length(route));
+    const f32 diagonal = vec3_length(vec3_subtract(turn, hover));
+    const f32 street = vec3_length(vec3_subtract(far, turn));
 
-    if (d <= route->out_length)
+    if (distance <= diagonal)
     {
-        return vec3_lerp(route->hover, route->turn_start, route->out_length > 0.0f ? d / route->out_length : 1.0f);
+        return vec3_lerp(hover, turn, f32_max(distance, 0.0f) / diagonal);
     }
 
-    if (d <= route->out_length + route->turn_length)
-    {
-        const f32 t = (d - route->out_length) / route->turn_length;
-        const Vec3 first = vec3_lerp(route->turn_start, route->corner, t);
-        const Vec3 second = vec3_lerp(route->corner, route->turn_end, t);
-
-        return vec3_lerp(first, second, t);
-    }
-
-    return vec3_lerp(route->turn_end, route->far, (d - route->out_length - route->turn_length) / route->street_length);
+    return vec3_lerp(turn, far, f32_min((distance - diagonal) / street, 1.0f));
 }
 
 // ----------------------------------------------------------------------------
-// Function: raider_get_yaw_towards
-// Purpose:  Gives the heading from one point to another, seen from above.
-// Params:   from - where it looks from
-//           to   - where it looks to
-// Returns:  The heading in degrees, from 0 up to 360.
-// Reads:    nothing
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static f32
-raider_get_yaw_towards(const Vec3 from,
-                       const Vec3 to)
-{
-    const f32 yaw = f32_to_degrees(f32_atan2(to.y - from.y, to.x - from.x));
-
-    return yaw < 0.0f ? yaw + 360.0f : yaw;
-}
-
-// ----------------------------------------------------------------------------
-// Function: raider_get_hoverbike_distance
-// Purpose:  Finds how far along its route from the breach a hoverbike is, easing in
-//           and out at the breach.
-// Params:   population - population database
-//           slot       - slot of the hoverbike
-//           route      - its route
-// Returns:  The distance from the breach, in cells.
-// Reads:    population.hoverbike phase and steps_left
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static f32
-raider_get_hoverbike_distance(const Population *population,
-                              const s32 slot,
-                              const HoverbikeRoute *route)
-{
-    const HoverbikeTable *hoverbike = &population->hoverbike;
-    const HoverbikePhase phase = (HoverbikePhase)hoverbike->phase[slot];
-    const f32 left = (f32)hoverbike->steps_left[slot] / (f32)HOVERBIKE_FLIGHT_STEPS;
-    // How far out the hoverbike is, from 0 at the breach to 1 at the far end.
-    const f32 out = phase == HOVERBIKE_PHASE_UNLOADING ? 0.0f : phase == HOVERBIKE_PHASE_ARRIVING ? left : 1.0f - left;
-
-    return raider_get_route_length(route) * out * out;
-}
-
-// ----------------------------------------------------------------------------
-// Function: raider_get_hoverbike_heading
-// Purpose:  Finds the way a hoverbike wants to face where it is: towards the tower
-//           while it comes in and hangs at the breach and while it backs out from
-//           the wall, and the way it flies everywhere else.
-// Params:   population - population database
-//           slot       - slot of the hoverbike
-//           route      - its route
-//           distance   - how far along its route it is, in cells
-// Returns:  The heading in degrees, from 0 up to 360.
-// Reads:    population.hoverbike.phase, route
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static f32
-raider_get_hoverbike_heading(const Population *population,
-                             const s32 slot,
-                             const HoverbikeRoute *route,
-                             const f32 distance)
-{
-    const HoverbikePhase phase = (HoverbikePhase)population->hoverbike.phase[slot];
-
-    if (phase == HOVERBIKE_PHASE_UNLOADING || (phase == HOVERBIKE_PHASE_LEAVING && distance < route->out_length))
-    {
-        return raider_get_yaw_towards(route->corner, route->hover);
-    }
-
-    // Arriving it flies back along the route, towards the breach.
-    const f32 ahead = phase == HOVERBIKE_PHASE_ARRIVING ? -HOVERBIKE_LOOKAHEAD : HOVERBIKE_LOOKAHEAD;
-    const Vec3 here = raider_get_route_point(route, distance);
-    const Vec3 there = raider_get_route_point(route, distance + ahead);
-
-    if (vec3_length_squared(vec3_make(there.x - here.x, there.y - here.y, 0.0f)) < 1e-6f)
-    {
-        return raider_get_yaw_towards(route->corner, route->hover);
-    }
-
-    return raider_get_yaw_towards(here, there);
-}
-
-// ----------------------------------------------------------------------------
-// Function: raider_place_hoverbike
-// Purpose:  Moves a hoverbike to where it is along its route, and turns it towards
-//           the way it wants to face, by no more than HOVERBIKE_TURN_DEGREES a step.
+// Function: raider_place_rider
+// Purpose:  Sets where a hoverbike's rider is. It rides standing in the cabin,
+//           HOVERBIKE_CABIN_OFFSET ahead of the hoverbike's center, facing the
+//           nose. While the hoverbike hangs at its breach, its left side to it, a new
+//           raider stands in the cabin for HOVERBIKE_HOLD_SHARE of the hang and then
+//           walks out sideways through the hatch to the cell inside the breach, where it is put in the tower
+//           at the end of the hang; one being taken away walks in from that cell
+//           first and stands in the cabin for the rest.
 // Params:   world      - the world, for its breaches
 //           population - population database
 //           slot       - slot of the hoverbike
 // Returns:  nothing
-// Reads:    population.hoverbike phase, steps_left, breach and street_side
-// Writes:   population.hoverbike position and yaw
+// Reads:    world.breach, population.hoverbike phase, steps_left, breach,
+//           passenger_id, yaw and position
+// Writes:   population.hoverbike.rider_position
+// ----------------------------------------------------------------------------
+static void
+raider_place_rider(const World *world,
+                   Population *population,
+                   const s32 slot)
+{
+    HoverbikeTable *hoverbike = &population->hoverbike;
+    const BreachTable *breach = &world->breach;
+    const s32 row = hoverbike->breach[slot];
+    const f32 yaw = f32_to_radians(hoverbike->yaw[slot]);
+    const Vec3 cabin = vec3_make(
+        hoverbike->position[AXIS_X][slot] + f32_cos(yaw) * HOVERBIKE_CABIN_OFFSET,
+        hoverbike->position[AXIS_Y][slot] + f32_sin(yaw) * HOVERBIKE_CABIN_OFFSET,
+        hoverbike->position[AXIS_Z][slot] + HOVERBIKE_DECK_HEIGHT + RAIDER_CENTER_HEIGHT
+    );
+    const Vec3 inside = vec3_make(
+        (f32)breach->x[row] + 0.5f,
+        (f32)breach->y[row] + 0.5f,
+        (f32)(world_get_height(breach->floor_number[row]) + 1) + RAIDER_CENTER_HEIGHT
+    );
+    // How far from the cabin the rider is, from 0.0 aboard to 1.0 inside the breach.
+    f32 out = 0.0f;
+
+    if (hoverbike->phase[slot] == HOVERBIKE_PHASE_UNLOADING)
+    {
+        const f32 done = 1.0f - (f32)hoverbike->steps_left[slot] / (f32)HOVERBIKE_UNLOAD_STEPS;
+        const f32 walk = 1.0f - HOVERBIKE_HOLD_SHARE;
+
+        out = hoverbike->passenger_id[slot] == TABLE_KEY_NONE ? (done - HOVERBIKE_HOLD_SHARE) / walk : 1.0f - done / walk;
+        out = f32_clamp(out, 0.0f, 1.0f);
+    }
+
+    const Vec3 position = vec3_lerp(cabin, inside, out);
+
+    hoverbike->rider_position[AXIS_X][slot] = position.x;
+    hoverbike->rider_position[AXIS_Y][slot] = position.y;
+    hoverbike->rider_position[AXIS_Z][slot] = position.z;
+}
+
+// ----------------------------------------------------------------------------
+// Function: raider_place_hoverbike
+// Purpose:  Moves a hoverbike to where it is along its route: arriving, it slows all
+//           the way in to the breach, and leaving it picks up speed all the way out,
+//           facing down the street throughout; then places its rider.
+// Params:   world      - the world, for its breaches
+//           population - population database
+//           slot       - slot of the hoverbike
+// Returns:  nothing
+// Reads:    population.hoverbike phase, steps_left and breach
+// Writes:   population.hoverbike position and yaw; see raider_place_rider
 // ----------------------------------------------------------------------------
 static void
 raider_place_hoverbike(const World *world,
@@ -424,35 +405,23 @@ raider_place_hoverbike(const World *world,
                        const s32 slot)
 {
     HoverbikeTable *hoverbike = &population->hoverbike;
-    const HoverbikeRoute route = raider_get_route(world, hoverbike->breach[slot], hoverbike->street_side[slot]);
-    const f32 distance = raider_get_hoverbike_distance(population, slot, &route);
-    const Vec3 position = raider_get_route_point(&route, distance);
-    const f32 heading = raider_get_hoverbike_heading(population, slot, &route, distance);
-    f32 turn = heading - hoverbike->yaw[slot];
+    const HoverbikeRoute route = raider_get_route(world, hoverbike->breach[slot]);
+    const HoverbikePhase phase = (HoverbikePhase)hoverbike->phase[slot];
+    const f32 left = (f32)hoverbike->steps_left[slot] / (f32)HOVERBIKE_FLIGHT_STEPS;
+    // How far out it is, from 0 at the breach to 1 at the far end, easing in and out
+    // at the breach.
+    const f32 share = phase == HOVERBIKE_PHASE_ARRIVING ? left : phase == HOVERBIKE_PHASE_LEAVING ? 1.0f - left : 0.0f;
+    const Vec3 turn = phase == HOVERBIKE_PHASE_LEAVING ? route.departure : route.approach;
+    const Vec3 far = phase == HOVERBIKE_PHASE_LEAVING ? route.end : route.start;
+    const f32 length = vec3_length(vec3_subtract(turn, route.hover)) + vec3_length(vec3_subtract(far, turn));
+    const Vec3 position = raider_get_flight_point(route.hover, turn, far, length * share * share);
 
-    turn = turn > 180.0f ? turn - 360.0f : turn < -180.0f ? turn + 360.0f : turn;
-    turn = f32_clamp(turn, -HOVERBIKE_TURN_DEGREES, HOVERBIKE_TURN_DEGREES);
-
-    f32 yaw = hoverbike->yaw[slot] + turn;
-
-    hoverbike->yaw[slot] = yaw < 0.0f ? yaw + 360.0f : yaw >= 360.0f ? yaw - 360.0f : yaw;
+    hoverbike->yaw[slot] = route.yaw;
     hoverbike->position[AXIS_X][slot] = position.x;
     hoverbike->position[AXIS_Y][slot] = position.y;
     hoverbike->position[AXIS_Z][slot] = position.z;
-}
 
-// ----------------------------------------------------------------------------
-// Function: raider_pick_street_side
-// Purpose:  Picks at random which way down the street a hoverbike comes from or goes.
-// Params:   population - population database
-// Returns:  1 or -1.
-// Reads:    population.hostile_random
-// Writes:   population.hostile_random
-// ----------------------------------------------------------------------------
-static s8
-raider_pick_street_side(Population *population)
-{
-    return random_uniform_s32(&population->hostile_random, 0, 1) ? 1 : -1;
+    raider_place_rider(world, population, slot);
 }
 
 // ----------------------------------------------------------------------------
@@ -465,8 +434,8 @@ raider_pick_street_side(Population *population)
 //           passenger_id - actor_id of the raider to take away, or TABLE_KEY_NONE
 //                          to bring a new one
 // Returns:  false, sending none, when every hoverbike is out.
-// Reads:    world.breach, population.hoverbike, population.hostile_random
-// Writes:   population.hoverbike, population.hostile_random
+// Reads:    world.breach, population.hoverbike
+// Writes:   population.hoverbike
 // ----------------------------------------------------------------------------
 static int
 raider_launch_hoverbike(const World *world,
@@ -493,14 +462,16 @@ raider_launch_hoverbike(const World *world,
     hoverbike->breach[slot] = breach;
     hoverbike->passenger_id[slot] = passenger_id;
     hoverbike->has_rider[slot] = (u8)(passenger_id == TABLE_KEY_NONE);
-    hoverbike->street_side[slot] = raider_pick_street_side(population);
-
-    // It starts out facing back up the street, towards the tower.
-    const HoverbikeRoute route = raider_get_route(world, breach, hoverbike->street_side[slot]);
-
-    hoverbike->yaw[slot] = raider_get_yaw_towards(route.far, route.turn_end);
-
     raider_place_hoverbike(world, population, slot);
+
+    // It is drawn where it starts until the next step moves it.
+    hoverbike->previous_yaw[slot] = hoverbike->yaw[slot];
+
+    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+    {
+        hoverbike->previous_position[axis][slot] = hoverbike->position[axis][slot];
+        hoverbike->previous_rider_position[axis][slot] = hoverbike->rider_position[axis][slot];
+    }
 
     return true;
 }
@@ -568,27 +539,33 @@ raider_send_wave(const World *world,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: raider_update_stays
-// Purpose:  Counts down how long each free raider has left on its floor, and
-//           sends away the surplus of a floor that holds more than its number: one
-//           raider of such a floor, not fighting and not leaving already, is told
-//           its time is up.
-// Params:   population - population database
-// Returns:  nothing
-// Reads:    actor.actor_type, actor.condition, actor.stays_put, actor.home_floor,
-//           actor.target_id
-// Writes:   actor.stay_steps
-// ----------------------------------------------------------------------------
-static void
+// Documented in src/app/raider.h.
+void
 raider_update_stays(Population *population)
 {
     ActorTable *actor = &population->actor;
     s32 surplus[TOWER_FLOOR_COUNT];
 
+    if (!population->raiders_are_enabled)
+    {
+        return;
+    }
+
+    // One pass counts every floor's staying raiders.
     for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
     {
-        surplus[floor_number] = raider_count_on_floor(population, floor_number) - raider_get_floor_quota(floor_number);
+        surplus[floor_number] = -raider_get_floor_quota(floor_number);
+    }
+
+    for (s32 row = 0; row < actor->row_count; ++row)
+    {
+        const s32 floor_number = actor->home_floor[row];
+
+        if (actor->actor_type[row] == ACTOR_TYPE_RAIDER && actor->condition[row] == ACTOR_CONDITION_ALIVE && !actor->stays_put[row] &&
+            actor->stay_steps[row] > 0 && floor_number >= 0 && floor_number < TOWER_FLOOR_COUNT)
+        {
+            ++surplus[floor_number];
+        }
     }
 
     for (s32 row = 0; row < actor->row_count; ++row)
@@ -606,7 +583,7 @@ raider_update_stays(Population *population)
             continue;
         }
 
-        --actor->stay_steps[row];
+        actor->stay_steps[row] = s32_max(0, actor->stay_steps[row] - DECISION_STEPS);
 
         if (actor->stay_steps[row] <= 0)
         {
@@ -651,17 +628,18 @@ raider_is_at_breach(const World *world,
 
 // ----------------------------------------------------------------------------
 // Function: raider_update_hoverbikes
-// Purpose:  Moves every hoverbike on by a step. At the end of its unloading its
-//           new raider steps in through the breach, facing into the tower, or the
-//           one it came for, if it is still alive and waiting there, boards and is
-//           removed from the population; then it backs out and flies away down
-//           the street, either way. A hoverbike that has flown away frees its slot.
+// Purpose:  Moves every hoverbike on by a step. When it has drifted in to its breach,
+//           the one it came for, if it is still alive and waiting there, is removed
+//           from the population and walks aboard; a new raider is kept aboard, and
+//           it leaves at once, when there is no room left for another actor. At the
+//           end of the hang a new raider that has walked out is put in the tower,
+//           just inside the breach, facing in; then it drifts out ahead and flies on
+//           down the street, either way. A hoverbike that has flown away frees its slot.
 // Params:   world      - the world, for its breaches
 //           population - population database
 // Returns:  nothing
 // Reads:    world.breach
-// Writes:   population.hoverbike, population.hostile_random; see raider_spawn and
-//           population_remove_actor
+// Writes:   population.hoverbike; see raider_spawn and population_remove_actor
 // ----------------------------------------------------------------------------
 static void
 raider_update_hoverbikes(const World *world,
@@ -677,53 +655,75 @@ raider_update_hoverbikes(const World *world,
             continue;
         }
 
+        // Whether a raider has just walked aboard, appearing where it stood.
+        int is_boarding = false;
+
         if (--hoverbike->steps_left[slot] <= 0)
         {
             const HoverbikePhase phase = (HoverbikePhase)hoverbike->phase[slot];
+            const s32 row = hoverbike->breach[slot];
+            const int is_bringing = hoverbike->passenger_id[slot] == TABLE_KEY_NONE;
 
-            if (phase == HOVERBIKE_PHASE_ARRIVING)
-            {
-                hoverbike->phase[slot] = (u8)HOVERBIKE_PHASE_UNLOADING;
-                hoverbike->steps_left[slot] = HOVERBIKE_UNLOAD_STEPS;
-            }
-            else if (phase == HOVERBIKE_PHASE_UNLOADING)
-            {
-                const s32 row = hoverbike->breach[slot];
-                const s32 passenger = hoverbike->passenger_id[slot] == TABLE_KEY_NONE ? TABLE_ROW_NONE : actor_table_find_row(&population->actor, hoverbike->passenger_id[slot]);
-
-                if (hoverbike->passenger_id[slot] == TABLE_KEY_NONE)
-                {
-                    // Its rider gets out into the tower, facing in. One sent when
-                    // there was room may find none left, and rides away again.
-                    if (population_has_room_for_actor(population))
-                    {
-                        raider_spawn(population, breach->floor_number[row], breach->x[row], breach->y[row], hoverbike->yaw[slot]);
-
-                        hoverbike->has_rider[slot] = 0;
-                    }
-                }
-                else if (passenger != TABLE_ROW_NONE && raider_is_at_breach(world, population, passenger, row))
-                {
-                    // It gets on, and is gone from the tower.
-                    population_remove_actor(population, hoverbike->passenger_id[slot]);
-
-                    hoverbike->has_rider[slot] = 1;
-                }
-
-                // It backs out into the street and flies away down it, either way.
-                hoverbike->phase[slot] = (u8)HOVERBIKE_PHASE_LEAVING;
-                hoverbike->steps_left[slot] = HOVERBIKE_FLIGHT_STEPS;
-                hoverbike->street_side[slot] = raider_pick_street_side(population);
-            }
-            else
+            if (phase == HOVERBIKE_PHASE_LEAVING)
             {
                 hoverbike->is_active[slot] = 0;
 
                 continue;
             }
+
+            // It hangs at the breach while its rider walks out, or in; but one sent
+            // when there was room may find none left, and its rider stays aboard.
+            const int is_leaving = phase == HOVERBIKE_PHASE_UNLOADING || (is_bringing && !population_has_room_for_actor(population));
+
+            if (phase == HOVERBIKE_PHASE_ARRIVING && !is_bringing)
+            {
+                const s32 passenger = actor_table_find_row(&population->actor, hoverbike->passenger_id[slot]);
+
+                // The one it came for is gone from the tower, and walks aboard.
+                if (passenger != TABLE_ROW_NONE && raider_is_at_breach(world, population, passenger, row))
+                {
+                    population_remove_actor(population, hoverbike->passenger_id[slot]);
+
+                    hoverbike->has_rider[slot] = 1;
+                    is_boarding = true;
+                }
+            }
+
+            if (phase == HOVERBIKE_PHASE_UNLOADING && is_bringing && population_has_room_for_actor(population))
+            {
+                // Its rider has walked out of the hatch in its left side, and is in the
+                // tower, facing in.
+                const f32 inward = hoverbike->yaw[slot] + 90.0f;
+
+                raider_spawn(population, breach->floor_number[row], breach->x[row], breach->y[row], inward >= 360.0f ? inward - 360.0f : inward);
+
+                hoverbike->has_rider[slot] = 0;
+            }
+
+            if (is_leaving)
+            {
+                // It drifts out into the street and flies on down it.
+                hoverbike->phase[slot] = (u8)HOVERBIKE_PHASE_LEAVING;
+                hoverbike->steps_left[slot] = HOVERBIKE_FLIGHT_STEPS;
+            }
+            else
+            {
+                hoverbike->phase[slot] = (u8)HOVERBIKE_PHASE_UNLOADING;
+                hoverbike->steps_left[slot] = HOVERBIKE_UNLOAD_STEPS;
+            }
         }
 
         raider_place_hoverbike(world, population, slot);
+
+        // A rider who has just walked aboard is drawn from where it stood, not from
+        // the cabin it was not yet in.
+        if (is_boarding)
+        {
+            for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+            {
+                hoverbike->previous_rider_position[axis][slot] = hoverbike->rider_position[axis][slot];
+            }
+        }
     }
 }
 
@@ -754,7 +754,6 @@ raider_update(const World *world,
         population->raider_arrival_wait = RAIDER_ARRIVAL_STEPS;
     }
 
-    raider_update_stays(population);
     raider_update_hoverbikes(world, population);
 
     if (--population->raider_arrival_wait <= 0)

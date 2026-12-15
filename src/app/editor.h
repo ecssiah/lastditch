@@ -2,7 +2,7 @@
 // File:    src/app/editor.h
 // Layer:   app
 // Purpose: The design editor: where the player makes one of their tribe's designs
-//          (app/data/design.h), told what it is for as they make it. A pattern is
+//          (app/design.h), told what it is for as they make it. A pattern is
 //          painted pixel by pixel on a flat canvas; a voxel design is built voxel
 //          by voxel on the head of a figure the player turns around. Either way the
 //          player works on a copy: the tribe takes it on only when it is saved.
@@ -14,7 +14,7 @@
 #define APP_EDITOR_H
 
 #include "app/culture.h"
-#include "app/data/design.h"
+#include "app/design.h"
 #include "app/menu.h"
 #include "core/geometry.h"
 #include "core/types.h"
@@ -129,12 +129,16 @@ typedef struct EditorButtonRecord
 {
     // Text shown on the button.
     const char *text;
+
     // What pressing the button does.
     EditorAction action;
+
     // Where the button sits.
     EditorButtonPlace place;
+
     // Non-zero when the button is shown for a pattern.
     u8 is_for_pattern;
+
     // Non-zero when the button is shown for a voxel design.
     u8 is_for_voxel;
 } EditorButtonRecord;
@@ -158,22 +162,30 @@ typedef struct EditorLayout
 {
     // The band across the top: the design's name and purpose.
     MenuRect header;
+
     // The column at the left: the palette and the tools.
     MenuRect side;
+
     // The column at the right: the color picker.
     MenuRect picker;
+
     // The picker's square of shades of one hue: saturation grows to the right and
     // brightness upward.
     MenuRect shade;
+
     // The picker's bar of hues, from red at the left around the color wheel.
     MenuRect hue;
+
     // The band across the bottom: how to work and the footer's buttons.
     MenuRect footer;
+
     // What is left: the view of a voxel design, or the room around a pattern.
     MenuRect work;
+
     // The pattern's canvas: the largest square in the work area that is a whole
     // number of screen pixels to a pattern pixel.
     MenuRect canvas;
+
     // The current color, above the swatches.
     MenuRect current_color;
 } EditorLayout;
@@ -186,15 +198,20 @@ typedef struct EditorRayHit
 {
     // Non-zero when the ray meets a filled voxel.
     int is_voxel;
+
     // The filled voxel met.
     s32 voxel[AXIS_COUNT];
+
     // Non-zero when an empty voxel lies against what the ray met, a filled voxel
     // or the wearer's head, on the side the ray came from.
     int has_place;
+
     // That empty voxel: where painting puts a new voxel.
     s32 place[AXIS_COUNT];
+
     // The voxel met, filled or of the head, when has_place is set.
     s32 cell[AXIS_COUNT];
+
     // [FK -> Direction] The side of cell the ray came in through, which faces
     // place, when has_place is set.
     s32 face;
@@ -229,96 +246,138 @@ typedef struct Editor
 {
     // True while the editor is shown and holds the player's input.
     int is_open;
+
     // What the open design is for.
     DesignTarget target;
+
     // Nation whose design is open: the player's.
     NationType nation_type;
+
     // The copy of a voxel design being worked on.
     VoxelDesign voxel;
+
     // The copy of a pattern being worked on.
     PatternDesign pattern;
+
     // Counted up whenever the copy changes.
     s32 revision;
+
     // Counted up whenever the copy, the pixel pointed at, the color or the tool
     // changes.
     s32 view_revision;
+
     // True when the copy has changes that were not saved.
     int is_modified;
+
     // Color in hand: red, green and blue.
     u8 color[DESIGN_COLOR_CHANNELS];
+
     // [FK -> palette row] Swatch of the color in hand, or TABLE_ROW_NONE for a
     // color picked from the design.
     s32 swatch;
+
     // The player's palette: red, green and blue of each swatch.
     u8 palette[DESIGN_PALETTE_COUNT][DESIGN_COLOR_CHANNELS];
+
     // True when the palette has changes that were not written to its file.
     int is_palette_modified;
+
     // Hue of the color in hand, from 0 to 1 around the color wheel. Kept apart
     // from color so that a gray keeps the hue it was mixed from.
     f32 hue;
+
     // Saturation of the color in hand, from 0 to 1.
     f32 saturation;
+
     // Brightness of the color in hand, from 0 to 1.
     f32 value;
+
     // Which part of the color picker a held press is dragging.
     EditorMix mix;
+
     // States of a voxel design to undo back to; a ring, see history_first.
     VoxelDesign history_voxel[EDITOR_HISTORY_CAPACITY];
+
     // States of a pattern to undo back to; a ring, see history_first.
     PatternDesign history_pattern[EDITOR_HISTORY_CAPACITY];
+
     // Row of the oldest state kept.
     s32 history_first;
+
     // States kept.
     s32 history_count;
+
     // Position of the state shown, counted from the oldest.
     s32 history_cursor;
+
     // True when the copy has changed since its state was last kept: during a
     // stroke, until the press is let go.
     int has_unkept_change;
+
     // Tool in hand.
     EditorTool tool;
+
     // Heading of the camera around the design, in degrees: 0 looks from +X.
     f32 camera_yaw;
+
     // Height of the camera above the design, in degrees.
     f32 camera_pitch;
+
     // Distance of the camera from the point it looks at, in cells.
     f32 camera_distance;
+
     // Camera position, in cells from the point the design stands on.
     Vec3 camera_position;
+
     // Design-to-view transform of the camera.
     Mat4 view_matrix;
+
     // View-to-clip transform of the camera, for the work area.
     Mat4 projection_matrix;
+
     // True when the pointer is on a pixel or voxel the tool would act on.
     int has_hover;
+
     // That pixel (x, y) or voxel (x, y, z).
     s32 hover[AXIS_COUNT];
+
     // True when the pointer is on a filled voxel, which a right click erases.
     int has_erase_hover;
+
     // That voxel.
     s32 erase_hover[AXIS_COUNT];
+
     // True when the pointer is on a side of a voxel of the design or of the head
     // that a new voxel can be put against: the side shown highlighted.
     int has_face;
+
     // The voxel, filled or of the head, whose side the pointer is on.
     s32 face_cell[AXIS_COUNT];
+
     // [FK -> Direction] Which side of it.
     s32 face_direction;
+
     // True while a right mouse press that began on a filled voxel is held and has
     // not yet moved far enough to be a drag.
     int is_erasing;
+
     // The voxel that press erases when it is released.
     s32 erase_target[AXIS_COUNT];
+
     // Distance the pointer has moved, in pixels, since the right mouse button went
     // down.
     f32 drag_distance;
+
     // [FK -> EDITOR_BUTTON_TABLE row] Button under the pointer, or TABLE_ROW_NONE.
     s32 hover_button;
+
     // [FK -> EDITOR_BUTTON_TABLE row] Button the held mouse press began on, or
     // TABLE_ROW_NONE.
     s32 pressed_button;
+
     // True while a mouse press that began on the design is held.
     int is_stroking;
+
     // What a button asked for this frame, for the application to carry out.
     EditorAction action;
 } Editor;
