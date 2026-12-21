@@ -47,11 +47,18 @@
 //          BOX_CELLS turns a length in cells into pixels. Lengths in cells must
 //          fall on whole pixels.
 // ----------------------------------------------------------------------------
-#define BOX(x0, x1, y0, y1, z0, z1, material) { { (x0), (y0), (z0) }, { (x1), (y1), (z1) }, (material) }
-#define BOX_SQUARE(half, z0, z1, material) BOX(-(half), (half), -(half), (half), (z0), (z1), (material))
+#define BOX(x0, x1, y0, y1, z0, z1, material) \
+    { { (x0), (y0), (z0) }, { (x1), (y1), (z1) }, (material) }
+#define BOX_SQUARE(half, z0, z1, material) \
+    BOX(-(half), (half), -(half), (half), (z0), (z1), (material))
 #define BOX_CELLS(value) ((s32)((value) * CELL_SIZE_IN_PIXELS))
 #define BOX_IN_CELLS(x0, x1, y0, y1, z0, z1, material) \
-    BOX(BOX_CELLS(x0), BOX_CELLS(x1), BOX_CELLS(y0), BOX_CELLS(y1), BOX_CELLS(z0), BOX_CELLS(z1), (material))
+    BOX( \
+        BOX_CELLS(x0), BOX_CELLS(x1), \
+        BOX_CELLS(y0), BOX_CELLS(y1), \
+        BOX_CELLS(z0), BOX_CELLS(z1), \
+        (material) \
+    )
 
 // ----------------------------------------------------------------------------
 // Macro:   MATERIAL, MATERIAL_PATTERN, MATERIAL_PLATES, MATERIAL_NATION
@@ -59,8 +66,10 @@
 //          a color laid in plates of a width and height in pixels, or the color of
 //          each nation.
 // ----------------------------------------------------------------------------
-#define MATERIAL(name, red, green, blue) { (name), { (red), (green), (blue) }, 0, MATERIAL_PATTERN_FLAT, 0, 0 }
-#define MATERIAL_PATTERN(name, red, green, blue, pattern) { (name), { (red), (green), (blue) }, 0, (pattern), 0, 0 }
+#define MATERIAL(name, red, green, blue) \
+    { (name), { (red), (green), (blue) }, 0, MATERIAL_PATTERN_FLAT, 0, 0 }
+#define MATERIAL_PATTERN(name, red, green, blue, pattern) \
+    { (name), { (red), (green), (blue) }, 0, (pattern), 0, 0 }
 #define MATERIAL_PLATES(name, red, green, blue, width, height) \
     { (name), { (red), (green), (blue) }, 0, MATERIAL_PATTERN_PLATES, (width), (height) }
 #define MATERIAL_NATION(name) { (name), { 0, 0, 0 }, 1, MATERIAL_PATTERN_FLAT, 0, 0 }

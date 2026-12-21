@@ -581,7 +581,8 @@ extern const RenderPipelineRecord RENDER_PIPELINE_TABLE[RENDER_PIPELINE_COUNT];
 // Order:     grouped by pipeline_type; within a group, by location
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-extern const RenderVertexAttributeRecord RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VERTEX_ATTRIBUTE_COUNT];
+extern const RenderVertexAttributeRecord
+    RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VERTEX_ATTRIBUTE_COUNT];
 
 // ----------------------------------------------------------------------------
 // State:   Render

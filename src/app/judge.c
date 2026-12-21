@@ -57,7 +57,11 @@ judge_move_measures(Population *population,
     const f32 worship_share = agents > 0 ? (f32)worshippers / (f32)agents : 0.0f;
     const f32 devotion = population->nation_devotion[nation];
 
-    const f32 devotion_change = DEVOTION_PER_WORSHIP * worship_share - DEVOTION_DECAY_RATE * devotion + focus->devotion_per_minute;
+    const f32 devotion_change = (
+        DEVOTION_PER_WORSHIP * worship_share -
+        DEVOTION_DECAY_RATE * devotion +
+        focus->devotion_per_minute
+    );
     const f32 settled =
         0.5f +
         STABILITY_WELLBEING_WEIGHT * (wellbeing - 0.5f) +
@@ -65,8 +69,16 @@ judge_move_measures(Population *population,
         focus->stability_shift;
     const f32 stability_change = STABILITY_RATE * (settled - population->nation_stability[nation]);
 
-    population->nation_devotion[nation] = f32_clamp(devotion + devotion_change * minutes, 0.0f, 1.0f);
-    population->nation_stability[nation] = f32_clamp(population->nation_stability[nation] + stability_change * minutes, 0.0f, 1.0f);
+    population->nation_devotion[nation] = f32_clamp(
+        devotion + devotion_change * minutes,
+        0.0f,
+        1.0f
+    );
+    population->nation_stability[nation] = f32_clamp(
+        population->nation_stability[nation] + stability_change * minutes,
+        0.0f,
+        1.0f
+    );
 }
 
 // Documented in src/app/judge.h.
@@ -85,7 +97,10 @@ judge_update(World *world,
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        if (actor->actor_type[row] != ACTOR_TYPE_AGENT || actor->condition[row] != ACTOR_CONDITION_ALIVE)
+        if (
+            actor->actor_type[row] != ACTOR_TYPE_AGENT ||
+            actor->condition[row] != ACTOR_CONDITION_ALIVE
+        )
         {
             continue;
         }
@@ -99,7 +114,10 @@ judge_update(World *world,
 
         if (need_row != TABLE_ROW_NONE)
         {
-            wellbeing[nation] += f32_min(need->food[need_row], f32_min(need->water[need_row], need->energy[need_row]));
+            wellbeing[nation] += f32_min(
+                need->food[need_row],
+                f32_min(need->water[need_row], need->energy[need_row])
+            );
         }
     }
 
@@ -112,14 +130,26 @@ judge_update(World *world,
         const s32 agents = population->nation_agent_count[nation];
 
         population->nation_pile_value[nation] = trade_get_pile_value(world, nation);
-        population->nation_yard_is_full[nation] = !scavenge_yard_has_room(world, nation, BLOCK_TYPE_NONE);
-        population->nation_construction_wait[nation] = s32_max(0, population->nation_construction_wait[nation] - steps);
+        population->nation_yard_is_full[nation] = !scavenge_yard_has_room(
+            world,
+            nation,
+            BLOCK_TYPE_NONE
+        );
+        population->nation_construction_wait[nation] = s32_max(
+            0,
+            population->nation_construction_wait[nation] - steps
+        );
 
-        judge_move_measures(population, nation, minutes, worshippers[nation], agents > 0 ? wellbeing[nation] / (f32)agents : 0.0f);
+        judge_move_measures(
+            population,
+            nation,
+            minutes,
+            worshippers[nation],
+            agents > 0 ? wellbeing[nation] / (f32)agents : 0.0f
+        );
 
-        if (population->nation_judge_is_ai[nation])
-        {
-            rule_follow_focus(world, population, nation);
-        }
+        // Every tribe's agents spread themselves across the callings as the focus
+        // aims for, the player's too: the focus is the only rule the judge sets.
+        rule_follow_focus(world, population, nation);
     }
 }

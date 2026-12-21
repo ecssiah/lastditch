@@ -79,7 +79,8 @@
 //          can size an array or label a case.
 // ----------------------------------------------------------------------------
 #define STEPS_FROM_SECONDS(seconds) ((seconds) * SIMULATION_STEPS_PER_SECOND)
-#define STEPS_FROM_MILLISECONDS(milliseconds) (((milliseconds) * SIMULATION_STEPS_PER_SECOND + 500) / 1000)
+#define STEPS_FROM_MILLISECONDS(milliseconds) \
+    (((milliseconds) * SIMULATION_STEPS_PER_SECOND + 500) / 1000)
 
 // ----------------------------------------------------------------------------
 // Constants: decisions
@@ -119,7 +120,8 @@
 // Hours in a day.
 #define CALENDAR_HOURS_PER_DAY 24
 // Seconds in a day.
-#define CALENDAR_SECONDS_PER_DAY (CALENDAR_SECONDS_PER_MINUTE * CALENDAR_MINUTES_PER_HOUR * CALENDAR_HOURS_PER_DAY)
+#define CALENDAR_SECONDS_PER_DAY \
+    (CALENDAR_SECONDS_PER_MINUTE * CALENDAR_MINUTES_PER_HOUR * CALENDAR_HOURS_PER_DAY)
 // Days in a week.
 #define CALENDAR_DAYS_PER_WEEK 7
 // Weeks in each of the ordinary months.
@@ -137,7 +139,8 @@
 // Every this many years is a leap year, whose New Year Month has a day more.
 #define CALENDAR_LEAP_YEAR_INTERVAL 4
 // Days in an ordinary year.
-#define CALENDAR_DAYS_PER_YEAR (CALENDAR_ORDINARY_MONTH_COUNT * CALENDAR_DAYS_PER_MONTH + CALENDAR_NEW_YEAR_DAYS)
+#define CALENDAR_DAYS_PER_YEAR \
+    (CALENDAR_ORDINARY_MONTH_COUNT * CALENDAR_DAYS_PER_MONTH + CALENDAR_NEW_YEAR_DAYS)
 // Number of the first year.
 #define CALENDAR_FIRST_YEAR 1
 // Hour of the first day of the first year at which a game begins: early in the
@@ -792,7 +795,8 @@
 // Search nodes the route searches may take in a second of game time.
 #define NAVIGATION_EXPANSION_BUDGET_PER_SECOND 600000
 // Search nodes after which no new search starts in a simulation step.
-#define NAVIGATION_EXPANSION_BUDGET (NAVIGATION_EXPANSION_BUDGET_PER_SECOND / SIMULATION_STEPS_PER_SECOND)
+#define NAVIGATION_EXPANSION_BUDGET \
+    (NAVIGATION_EXPANSION_BUDGET_PER_SECOND / SIMULATION_STEPS_PER_SECOND)
 // Route cost of one floor change: the cells climbed, as on par with walking them.
 #define NAVIGATION_FLOOR_COST ((f32)FLOOR_SIZE_Z)
 // Simulation steps an agent stands still after it finds it cannot get where it was

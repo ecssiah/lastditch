@@ -20,7 +20,10 @@
 static s32
 actor_grid_get_side_square(const f32 value)
 {
-    return s32_max(0, s32_min((s32)f32_floor(value) / ACTOR_GRID_SQUARE_CELLS, ACTOR_GRID_SIDE - 1));
+    return s32_max(
+        0,
+        s32_min((s32)f32_floor(value) / ACTOR_GRID_SQUARE_CELLS, ACTOR_GRID_SIDE - 1)
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -103,9 +106,17 @@ actor_grid_find(const ActorGridIndex *index,
     {
         for (s32 square_x = square_x_min; square_x <= square_x_max; ++square_x)
         {
-            const s32 square = square_x + square_y * ACTOR_GRID_SIDE + floor * ACTOR_GRID_SIDE * ACTOR_GRID_SIDE;
+            const s32 square = (
+                square_x +
+                square_y * ACTOR_GRID_SIDE +
+                floor * ACTOR_GRID_SIDE * ACTOR_GRID_SIDE
+            );
 
-            for (s32 row = index->first_row[square]; row != TABLE_ROW_NONE; row = index->next_row[row])
+            for (
+                s32 row = index->first_row[square];
+                row != TABLE_ROW_NONE;
+                row = index->next_row[row]
+            )
             {
                 table_require_room("actor grid search", count + 1, capacity);
 

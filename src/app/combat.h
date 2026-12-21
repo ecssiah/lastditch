@@ -227,8 +227,8 @@ s32 combat_loot(struct Population *population,
 //           row        - row of the agent in the task table
 //           actor_row  - row of the agent in the actor table
 // Returns:  true when it was sent, with a walk to the body and the looting after.
-// Reads:    population.actor_grid; actor.position, actor.movement_yaw, actor.condition, population.tasks;
-//           see combat_can_loot
+// Reads:    population.actor_grid; actor.position, actor.movement_yaw, actor.condition,
+//           population.tasks; see combat_can_loot
 // Writes:   population.tasks
 // ----------------------------------------------------------------------------
 int combat_append_loot_tasks(const struct World *world,
@@ -258,8 +258,9 @@ TaskStatus combat_update_loot(struct World *world,
 // Function: combat_update_engage
 // Purpose:  Task update for TASK_TYPE_ENGAGE: closes on the actor's enemy until it
 //           is near enough and in sight, and then stands and faces it, while
-//           combat_update does the shooting. One that stays put only turns to face it. Routes after an enemy that moves are
-//           asked for again every COMBAT_CHASE_STEPS, the task's counter.
+//           combat_update does the shooting. One that stays put only turns to face it.
+//           Routes after an enemy that moves are asked for again every COMBAT_CHASE_STEPS,
+//           the task's counter.
 // Params:   world      - the world to look through
 //           population - population database
 //           row        - row of the actor in the task table

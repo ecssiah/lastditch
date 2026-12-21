@@ -376,8 +376,18 @@ area_floor_index_build(AreaFloorIndex *index,
             s32 y_first;
             s32 y_last;
 
-            area_get_square_range(table->bounds_min[AXIS_X][row], table->bounds_max[AXIS_X][row], &x_first, &x_last);
-            area_get_square_range(table->bounds_min[AXIS_Y][row], table->bounds_max[AXIS_Y][row], &y_first, &y_last);
+            area_get_square_range(
+                table->bounds_min[AXIS_X][row],
+                table->bounds_max[AXIS_X][row],
+                &x_first,
+                &x_last
+            );
+            area_get_square_range(
+                table->bounds_min[AXIS_Y][row],
+                table->bounds_max[AXIS_Y][row],
+                &y_first,
+                &y_last
+            );
 
             for (s32 square_y = y_first; square_y <= y_last; ++square_y)
             {
@@ -404,7 +414,11 @@ area_floor_index_build(AreaFloorIndex *index,
                 index->square_offset[square + 1] += index->square_offset[square];
             }
 
-            table_require_room("area square index", index->square_offset[AREA_SQUARE_COUNT], index->square_capacity);
+            table_require_room(
+                "area square index",
+                index->square_offset[AREA_SQUARE_COUNT],
+                index->square_capacity
+            );
         }
     }
 
@@ -440,13 +454,29 @@ area_floor_index_find_overlapping(const AreaFloorIndex *index,
         return 0;
     }
 
-    for (s32 square_y = y_min / AREA_SQUARE_CELLS; square_y <= (y_max - 1) / AREA_SQUARE_CELLS; ++square_y)
+    for (
+        s32 square_y = y_min / AREA_SQUARE_CELLS;
+        square_y <= (y_max - 1) / AREA_SQUARE_CELLS;
+        ++square_y
+    )
     {
-        for (s32 square_x = x_min / AREA_SQUARE_CELLS; square_x <= (x_max - 1) / AREA_SQUARE_CELLS; ++square_x)
+        for (
+            s32 square_x = x_min / AREA_SQUARE_CELLS;
+            square_x <= (x_max - 1) / AREA_SQUARE_CELLS;
+            ++square_x
+        )
         {
-            const s32 square = square_x + square_y * AREA_SQUARE_SIDE + floor_number * AREA_SQUARE_SIDE * AREA_SQUARE_SIDE;
+            const s32 square = (
+                square_x +
+                square_y * AREA_SQUARE_SIDE +
+                floor_number * AREA_SQUARE_SIDE * AREA_SQUARE_SIDE
+            );
 
-            for (s32 entry = index->square_offset[square]; entry < index->square_offset[square + 1]; ++entry)
+            for (
+                s32 entry = index->square_offset[square];
+                entry < index->square_offset[square + 1];
+                ++entry
+            )
             {
                 const s32 row = index->square_area_row[entry];
 
@@ -590,7 +620,11 @@ void
 area_change_set_stage_delete(AreaChangeSet *change_set,
                              const s32 area_id)
 {
-    table_require_room("area change set", change_set->delete_count + 1, change_set->delete_capacity);
+    table_require_room(
+        "area change set",
+        change_set->delete_count + 1,
+        change_set->delete_capacity
+    );
 
     change_set->delete_area_id[change_set->delete_count++] = area_id;
 }
@@ -626,14 +660,29 @@ area_floor_index_find(const AreaFloorIndex *index,
 {
     assert(index->area_revision == table->revision);
 
-    if (x < 0 || y < 0 || x >= WORLD_SIZE_IN_CELLS || y >= WORLD_SIZE_IN_CELLS || floor_number < 0 || floor_number >= FLOOR_COUNT)
+    if (
+        x < 0 ||
+        y < 0 ||
+        x >= WORLD_SIZE_IN_CELLS ||
+        y >= WORLD_SIZE_IN_CELLS ||
+        floor_number < 0 ||
+        floor_number >= FLOOR_COUNT
+    )
     {
         return TABLE_ROW_NONE;
     }
 
-    const s32 square = x / AREA_SQUARE_CELLS + y / AREA_SQUARE_CELLS * AREA_SQUARE_SIDE + floor_number * AREA_SQUARE_SIDE * AREA_SQUARE_SIDE;
+    const s32 square = (
+        x / AREA_SQUARE_CELLS +
+        y / AREA_SQUARE_CELLS * AREA_SQUARE_SIDE +
+        floor_number * AREA_SQUARE_SIDE * AREA_SQUARE_SIDE
+    );
 
-    for (s32 entry = index->square_offset[square]; entry < index->square_offset[square + 1]; ++entry)
+    for (
+        s32 entry = index->square_offset[square];
+        entry < index->square_offset[square + 1];
+        ++entry
+    )
     {
         const s32 row = index->square_area_row[entry];
 

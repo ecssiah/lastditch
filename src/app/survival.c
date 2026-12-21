@@ -18,12 +18,12 @@
 
 const ActivityRecord ACTIVITY_TABLE[ACTIVITY_COUNT] =
 {
-    // name         rest per step
-    { "Rest",       1.0f / (f32)NEED_REST_ENERGY_STEPS },
+                                // name         rest per step
+    { "Rest",       +1.0f / (f32)NEED_REST_ENERGY_STEPS },
     { "Scavenge",   -1.0f / (f32)NEED_SCAVENGE_ENERGY_STEPS },
     { "Trade",      -1.0f / (f32)NEED_TRADE_ENERGY_STEPS },
     { "Build",      -1.0f / (f32)NEED_BUILD_ENERGY_STEPS },
-    { "Worship",    0.0f }
+    { "Worship",    +0.0f }
 };
 
 // ----------------------------------------------------------------------------
@@ -42,7 +42,11 @@ static s32
 survival_get_wealth(const Population *population,
                     const NationType nation)
 {
-    return population->nation_components[nation] + population->nation_pile_value[nation] + population->nation_held_value[nation];
+    return (
+        population->nation_components[nation] +
+        population->nation_pile_value[nation] +
+        population->nation_held_value[nation]
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -63,9 +67,14 @@ survival_wants_trade(const Population *population,
                      const NationType nation)
 {
     const ShipTable *ship = &population->ship;
-    const s32 stock_wanted = FOCUS_TABLE[population->nation_focus[nation]].stock_per_agent * population->nation_agent_count[nation];
+    
+    const s32 stock_wanted =
+        FOCUS_TABLE[population->nation_focus[nation]].stock_per_agent *
+        population->nation_agent_count[nation];
+    
     const int store_is_short =
-        population->nation_rations[nation] < stock_wanted || population->nation_water[nation] < stock_wanted;
+        population->nation_rations[nation] < stock_wanted ||
+        population->nation_water[nation] < stock_wanted;
 
     if (!store_is_short || ship->row_count == 0)
     {
@@ -95,9 +104,15 @@ static int
 survival_wants_scavenge(const Population *population,
                         const NationType nation)
 {
-    const s32 reserve = FOCUS_TABLE[population->nation_focus[nation]].reserve_per_agent * population->nation_agent_count[nation];
+    const s32 reserve = (
+        FOCUS_TABLE[population->nation_focus[nation]].reserve_per_agent *
+        population->nation_agent_count[nation]
+    );
 
-    return survival_get_wealth(population, nation) < reserve && !population->nation_yard_is_full[nation];
+    return (
+        survival_get_wealth(population, nation) < reserve &&
+        !population->nation_yard_is_full[nation]
+    );
 }
 
 // Documented in src/app/survival.h.
@@ -136,15 +151,19 @@ survival_choose_activity(const Population *population,
         return ACTIVITY_REST;
     }
 
-    const int wants_food = need->food[need_row] < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0;
-    const int wants_water = need->water[need_row] < NEED_CONSUME_BELOW && population->nation_water[nation] > 0;
+    const int wants_food =
+        need->food[need_row] < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0;
+    
+    const int wants_water =
+        need->water[need_row] < NEED_CONSUME_BELOW && population->nation_water[nation] > 0;
 
     if (wants_food || wants_water)
     {
         return ACTIVITY_REST;
     }
 
-    if (actor->specialization[actor_row] == (u8)SPECIALIZATION_ECONOMIC && survival_wants_trade(population, nation))
+    if (actor->specialization[actor_row] == (u8)SPECIALIZATION_ECONOMIC &&
+        survival_wants_trade(population, nation))
     {
         return ACTIVITY_TRADE;
     }
@@ -203,7 +222,8 @@ survival_plan_worship(World *world,
     const ActorTable *actor = &population->actor;
     const NationType nation = actor->nation_type[actor_row];
 
-    if (actor->held_block[actor_row] != BLOCK_TYPE_NONE && scavenge_append_stash_tasks(world, population, row, actor_row))
+    if (actor->held_block[actor_row] != BLOCK_TYPE_NONE &&
+        scavenge_append_stash_tasks(world, population, row, actor_row))
     {
         return;
     }
@@ -220,8 +240,14 @@ survival_plan_worship(World *world,
 
     for (s32 attempt = 0; attempt < WORSHIP_SPOT_TRIES; ++attempt)
     {
-        const s32 try_x = random_uniform_s32(&population->random, temple.min.x + WORSHIP_INSET, temple.max.x - 1 - WORSHIP_INSET);
-        const s32 try_y = random_uniform_s32(&population->random, temple.min.y + WORSHIP_INSET, temple.max.y - 1 - WORSHIP_INSET);
+        const s32 try_x =
+            random_uniform_s32(&population->random,
+                               temple.min.x + WORSHIP_INSET,
+                               temple.max.x - 1 - WORSHIP_INSET);
+        const s32 try_y =
+            random_uniform_s32(&population->random,
+                               temple.min.y + WORSHIP_INSET,
+                               temple.max.y - 1 - WORSHIP_INSET);
 
         if (world_is_standable(world, try_x, try_y, ROOF_FLOOR_NUMBER))
         {
@@ -232,7 +258,15 @@ survival_plan_worship(World *world,
     }
 
     task_table_append(&population->tasks, row, TASK_TYPE_WALK, x, y, ROOF_FLOOR_NUMBER, 0);
-    task_table_append(&population->tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, WORSHIP_STEPS);
+    task_table_append(
+        &population->tasks,
+        row,
+        TASK_TYPE_PAUSE,
+        0,
+        0,
+        ROOF_FLOOR_NUMBER,
+        WORSHIP_STEPS
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -267,7 +301,10 @@ survival_plan_rest(World *world,
 
     // A block with no room for it at home stays in hand while the agent rests and
     // eats.
-    if (actor->held_block[actor_row] != BLOCK_TYPE_NONE && scavenge_append_stash_tasks(world, population, row, actor_row))
+    if (
+        actor->held_block[actor_row] != BLOCK_TYPE_NONE &&
+        scavenge_append_stash_tasks(world, population, row, actor_row)
+    )
     {
         return;
     }
@@ -287,7 +324,15 @@ survival_plan_rest(World *world,
         x >= home.x - NATION_WANDER_RADIUS && x <= home.x + NATION_WANDER_RADIUS &&
         y >= home.y - NATION_WANDER_RADIUS && y <= home.y + NATION_WANDER_RADIUS)
     {
-        task_table_append(&population->tasks, row, TASK_TYPE_WANDER, home.x, home.y, floor_number, NATION_WANDER_RADIUS);
+        task_table_append(
+            &population->tasks,
+            row,
+            TASK_TYPE_WANDER,
+            home.x,
+            home.y,
+            floor_number,
+            NATION_WANDER_RADIUS
+        );
     }
     else
     {

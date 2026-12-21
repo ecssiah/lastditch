@@ -46,21 +46,27 @@ const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Save Game", MENU_ACTION_SAVE_GAME },
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Load Game", MENU_ACTION_SHOW_SAVES },
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Exit",      MENU_ACTION_QUIT },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_MILITARY_FEWER },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_MILITARY_MORE },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_RELIGIOUS_FEWER },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_RELIGIOUS_MORE },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_ECONOMIC_FEWER },
-    { MENU_PAGE_RULE,   1, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_ECONOMIC_MORE },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Expansion", MENU_ACTION_FOCUS_EXPANSION },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Devotion",  MENU_ACTION_FOCUS_DEVOTION },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_WHOLE, "Stability", MENU_ACTION_FOCUS_STABILITY },
-    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Judge's Crown",   MENU_ACTION_DESIGN_JUDGE_CROWN },
-    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Military Cap",    MENU_ACTION_DESIGN_MILITARY_CAP },
-    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Merchant's Cap",  MENU_ACTION_DESIGN_MERCHANT_CAP },
-    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Head Wrap",       MENU_ACTION_DESIGN_HEAD_WRAP },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_RULE_FIRST,  "Expansion", MENU_ACTION_FOCUS_EXPANSION },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_RULE_SECOND, "Devotion",  MENU_ACTION_FOCUS_DEVOTION },
+    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_RULE_THIRD,  "Stability", MENU_ACTION_FOCUS_STABILITY },
+    {
+        MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Judge's Crown",
+        MENU_ACTION_DESIGN_JUDGE_CROWN
+    },
+    {
+        MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Military Cap",
+        MENU_ACTION_DESIGN_MILITARY_CAP
+    },
+    {
+        MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Merchant's Cap",
+        MENU_ACTION_DESIGN_MERCHANT_CAP
+    },
+    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Head Wrap", MENU_ACTION_DESIGN_HEAD_WRAP },
     { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Tribal Insignia", MENU_ACTION_DESIGN_INSIGNIA },
-    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Corner Post",     MENU_ACTION_DESIGN_CORNER_POST },
+    {
+        MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Corner Post",
+        MENU_ACTION_DESIGN_CORNER_POST
+    },
     { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_TARGET_YEAR_EARLIER },
     { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_RIGHT, "+",        MENU_ACTION_TARGET_YEAR_LATER },
     { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_TARGET_MONTH_EARLIER },
@@ -235,7 +241,11 @@ menu_find_hover_tab(const Platform *platform)
 {
     for (s32 page = 0; page < MENU_PAGE_COUNT; ++page)
     {
-        const MenuRect rect = menu_get_tab_rect(page, (f32)platform->window_width, (f32)platform->window_height);
+        const MenuRect rect = menu_get_tab_rect(
+            page,
+            (f32)platform->window_width,
+            (f32)platform->window_height
+        );
 
         if (platform->pointer_x >= rect.x && platform->pointer_x < rect.x + rect.width &&
             platform->pointer_y >= rect.y && platform->pointer_y < rect.y + rect.height)
@@ -245,6 +255,25 @@ menu_find_hover_tab(const Platform *platform)
     }
 
     return TABLE_ROW_NONE;
+}
+
+// ----------------------------------------------------------------------------
+// Function: menu_slot_ends_row
+// Purpose:  Says whether a button of this slot is the last of its row, so that the
+//           next button goes on the row below.
+// Params:   slot - slot of the button
+// Returns:  true for a whole row, a right half and the third button of a rule.
+// Reads:    arguments only
+// Writes:   nothing
+// ----------------------------------------------------------------------------
+static int
+menu_slot_ends_row(const MenuButtonSlot slot)
+{
+    return (
+        slot == MENU_BUTTON_SLOT_WHOLE ||
+        slot == MENU_BUTTON_SLOT_RIGHT ||
+        slot == MENU_BUTTON_SLOT_RULE_THIRD
+    );
 }
 
 // Documented in src/app/menu.h.
@@ -260,7 +289,7 @@ menu_get_button_rect(const s32 button,
     {
         position += MENU_BUTTON_TABLE[row].page == MENU_BUTTON_TABLE[button].page &&
             MENU_BUTTON_TABLE[row].column == MENU_BUTTON_TABLE[button].column &&
-            MENU_BUTTON_TABLE[row].slot != MENU_BUTTON_SLOT_LEFT;
+            menu_slot_ends_row(MENU_BUTTON_TABLE[row].slot);
     }
 
     MenuRect rect;
@@ -276,17 +305,29 @@ menu_get_button_rect(const s32 button,
         (f32)position *
         (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
     
+    const MenuButtonSlot slot = MENU_BUTTON_TABLE[button].slot;
+    const int is_rule_button = (
+        slot == MENU_BUTTON_SLOT_RULE_FIRST ||
+        slot == MENU_BUTTON_SLOT_RULE_SECOND ||
+        slot == MENU_BUTTON_SLOT_RULE_THIRD
+    );
+
     // A half of a row is a square button, as tall as it is wide.
-    rect.width =
-        MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_WHOLE
-        ? MENU_BUTTON_WIDTH
-        : MENU_BUTTON_HEIGHT;
-    
+    rect.width = slot == MENU_BUTTON_SLOT_WHOLE ? MENU_BUTTON_WIDTH : MENU_BUTTON_HEIGHT;
     rect.height = MENU_BUTTON_HEIGHT;
 
-    if (MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_RIGHT)
+    if (slot == MENU_BUTTON_SLOT_RIGHT)
     {
         rect.x += rect.width + MENU_BUTTON_GAP;
+    }
+
+    // The buttons of a rule stand side by side after the rule's name.
+    if (is_rule_button)
+    {
+        const f32 index = (f32)(slot - MENU_BUTTON_SLOT_RULE_FIRST);
+
+        rect.width = MENU_RULE_BUTTON_WIDTH;
+        rect.x += MENU_RULE_NAME_WIDTH + index * (MENU_RULE_BUTTON_WIDTH + MENU_BUTTON_GAP);
     }
 
     return rect;
@@ -310,8 +351,11 @@ menu_find_hover_button(const Menu *menu,
     {
         if (MENU_BUTTON_TABLE[row].page == menu->page)
         {
-            const MenuRect rect =
-                menu_get_button_rect(row, (f32)platform->window_width, (f32)platform->window_height);
+            const MenuRect rect = menu_get_button_rect(
+                row,
+                (f32)platform->window_width,
+                (f32)platform->window_height
+            );
 
             if (platform->pointer_x >= rect.x && platform->pointer_x < rect.x + rect.width &&
                 platform->pointer_y >= rect.y && platform->pointer_y < rect.y + rect.height)
@@ -349,9 +393,14 @@ menu_update(Menu *menu,
 
     for (s32 page = 0; page < MENU_PAGE_COUNT; ++page)
     {
-        const int is_clicked = page == menu->hover_tab && platform_button_is_pressed(platform, BUTTON_TYPE_MOUSE_1);
+        const int is_clicked = (
+            page == menu->hover_tab &&
+            platform_button_is_pressed(platform, BUTTON_TYPE_MOUSE_1)
+        );
+        const int is_pressed =
+            platform_button_is_pressed(platform, MENU_PAGE_TABLE[page].button);
 
-        if ((platform_button_is_pressed(platform, MENU_PAGE_TABLE[page].button) || is_clicked) && menu->page != (MenuPageType)page)
+        if ((is_pressed || is_clicked) && menu->page != (MenuPageType)page)
         {
             menu->page = (MenuPageType)page;
             menu->pressed_button = TABLE_ROW_NONE;

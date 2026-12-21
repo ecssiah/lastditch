@@ -292,7 +292,8 @@ typedef struct ActorTable
     // NEED_STRENGTH_MIN to 1.0, set by need_update. Starts at 1.0; a judge keeps that.
     f32 *strength;
 
-    // Which way the actor climbs a ladder it touches: 1 up, -1 down, 0 holding still. Starts at zero.
+    // Which way the actor climbs a ladder it touches: 1 up, -1 down, 0 holding still. Starts at
+    // zero.
     f32 *climb_direction;
 
     // ActorCondition of the actor. Starts alive.

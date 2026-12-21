@@ -65,7 +65,9 @@ test_life_count_living(const Population *population,
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        if (actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->condition[row] == ACTOR_CONDITION_ALIVE)
+        if (
+            actor->actor_type[row] == ACTOR_TYPE_AGENT &&
+            actor->condition[row] == ACTOR_CONDITION_ALIVE)
         {
             ++count;
             child_count += actor->is_child[row];
@@ -158,7 +160,10 @@ test_life_children(void)
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        women += actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->gender[row] == (u8)GENDER_FEMALE;
+        women += (
+            actor->actor_type[row] == ACTOR_TYPE_AGENT &&
+            actor->gender[row] == (u8)GENDER_FEMALE
+        );
     }
 
     const s32 before = actor->row_count;
@@ -174,17 +179,29 @@ test_life_children(void)
     {
         const s32 mother = actor_table_find_row(actor, actor->mother_id[row]);
         const s32 father = actor_table_find_row(actor, actor->father_id[row]);
-        const s32 equipment_row = equipment_table_find_row(&population.equipment, actor->actor_id[row]);
+        const s32 equipment_row = equipment_table_find_row(
+            &population.equipment,
+            actor->actor_id[row]);
 
         TEST_CHECK_S32(actor->actor_type[row], ACTOR_TYPE_AGENT);
         TEST_CHECK_S32(actor->is_child[row], 1);
         TEST_CHECK_S32(life_get_age(&population, row, start), 0);
         TEST_CHECK(mother != TABLE_ROW_NONE && father != TABLE_ROW_NONE);
-        TEST_CHECK(mother != TABLE_ROW_NONE && actor->gender[mother] == (u8)GENDER_FEMALE && actor->nation_type[mother] == actor->nation_type[row]);
-        TEST_CHECK(father != TABLE_ROW_NONE && actor->gender[father] == (u8)GENDER_MALE && actor->nation_type[father] == actor->nation_type[row]);
+        TEST_CHECK(
+            mother != TABLE_ROW_NONE &&
+            actor->gender[mother] == (u8)GENDER_FEMALE &&
+            actor->nation_type[mother] == actor->nation_type[row]);
+        TEST_CHECK(
+            father != TABLE_ROW_NONE &&
+            actor->gender[father] == (u8)GENDER_MALE &&
+            actor->nation_type[father] == actor->nation_type[row]);
         TEST_CHECK(mother != TABLE_ROW_NONE && actor->last_birth_seconds[mother] == start);
         TEST_CHECK_F32(actor->collider_radius[AXIS_Z][row], LIFE_CHILD_HALF_HEIGHT, 0.0f);
-        TEST_CHECK(equipment_table_get_worn(&population.equipment, equipment_row, EQUIPMENT_SLOT_WAIST) == NULL);
+        TEST_CHECK(
+            equipment_table_get_worn(
+                &population.equipment,
+                equipment_row,
+                EQUIPMENT_SLOT_WAIST) == NULL);
         TEST_CHECK(nation_get_personal_name(actor->nation_type[row], actor->name[row]) != NULL);
         TEST_CHECK(task_table_find_row(&population.tasks, actor->actor_id[row]) != TABLE_ROW_NONE);
         TEST_CHECK_S32(survival_choose_activity(&population, row), ACTIVITY_REST);
@@ -198,7 +215,11 @@ test_life_children(void)
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        while (rule_remove_specialization(NULL, &population, (NationType)nation, SPECIALIZATION_MILITARY))
+        while (rule_remove_specialization(
+            NULL,
+            &population,
+            (NationType)nation,
+            SPECIALIZATION_MILITARY))
         {
         }
     }
@@ -219,9 +240,15 @@ test_life_children(void)
 
     TEST_CHECK_S32(actor->is_child[child], 0);
     TEST_CHECK_F32(actor->collider_radius[AXIS_Z][child], LIFE_ADULT_HALF_HEIGHT, 0.0f);
-    TEST_CHECK_F32(actor->position[AXIS_Z][child] - actor->collider_radius[AXIS_Z][child], feet, 1e-5f);
+    TEST_CHECK_F32(
+        actor->position[AXIS_Z][child] - actor->collider_radius[AXIS_Z][child],
+        feet,
+        1e-5f);
     TEST_CHECK(
-        equipment_table_get_worn(&population.equipment, equipment_table_find_row(&population.equipment, actor->actor_id[child]), EQUIPMENT_SLOT_WAIST) != NULL
+        equipment_table_get_worn(
+            &population.equipment,
+            equipment_table_find_row(&population.equipment, actor->actor_id[child]),
+            EQUIPMENT_SLOT_WAIST) != NULL
     );
 
     population_quit(&population);
@@ -390,7 +417,10 @@ test_life_bodies_decay(void)
     TEST_CHECK(actor->death_seconds[body] == start);
 
     // A moment short of three months it still lies there, with all it had.
-    life_update(&population, start + LIFE_BODY_DECAY_SECONDS - look, LIFE_BODY_DECAY_SECONDS - look);
+    life_update(
+        &population,
+        start + LIFE_BODY_DECAY_SECONDS - look,
+        LIFE_BODY_DECAY_SECONDS - look);
 
     TEST_CHECK(actor_table_find_row(actor, body_id) != TABLE_ROW_NONE);
     TEST_CHECK(inventory_table_find_row(&population.inventory, body_id) != TABLE_ROW_NONE);

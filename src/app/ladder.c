@@ -74,9 +74,17 @@ ladder_table_add_span(LadderTable *table,
     // grows to cover it.
     s32 found = TABLE_ROW_NONE;
 
-    for (s32 other = table->column_first[column]; other != TABLE_ROW_NONE; other = table->column_next[other])
+    for (
+        s32 other = table->column_first[column];
+        other != TABLE_ROW_NONE;
+        other = table->column_next[other]
+    )
     {
-        if (z_min <= table->z_max[other] && z_max >= table->z_min[other] && (found == TABLE_ROW_NONE || other < found))
+        if (
+            z_min <= table->z_max[other] &&
+            z_max >= table->z_min[other] &&
+            (found == TABLE_ROW_NONE || other < found)
+        )
         {
             found = other;
         }
@@ -130,7 +138,15 @@ ladder_table_find_touching(const LadderTable *table,
         {
             const s32 column = ladder_get_column(x, y);
 
-            for (s32 row = column == TABLE_ROW_NONE ? TABLE_ROW_NONE : table->column_first[column]; row != TABLE_ROW_NONE; row = table->column_next[row])
+            for (
+                s32 row = (
+                    column == TABLE_ROW_NONE
+                        ? TABLE_ROW_NONE
+                        : table->column_first[column]
+                );
+                row != TABLE_ROW_NONE;
+                row = table->column_next[row]
+            )
             {
                 // The first added of those it overlaps, whichever column it is in.
                 if (x_max > (f32)table->x[row] && x_min < (f32)(table->x[row] + 1) &&
@@ -156,7 +172,15 @@ ladder_table_find_at(const LadderTable *table,
 {
     const s32 column = ladder_get_column(x, y);
 
-    for (s32 row = column == TABLE_ROW_NONE ? TABLE_ROW_NONE : table->column_first[column]; row != TABLE_ROW_NONE; row = table->column_next[row])
+    for (
+        s32 row = (
+            column == TABLE_ROW_NONE
+                ? TABLE_ROW_NONE
+                : table->column_first[column]
+        );
+        row != TABLE_ROW_NONE;
+        row = table->column_next[row]
+    )
     {
         if (z >= table->z_min[row] && z < table->z_max[row])
         {

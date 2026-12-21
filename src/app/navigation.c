@@ -29,10 +29,26 @@ path_table_delete_row(PathTable *table,
     column_close_row(table->goal_y, sizeof(s32), table->row_count, row);
     column_close_row(table->goal_floor, sizeof(s32), table->row_count, row);
     column_close_row(table->corridor_count, sizeof(s32), table->row_count, row);
-    column_close_row(table->corridor_link_id, sizeof(s32) * PATH_CORRIDOR_CAPACITY, table->row_count, row);
-    column_close_row(table->corridor_area_id, sizeof(s32) * PATH_CORRIDOR_CAPACITY, table->row_count, row);
-    column_close_row(table->waypoint_floor, sizeof(s32) * PATH_WAYPOINT_CAPACITY, table->row_count, row);
-    column_close_row(table->waypoint_kind, sizeof(u8) * PATH_WAYPOINT_CAPACITY, table->row_count, row);
+    column_close_row(
+        table->corridor_link_id,
+        sizeof(s32) * PATH_CORRIDOR_CAPACITY,
+        table->row_count,
+        row);
+    column_close_row(
+        table->corridor_area_id,
+        sizeof(s32) * PATH_CORRIDOR_CAPACITY,
+        table->row_count,
+        row);
+    column_close_row(
+        table->waypoint_floor,
+        sizeof(s32) * PATH_WAYPOINT_CAPACITY,
+        table->row_count,
+        row);
+    column_close_row(
+        table->waypoint_kind,
+        sizeof(u8) * PATH_WAYPOINT_CAPACITY,
+        table->row_count,
+        row);
     column_close_row(table->waypoint_count, sizeof(s32), table->row_count, row);
     column_close_row(table->waypoint_index, sizeof(s32), table->row_count, row);
     column_close_row(table->climb_step, sizeof(s32), table->row_count, row);
@@ -43,7 +59,11 @@ path_table_delete_row(PathTable *table,
     column_close_row(table->replan_count, sizeof(s32), table->row_count, row);
     for (s32 axis = 0; axis < 2; ++axis)
     {
-        column_close_row(table->waypoint[axis], sizeof(f32) * PATH_WAYPOINT_CAPACITY, table->row_count, row);
+        column_close_row(
+            table->waypoint[axis],
+            sizeof(f32) * PATH_WAYPOINT_CAPACITY,
+            table->row_count,
+            row);
         column_close_row(table->stuck_position[axis], sizeof(f32), table->row_count, row);
     }
 
@@ -65,10 +85,22 @@ path_table_init(PathTable *table,
     table->goal_y = (s32 *)column_reserve(arena, sizeof(s32), capacity);
     table->goal_floor = (s32 *)column_reserve(arena, sizeof(s32), capacity);
     table->corridor_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->corridor_link_id = (s32 *)column_reserve(arena, sizeof(s32) * PATH_CORRIDOR_CAPACITY, capacity);
-    table->corridor_area_id = (s32 *)column_reserve(arena, sizeof(s32) * PATH_CORRIDOR_CAPACITY, capacity);
-    table->waypoint_floor = (s32 *)column_reserve(arena, sizeof(s32) * PATH_WAYPOINT_CAPACITY, capacity);
-    table->waypoint_kind = (u8 *)column_reserve(arena, sizeof(u8) * PATH_WAYPOINT_CAPACITY, capacity);
+    table->corridor_link_id = (s32 *)column_reserve(
+        arena,
+        sizeof(s32) * PATH_CORRIDOR_CAPACITY,
+        capacity);
+    table->corridor_area_id = (s32 *)column_reserve(
+        arena,
+        sizeof(s32) * PATH_CORRIDOR_CAPACITY,
+        capacity);
+    table->waypoint_floor = (s32 *)column_reserve(
+        arena,
+        sizeof(s32) * PATH_WAYPOINT_CAPACITY,
+        capacity);
+    table->waypoint_kind = (u8 *)column_reserve(
+        arena,
+        sizeof(u8) * PATH_WAYPOINT_CAPACITY,
+        capacity);
     table->waypoint_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
     table->waypoint_index = (s32 *)column_reserve(arena, sizeof(s32), capacity);
     table->climb_step = (s32 *)column_reserve(arena, sizeof(s32), capacity);
@@ -80,7 +112,10 @@ path_table_init(PathTable *table,
 
     for (s32 axis = 0; axis < 2; ++axis)
     {
-        table->waypoint[axis] = (f32 *)column_reserve(arena, sizeof(f32) * PATH_WAYPOINT_CAPACITY, capacity);
+        table->waypoint[axis] = (f32 *)column_reserve(
+            arena,
+            sizeof(f32) * PATH_WAYPOINT_CAPACITY,
+            capacity);
         table->stuck_position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
     }
 
@@ -170,19 +205,19 @@ navigation_search_init(NavigationSearch *search,
 //            cells to either side, so the waypoint tolerance must be smaller.
 // ----------------------------------------------------------------------------
 // Distance at which a waypoint counts as reached.
-#define NAVIGATION_WAYPOINT_TOLERANCE	0.05f
+#define NAVIGATION_WAYPOINT_TOLERANCE 0.05f
 // Distance between the samples of a line test.
-#define NAVIGATION_LINE_SAMPLE_STEP		0.20f
+#define NAVIGATION_LINE_SAMPLE_STEP 0.20f
 // Cells searched around an actor for walkable ground.
-#define NAVIGATION_START_SEARCH_RADIUS	2
+#define NAVIGATION_START_SEARCH_RADIUS 2
 // Cells a leg search may reach beyond its area.
-#define NAVIGATION_LEG_BOUNDS_MARGIN	2
+#define NAVIGATION_LEG_BOUNDS_MARGIN 2
 // Simulation steps between progress measurements.
 #define NAVIGATION_STUCK_CHECK_STEPS STEPS_FROM_SECONDS(1)
 // Least movement between two measurements.
-#define NAVIGATION_STUCK_DISTANCE		0.10f
+#define NAVIGATION_STUCK_DISTANCE 0.10f
 // Searches repeated before a goal is given up.
-#define NAVIGATION_REPLAN_MAX			3
+#define NAVIGATION_REPLAN_MAX 3
 
 // ----------------------------------------------------------------------------
 // Function: navigation_cell_distance
@@ -254,7 +289,7 @@ navigation_heap_push(NavigationSearch *search,
 
         // Equal keys order by id, so every platform pops in the same order.
         if (search->heap_key[parent] < key ||
-			(search->heap_key[parent] == key && search->heap_id[parent] <= id))
+            (search->heap_key[parent] == key && search->heap_id[parent] <= id))
         {
             break;
         }
@@ -306,13 +341,13 @@ navigation_heap_pop(NavigationSearch *search,
         if (child + 1 < count &&
             (search->heap_key[child + 1] < search->heap_key[child] ||
              (search->heap_key[child + 1] == search->heap_key[child] &&
-			  search->heap_id[child + 1] < search->heap_id[child])))
+              search->heap_id[child + 1] < search->heap_id[child])))
         {
             ++child;
         }
 
         if (last_key < search->heap_key[child] ||
-			(last_key == search->heap_key[child] && last_id <= search->heap_id[child]))
+            (last_key == search->heap_key[child] && last_id <= search->heap_id[child]))
         {
             break;
         }
@@ -389,7 +424,9 @@ navigation_search_prepare(const World *world,
         search->state_area_row[2 * row] = area_table_find_row(&world->area, link->area_2_id[row]);
         search->state_x[2 * row + 1] = x;
         search->state_y[2 * row + 1] = y;
-        search->state_area_row[2 * row + 1] = area_table_find_row(&world->area, link->area_1_id[row]);
+        search->state_area_row[2 * row + 1] = area_table_find_row(
+            &world->area,
+            link->area_1_id[row]);
     }
 
     memset(search->state_stamp, 0, sizeof(u32) * (size_t)search->state_capacity);
@@ -458,19 +495,19 @@ navigation_find_ground(const World *world,
     f32 best = f32_infinity();
 
     for (s32 y = center_y - NAVIGATION_START_SEARCH_RADIUS;
-		 y <= center_y + NAVIGATION_START_SEARCH_RADIUS;
-		 ++y)
+         y <= center_y + NAVIGATION_START_SEARCH_RADIUS;
+         ++y)
     {
         for (s32 x = center_x - NAVIGATION_START_SEARCH_RADIUS;
-			 x <= center_x + NAVIGATION_START_SEARCH_RADIUS;
-			 ++x)
+             x <= center_x + NAVIGATION_START_SEARCH_RADIUS;
+             ++x)
         {
             if (world_is_standable(world, x, y, floor_number))
             {
                 const f32 distance = navigation_distance(position_x,
-														 position_y,
-														 (f32)x + 0.5f,
-														 (f32)y + 0.5f);
+                                                         position_y,
+                                                         (f32)x + 0.5f,
+                                                         (f32)y + 0.5f);
 
                 if (distance < best)
                 {
@@ -812,10 +849,14 @@ navigation_link_is_open(const World *world,
 {
     const LinkTable *link = &world->link;
 
-    return
+    const s32 area_1_row = area_table_find_row(&world->area, link->area_1_id[link_row]);
+    const s32 area_2_row = area_table_find_row(&world->area, link->area_2_id[link_row]);
+
+    return (
         link->link_type[link_row] == LINK_TYPE_WALK &&
-        world->area.area_type[area_table_find_row(&world->area, link->area_1_id[link_row])] != AREA_TYPE_ROOM &&
-        world->area.area_type[area_table_find_row(&world->area, link->area_2_id[link_row])] != AREA_TYPE_ROOM;
+        world->area.area_type[area_1_row] != AREA_TYPE_ROOM &&
+        world->area.area_type[area_2_row] != AREA_TYPE_ROOM
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -902,7 +943,8 @@ navigation_gate_point(const World *world,
 
     s32 link_row = link_table_find_row(&world->link, path->corridor_link_id[offset]);
 
-    if (world->link.link_type[link_row] == LINK_TYPE_WALK && !navigation_link_is_open(world, link_row))
+    if (world->link.link_type[link_row] == LINK_TYPE_WALK &&
+        !navigation_link_is_open(world, link_row))
     {
         f32 exit_x;
         f32 exit_y;
@@ -966,7 +1008,11 @@ navigation_build_waypoints(const World *world,
         f32 gate_y = y;
 
         while (fixed < corridor_count &&
-               navigation_link_is_open(world, link_table_find_row(&world->link, path->corridor_link_id[path_row * PATH_CORRIDOR_CAPACITY + fixed])))
+               navigation_link_is_open(
+                   world,
+                   link_table_find_row(
+                       &world->link,
+                       path->corridor_link_id[path_row * PATH_CORRIDOR_CAPACITY + fixed])))
         {
             ++fixed;
         }
@@ -986,7 +1032,13 @@ navigation_build_waypoints(const World *world,
         {
             // Consecutive floor changes start and end at the same point.
             if (navigation_distance(x, y, gate_x, gate_y) > NAVIGATION_WAYPOINT_TOLERANCE &&
-                !navigation_append_waypoint(path, path_row, gate_x, gate_y, floor_number, WAYPOINT_KIND_WALK))
+                !navigation_append_waypoint(
+                    path,
+                    path_row,
+                    gate_x,
+                    gate_y,
+                    floor_number,
+                    WAYPOINT_KIND_WALK))
             {
                 return false;
             }
@@ -997,7 +1049,16 @@ navigation_build_waypoints(const World *world,
 
             navigation_gate_point(world, path, path_row, reached, &gate_x, &gate_y);
 
-            if (!navigation_append_detour(world, search, path, path_row, floor_number, x, y, gate_x, gate_y))
+            if (!navigation_append_detour(
+                    world,
+                    search,
+                    path,
+                    path_row,
+                    floor_number,
+                    x,
+                    y,
+                    gate_x,
+                    gate_y))
             {
                 return false;
             }
@@ -1013,9 +1074,16 @@ navigation_build_waypoints(const World *world,
 
             if (world->link.link_type[link_row] == LINK_TYPE_VERTICAL)
             {
-                floor_number = world->area.floor_number[area_table_find_row(&world->area, path->corridor_area_id[offset])];
+                floor_number = world->area.floor_number[
+                    area_table_find_row(&world->area, path->corridor_area_id[offset])];
 
-                if (!navigation_append_waypoint(path, path_row, x, y, floor_number, WAYPOINT_KIND_CLIMB))
+                if (!navigation_append_waypoint(
+                        path,
+                        path_row,
+                        x,
+                        y,
+                        floor_number,
+                        WAYPOINT_KIND_CLIMB))
                 {
                     return false;
                 }
@@ -1024,9 +1092,22 @@ navigation_build_waypoints(const World *world,
             {
                 f32 entry_x;
                 f32 entry_y;
-                navigation_door_crossing(world, link_row, path->corridor_area_id[offset], &entry_x, &entry_y, &x, &y);
+                navigation_door_crossing(
+                    world,
+                    link_row,
+                    path->corridor_area_id[offset],
+                    &entry_x,
+                    &entry_y,
+                    &x,
+                    &y);
 
-                if (!navigation_append_waypoint(path, path_row, x, y, floor_number, WAYPOINT_KIND_WALK))
+                if (!navigation_append_waypoint(
+                        path,
+                        path_row,
+                        x,
+                        y,
+                        floor_number,
+                        WAYPOINT_KIND_WALK))
                 {
                     return false;
                 }
@@ -1064,7 +1145,8 @@ navigation_run_search(const World *world,
     const s32 actor_row = actor_table_find_row(&population->actor, path->actor_id[path_row]);
     const f32 start_x = population->actor.position[AXIS_X][actor_row];
     const f32 start_y = population->actor.position[AXIS_Y][actor_row];
-    const s32 start_floor = world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row]));
+    const s32 start_floor = world_get_floor(
+        (s32)f32_floor(population->actor.position[AXIS_Z][actor_row]));
     const s32 goal_floor = path->goal_floor[path_row];
     const f32 goal_x = (f32)path->goal_x[path_row] + 0.5f;
     const f32 goal_y = (f32)path->goal_y[path_row] + 0.5f;
@@ -1087,7 +1169,11 @@ navigation_run_search(const World *world,
     }
 
     s32 start_area_row = world_find_area(world, start_cell_x, start_cell_y, start_floor);
-    s32 goal_area_row = world_find_area(world, path->goal_x[path_row], path->goal_y[path_row], goal_floor);
+    s32 goal_area_row = world_find_area(
+        world,
+        path->goal_x[path_row],
+        path->goal_y[path_row],
+        goal_floor);
 
     if (start_area_row == TABLE_ROW_NONE || goal_area_row == TABLE_ROW_NONE)
     {
@@ -1102,7 +1188,14 @@ navigation_run_search(const World *world,
         path->corridor_count[path_row] = 0;
         path->stage[path_row] = (u8)PATH_STAGE_WALK;
 
-        if (navigation_build_waypoints(world, search, path, path_row, start_x, start_y, start_floor))
+        if (navigation_build_waypoints(
+                world,
+                search,
+                path,
+                path_row,
+                start_x,
+                start_y,
+                start_floor))
         {
             path->status[path_row] = (u8)PATH_STATUS_READY;
         }
@@ -1111,12 +1204,18 @@ navigation_run_search(const World *world,
     }
 
     s32 link_count;
-    const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, area, link, start_area_row, &link_count);
+    const s32 *link_rows = area_link_index_get_rows(
+        &world->area_link_index,
+        area,
+        link,
+        start_area_row,
+        &link_count);
 
     for (s32 index = 0; index < link_count; ++index)
     {
         const s32 link_row = link_rows[index];
-        const s32 state = 2 * link_row + (search->state_area_row[2 * link_row] == start_area_row ? 1 : 0);
+        const s32 state =
+            2 * link_row + (search->state_area_row[2 * link_row] == start_area_row ? 1 : 0);
 
         // A link whose crossing cannot be walked now, where something is being built
         // across it or has been left on it, leads nowhere.
@@ -1126,7 +1225,9 @@ navigation_run_search(const World *world,
         }
 
         const s32 next_floor = area->floor_number[search->state_area_row[state]];
-        const s32 floor_delta = next_floor > goal_floor ? next_floor - goal_floor : goal_floor - next_floor;
+        const s32 floor_delta = next_floor > goal_floor
+            ? next_floor - goal_floor
+            : goal_floor - next_floor;
         const f32 cost =
             navigation_distance(start_x, start_y, search->state_x[state], search->state_y[state]) +
             (link->link_type[link_row] == LINK_TYPE_VERTICAL ? NAVIGATION_FLOOR_COST : 0.0f);
@@ -1171,15 +1272,24 @@ navigation_run_search(const World *world,
 
             for (s32 position = route_length - 1; position >= 0; --position)
             {
-                path->corridor_link_id[path_row * PATH_CORRIDOR_CAPACITY + position] = link->link_id[walk / 2];
-                path->corridor_area_id[path_row * PATH_CORRIDOR_CAPACITY + position] = area->area_id[search->state_area_row[walk]];
+                path->corridor_link_id[path_row * PATH_CORRIDOR_CAPACITY + position] =
+                    link->link_id[walk / 2];
+                path->corridor_area_id[path_row * PATH_CORRIDOR_CAPACITY + position] =
+                    area->area_id[search->state_area_row[walk]];
                 walk = search->state_parent[walk];
             }
 
             path->corridor_count[path_row] = route_length;
             path->stage[path_row] = (u8)PATH_STAGE_WALK;
 
-            if (navigation_build_waypoints(world, search, path, path_row, start_x, start_y, start_floor))
+            if (navigation_build_waypoints(
+                    world,
+                    search,
+                    path,
+                    path_row,
+                    start_x,
+                    start_y,
+                    start_floor))
             {
                 path->status[path_row] = (u8)PATH_STATUS_READY;
             }
@@ -1192,32 +1302,57 @@ navigation_run_search(const World *world,
         if (area_row == goal_area_row)
         {
             navigation_search_relax(
-                search, goal_state, state,
-                g + navigation_distance(search->state_x[state], search->state_y[state], goal_x, goal_y),
-                0.0f
-            );
+                search,
+                goal_state,
+                state,
+                g + navigation_distance(
+                    search->state_x[state],
+                    search->state_y[state],
+                    goal_x,
+                    goal_y),
+                0.0f);
         }
 
-        link_rows = area_link_index_get_rows(&world->area_link_index, area, link, area_row, &link_count);
+        link_rows = area_link_index_get_rows(
+            &world->area_link_index,
+            area,
+            link,
+            area_row,
+            &link_count);
 
         for (s32 index = 0; index < link_count; ++index)
         {
             const s32 link_row = link_rows[index];
-            const s32 next_state = 2 * link_row + (search->state_area_row[2 * link_row] == area_row ? 1 : 0);
+            const s32 next_state =
+                2 * link_row + (search->state_area_row[2 * link_row] == area_row ? 1 : 0);
 
             if (link_row != state / 2 && world_link_is_walkable(world, link_row))
             {
                 const s32 next_floor = area->floor_number[search->state_area_row[next_state]];
-                const s32 floor_delta = next_floor > goal_floor ? next_floor - goal_floor : goal_floor - next_floor;
+                const s32 floor_delta = next_floor > goal_floor
+                    ? next_floor - goal_floor
+                    : goal_floor - next_floor;
                 const f32 cost =
-                    g + navigation_distance(search->state_x[state], search->state_y[state], search->state_x[next_state], search->state_y[next_state]) +
-                    (link->link_type[link_row] == LINK_TYPE_VERTICAL ? NAVIGATION_FLOOR_COST : 0.0f);
+                    g + navigation_distance(
+                        search->state_x[state],
+                        search->state_y[state],
+                        search->state_x[next_state],
+                        search->state_y[next_state]) +
+                    (link->link_type[link_row] == LINK_TYPE_VERTICAL
+                        ? NAVIGATION_FLOOR_COST
+                        : 0.0f);
 
                 navigation_search_relax(
-                    search, next_state, state, cost,
-                    navigation_distance(search->state_x[next_state], search->state_y[next_state], goal_x, goal_y) +
-                        (f32)floor_delta * NAVIGATION_FLOOR_COST
-                );
+                    search,
+                    next_state,
+                    state,
+                    cost,
+                    navigation_distance(
+                        search->state_x[next_state],
+                        search->state_y[next_state],
+                        goal_x,
+                        goal_y) +
+                        (f32)floor_delta * NAVIGATION_FLOOR_COST);
             }
         }
     }
@@ -1297,7 +1432,10 @@ navigation_update(const World *world,
         {
             // One unit per search keeps even trivial searches accountable.
             population->search.work_count = 0;
-            spent += navigation_run_search(world, population, row) + population->search.work_count + 1;
+            spent +=
+                navigation_run_search(world, population, row) +
+                population->search.work_count +
+                1;
             path->failed_count += path->status[row] == PATH_STATUS_UNREACHABLE;
         }
     }
@@ -1326,7 +1464,10 @@ navigation_fail(PathTable *path,
 {
     ++path->replan_count[path_row];
 
-    path->status[path_row] = (u8)(path->replan_count[path_row] > NAVIGATION_REPLAN_MAX ? PATH_STATUS_UNREACHABLE : PATH_STATUS_PENDING);
+    path->status[path_row] = (u8)(
+        path->replan_count[path_row] > NAVIGATION_REPLAN_MAX
+            ? PATH_STATUS_UNREACHABLE
+            : PATH_STATUS_PENDING);
     path->failed_count += path->status[path_row] == PATH_STATUS_UNREACHABLE;
     path->stage[path_row] = (u8)PATH_STAGE_WALK;
     path->waypoint_count[path_row] = 0;
@@ -1359,9 +1500,11 @@ navigation_update_climb(Population *population,
     const s32 step_count = path->climb_step_count[path_row];
     const s32 from_floor = path->climb_from_floor[path_row];
     const s32 to_floor = path->climb_to_floor[path_row];
-    const f32 floor_position = (f32)from_floor + (f32)(to_floor - from_floor) * ((f32)step / (f32)step_count);
+    const f32 floor_position =
+        (f32)from_floor + (f32)(to_floor - from_floor) * ((f32)step / (f32)step_count);
 
-    actor->position[AXIS_Z][actor_row] = floor_position * (f32)FLOOR_SIZE_Z + 1.0f + actor->collider_radius[AXIS_Z][actor_row];
+    actor->position[AXIS_Z][actor_row] =
+        floor_position * (f32)FLOOR_SIZE_Z + 1.0f + actor->collider_radius[AXIS_Z][actor_row];
 
     if (step < step_count)
     {
@@ -1415,8 +1558,13 @@ navigation_begin_climb(Population *population,
 
     path->stage[path_row] = (u8)PATH_STAGE_CLIMB;
     path->climb_step[path_row] = 0;
-    path->climb_step_count[path_row] = s32_max(1, (s32)f32_ceil((f32)FLOOR_SIZE_Z / (actor->move_speed[actor_row] * actor->strength[actor_row] * FIXED_FRAME_TIME_32)));
-    path->climb_from_floor[path_row] = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
+    path->climb_step_count[path_row] = s32_max(
+        1,
+        (s32)f32_ceil(
+            (f32)FLOOR_SIZE_Z /
+            (actor->move_speed[actor_row] * actor->strength[actor_row] * FIXED_FRAME_TIME_32)));
+    path->climb_from_floor[path_row] = world_get_floor(
+        (s32)f32_floor(actor->position[AXIS_Z][actor_row]));
     path->climb_to_floor[path_row] = path->waypoint_floor[offset];
 
     actor->is_kinematic[actor_row] = 1;
@@ -1449,7 +1597,9 @@ navigation_follow(Population *population)
 
         // An actor without a route stands still, and one still falling into
         // the world waits until it lands. The dead go nowhere.
-        if (path->status[row] != PATH_STATUS_READY || !actor->is_grounded[actor_row] || actor->condition[actor_row] != ACTOR_CONDITION_ALIVE)
+        if (path->status[row] != PATH_STATUS_READY ||
+            !actor->is_grounded[actor_row] ||
+            actor->condition[actor_row] != ACTOR_CONDITION_ALIVE)
         {
             actor->velocity[AXIS_X][actor_row] = 0.0f;
             actor->velocity[AXIS_Y][actor_row] = 0.0f;
@@ -1464,7 +1614,11 @@ navigation_follow(Population *population)
             const s32 candidate = row * PATH_WAYPOINT_CAPACITY + path->waypoint_index[row];
 
             if (path->waypoint_kind[candidate] == WAYPOINT_KIND_CLIMB ||
-                navigation_distance(x, y, path->waypoint[0][candidate], path->waypoint[1][candidate]) > NAVIGATION_WAYPOINT_TOLERANCE)
+                navigation_distance(
+                    x,
+                    y,
+                    path->waypoint[0][candidate],
+                    path->waypoint[1][candidate]) > NAVIGATION_WAYPOINT_TOLERANCE)
             {
                 offset = candidate;
                 break;
@@ -1500,7 +1654,9 @@ navigation_follow(Population *population)
             const f32 dx = path->waypoint[0][offset] - x;
             const f32 dy = path->waypoint[1][offset] - y;
             const f32 distance = f32_square_root(dx * dx + dy * dy);
-            const f32 speed = f32_min(actor->move_speed[actor_row] * actor->strength[actor_row], distance / FIXED_FRAME_TIME_32);
+            const f32 speed = f32_min(
+                actor->move_speed[actor_row] * actor->strength[actor_row],
+                distance / FIXED_FRAME_TIME_32);
             f32 yaw = f32_to_degrees(f32_atan2(dy, dx));
 
             if (yaw < 0.0f)
@@ -1515,7 +1671,11 @@ navigation_follow(Population *population)
 
         if (++path->stuck_step[row] >= NAVIGATION_STUCK_CHECK_STEPS)
         {
-            const f32 moved = navigation_distance(x, y, path->stuck_position[0][row], path->stuck_position[1][row]);
+            const f32 moved = navigation_distance(
+                x,
+                y,
+                path->stuck_position[0][row],
+                path->stuck_position[1][row]);
 
             path->stuck_step[row] = 0;
             path->stuck_position[0][row] = x;

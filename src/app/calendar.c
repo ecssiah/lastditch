@@ -125,7 +125,11 @@ calendar_to_seconds(const CalendarDate date)
     const u64 cycle_days = (u64)CALENDAR_LEAP_YEAR_INTERVAL * (u64)CALENDAR_DAYS_PER_YEAR + 1u;
     u64 day_count = (u64)cycle_count * cycle_days;
 
-    for (s32 year = CALENDAR_FIRST_YEAR + cycle_count * CALENDAR_LEAP_YEAR_INTERVAL; year < date.year; ++year)
+    for (
+        s32 year = CALENDAR_FIRST_YEAR + cycle_count * CALENDAR_LEAP_YEAR_INTERVAL;
+        year < date.year;
+        ++year
+    )
     {
         day_count += (u64)calendar_get_year_days(year);
     }
@@ -152,8 +156,14 @@ calendar_format(const CalendarDate date,
     if (date.week_day < 0)
     {
         SDL_snprintf(
-            text, capacity, "Day %d of %s, Year %d, %02d:%02d",
-            (int)date.day + 1, CALENDAR_MONTH_NAME[date.month], (int)date.year, (int)date.hour, (int)date.minute
+            text,
+            capacity,
+            "Day %d of %s, Year %d, %02d:%02d",
+            (int)date.day + 1,
+            CALENDAR_MONTH_NAME[date.month],
+            (int)date.year,
+            (int)date.hour,
+            (int)date.minute
         );
 
         return;
@@ -172,5 +182,12 @@ calendar_format_day(const CalendarDate date,
                     char *text,
                     const size_t capacity)
 {
-    SDL_snprintf(text, capacity, "Day %d of %s, Year %d", (int)date.day + 1, CALENDAR_MONTH_NAME[date.month], (int)date.year);
+    SDL_snprintf(
+        text,
+        capacity,
+        "Day %d of %s, Year %d",
+        (int)date.day + 1,
+        CALENDAR_MONTH_NAME[date.month],
+        (int)date.year
+    );
 }

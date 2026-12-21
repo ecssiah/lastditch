@@ -204,7 +204,7 @@ $(COMPILE_DATABASE): $(BUILD_RULES)
 
 check-sdl:
 	@$(PKG_CONFIG) --print-errors --exists '$(SDL_REQUIREMENTS)' || { \
-	    echo "SDL development packages are required. See build.md." >&2; exit 1; }
+	    echo "SDL development packages are required. See docs/build.md." >&2; exit 1; }
 
 $(BUILD_DIR)/obj/%.o: %.c $(BUILD_RULES) | check-sdl
 	@mkdir -p "$(@D)"

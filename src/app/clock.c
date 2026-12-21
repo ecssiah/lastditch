@@ -51,19 +51,49 @@ typedef struct DaylightMomentRecord
 // ----------------------------------------------------------------------------
 static const DaylightMomentRecord CLOCK_DAYLIGHT_TABLE[CLOCK_DAYLIGHT_MOMENT_COUNT] =
 {
-    // share   light                          cloud_bright                   cloud_dark
+    // Each row gives, in order: share, light, cloud_bright, cloud_dark.
     // Midnight.
-    { 0.00f, { 0.64f, 0.67f, 0.78f, 1.0f }, { 0.25f, 0.27f, 0.33f, 1.0f }, { 0.12f, 0.13f, 0.17f, 1.0f } },
+    {
+        0.00f,
+        { 0.64f, 0.67f, 0.78f, 1.0f },
+        { 0.25f, 0.27f, 0.33f, 1.0f },
+        { 0.12f, 0.13f, 0.17f, 1.0f }
+    },
     // The end of the night, before the morning comes up: 04:00.
-    { 0.17f, { 0.64f, 0.67f, 0.78f, 1.0f }, { 0.25f, 0.27f, 0.33f, 1.0f }, { 0.12f, 0.13f, 0.17f, 1.0f } },
+    {
+        0.17f,
+        { 0.64f, 0.67f, 0.78f, 1.0f },
+        { 0.25f, 0.27f, 0.33f, 1.0f },
+        { 0.12f, 0.13f, 0.17f, 1.0f }
+    },
     // Overcast morning: 06:00.
-    { 0.25f, { 0.80f, 0.78f, 0.80f, 1.0f }, { 0.60f, 0.57f, 0.60f, 1.0f }, { 0.36f, 0.36f, 0.41f, 1.0f } },
+    {
+        0.25f,
+        { 0.80f, 0.78f, 0.80f, 1.0f },
+        { 0.60f, 0.57f, 0.60f, 1.0f },
+        { 0.36f, 0.36f, 0.41f, 1.0f }
+    },
     // Midday under the clouds: 13:00.
-    { 0.54f, { 1.00f, 1.00f, 1.00f, 1.0f }, { 0.74f, 0.75f, 0.77f, 1.0f }, { 0.47f, 0.49f, 0.53f, 1.0f } },
+    {
+        0.54f,
+        { 1.00f, 1.00f, 1.00f, 1.0f },
+        { 0.74f, 0.75f, 0.77f, 1.0f },
+        { 0.47f, 0.49f, 0.53f, 1.0f }
+    },
     // Overcast evening: 19:00.
-    { 0.79f, { 0.82f, 0.74f, 0.70f, 1.0f }, { 0.56f, 0.46f, 0.42f, 1.0f }, { 0.29f, 0.26f, 0.29f, 1.0f } },
+    {
+        0.79f,
+        { 0.82f, 0.74f, 0.70f, 1.0f },
+        { 0.56f, 0.46f, 0.42f, 1.0f },
+        { 0.29f, 0.26f, 0.29f, 1.0f }
+    },
     // Nightfall: 22:00.
-    { 0.92f, { 0.64f, 0.67f, 0.78f, 1.0f }, { 0.25f, 0.27f, 0.33f, 1.0f }, { 0.12f, 0.13f, 0.17f, 1.0f } }
+    {
+        0.92f,
+        { 0.64f, 0.67f, 0.78f, 1.0f },
+        { 0.25f, 0.27f, 0.33f, 1.0f },
+        { 0.12f, 0.13f, 0.17f, 1.0f }
+    }
 };
 
 // ----------------------------------------------------------------------------
@@ -121,7 +151,10 @@ clock_get_date(const Clock *clock)
 u64
 clock_get_step_at(const u64 seconds)
 {
-    const u64 from_world_start = (seconds * (u64)DAY_STEPS + (u64)CALENDAR_SECONDS_PER_DAY - 1u) / (u64)CALENDAR_SECONDS_PER_DAY;
+    const u64 from_world_start = (
+        (seconds * (u64)DAY_STEPS + (u64)CALENDAR_SECONDS_PER_DAY - 1u) /
+        (u64)CALENDAR_SECONDS_PER_DAY
+    );
 
     return from_world_start > CLOCK_START_STEPS ? from_world_start - CLOCK_START_STEPS : 0u;
 }
@@ -181,9 +214,21 @@ clock_get_daylight(f32 share)
     const f32 amount = linear * linear * (3.0f - 2.0f * linear);
 
     Daylight daylight;
-    daylight.light = clock_blend_color(CLOCK_DAYLIGHT_TABLE[from].light, CLOCK_DAYLIGHT_TABLE[to].light, amount);
-    daylight.cloud_bright = clock_blend_color(CLOCK_DAYLIGHT_TABLE[from].cloud_bright, CLOCK_DAYLIGHT_TABLE[to].cloud_bright, amount);
-    daylight.cloud_dark = clock_blend_color(CLOCK_DAYLIGHT_TABLE[from].cloud_dark, CLOCK_DAYLIGHT_TABLE[to].cloud_dark, amount);
+    daylight.light = clock_blend_color(
+        CLOCK_DAYLIGHT_TABLE[from].light,
+        CLOCK_DAYLIGHT_TABLE[to].light,
+        amount
+    );
+    daylight.cloud_bright = clock_blend_color(
+        CLOCK_DAYLIGHT_TABLE[from].cloud_bright,
+        CLOCK_DAYLIGHT_TABLE[to].cloud_bright,
+        amount
+    );
+    daylight.cloud_dark = clock_blend_color(
+        CLOCK_DAYLIGHT_TABLE[from].cloud_dark,
+        CLOCK_DAYLIGHT_TABLE[to].cloud_dark,
+        amount
+    );
 
     return daylight;
 }

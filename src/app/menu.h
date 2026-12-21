@@ -26,8 +26,8 @@ typedef enum MenuPageType
 {
     // The judge page.
     MENU_PAGE_JUDGE,
-    // The rule page: the split of the tribe's agents and what the judge knows of its
-    // stores and ship. The rules themselves are still to come.
+    // The rule page: the rules the judge sets. It reports nothing of the tribe; the
+    // judge learns that by observation.
     MENU_PAGE_RULE,
     // The design page: the tribe's designs, each opened in the editor.
     MENU_PAGE_DESIGN,
@@ -76,18 +76,6 @@ typedef enum MenuAction
     MENU_ACTION_SAVE_GAME,
     // Open the list of saved games, to load one in place of the game.
     MENU_ACTION_SHOW_SAVES,
-    // Make one of the judge's military agents unassigned.
-    MENU_ACTION_MILITARY_FEWER,
-    // Make one of the judge's religious agents unassigned.
-    MENU_ACTION_RELIGIOUS_FEWER,
-    // Make one of the judge's economic agents unassigned.
-    MENU_ACTION_ECONOMIC_FEWER,
-    // Make one of the judge's unassigned agents military.
-    MENU_ACTION_MILITARY_MORE,
-    // Make one of the judge's unassigned agents religious.
-    MENU_ACTION_RELIGIOUS_MORE,
-    // Make one of the judge's unassigned agents economic.
-    MENU_ACTION_ECONOMIC_MORE,
     // Give the judge's nation the Expansion focus.
     MENU_ACTION_FOCUS_EXPANSION,
     // Give the judge's nation the Devotion focus.
@@ -123,17 +111,28 @@ typedef enum MenuAction
 } MenuAction;
 
 // ----------------------------------------------------------------------------
+// Constants: rule rows
+// Purpose:   Proportions of a rule's row on the Rule page, in screen pixels: the
+//            rule's name, then its buttons side by side.
+// ----------------------------------------------------------------------------
+// Width reserved for the name of a rule, at the left of its row.
+#define MENU_RULE_NAME_WIDTH   200.0f
+// Width of each button of a rule.
+#define MENU_RULE_BUTTON_WIDTH 180.0f
+
+// ----------------------------------------------------------------------------
 // Constants: menu table sizes
 // Purpose:   Row counts of the menu reference tables whose size is not given
 //            by an enum.
 // ----------------------------------------------------------------------------
 // Rows of MENU_BUTTON_TABLE.
-#define MENU_BUTTON_COUNT 27
+#define MENU_BUTTON_COUNT 21
 
 // ----------------------------------------------------------------------------
 // Enum:    MenuButtonSlot
-// Purpose: How much of its row of a column a button fills: all of it, or a square at
-//          its start so that a pair shares the row.
+// Purpose: How much of its row of a column a button fills: all of it, a square at
+//          its start so that a pair shares the row, or one of the three buttons that
+//          stand in a row to the right of the name of a rule.
 // ----------------------------------------------------------------------------
 typedef enum MenuButtonSlot
 {
@@ -142,7 +141,13 @@ typedef enum MenuButtonSlot
     // A square at the start of the row.
     MENU_BUTTON_SLOT_LEFT,
     // A square beside the left one.
-    MENU_BUTTON_SLOT_RIGHT
+    MENU_BUTTON_SLOT_RIGHT,
+    // The first of three buttons of a rule, after the rule's name.
+    MENU_BUTTON_SLOT_RULE_FIRST,
+    // The second of the three, beside the first.
+    MENU_BUTTON_SLOT_RULE_SECOND,
+    // The third of the three, beside the second; the row ends with it.
+    MENU_BUTTON_SLOT_RULE_THIRD
 } MenuButtonSlot;
 
 // ----------------------------------------------------------------------------
@@ -158,7 +163,8 @@ typedef struct MenuButtonRecord
     s32 column;
 
     // Part of its row the button fills. A right half shares the row of the left half
-    // before it in the table.
+    // before it in the table, and so do the second and third buttons of a rule with
+    // the first.
     MenuButtonSlot slot;
 
     // Text shown on the button. A lone + or - is drawn as a large sign instead.

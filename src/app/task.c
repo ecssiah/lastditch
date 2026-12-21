@@ -152,7 +152,14 @@ task_table_append(TaskTable *table,
 {
     assert(table->task_count[row] < TASK_CAPACITY);
 
-    task_table_write(table, row * TASK_CAPACITY + table->task_count[row], type, x, y, floor_number, counter);
+    task_table_write(
+        table,
+        row * TASK_CAPACITY + table->task_count[row],
+        type,
+        x,
+        y,
+        floor_number,
+        counter);
 
     ++table->task_count[row];
 }
@@ -227,7 +234,12 @@ task_update_walk(World *world,
     {
         tasks->phase[offset] = 1;
 
-        navigation_request(population, actor_id, tasks->x[offset], tasks->y[offset], tasks->floor_number[offset]);
+        navigation_request(
+            population,
+            actor_id,
+            tasks->x[offset],
+            tasks->y[offset],
+            tasks->floor_number[offset]);
 
         return TASK_STATUS_RUNNING;
     }
@@ -239,7 +251,9 @@ task_update_walk(World *world,
         return TASK_STATUS_DONE;
     }
 
-    return population->path.status[path_row] == PATH_STATUS_UNREACHABLE ? TASK_STATUS_FAILED : TASK_STATUS_RUNNING;
+    return population->path.status[path_row] == PATH_STATUS_UNREACHABLE
+        ? TASK_STATUS_FAILED
+        : TASK_STATUS_RUNNING;
 }
 
 // ----------------------------------------------------------------------------
@@ -316,7 +330,15 @@ task_update_wander(World *world,
         }
 
         // The agent cannot turn around while a route is still steering it.
-        if (scavenge_wander(world, population, actor_id, actor_row, tasks->floor_number[offset], tasks->x[offset], tasks->y[offset], tasks->counter[offset]))
+        if (scavenge_wander(
+                world,
+                population,
+                actor_id,
+                actor_row,
+                tasks->floor_number[offset],
+                tasks->x[offset],
+                tasks->y[offset],
+                tasks->counter[offset]))
         {
             tasks->phase[offset] = SEARCH_PHASE_WALKING;
         }
@@ -324,7 +346,14 @@ task_update_wander(World *world,
         return TASK_STATUS_RUNNING;
     }
 
-    if (scavenge_search_move(world, population, row, actor_row, tasks->x[offset], tasks->y[offset], tasks->counter[offset]))
+    if (scavenge_search_move(
+            world,
+            population,
+            row,
+            actor_row,
+            tasks->x[offset],
+            tasks->y[offset],
+            tasks->counter[offset]))
     {
         tasks->phase[offset] = SEARCH_PHASE_WALKING;
     }
@@ -439,7 +468,14 @@ task_step_agent(World *world,
             else if (population->actor.stays_put[actor_row])
             {
                 // One put down to hold its ground stands there.
-                task_table_append(tasks, row, TASK_TYPE_IDLE, 0, 0, world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row])), 0);
+                task_table_append(
+                    tasks,
+                    row,
+                    TASK_TYPE_IDLE,
+                    0,
+                    0,
+                    world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row])),
+                    0);
             }
             else if (!combat_append_loot_tasks(world, population, row, actor_row))
             {
@@ -452,7 +488,11 @@ task_step_agent(World *world,
             }
         }
 
-        const TaskStatus status = TASK_TABLE[tasks->type[row * TASK_CAPACITY]].update(world, population, row, actor_row);
+        const TaskStatus status = TASK_TABLE[tasks->type[row * TASK_CAPACITY]].update(
+            world,
+            population,
+            row,
+            actor_row);
 
         if (status == TASK_STATUS_DONE)
         {
@@ -468,9 +508,18 @@ task_step_agent(World *world,
 
             // An agent that cannot get where it was going stands a while before it
             // decides again, rather than asking for the same failing route every step.
-            if (population->path.status[path_table_find_row(&population->path, tasks->actor_id[row])] == PATH_STATUS_UNREACHABLE)
+            const s32 path_row = path_table_find_row(&population->path, tasks->actor_id[row]);
+
+            if (population->path.status[path_row] == PATH_STATUS_UNREACHABLE)
             {
-                task_table_append(tasks, row, TASK_TYPE_PAUSE, 0, 0, 0, NAVIGATION_FAILED_PAUSE_STEPS);
+                task_table_append(
+                    tasks,
+                    row,
+                    TASK_TYPE_PAUSE,
+                    0,
+                    0,
+                    0,
+                    NAVIGATION_FAILED_PAUSE_STEPS);
             }
         }
 

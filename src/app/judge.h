@@ -50,15 +50,15 @@ extern const JudgeTemperamentRecord JUDGE_TEMPERAMENT_TABLE[NATION_TYPE_COUNT];
 //           before it looks for somewhere new to build; agents decide what to do from
 //           these (app/survival.h). Then it moves each nation's devotion with the share
 //           of its agents at worship, a slow decay and its focus, and its stability with
-//           its agents' wellbeing, its devotion and its focus. A judge ruling by itself
-//           then takes a step toward the split of callings its focus aims for.
+//           its agents' wellbeing, its devotion and its focus. Each nation, the
+//           player's too, then takes a step toward the split of callings its focus aims for.
 // Params:   world      - the world the agents act in
 //           population - population database
 //           steps      - simulation steps since the last call
 // Returns:  nothing
 // Reads:    world, actor.actor_type, actor.nation_type, actor.condition,
 //           actor.held_block, actor.activity, population.need,
-//           population.nation_focus, FOCUS_TABLE, population.nation_judge_is_ai
+//           population.nation_focus, FOCUS_TABLE
 // Writes:   population.nation_pile_value, population.nation_held_value,
 //           population.nation_yard_is_full, population.nation_agent_count,
 //           population.nation_construction_wait, population.nation_stability,

@@ -159,7 +159,11 @@ platform_update_time(Platform *platform)
 
     platform->delta_time = (f64)(time_current_ns - platform->time_previous_ns) / 1000000000.0;
     platform->time_previous_ns = time_current_ns;
-    platform->frame_time = platform->delta_time < FRAME_TIME_MAX ? platform->delta_time : FRAME_TIME_MAX;
+    platform->frame_time = (
+        platform->delta_time < FRAME_TIME_MAX
+            ? platform->delta_time
+            : FRAME_TIME_MAX
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -192,20 +196,32 @@ platform_handle_event(Platform *platform,
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
             // Typed text deletes on every repeat of a held Backspace.
-            if (platform->is_text_input && event->key.down && event->key.scancode == SDL_SCANCODE_BACKSPACE)
+            if (
+                platform->is_text_input &&
+                event->key.down &&
+                event->key.scancode == SDL_SCANCODE_BACKSPACE
+            )
             {
                 ++platform->text_backspace_count;
             }
 
             if (!event->key.repeat)
             {
-                platform_set_button(platform, platform_button_from_scancode(event->key.scancode), event->key.down);
+                platform_set_button(
+                    platform,
+                    platform_button_from_scancode(event->key.scancode),
+                    event->key.down
+                );
             }
             break;
 
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            platform_set_button(platform, platform_button_from_mouse(event->button.button), event->button.down);
+            platform_set_button(
+                platform,
+                platform_button_from_mouse(event->button.button),
+                event->button.down
+            );
             break;
 
         case SDL_EVENT_MOUSE_MOTION:
@@ -217,7 +233,11 @@ platform_handle_event(Platform *platform,
             break;
 
         case SDL_EVENT_MOUSE_WHEEL:
-            platform->wheel_delta += event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event->wheel.y : event->wheel.y;
+            platform->wheel_delta += (
+                event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED
+                    ? -event->wheel.y
+                    : event->wheel.y
+            );
             break;
 
         case SDL_EVENT_WINDOW_FOCUS_LOST:

@@ -63,27 +63,53 @@ app_save_design(App *app)
     // Once the tribe has built with a pattern, its insignia or its corner post, what it
     // built keeps that generation, and the new design starts the next. Until then there
     // is nothing to keep it for.
-    if (DESIGN_TARGET_TABLE[editor->target].kind == DESIGN_KIND_PATTERN &&
-        construction_block_is_built(&app->population, culture_get_pattern_block(&app->culture, editor->target, editor->nation_type)))
+    if (
+        DESIGN_TARGET_TABLE[editor->target].kind == DESIGN_KIND_PATTERN &&
+        construction_block_is_built(
+            &app->population,
+            culture_get_pattern_block(&app->culture, editor->target, editor->nation_type)
+        )
+    )
     {
         culture_begin_generation(&app->culture, editor->target, editor->nation_type);
     }
 
-    culture_adopt(&app->culture, editor->target, editor->nation_type, &editor->voxel, &editor->pattern);
+    culture_adopt(
+        &app->culture,
+        editor->target,
+        editor->nation_type,
+        &editor->voxel,
+        &editor->pattern
+    );
 
-    app->population.nation_insignia_block[editor->nation_type] = culture_get_pattern_block(&app->culture, DESIGN_TARGET_INSIGNIA, editor->nation_type);
-    app->population.nation_corner_post_block[editor->nation_type] = culture_get_pattern_block(&app->culture, DESIGN_TARGET_CORNER_POST, editor->nation_type);
+    app->population.nation_insignia_block[editor->nation_type] = culture_get_pattern_block(
+        &app->culture,
+        DESIGN_TARGET_INSIGNIA,
+        editor->nation_type
+    );
+    app->population.nation_corner_post_block[editor->nation_type] = culture_get_pattern_block(
+        &app->culture,
+        DESIGN_TARGET_CORNER_POST,
+        editor->nation_type
+    );
 
     if (app->platform.pref_path != NULL)
     {
-        is_kept = culture_save(&app->culture, editor->target, editor->nation_type, app->platform.pref_path);
+        is_kept = culture_save(
+            &app->culture,
+            editor->target,
+            editor->nation_type,
+            app->platform.pref_path
+        );
     }
 
     editor->is_modified = false;
 
     message_table_send(
         &app->population.message,
-        is_kept ? DESIGN_TARGET_TABLE[editor->target].adopted_message : "The design is in use, but could not be kept for the next game."
+        is_kept
+        ? DESIGN_TARGET_TABLE[editor->target].adopted_message
+        : "The design is in use, but could not be kept for the next game."
     );
 }
 
@@ -166,7 +192,11 @@ static void
 app_list_saves(App *app)
 {
     char directory[CULTURE_PATH_CAPACITY];
-    const int has_directory = save_get_directory(app->platform.pref_path, directory, sizeof(directory));
+    const int has_directory = save_get_directory(
+        app->platform.pref_path,
+        directory,
+        sizeof(directory)
+    );
 
     save_list_scan(&app->saves, has_directory ? directory : NULL);
 }
@@ -224,7 +254,12 @@ app_begin_game(App *app,
     {
         for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
         {
-            culture_load_saved(&app->culture, (DesignTarget)target, nation, app->platform.pref_path);
+            culture_load_saved(
+                &app->culture,
+                (DesignTarget)target,
+                nation,
+                app->platform.pref_path
+            );
         }
     }
 
@@ -237,7 +272,13 @@ app_begin_game(App *app,
 
     app_enter_game(app);
 
-    SDL_snprintf(text, sizeof(text), "You are the judge of the %c%s tribe.", SDL_toupper(NATION_TYPE_NAME[nation][0]), NATION_TYPE_NAME[nation] + 1);
+    SDL_snprintf(
+        text,
+        sizeof(text),
+        "You are the judge of the %c%s tribe.",
+        SDL_toupper(NATION_TYPE_NAME[nation][0]),
+        NATION_TYPE_NAME[nation] + 1
+    );
     message_table_send(&app->population.message, text);
 }
 
@@ -292,14 +333,27 @@ app_load_game(App *app,
     char path[CULTURE_PATH_CAPACITY];
     NationType nation = NATION_TYPE_COUNT;
 
-    if (row < 0 || row >= app->saves.row_count || !save_get_directory(app->platform.pref_path, directory, sizeof(directory)))
+    if (
+        row < 0 ||
+        row >= app->saves.row_count ||
+        !save_get_directory(app->platform.pref_path, directory, sizeof(directory))
+    )
     {
         return;
     }
 
     SDL_snprintf(path, sizeof(path), "%s%s", directory, app->saves.name[row]);
 
-    switch (save_read_game(path, &app->action, &app->world, &app->population, &app->culture, &nation))
+    switch (
+        save_read_game(
+            path,
+            &app->action,
+            &app->world,
+            &app->population,
+            &app->culture,
+            &nation
+        )
+    )
     {
         case SAVE_READ_DONE:
             SDL_strlcpy(app->save_path, path, sizeof(app->save_path));
@@ -315,7 +369,10 @@ app_load_game(App *app,
         case SAVE_READ_FAILED:
         default:
             app_restart(app);
-            message_table_send(&app->population.message, "That game was damaged, and could not be loaded.");
+            message_table_send(
+                &app->population.message,
+                "That game was damaged, and could not be loaded."
+            );
             break;
     }
 }
@@ -342,7 +399,10 @@ app_save_game(App *app)
         &app->action, &app->world, &app->population, &app->culture
     );
 
-    message_table_send(&app->population.message, is_saved ? "Game saved." : "The game could not be saved.");
+    message_table_send(
+        &app->population.message,
+        is_saved ? "Game saved." : "The game could not be saved."
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -427,7 +487,12 @@ app_init(App *app)
     title_init(&app->title);
     editor_init(&app->editor);
 
-    platform_resolve_path(&app->platform, "assets/", app->asset_directory, sizeof(app->asset_directory));
+    platform_resolve_path(
+        &app->platform,
+        "assets/",
+        app->asset_directory,
+        sizeof(app->asset_directory)
+    );
     culture_init(&app->culture, app->asset_directory);
 
     // The player gets back the palette they mixed. Their tribe takes on what they
@@ -485,7 +550,13 @@ app_update(App *app)
     }
 
     // Whatever the command line asked to spawn goes where the camera looks.
-    debug_apply_spawn(debug, &app->world, &app->population, app->control.position, quaternion_get_forward(app->control.orientation));
+    debug_apply_spawn(
+        debug,
+        &app->world,
+        &app->population,
+        app->control.position,
+        quaternion_get_forward(app->control.orientation)
+    );
 
     app->menu.action = MENU_ACTION_NONE;
     app->editor.action = EDITOR_ACTION_NONE;
@@ -532,34 +603,14 @@ app_update(App *app)
             title_show_saves(&app->title, app->saves.row_count, true);
             break;
 
-        case MENU_ACTION_MILITARY_FEWER:
-            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_MILITARY);
-            break;
-
-        case MENU_ACTION_RELIGIOUS_FEWER:
-            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_RELIGIOUS);
-            break;
-
-        case MENU_ACTION_ECONOMIC_FEWER:
-            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_ECONOMIC);
-            break;
-
-        case MENU_ACTION_MILITARY_MORE:
-            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_MILITARY);
-            break;
-
-        case MENU_ACTION_RELIGIOUS_MORE:
-            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_RELIGIOUS);
-            break;
-
-        case MENU_ACTION_ECONOMIC_MORE:
-            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_ECONOMIC);
-            break;
-
         case MENU_ACTION_FOCUS_EXPANSION:
         case MENU_ACTION_FOCUS_DEVOTION:
         case MENU_ACTION_FOCUS_STABILITY:
-            rule_set_focus(&app->population, rule_get_judge_nation(&app->population), menu_get_focus(app->menu.action));
+            rule_set_focus(
+                &app->population,
+                rule_get_judge_nation(&app->population),
+                menu_get_focus(app->menu.action)
+            );
             break;
 
         case MENU_ACTION_DESIGN_JUDGE_CROWN:
@@ -569,7 +620,12 @@ app_update(App *app)
         case MENU_ACTION_DESIGN_INSIGNIA:
         case MENU_ACTION_DESIGN_CORNER_POST:
             // Only the player's own tribe's design is opened, and only it changes.
-            editor_open(&app->editor, menu_get_design_target(app->menu.action), rule_get_judge_nation(&app->population), &app->culture);
+            editor_open(
+                &app->editor,
+                menu_get_design_target(app->menu.action),
+                rule_get_judge_nation(&app->population),
+                &app->culture
+            );
             break;
 
         case MENU_ACTION_FAST_FORWARD:
@@ -581,7 +637,10 @@ app_update(App *app)
             }
             else
             {
-                message_table_send(&app->population.message, "The fast forward target must lie ahead of now.");
+                message_table_send(
+                    &app->population.message,
+                    "The fast forward target must lie ahead of now."
+                );
             }
             break;
 
@@ -603,7 +662,14 @@ app_update(App *app)
     // since the last step reaches into the next.
     const f32 blend = (f32)(app->simulation_time / FIXED_FRAME_TIME_64);
 
-    control_update(&app->control, &app->platform, &app->population, input_enabled, debug_option_is_active(debug, DEBUG_OPTION_FLYING), blend);
+    control_update(
+        &app->control,
+        &app->platform,
+        &app->population,
+        input_enabled,
+        debug_option_is_active(debug, DEBUG_OPTION_FLYING),
+        blend
+    );
     interact_update(&app->world, &app->population, &app->control, &app->platform, input_enabled);
     render_update(
         &app->render, &app->control, &app->menu, NULL, &app->saves,

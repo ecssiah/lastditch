@@ -33,7 +33,11 @@
 // How long the raiders are watched roaming: 4 minutes.
 #define TEST_COMBAT_ROAM_STEPS STEPS_FROM_SECONDS(240)
 // Longest a hoverbike is given to bring a raider in, from when one is wanted.
-#define TEST_COMBAT_ARRIVAL_STEPS (RAIDER_ARRIVAL_STEPS + HOVERBIKE_FLIGHT_STEPS * 2 + HOVERBIKE_UNLOAD_STEPS + STEPS_FROM_SECONDS(2))
+#define TEST_COMBAT_ARRIVAL_STEPS \
+    (RAIDER_ARRIVAL_STEPS + \
+     HOVERBIKE_FLIGHT_STEPS * 2 + \
+     HOVERBIKE_UNLOAD_STEPS + \
+     STEPS_FROM_SECONDS(2))
 // Longest the turnover test gives the first raiders to stay: 2 minutes.
 #define TEST_COMBAT_TURNOVER_STAY_STEPS STEPS_FROM_SECONDS(120)
 // How long the turnover test watches: their stays, the walk to a breach and the waves
@@ -86,8 +90,10 @@ test_combat_find_agent(const Population *population,
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        if (actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->specialization[row] == (u8)specialization &&
-            actor->condition[row] == ACTOR_CONDITION_ALIVE)
+        if (
+            (actor->actor_type[row] == ACTOR_TYPE_AGENT) &&
+            (actor->specialization[row] == (u8)specialization) &&
+            (actor->condition[row] == ACTOR_CONDITION_ALIVE))
         {
             return row;
         }
@@ -124,7 +130,10 @@ test_combat_place(Population *population,
 
     actor->position[AXIS_X][row] = (f32)x + 0.5f;
     actor->position[AXIS_Y][row] = (f32)y + 0.5f;
-    actor->position[AXIS_Z][row] = (f32)(world_get_height(floor_number) + 1) + actor->collider_radius[AXIS_Z][row];
+    actor->position[AXIS_Z][row] = (
+        (f32)(world_get_height(floor_number) + 1) +
+        actor->collider_radius[AXIS_Z][row]
+    );
     actor->velocity[AXIS_X][row] = 0.0f;
     actor->velocity[AXIS_Y][row] = 0.0f;
     actor->velocity[AXIS_Z][row] = 0.0f;
@@ -211,7 +220,10 @@ test_combat_gear(void)
         TEST_CHECK_S32(actor->condition[row], ACTOR_CONDITION_ALIVE);
         TEST_CHECK(shield != NULL);
         TEST_CHECK_F32(shield != NULL ? shield->amount : 0.0f, 1.0f, 0.0f);
-        TEST_CHECK_F32(shield != NULL ? shield->strength : 0.0f, combat_make_shield(COMBAT_TRIBAL_LEVEL).strength, 0.0f);
+        TEST_CHECK_F32(
+            shield != NULL ? shield->strength : 0.0f,
+            combat_make_shield(COMBAT_TRIBAL_LEVEL).strength,
+            0.0f);
         TEST_CHECK_S32(firearm != NULL, is_soldier);
 
         soldiers += is_soldier;
@@ -298,7 +310,8 @@ test_combat_breaches(void)
         }
 
         TEST_CHECK(world_is_standable(world, breach->x[row], breach->y[row], floor_number));
-        TEST_CHECK(world_find_area(world, breach->x[row], breach->y[row], floor_number) != TABLE_ROW_NONE);
+        TEST_CHECK(
+            world_find_area(world, breach->x[row], breach->y[row], floor_number) != TABLE_ROW_NONE);
     }
     TEST_TALLY_END();
 }
@@ -338,7 +351,9 @@ test_combat_placing(void)
     TEST_TALLY_BEGIN();
     for (s32 floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
     {
-        TEST_CHECK_S32(raider_count_on_floor(&population, floor_number), raider_get_floor_quota(floor_number));
+        TEST_CHECK_S32(
+            raider_count_on_floor(&population, floor_number),
+            raider_get_floor_quota(floor_number));
 
         total += raider_get_floor_quota(floor_number);
 
@@ -359,10 +374,13 @@ test_combat_placing(void)
         // Deeper is never easier.
         if (floor_number > 0)
         {
-            TEST_CHECK(raider_get_floor_quota(floor_number - 1) >= raider_get_floor_quota(floor_number));
-            TEST_CHECK(raider_get_floor_level(floor_number - 1) >= raider_get_floor_level(floor_number));
-            TEST_CHECK(floor_number > ROOF_FLOOR_NUMBER - RAIDER_NEAR_FLOOR_COUNT ||
-                       raider_get_floor_level(floor_number - 1) > raider_get_floor_level(floor_number));
+            TEST_CHECK(
+                raider_get_floor_quota(floor_number - 1) >= raider_get_floor_quota(floor_number));
+            TEST_CHECK(
+                raider_get_floor_level(floor_number - 1) >= raider_get_floor_level(floor_number));
+            TEST_CHECK(
+                (floor_number > ROOF_FLOOR_NUMBER - RAIDER_NEAR_FLOOR_COUNT) ||
+                (raider_get_floor_level(floor_number - 1) > raider_get_floor_level(floor_number)));
         }
     }
     TEST_TALLY_END();
@@ -382,8 +400,14 @@ test_combat_placing(void)
         TEST_CHECK_S32(world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])), floor_number);
         TEST_CHECK_S32(actor->level[row], raider_get_floor_level(floor_number));
         TEST_CHECK(firearm != NULL && shield != NULL);
-        TEST_CHECK_F32(firearm != NULL ? firearm->strength : 0.0f, combat_make_firearm(actor->level[row]).strength, 0.0f);
-        TEST_CHECK_F32(shield != NULL ? shield->strength : 0.0f, combat_make_shield(actor->level[row]).strength, 0.0f);
+        TEST_CHECK_F32(
+            firearm != NULL ? firearm->strength : 0.0f,
+            combat_make_firearm(actor->level[row]).strength,
+            0.0f);
+        TEST_CHECK_F32(
+            shield != NULL ? shield->strength : 0.0f,
+            combat_make_shield(actor->level[row]).strength,
+            0.0f);
     }
     TEST_TALLY_END();
 
@@ -415,7 +439,12 @@ test_combat_shield(void)
 
     const ActorTable *actor = &population.actor;
     const s32 agent = test_combat_find_agent(&population, SPECIALIZATION_RELIGIOUS);
-    const s32 shooter = raider_spawn(&population, ROOF_FLOOR_NUMBER - 1, world.breach.x[0], world.breach.y[0], 0.0f);
+    const s32 shooter = raider_spawn(
+        &population,
+        ROOF_FLOOR_NUMBER - 1,
+        world.breach.x[0],
+        world.breach.y[0],
+        0.0f);
     Item *shield = combat_get_worn(&population, agent, ITEM_TYPE_SHIELD);
     const f32 strength = shield->strength;
     const s32 task_row = task_table_find_row(&population.tasks, actor->actor_id[agent]);
@@ -532,7 +561,9 @@ test_combat_fight(const s32 floor_number,
             saw_projectile = saw_projectile || population.projectile.is_active[slot];
         }
 
-        if (actor->condition[soldier] != ACTOR_CONDITION_ALIVE || actor->condition[raider] != ACTOR_CONDITION_ALIVE)
+        if (
+            (actor->condition[soldier] != ACTOR_CONDITION_ALIVE) ||
+            (actor->condition[raider] != ACTOR_CONDITION_ALIVE))
         {
             break;
         }
@@ -540,11 +571,18 @@ test_combat_fight(const s32 floor_number,
 
     TEST_CHECK(saw_projectile);
     TEST_CHECK(step < TEST_COMBAT_FIGHT_STEPS);
-    TEST_CHECK_S32(actor->condition[raider], raider_wins ? ACTOR_CONDITION_ALIVE : ACTOR_CONDITION_DEAD);
-    TEST_CHECK_S32(actor->condition[soldier], raider_wins ? ACTOR_CONDITION_DEAD : ACTOR_CONDITION_ALIVE);
+    TEST_CHECK_S32(
+        actor->condition[raider],
+        raider_wins ? ACTOR_CONDITION_ALIVE : ACTOR_CONDITION_DEAD);
+    TEST_CHECK_S32(
+        actor->condition[soldier],
+        raider_wins ? ACTOR_CONDITION_DEAD : ACTOR_CONDITION_ALIVE);
 
     // The winner's shield took hits.
-    const Item *shield = combat_get_worn(&population, raider_wins ? raider : soldier, ITEM_TYPE_SHIELD);
+    const Item *shield = combat_get_worn(
+        &population,
+        raider_wins ? raider : soldier,
+        ITEM_TYPE_SHIELD);
 
     TEST_CHECK(shield != NULL && shield->amount < 1.0f);
 
@@ -591,9 +629,17 @@ test_combat_roaming(void)
     {
         action_update(&action, &world, &population);
 
-        for (s32 row = tribal_count; row < actor->row_count && step % STEPS_FROM_SECONDS(2) == 0; ++row)
+        for (s32 row = tribal_count;
+             row < actor->row_count && step % STEPS_FROM_SECONDS(2) == 0;
+             ++row)
         {
-            wrong_floor_count += actor->is_grounded[row] && world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) != actor->home_floor[row];
+            wrong_floor_count += (
+                actor->is_grounded[row] &&
+                (
+                    world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) !=
+                    actor->home_floor[row]
+                )
+            );
         }
     }
 
@@ -673,28 +719,48 @@ test_combat_arrival(void)
         {
             const s32 breach = population.hoverbike.breach[slot];
 
-            if (!population.hoverbike.is_active[slot] || world.breach.floor_number[breach] != floor_number)
+            if (
+                !population.hoverbike.is_active[slot] ||
+                (world.breach.floor_number[breach] != floor_number))
             {
                 continue;
             }
 
-            const f32 dx = population.hoverbike.position[AXIS_X][slot] - (f32)world.breach.x[breach];
-            const f32 dy = population.hoverbike.position[AXIS_Y][slot] - (f32)world.breach.y[breach];
+            const f32 dx = (
+                population.hoverbike.position[AXIS_X][slot] -
+                (f32)world.breach.x[breach]
+            );
+            const f32 dy = (
+                population.hoverbike.position[AXIS_Y][slot] -
+                (f32)world.breach.y[breach]
+            );
             const s32 *normal = DIRECTION_NORMAL[world.breach.direction[breach]];
             // How far out from the breach it is, and how far down the street.
             const f32 out = dx * (f32)normal[AXIS_X] + dy * (f32)normal[AXIS_Y];
             const f32 along = f32_abs(dy * (f32)normal[AXIS_X] - dx * (f32)normal[AXIS_Y]);
 
             saw_hoverbike = true;
-            hoverbike_was_down_street = hoverbike_was_down_street || along > HOVERBIKE_STREET_DISTANCE * 0.5f;
+            hoverbike_was_down_street = (
+                hoverbike_was_down_street ||
+                (along > HOVERBIKE_STREET_DISTANCE * 0.5f)
+            );
 
             // It keeps between the tower's wall and the towers across the street.
-            hoverbike_left_street = hoverbike_left_street || out < HOVERBIKE_STANDOFF || out > (f32)SKYLINE_STREET_WIDTH;
+            hoverbike_left_street = (
+                hoverbike_left_street ||
+                (out < HOVERBIKE_STANDOFF) ||
+                (out > (f32)SKYLINE_STREET_WIDTH)
+            );
 
             // The new raider rides in on it.
-            TEST_CHECK(population.hoverbike.phase[slot] == HOVERBIKE_PHASE_LEAVING || population.hoverbike.has_rider[slot]);
+            TEST_CHECK(
+                (population.hoverbike.phase[slot] == HOVERBIKE_PHASE_LEAVING) ||
+                population.hoverbike.has_rider[slot]);
 
-            hoverbike_was_near = hoverbike_was_near || dx * dx + dy * dy < (HOVERBIKE_STANDOFF + 3.0f) * (HOVERBIKE_STANDOFF + 3.0f);
+            hoverbike_was_near = (
+                hoverbike_was_near ||
+                (dx * dx + dy * dy < (HOVERBIKE_STANDOFF + 3.0f) * (HOVERBIKE_STANDOFF + 3.0f))
+            );
 
             if (population.hoverbike.phase[slot] != HOVERBIKE_PHASE_UNLOADING)
             {
@@ -704,20 +770,38 @@ test_combat_arrival(void)
             // It hangs with the deck of its cabin level with the floor, and its rider
             // stands on it, then walks out to the cell just inside the breach.
             const f32 floor_z = (f32)(world_get_height(floor_number) + 1);
-            const f32 rider_x = population.hoverbike.rider_position[AXIS_X][slot] - ((f32)world.breach.x[breach] + 0.5f);
-            const f32 rider_y = population.hoverbike.rider_position[AXIS_Y][slot] - ((f32)world.breach.y[breach] + 0.5f);
+            const f32 rider_x = (
+                population.hoverbike.rider_position[AXIS_X][slot] -
+                ((f32)world.breach.x[breach] + 0.5f)
+            );
+            const f32 rider_y = (
+                population.hoverbike.rider_position[AXIS_Y][slot] -
+                ((f32)world.breach.y[breach] + 0.5f)
+            );
             const f32 rider_out = rider_x * (f32)normal[AXIS_X] + rider_y * (f32)normal[AXIS_Y];
 
-            TEST_CHECK_F32(population.hoverbike.position[AXIS_Z][slot] + HOVERBIKE_DECK_HEIGHT, floor_z, 1e-4f);
-            TEST_CHECK_F32(population.hoverbike.rider_position[AXIS_Z][slot], floor_z + RAIDER_CENTER_HEIGHT, 1e-4f);
+            TEST_CHECK_F32(
+                population.hoverbike.position[AXIS_Z][slot] + HOVERBIKE_DECK_HEIGHT,
+                floor_z,
+                1e-4f);
+            TEST_CHECK_F32(
+                population.hoverbike.rider_position[AXIS_Z][slot],
+                floor_z + RAIDER_CENTER_HEIGHT,
+                1e-4f);
 
             rider_was_aboard = rider_was_aboard || rider_out > HOVERBIKE_STANDOFF;
-            rider_walked_out = rider_walked_out || rider_x * rider_x + rider_y * rider_y < 0.25f * 0.25f;
+            rider_walked_out = (
+                rider_walked_out ||
+                (rider_x * rider_x + rider_y * rider_y < 0.25f * 0.25f)
+            );
         }
 
         for (s32 row = 0; row < actor->row_count; ++row)
         {
-            if (actor->actor_type[row] == ACTOR_TYPE_RAIDER && actor->actor_id[row] > last_id && actor->home_floor[row] == floor_number)
+            if (
+                (actor->actor_type[row] == ACTOR_TYPE_RAIDER) &&
+                (actor->actor_id[row] > last_id) &&
+                (actor->home_floor[row] == floor_number))
             {
                 newcomer = row;
             }
@@ -744,10 +828,17 @@ test_combat_arrival(void)
 
     int is_at_breach = false;
 
-    for (s32 row = floor_number * BREACHES_PER_FLOOR; row < (floor_number + 1) * BREACHES_PER_FLOOR; ++row)
+    for (s32 row = floor_number * BREACHES_PER_FLOOR;
+         row < (floor_number + 1) * BREACHES_PER_FLOOR;
+         ++row)
     {
-        is_at_breach = is_at_breach ||
-            ((s32)f32_floor(actor->position[AXIS_X][newcomer]) == world.breach.x[row] && (s32)f32_floor(actor->position[AXIS_Y][newcomer]) == world.breach.y[row]);
+        is_at_breach = (
+            is_at_breach ||
+            (
+                ((s32)f32_floor(actor->position[AXIS_X][newcomer]) == world.breach.x[row]) &&
+                ((s32)f32_floor(actor->position[AXIS_Y][newcomer]) == world.breach.y[row])
+            )
+        );
     }
 
     TEST_CHECK(is_at_breach);
@@ -758,8 +849,13 @@ test_combat_arrival(void)
     // is full again.
     for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
     {
-        TEST_CHECK(!population.hoverbike.is_active[slot] || world.breach.floor_number[population.hoverbike.breach[slot]] != floor_number ||
-                   (population.hoverbike.phase[slot] == HOVERBIKE_PHASE_LEAVING && !population.hoverbike.has_rider[slot]));
+        TEST_CHECK(
+            !population.hoverbike.is_active[slot] ||
+            (world.breach.floor_number[population.hoverbike.breach[slot]] != floor_number) ||
+            (
+                (population.hoverbike.phase[slot] == HOVERBIKE_PHASE_LEAVING) &&
+                !population.hoverbike.has_rider[slot]
+            ));
     }
     TEST_TALLY_END();
 
@@ -772,8 +868,13 @@ test_combat_arrival(void)
 
     for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
     {
-        hoverbike_left = hoverbike_left &&
-            (!population.hoverbike.is_active[slot] || world.breach.floor_number[population.hoverbike.breach[slot]] != floor_number);
+        hoverbike_left = (
+            hoverbike_left &&
+            (
+                !population.hoverbike.is_active[slot] ||
+                (world.breach.floor_number[population.hoverbike.breach[slot]] != floor_number)
+            )
+        );
     }
 
     TEST_CHECK(hoverbike_left);
@@ -825,7 +926,10 @@ test_combat_turnover(void)
     {
         if (actor->actor_type[row] == ACTOR_TYPE_RAIDER)
         {
-            population.actor.stay_steps[row] = random_uniform_s32(&random, 1, TEST_COMBAT_TURNOVER_STAY_STEPS);
+            population.actor.stay_steps[row] = random_uniform_s32(
+                &random,
+                1,
+                TEST_COMBAT_TURNOVER_STAY_STEPS);
         }
     }
 
@@ -841,16 +945,31 @@ test_combat_turnover(void)
 
         for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
         {
-            saw_pickup = saw_pickup || (population.hoverbike.is_active[slot] && population.hoverbike.passenger_id[slot] != TABLE_KEY_NONE);
+            saw_pickup = (
+                saw_pickup ||
+                (
+                    population.hoverbike.is_active[slot] &&
+                    (population.hoverbike.passenger_id[slot] != TABLE_KEY_NONE)
+                )
+            );
 
             // One that comes for a raider comes empty; the raider walks aboard while
             // it hangs at the breach, and leaves on it.
-            saw_carried = saw_carried ||
-                (population.hoverbike.is_active[slot] && population.hoverbike.passenger_id[slot] != TABLE_KEY_NONE &&
-                 population.hoverbike.phase[slot] == HOVERBIKE_PHASE_LEAVING && population.hoverbike.has_rider[slot]);
+            saw_carried = (
+                saw_carried ||
+                (
+                    population.hoverbike.is_active[slot] &&
+                    (population.hoverbike.passenger_id[slot] != TABLE_KEY_NONE) &&
+                    (population.hoverbike.phase[slot] == HOVERBIKE_PHASE_LEAVING) &&
+                    population.hoverbike.has_rider[slot]
+                )
+            );
 
-            TEST_CHECK(!population.hoverbike.is_active[slot] || population.hoverbike.passenger_id[slot] == TABLE_KEY_NONE ||
-                       population.hoverbike.phase[slot] != HOVERBIKE_PHASE_ARRIVING || !population.hoverbike.has_rider[slot]);
+            TEST_CHECK(
+                !population.hoverbike.is_active[slot] ||
+                (population.hoverbike.passenger_id[slot] == TABLE_KEY_NONE) ||
+                (population.hoverbike.phase[slot] != HOVERBIKE_PHASE_ARRIVING) ||
+                !population.hoverbike.has_rider[slot]);
 
             // On the step a raider walks aboard it is drawn from where it stands, not
             // sliding out of the cabin it was not yet in.
@@ -863,7 +982,10 @@ test_combat_turnover(void)
 
                 for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
                 {
-                    TEST_CHECK_F32(population.hoverbike.previous_rider_position[axis][slot], population.hoverbike.rider_position[axis][slot], 0.0f);
+                    TEST_CHECK_F32(
+                        population.hoverbike.previous_rider_position[axis][slot],
+                        population.hoverbike.rider_position[axis][slot],
+                        0.0f);
                 }
             }
         }
@@ -874,13 +996,22 @@ test_combat_turnover(void)
 
             for (s32 floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
             {
-                saw_over = saw_over || raider_count_on_floor(&population, floor_number) > raider_get_floor_quota(floor_number);
+                saw_over = (
+                    saw_over ||
+                    (
+                        raider_count_on_floor(&population, floor_number) >
+                        raider_get_floor_quota(floor_number)
+                    )
+                );
             }
 
             // Every raider still in the tower, those on their way out among them.
             for (s32 row = 0; row < actor->row_count; ++row)
             {
-                total += actor->actor_type[row] == ACTOR_TYPE_RAIDER && actor->condition[row] == ACTOR_CONDITION_ALIVE;
+                total += (
+                    (actor->actor_type[row] == ACTOR_TYPE_RAIDER) &&
+                    (actor->condition[row] == ACTOR_CONDITION_ALIVE)
+                );
             }
 
             fewest_total = total < fewest_total ? total : fewest_total;
@@ -901,14 +1032,17 @@ test_combat_turnover(void)
     // Every one of the first raiders has gone, and every floor is full again.
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        TEST_CHECK(actor->actor_type[row] != ACTOR_TYPE_RAIDER || actor->actor_id[row] > last_first_id);
+        TEST_CHECK(
+            actor->actor_type[row] != ACTOR_TYPE_RAIDER || actor->actor_id[row] > last_first_id);
     }
     TEST_TALLY_END();
 
     TEST_TALLY_BEGIN();
     for (s32 floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
     {
-        TEST_CHECK_S32(raider_count_on_floor(&population, floor_number), raider_get_floor_quota(floor_number));
+        TEST_CHECK_S32(
+            raider_count_on_floor(&population, floor_number),
+            raider_get_floor_quota(floor_number));
     }
     TEST_TALLY_END();
 
@@ -962,14 +1096,26 @@ test_combat_surplus(void)
 
     population.actor.stays_put[holder] = 1;
 
-    TEST_CHECK_S32(raider_count_on_floor(&population, floor_number), raider_get_floor_quota(floor_number) + 3);
+    TEST_CHECK_S32(
+        raider_count_on_floor(&population, floor_number),
+        raider_get_floor_quota(floor_number) + 3);
 
-    for (s32 step = 0; step < TEST_COMBAT_SURPLUS_STEPS && raider_count_on_floor(&population, floor_number) > raider_get_floor_quota(floor_number); ++step)
+    for (s32 step = 0;
+         (
+             (step < TEST_COMBAT_SURPLUS_STEPS) &&
+             (
+                 raider_count_on_floor(&population, floor_number) >
+                 raider_get_floor_quota(floor_number)
+             )
+         );
+         ++step)
     {
         action_update(&action, &world, &population);
     }
 
-    TEST_CHECK_S32(raider_count_on_floor(&population, floor_number), raider_get_floor_quota(floor_number));
+    TEST_CHECK_S32(
+        raider_count_on_floor(&population, floor_number),
+        raider_get_floor_quota(floor_number));
     TEST_CHECK(actor_table_find_row(actor, holder_id) != TABLE_ROW_NONE);
 
     population_quit(&population);
@@ -1001,10 +1147,18 @@ test_combat_looting(void)
     const ActorTable *actor = &population.actor;
     const s32 soldier = test_combat_find_agent(&population, SPECIALIZATION_MILITARY);
     const s32 looter = test_combat_find_agent(&population, SPECIALIZATION_RELIGIOUS);
-    const s32 soldier_inventory = inventory_table_find_row(&population.inventory, actor->actor_id[soldier]);
-    const s32 looter_inventory = inventory_table_find_row(&population.inventory, actor->actor_id[looter]);
+    const s32 soldier_inventory = inventory_table_find_row(
+        &population.inventory,
+        actor->actor_id[soldier]);
+    const s32 looter_inventory = inventory_table_find_row(
+        &population.inventory,
+        actor->actor_id[looter]);
 
-    TEST_CHECK(inventory_table_add(&population.inventory, soldier_inventory, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
+    TEST_CHECK(
+        inventory_table_add(
+            &population.inventory,
+            soldier_inventory,
+            item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
 
     // The looter's own shield is worse off than the soldier's.
     combat_get_worn(&population, looter, ITEM_TYPE_SHIELD)->amount = 0.25f;
@@ -1019,12 +1173,21 @@ test_combat_looting(void)
     TEST_CHECK_F32(combat_get_worn(&population, looter, ITEM_TYPE_SHIELD)->amount, 1.0f, 0.0f);
     TEST_CHECK_F32(combat_get_worn(&population, soldier, ITEM_TYPE_SHIELD)->amount, 0.25f, 0.0f);
     TEST_CHECK(combat_get_worn(&population, soldier, ITEM_TYPE_FIREARM) == NULL);
-    TEST_CHECK(inventory_table_find_type(&population.inventory, looter_inventory, ITEM_TYPE_RATION) != TABLE_ROW_NONE);
+    TEST_CHECK(
+        inventory_table_find_type(
+            &population.inventory,
+            looter_inventory,
+            ITEM_TYPE_RATION) != TABLE_ROW_NONE);
     TEST_CHECK_S32(population.inventory.item_count[soldier_inventory], 0);
 
     // The soldier's cap stays with it.
-    const s32 soldier_equipment = equipment_table_find_row(&population.equipment, actor->actor_id[soldier]);
-    const Item *cap = equipment_table_get_worn(&population.equipment, soldier_equipment, EQUIPMENT_SLOT_HEAD);
+    const s32 soldier_equipment = equipment_table_find_row(
+        &population.equipment,
+        actor->actor_id[soldier]);
+    const Item *cap = equipment_table_get_worn(
+        &population.equipment,
+        soldier_equipment,
+        EQUIPMENT_SLOT_HEAD);
 
     TEST_CHECK(cap != NULL && cap->type == ITEM_TYPE_MILITARY_CAP);
 
@@ -1051,13 +1214,24 @@ test_combat_looting(void)
     test_combat_place(&population, body, far_x, far_y, floor_number, yaw);
     combat_kill(&population, body, 0);
 
-    for (s32 step = 0; step < STEPS_FROM_SECONDS(60) && combat_get_worn(&population, raider, ITEM_TYPE_SHIELD)->strength != tribal_strength; ++step)
+    for (s32 step = 0;
+         (
+             (step < STEPS_FROM_SECONDS(60)) &&
+             (combat_get_worn(&population, raider, ITEM_TYPE_SHIELD)->strength != tribal_strength)
+         );
+         ++step)
     {
         action_update(&action, &world, &population);
     }
 
-    TEST_CHECK_F32(combat_get_worn(&population, raider, ITEM_TYPE_SHIELD)->strength, tribal_strength, 0.0f);
-    TEST_CHECK_F32(combat_get_worn(&population, body, ITEM_TYPE_SHIELD)->strength, combat_make_shield(actor->level[raider]).strength, 0.0f);
+    TEST_CHECK_F32(
+        combat_get_worn(&population, raider, ITEM_TYPE_SHIELD)->strength,
+        tribal_strength,
+        0.0f);
+    TEST_CHECK_F32(
+        combat_get_worn(&population, body, ITEM_TYPE_SHIELD)->strength,
+        combat_make_shield(actor->level[raider]).strength,
+        0.0f);
 
     population_quit(&population);
     world_quit(&world);
@@ -1113,8 +1287,17 @@ test_combat_flight(void)
     {
         action_update(&action, &world, &population);
 
-        fled = fled || (population.tasks.task_count[task_row] > 0 && population.tasks.type[task_row * TASK_CAPACITY] == TASK_TYPE_FLEE);
-        reached_roof = actor->is_grounded[agent] && world_get_floor((s32)f32_floor(actor->position[AXIS_Z][agent])) == ROOF_FLOOR_NUMBER;
+        fled = (
+            fled ||
+            (
+                (population.tasks.task_count[task_row] > 0) &&
+                (population.tasks.type[task_row * TASK_CAPACITY] == TASK_TYPE_FLEE)
+            )
+        );
+        reached_roof = (
+            actor->is_grounded[agent] &&
+            (world_get_floor((s32)f32_floor(actor->position[AXIS_Z][agent])) == ROOF_FLOOR_NUMBER)
+        );
     }
 
     TEST_CHECK(fled);
@@ -1123,7 +1306,9 @@ test_combat_flight(void)
 
     // On the roof it rests a while before it goes back to work.
     TEST_CHECK(population.tasks.task_count[task_row] > 0);
-    TEST_CHECK(population.tasks.type[task_row * TASK_CAPACITY] == TASK_TYPE_FLEE || population.tasks.type[task_row * TASK_CAPACITY] == TASK_TYPE_PAUSE);
+    TEST_CHECK(
+        (population.tasks.type[task_row * TASK_CAPACITY] == TASK_TYPE_FLEE) ||
+        (population.tasks.type[task_row * TASK_CAPACITY] == TASK_TYPE_PAUSE));
 
     // A soldier stands its ground while its shield holds.
     population_quit(&population);
@@ -1140,7 +1325,9 @@ test_combat_flight(void)
     test_combat_place(&population, enemy, near_x, near_y, floor_number, yaw);
 
     TEST_TALLY_BEGIN();
-    for (s32 step = 0; step < TEST_COMBAT_FIGHT_STEPS && actor->condition[enemy] == ACTOR_CONDITION_ALIVE; ++step)
+    for (s32 step = 0;
+         step < TEST_COMBAT_FIGHT_STEPS && actor->condition[enemy] == ACTOR_CONDITION_ALIVE;
+         ++step)
     {
         action_update(&action, &world, &population);
 
@@ -1148,7 +1335,9 @@ test_combat_flight(void)
 
         if (held != NULL && held->amount >= COMBAT_RETREAT_SHARE)
         {
-            TEST_CHECK(population.tasks.task_count[fighter_task_row] == 0 || population.tasks.type[fighter_task_row * TASK_CAPACITY] != TASK_TYPE_FLEE);
+            TEST_CHECK(
+                (population.tasks.task_count[fighter_task_row] == 0) ||
+                (population.tasks.type[fighter_task_row * TASK_CAPACITY] != TASK_TYPE_FLEE));
         }
     }
     TEST_TALLY_END();
@@ -1227,7 +1416,10 @@ test_combat_debug_spawn(void)
     debug_run_command(&debug, "spawn station forge");
     TEST_CHECK(strcmp(debug.reply, "Usage: spawn station storage|plating") == 0);
     debug_run_command(&debug, "spawn agent orc");
-    TEST_CHECK(strcmp(debug.reply, "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]") == 0);
+    TEST_CHECK(
+        strcmp(
+            debug.reply,
+            "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]") == 0);
     debug_run_command(&debug, "spawn raider strong");
     TEST_CHECK(strcmp(debug.reply, "Usage: spawn raider [level] [free]") == 0);
     debug_run_command(&debug, "spawn");
@@ -1261,18 +1453,35 @@ test_combat_debug_spawn(void)
     const s32 block_y = near_y - normal[AXIS_Y] * 2 + normal[AXIS_X] * 2;
 
     debug_run_command(&debug, "spawn block server3");
-    debug_apply_spawn(&debug, &world, &population, vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)floor_top + 3.5f), down);
+    debug_apply_spawn(
+        &debug,
+        &world,
+        &population,
+        vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)floor_top + 3.5f),
+        down);
     TEST_CHECK_S32(world_get_block_type(&world, block_x, block_y, floor_top), BLOCK_TYPE_SERVER3);
     TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_NONE);
 
     // A station on top of it.
     debug_run_command(&debug, "spawn station storage");
-    debug_apply_spawn(&debug, &world, &population, vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)floor_top + 3.5f), down);
-    TEST_CHECK_S32(world_get_block_type(&world, block_x, block_y, floor_top + 1), BLOCK_TYPE_STORAGE);
+    debug_apply_spawn(
+        &debug,
+        &world,
+        &population,
+        vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)floor_top + 3.5f),
+        down);
+    TEST_CHECK_S32(
+        world_get_block_type(&world, block_x, block_y, floor_top + 1),
+        BLOCK_TYPE_STORAGE);
 
     // Nothing comes of looking at the sky from above the roof.
     debug_run_command(&debug, "spawn block server3");
-    debug_apply_spawn(&debug, &world, &population, vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)ROOF_Z + 3.5f), vec3_make(0.0f, 0.0f, 1.0f));
+    debug_apply_spawn(
+        &debug,
+        &world,
+        &population,
+        vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)ROOF_Z + 3.5f),
+        vec3_make(0.0f, 0.0f, 1.0f));
     TEST_CHECK(strcmp(debug.reply, "Look at a block within 48 cells") == 0);
 
     // A hoverbike sent for is on its way to a breach of the floor looked at, with
@@ -1286,14 +1495,21 @@ test_combat_debug_spawn(void)
     }
 
     debug_run_command(&debug, "spawn hoverbike");
-    debug_apply_spawn(&debug, &world, &population, vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)floor_top + 3.5f), down);
+    debug_apply_spawn(
+        &debug,
+        &world,
+        &population,
+        vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)floor_top + 3.5f),
+        down);
 
     TEST_TALLY_BEGIN();
     for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
     {
         hoverbikes_after += population.hoverbike.is_active[slot];
 
-        TEST_CHECK(!population.hoverbike.is_active[slot] || world.breach.floor_number[population.hoverbike.breach[slot]] == floor_number);
+        TEST_CHECK(
+            !population.hoverbike.is_active[slot] ||
+            (world.breach.floor_number[population.hoverbike.breach[slot]] == floor_number));
         TEST_CHECK(!population.hoverbike.is_active[slot] || population.hoverbike.has_rider[slot]);
     }
     TEST_TALLY_END();
@@ -1304,9 +1520,19 @@ test_combat_debug_spawn(void)
     const s32 before = actor->row_count;
 
     debug_run_command(&debug, "spawn agent lion military");
-    debug_apply_spawn(&debug, &world, &population, vec3_make((f32)far_x + 0.5f, (f32)far_y + 0.5f, (f32)floor_top + 3.5f), down);
+    debug_apply_spawn(
+        &debug,
+        &world,
+        &population,
+        vec3_make((f32)far_x + 0.5f, (f32)far_y + 0.5f, (f32)floor_top + 3.5f),
+        down);
     debug_run_command(&debug, "spawn raider");
-    debug_apply_spawn(&debug, &world, &population, vec3_make((f32)near_x + 0.5f, (f32)near_y + 0.5f, (f32)floor_top + 3.5f), down);
+    debug_apply_spawn(
+        &debug,
+        &world,
+        &population,
+        vec3_make((f32)near_x + 0.5f, (f32)near_y + 0.5f, (f32)floor_top + 3.5f),
+        down);
 
     TEST_CHECK_S32(actor->row_count, before + 2);
 
@@ -1329,12 +1555,20 @@ test_combat_debug_spawn(void)
 
     s32 moved = 0;
 
-    for (s32 step = 0; step < TEST_COMBAT_FIGHT_STEPS && actor->condition[raider] == ACTOR_CONDITION_ALIVE; ++step)
+    for (s32 step = 0;
+         step < TEST_COMBAT_FIGHT_STEPS && actor->condition[raider] == ACTOR_CONDITION_ALIVE;
+         ++step)
     {
         action_update(&action, &world, &population);
 
-        moved += (s32)f32_floor(actor->position[AXIS_X][raider]) != near_x || (s32)f32_floor(actor->position[AXIS_Y][raider]) != near_y;
-        moved += (s32)f32_floor(actor->position[AXIS_X][soldier]) != far_x || (s32)f32_floor(actor->position[AXIS_Y][soldier]) != far_y;
+        moved += (
+            ((s32)f32_floor(actor->position[AXIS_X][raider]) != near_x) ||
+            ((s32)f32_floor(actor->position[AXIS_Y][raider]) != near_y)
+        );
+        moved += (
+            ((s32)f32_floor(actor->position[AXIS_X][soldier]) != far_x) ||
+            ((s32)f32_floor(actor->position[AXIS_Y][soldier]) != far_y)
+        );
     }
 
     TEST_CHECK_S32(actor->condition[raider], ACTOR_CONDITION_DEAD);
@@ -1343,7 +1577,12 @@ test_combat_debug_spawn(void)
 
     // Something to stand on is needed: not inside the block put down before.
     debug_run_command(&debug, "spawn raider");
-    debug_apply_spawn(&debug, &world, &population, vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)floor_top + 1.5f), vec3_make(0.0f, 0.0f, -1.0f));
+    debug_apply_spawn(
+        &debug,
+        &world,
+        &population,
+        vec3_make((f32)block_x + 0.5f, (f32)block_y + 0.5f, (f32)floor_top + 1.5f),
+        vec3_make(0.0f, 0.0f, -1.0f));
     TEST_CHECK(strcmp(debug.reply, "No room there") == 0);
 
     population_quit(&population);
@@ -1378,7 +1617,9 @@ test_combat_body_on_ladder(void)
 
     for (s32 row = 1; row < ladder->row_count; ++row)
     {
-        if (ladder->z_max[row] - ladder->z_min[row] > ladder->z_max[tallest] - ladder->z_min[tallest])
+        if (
+            ladder->z_max[row] - ladder->z_min[row] >
+            ladder->z_max[tallest] - ladder->z_min[tallest])
         {
             tallest = row;
         }
@@ -1386,7 +1627,13 @@ test_combat_body_on_ladder(void)
 
     TEST_CHECK(ladder->z_max[tallest] - ladder->z_min[tallest] >= FLOOR_SIZE_Z);
 
-    test_combat_place(&population, agent, ladder->x[tallest], ladder->y[tallest], ROOF_FLOOR_NUMBER, 0.0f);
+    test_combat_place(
+        &population,
+        agent,
+        ladder->x[tallest],
+        ladder->y[tallest],
+        ROOF_FLOOR_NUMBER,
+        0.0f);
 
     const f32 height = (f32)(ladder->z_min[tallest] + ladder->z_max[tallest]) * 0.5f;
 

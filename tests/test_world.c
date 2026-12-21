@@ -51,7 +51,11 @@ test_world_coordinates(void)
     const IVec3 from_position = world_position_to_cell_coordinate(128.9f, -0.1f, 98.6f);
 
     TEST_CHECK(world_cell_coordinate_is_valid(0, 0, 0));
-    TEST_CHECK(world_cell_coordinate_is_valid(WORLD_SIZE_IN_CELLS - 1, WORLD_SIZE_IN_CELLS - 1, SECTOR_HEIGHT_IN_CELLS - 1));
+    TEST_CHECK(
+        world_cell_coordinate_is_valid(
+            WORLD_SIZE_IN_CELLS - 1,
+            WORLD_SIZE_IN_CELLS - 1,
+            SECTOR_HEIGHT_IN_CELLS - 1));
     TEST_CHECK(!world_cell_coordinate_is_valid(-1, 0, 0));
     TEST_CHECK(!world_cell_coordinate_is_valid(0, WORLD_SIZE_IN_CELLS, 0));
     TEST_CHECK(!world_cell_coordinate_is_valid(0, 0, SECTOR_HEIGHT_IN_CELLS));
@@ -62,7 +66,9 @@ test_world_coordinates(void)
     TEST_CHECK_S32(cell_coordinate.x, 200);
     TEST_CHECK_S32(cell_coordinate.y, 33);
     TEST_CHECK_S32(cell_coordinate.z, 97);
-    TEST_CHECK_S32(world_cell_index_to_coordinate(WORLD_VOLUME_IN_CELLS - 1).z, SECTOR_HEIGHT_IN_CELLS - 1);
+    TEST_CHECK_S32(
+        world_cell_index_to_coordinate(WORLD_VOLUME_IN_CELLS - 1).z,
+        SECTOR_HEIGHT_IN_CELLS - 1);
 
     TEST_CHECK_S32(world_cell_coordinate_to_sector_coordinate(200, 33).x, 6);
     TEST_CHECK_S32(world_cell_coordinate_to_sector_coordinate(200, 33).y, 1);
@@ -73,7 +79,9 @@ test_world_coordinates(void)
     TEST_CHECK_S32(local_coordinate.x, 8);
     TEST_CHECK_S32(local_coordinate.y, 1);
     TEST_CHECK_S32(local_coordinate.z, 97);
-    TEST_CHECK_S32(world_cell_coordinate_to_local_index(200, 33, 97), 8 + 1 * SECTOR_SIZE_IN_CELLS + 97 * SECTOR_AREA_IN_CELLS);
+    TEST_CHECK_S32(
+        world_cell_coordinate_to_local_index(200, 33, 97),
+        8 + 1 * SECTOR_SIZE_IN_CELLS + 97 * SECTOR_AREA_IN_CELLS);
 
     TEST_CHECK_S32(from_position.x, 128);
     TEST_CHECK_S32(from_position.y, -1);
@@ -157,25 +165,42 @@ test_world_shapes_and_queries(void)
     // A cube fills the region, a box its faces and a wireframe its edges.
     world_set_shape(&world, STRUCTURE_SHAPE_CUBE, origin, size, BLOCK_TYPE_METAL1);
 
-    TEST_CHECK_S32(test_world_count_blocks(&world, around_origin, around_size, BLOCK_TYPE_METAL1), 5 * 6 * 7);
+    TEST_CHECK_S32(
+        test_world_count_blocks(&world, around_origin, around_size, BLOCK_TYPE_METAL1),
+        5 * 6 * 7);
 
     world_set_shape(&world, STRUCTURE_SHAPE_CUBE, origin, size, BLOCK_TYPE_NONE);
     world_set_shape(&world, STRUCTURE_SHAPE_BOX, origin, size, BLOCK_TYPE_METAL2);
 
-    TEST_CHECK_S32(test_world_count_blocks(&world, around_origin, around_size, BLOCK_TYPE_METAL2), 5 * 6 * 7 - 3 * 4 * 5);
+    TEST_CHECK_S32(
+        test_world_count_blocks(&world, around_origin, around_size, BLOCK_TYPE_METAL2),
+        5 * 6 * 7 - 3 * 4 * 5);
     TEST_CHECK_S32(world_get_block_type(&world, 12, 23, 33), BLOCK_TYPE_NONE);
 
     world_set_shape(&world, STRUCTURE_SHAPE_CUBE, origin, size, BLOCK_TYPE_NONE);
     world_set_shape(&world, STRUCTURE_SHAPE_WIREFRAME, origin, size, BLOCK_TYPE_CAUTION1);
 
-    TEST_CHECK_S32(test_world_count_blocks(&world, around_origin, around_size, BLOCK_TYPE_CAUTION1), 4 * (5 + 6 + 7) - 16);
+    TEST_CHECK_S32(
+        test_world_count_blocks(&world, around_origin, around_size, BLOCK_TYPE_CAUTION1),
+        4 * (5 + 6 + 7) - 16);
     TEST_CHECK_S32(world_get_block_type(&world, 10, 20, 30), BLOCK_TYPE_CAUTION1);
     TEST_CHECK_S32(world_get_block_type(&world, 12, 20, 33), BLOCK_TYPE_NONE);
 
     // A region without volume writes nothing.
-    world_set_shape(&world, STRUCTURE_SHAPE_CUBE, ivec3_make(50, 50, 50), ivec3_make(3, 0, 3), BLOCK_TYPE_METAL1);
+    world_set_shape(
+        &world,
+        STRUCTURE_SHAPE_CUBE,
+        ivec3_make(50, 50, 50),
+        ivec3_make(3, 0, 3),
+        BLOCK_TYPE_METAL1);
 
-    TEST_CHECK_S32(test_world_count_blocks(&world, ivec3_make(49, 49, 49), ivec3_make(5, 5, 5), BLOCK_TYPE_METAL1), 0);
+    TEST_CHECK_S32(
+        test_world_count_blocks(
+            &world,
+            ivec3_make(49, 49, 49),
+            ivec3_make(5, 5, 5),
+            BLOCK_TYPE_METAL1),
+        0);
 
     // Solidity and direction masks around a single block in a corner of
     // the world and around a pair of blocks.
@@ -193,11 +218,21 @@ test_world_shapes_and_queries(void)
 
     world_calculate_direction_masks(&world);
 
-    TEST_CHECK_S32(world.cell.direction_mask[world_cell_coordinate_to_index(0, 0, 0)], DIRECTION_MASK_ALL);
-    TEST_CHECK_S32(world.cell.direction_mask[world_cell_coordinate_to_index(100, 100, 100)], DIRECTION_MASK_ALL & ~(1u << DIRECTION_EAST));
-    TEST_CHECK_S32(world.cell.direction_mask[world_cell_coordinate_to_index(101, 100, 100)], DIRECTION_MASK_ALL & ~(1u << DIRECTION_WEST));
-    TEST_CHECK_S32(world.cell.direction_mask[world_cell_coordinate_to_index(99, 100, 100)], DIRECTION_MASK_ALL & ~(1u << DIRECTION_EAST));
-    TEST_CHECK_S32(world.cell.direction_mask[world_cell_coordinate_to_index(100, 100, 101)], DIRECTION_MASK_ALL & ~(1u << DIRECTION_DOWN));
+    TEST_CHECK_S32(
+        world.cell.direction_mask[world_cell_coordinate_to_index(0, 0, 0)],
+        DIRECTION_MASK_ALL);
+    TEST_CHECK_S32(
+        world.cell.direction_mask[world_cell_coordinate_to_index(100, 100, 100)],
+        DIRECTION_MASK_ALL & ~(1u << DIRECTION_EAST));
+    TEST_CHECK_S32(
+        world.cell.direction_mask[world_cell_coordinate_to_index(101, 100, 100)],
+        DIRECTION_MASK_ALL & ~(1u << DIRECTION_WEST));
+    TEST_CHECK_S32(
+        world.cell.direction_mask[world_cell_coordinate_to_index(99, 100, 100)],
+        DIRECTION_MASK_ALL & ~(1u << DIRECTION_EAST));
+    TEST_CHECK_S32(
+        world.cell.direction_mask[world_cell_coordinate_to_index(100, 100, 101)],
+        DIRECTION_MASK_ALL & ~(1u << DIRECTION_DOWN));
 
     AreaRecord record;
     s32 area;
@@ -356,7 +391,9 @@ test_world_generated_areas(const World *world)
         TEST_CHECK(area->bounds_min[AXIS_X][row] < area->bounds_max[AXIS_X][row]);
         TEST_CHECK(area->bounds_min[AXIS_Y][row] < area->bounds_max[AXIS_Y][row]);
         TEST_CHECK(area->area_type[row] < AREA_TYPE_COUNT);
-        TEST_CHECK(area->floor_number[row] >= 0 && area->floor_number[row] < ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT);
+        TEST_CHECK(
+            area->floor_number[row] >= 0 &&
+            area->floor_number[row] < ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT);
     }
     TEST_TALLY_END();
 
@@ -364,7 +401,11 @@ test_world_generated_areas(const World *world)
     for (floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
     {
         s32 row_count;
-        const s32 *row_array = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &row_count);
+        const s32 *row_array = area_floor_index_get_rows(
+            &world->area_floor_index,
+            area,
+            floor_number,
+            &row_count);
         s32 floor_area = 0;
 
         indexed_area_count += row_count;
@@ -382,7 +423,8 @@ test_world_generated_areas(const World *world)
             // Areas of one floor never overlap.
             for (s32 second = first + 1; second < row_count; ++second)
             {
-                TEST_CHECK(!ibounds2_overlaps(bounds, area_table_get_bounds(area, row_array[second])));
+                TEST_CHECK(
+                    !ibounds2_overlaps(bounds, area_table_get_bounds(area, row_array[second])));
             }
         }
 
@@ -394,7 +436,9 @@ test_world_generated_areas(const World *world)
         }
         else if (floor_number == ROOF_FLOOR_NUMBER)
         {
-            TEST_CHECK_S32(floor_area, TOWER_SIZE * TOWER_SIZE + 4 * PLATFORM_SIZE_X * PLATFORM_SIZE_Y);
+            TEST_CHECK_S32(
+                floor_area,
+                TOWER_SIZE * TOWER_SIZE + 4 * PLATFORM_SIZE_X * PLATFORM_SIZE_Y);
         }
         else if (floor_number < ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT)
         {
@@ -455,8 +499,12 @@ test_world_generated_areas(const World *world)
             TEST_CHECK_S32(area_1.floor_number, area_2.floor_number);
             TEST_CHECK(border_size.x > 0 && border_size.y > 0);
             TEST_CHECK_S32(border.axis, link->axis[row]);
-            TEST_CHECK(link->position[AXIS_X][row] >= border.bounds.min.x && link->position[AXIS_X][row] < border.bounds.max.x);
-            TEST_CHECK(link->position[AXIS_Y][row] >= border.bounds.min.y && link->position[AXIS_Y][row] < border.bounds.max.y);
+            TEST_CHECK(
+                link->position[AXIS_X][row] >= border.bounds.min.x &&
+                link->position[AXIS_X][row] < border.bounds.max.x);
+            TEST_CHECK(
+                link->position[AXIS_Y][row] >= border.bounds.min.y &&
+                link->position[AXIS_Y][row] < border.bounds.max.y);
         }
     }
     TEST_TALLY_END();
@@ -466,7 +514,12 @@ test_world_generated_areas(const World *world)
     for (s32 row = 0; row < area->row_count; ++row)
     {
         s32 link_count;
-        const s32 *link_row_array = area_link_index_get_rows(&world->area_link_index, area, link, row, &link_count);
+        const s32 *link_row_array = area_link_index_get_rows(
+            &world->area_link_index,
+            area,
+            link,
+            row,
+            &link_count);
 
         indexed_link_count += link_count;
 
@@ -474,7 +527,9 @@ test_world_generated_areas(const World *world)
         {
             const s32 link_row = link_row_array[index];
 
-            TEST_CHECK(link->area_1_id[link_row] == area->area_id[row] || link->area_2_id[link_row] == area->area_id[row]);
+            TEST_CHECK(
+                link->area_1_id[link_row] == area->area_id[row] ||
+                link->area_2_id[link_row] == area->area_id[row]);
             TEST_CHECK(index == 0 || link_row_array[index - 1] < link_row);
         }
     }
@@ -497,8 +552,14 @@ static void
 test_world_generated_cells(const World *world)
 {
     const CellTable *cell = &world->cell;
-    const u64 block_hash = test_hash_bytes(test_hash_begin(), cell->block_type, (size_t)WORLD_VOLUME_IN_CELLS * sizeof(BlockType));
-    const u64 mask_hash = test_hash_bytes(test_hash_begin(), cell->direction_mask, (size_t)WORLD_VOLUME_IN_CELLS * sizeof(u8));
+    const u64 block_hash = test_hash_bytes(
+        test_hash_begin(),
+        cell->block_type,
+        (size_t)WORLD_VOLUME_IN_CELLS * sizeof(BlockType));
+    const u64 mask_hash = test_hash_bytes(
+        test_hash_begin(),
+        cell->direction_mask,
+        (size_t)WORLD_VOLUME_IN_CELLS * sizeof(u8));
     const s32 elevator_min = WORLD_CENTER_S32 - ELEVATOR_SIZE / 2;
     s32 mismatch_count = 0;
     s32 door_mismatch_count = 0;
@@ -543,8 +604,16 @@ test_world_generated_cells(const World *world)
 
             for (s32 k = elevator_min; k <= elevator_max; ++k)
             {
-                open_band_cells += !world_is_solid(world, k, elevator_min, z) + !world_is_solid(world, k, elevator_max, z);
-                open_band_cells += !world_is_solid(world, elevator_min, k, z) + !world_is_solid(world, elevator_max, k, z);
+                open_band_cells += !world_is_solid(world, k, elevator_min, z) + !world_is_solid(
+                    world,
+                    k,
+                    elevator_max,
+                    z);
+                open_band_cells += !world_is_solid(world, elevator_min, k, z) + !world_is_solid(
+                    world,
+                    elevator_max,
+                    k,
+                    z);
             }
         }
         TEST_TALLY_END();
@@ -592,7 +661,9 @@ test_world_generated_cells(const World *world)
         }
 
         TEST_CHECK_S32(compass_count, 4 * COMPASS_SIZE * COMPASS_SIZE);
-        TEST_CHECK_S32(world_find_area(world, middle, middle, ROOF_FLOOR_NUMBER + 1), TABLE_ROW_NONE);
+        TEST_CHECK_S32(
+            world_find_area(world, middle, middle, ROOF_FLOOR_NUMBER + 1),
+            TABLE_ROW_NONE);
 
         // Closed: air flooding in from all around the cap never reaches its hollow.
         {
@@ -615,9 +686,21 @@ test_world_generated_cells(const World *world)
                 {
                     for (s32 x = 0; x < SPAN; ++x)
                     {
-                        const int is_border = x == 0 || y == 0 || x == SPAN - 1 || y == SPAN - 1 || layer == LAYERS - 1;
+                        const int is_border = (
+                            x == 0 ||
+                            y == 0 ||
+                            x == SPAN - 1 ||
+                            y == SPAN - 1 ||
+                            layer == LAYERS - 1
+                        );
 
-                        if (is_border && !world_is_solid(world, elevator_min - 1 + x, elevator_min - 1 + y, base_z + layer))
+                        if (
+                            is_border &&
+                            !world_is_solid(
+                                world,
+                                elevator_min - 1 + x,
+                                elevator_min - 1 + y,
+                                base_z + layer))
                         {
                             reached[layer][y][x] = 1;
                             queue[tail][0] = x;
@@ -631,7 +714,14 @@ test_world_generated_cells(const World *world)
 
             while (head < tail)
             {
-                static const s32 step[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
+                static const s32 step[6][3] = {
+                    { 1, 0, 0 },
+                    { -1, 0, 0 },
+                    { 0, 1, 0 },
+                    { 0, -1, 0 },
+                    { 0, 0, 1 },
+                    { 0, 0, -1 }
+                };
                 const s32 *at = queue[head++];
 
                 for (s32 k = 0; k < 6; ++k)
@@ -640,8 +730,19 @@ test_world_generated_cells(const World *world)
                     const s32 y = at[1] + step[k][1];
                     const s32 layer = at[2] + step[k][2];
 
-                    if (x < 0 || y < 0 || layer < 0 || x >= SPAN || y >= SPAN || layer >= LAYERS || reached[layer][y][x] ||
-                        world_is_solid(world, elevator_min - 1 + x, elevator_min - 1 + y, base_z + layer))
+                    if (
+                        x < 0 ||
+                        y < 0 ||
+                        layer < 0 ||
+                        x >= SPAN ||
+                        y >= SPAN ||
+                        layer >= LAYERS ||
+                        reached[layer][y][x] ||
+                        world_is_solid(
+                            world,
+                            elevator_min - 1 + x,
+                            elevator_min - 1 + y,
+                            base_z + layer))
                     {
                         continue;
                     }
@@ -673,32 +774,59 @@ test_world_generated_cells(const World *world)
             const IVec3 base = nation_get_totem_cell(territory->nation_type, totem);
             const IVec3 other = nation_get_totem_cell(territory->nation_type, 1 - totem);
             const s32 *normal = DIRECTION_NORMAL[NATION_DIRECTION[territory->nation_type]];
-            const s32 depth = (base.x - WORLD_CENTER_S32) * normal[AXIS_X] + (base.y - WORLD_CENTER_S32) * normal[AXIS_Y];
+            const s32 depth = (
+                (base.x - WORLD_CENTER_S32) * normal[AXIS_X] +
+                (base.y - WORLD_CENTER_S32) * normal[AXIS_Y]
+            );
             const s32 temple_depth = TOWER_SIZE / 2 - TEMPLE_BORDER_OFFSET - TEMPLE_SIZE_Y;
 
             TEST_CHECK(depth < temple_depth && depth >= temple_depth - 4);
-            TEST_CHECK(base.x < temple.min.x || base.x >= temple.max.x || base.y < temple.min.y || base.y >= temple.max.y);
+            TEST_CHECK(
+                base.x < temple.min.x ||
+                base.x >= temple.max.x ||
+                base.y < temple.min.y ||
+                base.y >= temple.max.y);
             TEST_CHECK(base.x != other.x || base.y != other.y);
             TEST_CHECK_S32(base.z, ROOF_Z + 1);
             TEST_CHECK(world_get_block_type(world, base.x, base.y, ROOF_Z) != BLOCK_TYPE_NONE);
 
             for (s32 level = 0; level < TOTEM_HEIGHT - 1; ++level)
             {
-                TEST_CHECK_S32(world_get_block_type(world, base.x, base.y, base.z + level), territory->stone_block_type);
+                TEST_CHECK_S32(
+                    world_get_block_type(world, base.x, base.y, base.z + level),
+                    territory->stone_block_type);
             }
 
-            TEST_CHECK_S32(world_get_block_type(world, base.x, base.y, base.z + TOTEM_HEIGHT - 1), territory->insignia_block_type);
-            TEST_CHECK_S32(world_get_block_type(world, base.x, base.y, base.z + TOTEM_HEIGHT), BLOCK_TYPE_NONE);
+            TEST_CHECK_S32(
+                world_get_block_type(world, base.x, base.y, base.z + TOTEM_HEIGHT - 1),
+                territory->insignia_block_type);
+            TEST_CHECK_S32(
+                world_get_block_type(world, base.x, base.y, base.z + TOTEM_HEIGHT),
+                BLOCK_TYPE_NONE);
         }
 
         // Temple floor rim, inlay and a pillar that pierces the ceiling.
-        TEST_CHECK_S32(world_get_block_type(world, temple.min.x, temple.min.y, ROOF_Z), territory->stone_block_type);
-        TEST_CHECK_S32(world_get_block_type(world, temple.min.x + 1, temple.min.y + 1, ROOF_Z), BLOCK_TYPE_SMOOTH4);
-        TEST_CHECK_S32(world_get_block_type(world, temple.min.x + 2, temple.min.y + 2, ROOF_Z + 1), territory->symbol_block_type);
-        TEST_CHECK_S32(world_get_block_type(world, temple.min.x + 2, temple.min.y + 2, ROOF_Z + FLOOR_SIZE_Z - 1), territory->symbol_block_type);
+        TEST_CHECK_S32(
+            world_get_block_type(world, temple.min.x, temple.min.y, ROOF_Z),
+            territory->stone_block_type);
+        TEST_CHECK_S32(
+            world_get_block_type(world, temple.min.x + 1, temple.min.y + 1, ROOF_Z),
+            BLOCK_TYPE_SMOOTH4);
+        TEST_CHECK_S32(
+            world_get_block_type(world, temple.min.x + 2, temple.min.y + 2, ROOF_Z + 1),
+            territory->symbol_block_type);
+        TEST_CHECK_S32(
+            world_get_block_type(
+                world,
+                temple.min.x + 2,
+                temple.min.y + 2,
+                ROOF_Z + FLOOR_SIZE_Z - 1),
+            territory->symbol_block_type);
 
         // Every platform has a floor slab.
-        TEST_CHECK_S32(world_get_block_type(world, platform.min.x + 1, platform.min.y + 1, ROOF_Z), BLOCK_TYPE_SMOOTH2);
+        TEST_CHECK_S32(
+            world_get_block_type(world, platform.min.x + 1, platform.min.y + 1, ROOF_Z),
+            BLOCK_TYPE_SMOOTH2);
     }
     TEST_TALLY_END();
 
@@ -720,9 +848,15 @@ test_world_generated_cells(const World *world)
                     const BlockType block = world_get_block_type(world, x, y, ROOF_Z + layer);
                     const s32 last = WORLD_SIZE_IN_CELLS - 1;
 
-                    platform_mismatch_count += world_get_block_type(world, last - y, x, ROOF_Z + layer) != block;
-                    platform_mismatch_count += world_get_block_type(world, last - x, last - y, ROOF_Z + layer) != block;
-                    platform_mismatch_count += world_get_block_type(world, y, last - x, ROOF_Z + layer) != block;
+                    platform_mismatch_count += (
+                        world_get_block_type(world, last - y, x, ROOF_Z + layer) != block
+                    );
+                    platform_mismatch_count += (
+                        world_get_block_type(world, last - x, last - y, ROOF_Z + layer) != block
+                    );
+                    platform_mismatch_count += (
+                        world_get_block_type(world, y, last - x, ROOF_Z + layer) != block
+                    );
                 }
             }
         }
@@ -735,13 +869,21 @@ test_world_generated_cells(const World *world)
     TEST_CHECK_S32(world_get_block_type(world, elevator_min, elevator_min, 5), BLOCK_TYPE_METAL2);
     TEST_CHECK_S32(world_get_block_type(world, elevator_min + 5, elevator_min, 2), BLOCK_TYPE_NONE);
     TEST_CHECK_S32(world_get_block_type(world, elevator_min, elevator_min + 5, 2), BLOCK_TYPE_NONE);
-    TEST_CHECK_S32(world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, FLOOR_SIZE_Z - 1), BLOCK_TYPE_NONE);
-    TEST_CHECK_S32(world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, 3 * FLOOR_SIZE_Z), BLOCK_TYPE_NONE);
-    TEST_CHECK_S32(world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, 0), BLOCK_TYPE_METAL2);
+    TEST_CHECK_S32(
+        world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, FLOOR_SIZE_Z - 1),
+        BLOCK_TYPE_NONE);
+    TEST_CHECK_S32(
+        world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, 3 * FLOOR_SIZE_Z),
+        BLOCK_TYPE_NONE);
+    TEST_CHECK_S32(
+        world_get_block_type(world, WORLD_CENTER_S32, WORLD_CENTER_S32, 0),
+        BLOCK_TYPE_METAL2);
 
     // Nothing is built outside the tower below the roof.
     TEST_CHECK_S32(world_get_block_type(world, 0, 0, 0), BLOCK_TYPE_NONE);
-    TEST_CHECK_S32(world_get_block_type(world, TOWER_BORDER - 1, WORLD_CENTER_S32, ROOF_Z - 1), BLOCK_TYPE_NONE);
+    TEST_CHECK_S32(
+        world_get_block_type(world, TOWER_BORDER - 1, WORLD_CENTER_S32, ROOF_Z - 1),
+        BLOCK_TYPE_NONE);
     TEST_CHECK_S32(world_get_block_type(world, TOWER_BORDER, TOWER_BORDER, 0), BLOCK_TYPE_CAUTION1);
 
     // Every link that touches a room has an open doorway.
@@ -753,21 +895,31 @@ test_world_generated_cells(const World *world)
         const s32 door_x = world->link.position[AXIS_X][row];
         const s32 door_y = world->link.position[AXIS_Y][row];
 
-        if (world->area.area_type[area_1_row] != AREA_TYPE_ROOM && world->area.area_type[area_2_row] != AREA_TYPE_ROOM)
+        if (
+            world->area.area_type[area_1_row] != AREA_TYPE_ROOM &&
+            world->area.area_type[area_2_row] != AREA_TYPE_ROOM)
         {
             continue;
         }
 
-        door_mismatch_count += world_get_block_type(world, door_x, door_y, door_z) != BLOCK_TYPE_NONE;
-        door_mismatch_count += world_get_block_type(world, door_x, door_y, door_z + 1) != BLOCK_TYPE_NONE;
+        door_mismatch_count += (
+            world_get_block_type(world, door_x, door_y, door_z) != BLOCK_TYPE_NONE
+        );
+        door_mismatch_count += (
+            world_get_block_type(world, door_x, door_y, door_z + 1) != BLOCK_TYPE_NONE
+        );
 
         if (world->link.axis[row] == AXIS_X)
         {
-            door_mismatch_count += world_get_block_type(world, door_x, door_y + 1, door_z) != BLOCK_TYPE_NONE;
+            door_mismatch_count += (
+                world_get_block_type(world, door_x, door_y + 1, door_z) != BLOCK_TYPE_NONE
+            );
         }
         else
         {
-            door_mismatch_count += world_get_block_type(world, door_x + 1, door_y, door_z) != BLOCK_TYPE_NONE;
+            door_mismatch_count += (
+                world_get_block_type(world, door_x + 1, door_y, door_z) != BLOCK_TYPE_NONE
+            );
         }
     }
 
@@ -784,7 +936,11 @@ test_world_generated_cells(const World *world)
         {
             const s32 *normal = DIRECTION_NORMAL[direction];
 
-            if (!world_is_solid(world, coordinate.x + normal[AXIS_X], coordinate.y + normal[AXIS_Y], coordinate.z + normal[AXIS_Z]))
+            if (!world_is_solid(
+                world,
+                coordinate.x + normal[AXIS_X],
+                coordinate.y + normal[AXIS_Y],
+                coordinate.z + normal[AXIS_Z]))
             {
                 expected |= (u8)(1u << direction);
             }
@@ -869,11 +1025,18 @@ test_world_areas_are_linked(const World *world,
                             const s32 other_area)
 {
     s32 link_count;
-    const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, &world->area, &world->link, area_row, &link_count);
+    const s32 *link_rows = area_link_index_get_rows(
+        &world->area_link_index,
+        &world->area,
+        &world->link,
+        area_row,
+        &link_count);
 
     for (s32 index = 0; index < link_count; ++index)
     {
-        if (world->link.area_1_id[link_rows[index]] == other_area || world->link.area_2_id[link_rows[index]] == other_area)
+        if (
+            world->link.area_1_id[link_rows[index]] == other_area ||
+            world->link.area_2_id[link_rows[index]] == other_area)
         {
             return true;
         }
@@ -924,8 +1087,16 @@ test_world_walkability(const World *world)
     TEST_CHECK(!world_is_on_tower(TOWER_BORDER - 1, WORLD_CENTER_S32, ROOF_FLOOR_NUMBER + 1));
     s32 x;
     s32 y;
-    TEST_CHECK(world_is_on_tower(nation_get_platform_bounds(NATION_TYPE_EAGLE).min.x, nation_get_platform_bounds(NATION_TYPE_EAGLE).min.y, ROOF_FLOOR_NUMBER));
-    TEST_CHECK(!world_is_on_tower(nation_get_platform_bounds(NATION_TYPE_EAGLE).min.x, nation_get_platform_bounds(NATION_TYPE_EAGLE).min.y, ROOF_FLOOR_NUMBER - 1));
+    TEST_CHECK(
+        world_is_on_tower(
+            nation_get_platform_bounds(NATION_TYPE_EAGLE).min.x,
+            nation_get_platform_bounds(NATION_TYPE_EAGLE).min.y,
+            ROOF_FLOOR_NUMBER));
+    TEST_CHECK(
+        !world_is_on_tower(
+            nation_get_platform_bounds(NATION_TYPE_EAGLE).min.x,
+            nation_get_platform_bounds(NATION_TYPE_EAGLE).min.y,
+            ROOF_FLOOR_NUMBER - 1));
     TEST_CHECK(!world_is_on_tower(TOWER_BORDER, WORLD_CENTER_S32, 3));
     TEST_CHECK(!world_is_on_tower(tower_max - 1, WORLD_CENTER_S32, 3));
 
@@ -933,7 +1104,11 @@ test_world_walkability(const World *world)
     for (s32 floor_number = 0; floor_number <= ROOF_FLOOR_NUMBER; ++floor_number)
     {
         s32 area_count;
-        const s32 *area_rows = area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &area_count);
+        const s32 *area_rows = area_floor_index_get_rows(
+            &world->area_floor_index,
+            &world->area,
+            floor_number,
+            &area_count);
         s32 standable_count = 0;
         s32 reached_count = 0;
         s32 off_tower_count = 0;
@@ -998,7 +1173,10 @@ test_world_walkability(const World *world)
                 s32 next = next_x + next_y * WORLD_SIZE_IN_CELLS;
 
                 if (area_of_cell[cell] != area_of_cell[next] &&
-                    !test_world_areas_are_linked(world, area_of_cell[cell], world->area.area_id[area_of_cell[next]]))
+                    !test_world_areas_are_linked(
+                        world,
+                        area_of_cell[cell],
+                        world->area.area_id[area_of_cell[next]]))
                 {
                     unlinked_step_count++;
                 }
@@ -1108,7 +1286,10 @@ test_world_content(void)
                     z >= 1 && z <= ROOM_CONTENT_HEIGHT_MAX;
 
                 // Floor 0 has content level 3: server3 to server7.
-                int is_level_block = block_type >= BLOCK_TYPE_SERVER3 && block_type <= BLOCK_TYPE_SERVER7;
+                int is_level_block = (
+                    block_type >= BLOCK_TYPE_SERVER3 &&
+                    block_type <= BLOCK_TYPE_SERVER7
+                );
 
                 content_count++;
                 stray_count += !(is_inside && is_level_block);
@@ -1122,7 +1303,11 @@ test_world_content(void)
     // The roof has no content level, so the pass leaves it untouched.
     world_place_content(&world, ROOF_FLOOR_NUMBER);
 
-    TEST_CHECK_S32(test_world_count_blocks(&world, ivec3_make(0, 0, ROOF_Z), ivec3_make(WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, FLOOR_SIZE_Z), BLOCK_TYPE_NONE),
+    TEST_CHECK_S32(test_world_count_blocks(
+        &world,
+        ivec3_make(0, 0, ROOF_Z),
+        ivec3_make(WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, FLOOR_SIZE_Z),
+        BLOCK_TYPE_NONE),
         WORLD_AREA_IN_CELLS * FLOOR_SIZE_Z);
 
     world_quit(&world);
@@ -1154,7 +1339,9 @@ test_world_crossings(const World *world)
             continue;
         }
 
-        const s32 floor_number = world->area.floor_number[area_table_find_row(&world->area, link->area_1_id[row])];
+        const s32 floor_number = world->area.floor_number[
+            area_table_find_row(&world->area, link->area_1_id[row])
+        ];
         const s32 along = link->axis[row];
         const s32 across = along == AXIS_X ? AXIS_Y : AXIS_X;
 

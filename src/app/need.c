@@ -116,8 +116,16 @@ need_update(Population *population)
         const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
         f32 energy_change = ACTIVITY_TABLE[actor->activity[actor_row]].energy_per_step;
 
-        need->food[row] = f32_clamp(need->food[row] - 1.0f / (f32)NEED_FOOD_EMPTY_STEPS, 0.0f, 1.0f);
-        need->water[row] = f32_clamp(need->water[row] - 1.0f / (f32)NEED_WATER_EMPTY_STEPS, 0.0f, 1.0f);
+        need->food[row] = f32_clamp(
+            need->food[row] - 1.0f / (f32)NEED_FOOD_EMPTY_STEPS,
+            0.0f,
+            1.0f
+        );
+        need->water[row] = f32_clamp(
+            need->water[row] - 1.0f / (f32)NEED_WATER_EMPTY_STEPS,
+            0.0f,
+            1.0f
+        );
 
         if (energy_change > 0.0f)
         {
@@ -186,8 +194,24 @@ need_append_consume_tasks(const World *world,
         return false;
     }
 
-    task_table_append(&population->tasks, row, TASK_TYPE_WALK, beside_x, beside_y, ROOF_FLOOR_NUMBER, 0);
-    task_table_append(&population->tasks, row, TASK_TYPE_CONSUME, storage.x, storage.y, ROOF_FLOOR_NUMBER, NEED_CONSUME_STEPS);
+    task_table_append(
+        &population->tasks,
+        row,
+        TASK_TYPE_WALK,
+        beside_x,
+        beside_y,
+        ROOF_FLOOR_NUMBER,
+        0
+    );
+    task_table_append(
+        &population->tasks,
+        row,
+        TASK_TYPE_CONSUME,
+        storage.x,
+        storage.y,
+        ROOF_FLOOR_NUMBER,
+        NEED_CONSUME_STEPS
+    );
 
     return true;
 }

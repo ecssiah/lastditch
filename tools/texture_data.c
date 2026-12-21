@@ -89,10 +89,38 @@ const RecolorRecord RECOLOR_TABLE[] =
 {
     // The raiders' look, for each body: the wolf's actor texture, its colors turned to
     // the drab, rusted grey of the unaffiliated, with the eyes left as they are.
-    { "raider_male", "textures/actor/agent_wolf_male.png", "textures/actor/raider_male.png", { 118, 104, 88 }, 12, 1.15 },
-    { "raider_female", "textures/actor/agent_wolf_female.png", "textures/actor/raider_female.png", { 118, 104, 88 }, 12, 1.15 },
-    { "raider_boy", "textures/actor/agent_wolf_boy.png", "textures/actor/raider_boy.png", { 118, 104, 88 }, 12, 1.15 },
-    { "raider_girl", "textures/actor/agent_wolf_girl.png", "textures/actor/raider_girl.png", { 118, 104, 88 }, 12, 1.15 },
+    {
+        "raider_male",
+        "textures/actor/agent_wolf_male.png",
+        "textures/actor/raider_male.png",
+        { 118, 104, 88 },
+        12,
+        1.15
+    },
+    {
+        "raider_female",
+        "textures/actor/agent_wolf_female.png",
+        "textures/actor/raider_female.png",
+        { 118, 104, 88 },
+        12,
+        1.15
+    },
+    {
+        "raider_boy",
+        "textures/actor/agent_wolf_boy.png",
+        "textures/actor/raider_boy.png",
+        { 118, 104, 88 },
+        12,
+        1.15
+    },
+    {
+        "raider_girl",
+        "textures/actor/agent_wolf_girl.png",
+        "textures/actor/raider_girl.png",
+        { 118, 104, 88 },
+        12,
+        1.15
+    },
 };
 
 // Documented in tools/asset_data.h.
