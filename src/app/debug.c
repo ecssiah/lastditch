@@ -157,13 +157,24 @@ debug_init(Debug *debug,
     for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
     {
         s32 area_count;
-        const s32 *area_row_array = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &area_count);
+        const s32 *area_row_array = area_floor_index_get_rows(
+            &world->area_floor_index,
+            area,
+            floor_number,
+            &area_count
+        );
 
         for (s32 area_index = 0; area_index < area_count; ++area_index)
         {
             s32 link_count;
 
-            area_link_index_get_rows(&world->area_link_index, area, link, area_row_array[area_index], &link_count);
+            area_link_index_get_rows(
+                &world->area_link_index,
+                area,
+                link,
+                area_row_array[area_index],
+                &link_count
+            );
 
             box_count += 1 + link_count;
         }
@@ -171,7 +182,11 @@ debug_init(Debug *debug,
 
     debug->line.row_count = 0;
     debug->line.row_capacity = box_count * DEBUG_BOX_VERTEX_COUNT + DEBUG_ROUTE_VERTEX_CAPACITY;
-    debug->line.vertex = (DebugVertex *)column_reserve(arena, sizeof(DebugVertex), debug->line.row_capacity);
+    debug->line.vertex = (DebugVertex *)column_reserve(
+        arena,
+        sizeof(DebugVertex),
+        debug->line.row_capacity
+    );
 
     debug->is_visible = DEBUG_TOOLS_ENABLED && DEBUG_VISIBLE_AT_START;
     debug->is_typing = false;
@@ -198,7 +213,13 @@ debug_init(Debug *debug,
             const f32 floor_z = (f32)world_get_height(area->floor_number[area_row]);
             s32 link_count;
             const s32 *link_row_array =
-                area_link_index_get_rows(&world->area_link_index, area, link, area_row, &link_count);
+                area_link_index_get_rows(
+                    &world->area_link_index,
+                    area,
+                    link,
+                    area_row,
+                    &link_count
+                );
 
             debug_add_box(
                 debug,
@@ -294,12 +315,25 @@ debug_add_route(Debug *debug,
         actor->position[AXIS_Z][actor_row]
     );
 
-    for (s32 index = path->waypoint_index[path_row]; index < path->waypoint_count[path_row]; ++index)
+    for (
+        s32 index = path->waypoint_index[path_row];
+        index < path->waypoint_count[path_row];
+        ++index
+    )
     {
         const s32 offset = path_row * PATH_WAYPOINT_CAPACITY + index;
-        const Vec3 next = vec3_make(path->waypoint[0][offset], path->waypoint[1][offset], debug_route_height(path->waypoint_floor[offset]));
+        const Vec3 next = vec3_make(
+            path->waypoint[0][offset],
+            path->waypoint[1][offset],
+            debug_route_height(path->waypoint_floor[offset])
+        );
 
-        debug_add_line(debug, point, next, path->waypoint_kind[offset] == WAYPOINT_KIND_CLIMB ? COLOR_GREEN : COLOR_YELLOW);
+        debug_add_line(
+            debug,
+            point,
+            next,
+            path->waypoint_kind[offset] == WAYPOINT_KIND_CLIMB ? COLOR_GREEN : COLOR_YELLOW
+        );
 
         point = next;
     }
@@ -429,7 +463,13 @@ debug_parse_spawn(Debug *debug,
 
         if (request.kind == DEBUG_SPAWN_KIND_NONE)
         {
-            SDL_strlcpy(debug->reply, is_station ? "Usage: spawn station storage|plating" : "Usage: spawn block <name>, as spawn block server3", sizeof(debug->reply));
+            SDL_strlcpy(
+                debug->reply,
+                is_station
+                ? "Usage: spawn station storage|plating"
+                : "Usage: spawn block <name>, as spawn block server3",
+                sizeof(debug->reply)
+            );
 
             return;
         }
@@ -447,7 +487,11 @@ debug_parse_spawn(Debug *debug,
         {
             for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
             {
-                request.nation = SDL_strcasecmp(word[2], NATION_TYPE_NAME[row]) == 0 ? (NationType)row : request.nation;
+                request.nation = (
+                    SDL_strcasecmp(word[2], NATION_TYPE_NAME[row]) == 0
+                    ? (NationType)row
+                    : request.nation
+                );
             }
 
             is_valid = request.nation != NATION_TYPE_NONE;
@@ -476,7 +520,14 @@ debug_parse_spawn(Debug *debug,
                 }
             }
 
-            if (!is_agent && !is_known && end != word[index] && *end == '\0' && level >= 1 && level <= 99)
+            if (
+                !is_agent &&
+                !is_known &&
+                end != word[index] &&
+                *end == '\0' &&
+                level >= 1 &&
+                level <= 99
+            )
             {
                 request.level = (s32)level;
                 is_known = true;
@@ -489,7 +540,9 @@ debug_parse_spawn(Debug *debug,
         {
             SDL_strlcpy(
                 debug->reply,
-                is_agent ? "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]" : "Usage: spawn raider [level] [free]",
+                is_agent
+                ? "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]"
+                : "Usage: spawn raider [level] [free]",
                 sizeof(debug->reply)
             );
 
@@ -502,7 +555,11 @@ debug_parse_spawn(Debug *debug,
     }
     else
     {
-        SDL_strlcpy(debug->reply, "Usage: spawn block|station|agent|raider|hoverbike ...", sizeof(debug->reply));
+        SDL_strlcpy(
+            debug->reply,
+            "Usage: spawn block|station|agent|raider|hoverbike ...",
+            sizeof(debug->reply)
+        );
 
         return;
     }
@@ -532,7 +589,12 @@ debug_apply_spawn(Debug *debug,
 
     if (distance >= DEBUG_SPAWN_RANGE)
     {
-        SDL_snprintf(debug->reply, sizeof(debug->reply), "Look at a block within %d cells", (int)DEBUG_SPAWN_RANGE);
+        SDL_snprintf(
+            debug->reply,
+            sizeof(debug->reply),
+            "Look at a block within %d cells",
+            (int)DEBUG_SPAWN_RANGE
+        );
 
         return;
     }
@@ -541,7 +603,10 @@ debug_apply_spawn(Debug *debug,
     const Vec3 point = vec3_add(eye, vec3_scale(f32_max(0.0f, distance - 0.05f), forward));
     const IVec3 cell = world_position_to_cell_coordinate(point.x, point.y, point.z);
 
-    if (!world_cell_coordinate_is_valid(cell.x, cell.y, cell.z) || world_is_solid(world, cell.x, cell.y, cell.z))
+    if (
+        !world_cell_coordinate_is_valid(cell.x, cell.y, cell.z) ||
+        world_is_solid(world, cell.x, cell.y, cell.z)
+    )
     {
         SDL_strlcpy(debug->reply, "No room there", sizeof(debug->reply));
 
@@ -550,7 +615,15 @@ debug_apply_spawn(Debug *debug,
 
     if (request.kind == DEBUG_SPAWN_KIND_BLOCK || request.kind == DEBUG_SPAWN_KIND_STATION)
     {
-        if (held_block_cell_is_occupied(&population->actor, &population->actor_grid, cell.x, cell.y, cell.z))
+        if (
+            held_block_cell_is_occupied(
+                &population->actor,
+                &population->actor_grid,
+                cell.x,
+                cell.y,
+                cell.z
+            )
+        )
         {
             SDL_strlcpy(debug->reply, "Someone stands there", sizeof(debug->reply));
 
@@ -559,7 +632,15 @@ debug_apply_spawn(Debug *debug,
 
         world_edit_block(world, cell.x, cell.y, cell.z, request.block_type);
 
-        SDL_snprintf(debug->reply, sizeof(debug->reply), "Spawned %s at %d %d %d", BLOCK_TYPE_NAME[request.block_type], (int)cell.x, (int)cell.y, (int)cell.z);
+        SDL_snprintf(
+            debug->reply,
+            sizeof(debug->reply),
+            "Spawned %s at %d %d %d",
+            BLOCK_TYPE_NAME[request.block_type],
+            (int)cell.x,
+            (int)cell.y,
+            (int)cell.z
+        );
 
         return;
     }
@@ -570,11 +651,17 @@ debug_apply_spawn(Debug *debug,
     {
         // The breach of the floor looked at nearest the cell; below the tower's top
         // floor only, as there are none higher.
-        const s32 floor_used = floor_number < TOWER_FLOOR_COUNT ? floor_number : TOWER_FLOOR_COUNT - 1;
+        const s32 floor_used = (
+            floor_number < TOWER_FLOOR_COUNT ? floor_number : TOWER_FLOOR_COUNT - 1
+        );
         s32 nearest = floor_used * BREACHES_PER_FLOOR;
         s32 nearest_distance = 0x7FFFFFFF;
 
-        for (s32 row = floor_used * BREACHES_PER_FLOOR; row < (floor_used + 1) * BREACHES_PER_FLOOR; ++row)
+        for (
+            s32 row = floor_used * BREACHES_PER_FLOOR;
+            row < (floor_used + 1) * BREACHES_PER_FLOOR;
+            ++row
+        )
         {
             const s32 dx = world->breach.x[row] - cell.x;
             const s32 dy = world->breach.y[row] - cell.y;
@@ -588,14 +675,22 @@ debug_apply_spawn(Debug *debug,
 
         if (!raider_send_hoverbike(world, population, nearest))
         {
-            SDL_strlcpy(debug->reply, "No hoverbike to send: every one is out, or no room for another actor", sizeof(debug->reply));
+            SDL_strlcpy(
+                debug->reply,
+                "No hoverbike to send: every one is out, or no room for another actor",
+                sizeof(debug->reply)
+            );
 
             return;
         }
 
         SDL_snprintf(
-            debug->reply, sizeof(debug->reply), "Hoverbike on its way to the breach at %d %d on floor %d",
-            (int)world->breach.x[nearest], (int)world->breach.y[nearest], (int)floor_used
+            debug->reply,
+            sizeof(debug->reply),
+            "Hoverbike on its way to the breach at %d %d on floor %d",
+            (int)world->breach.x[nearest],
+            (int)world->breach.y[nearest],
+            (int)floor_used
         );
 
         return;
@@ -603,7 +698,12 @@ debug_apply_spawn(Debug *debug,
 
     if (!population_has_room_for_actor(population))
     {
-        SDL_snprintf(debug->reply, sizeof(debug->reply), "No room for another actor: %d is the most", (int)ACTOR_CAPACITY);
+        SDL_snprintf(
+            debug->reply,
+            sizeof(debug->reply),
+            "No room for another actor: %d is the most",
+            (int)ACTOR_CAPACITY
+        );
 
         return;
     }
@@ -624,18 +724,34 @@ debug_apply_spawn(Debug *debug,
 
     if (request.kind == DEBUG_SPAWN_KIND_AGENT)
     {
-        const Vec3 position = vec3_make((f32)cell.x + 0.5f, (f32)cell.y + 0.5f, (f32)(world_get_height(floor_number) + 1) + 0.90f);
+        const Vec3 position = vec3_make(
+            (f32)cell.x + 0.5f,
+            (f32)cell.y + 0.5f,
+            (f32)(world_get_height(floor_number) + 1) + 0.90f
+        );
 
         row = population_spawn_agent(population, request.nation, position, yaw);
 
         if (request.specialization < SPECIALIZATION_COUNT)
         {
-            population_set_specialization(population, row, (SpecializationType)request.specialization);
+            population_set_specialization(
+                population,
+                row,
+                (SpecializationType)request.specialization
+            );
         }
     }
     else
     {
-        const s32 level = request.level > 0 ? request.level : floor_number < ROOF_FLOOR_NUMBER ? raider_get_floor_level(floor_number) : RAIDER_LEVEL_BASE;
+        const s32 level = (
+            request.level > 0
+            ? request.level
+            : (
+                floor_number < ROOF_FLOOR_NUMBER
+                ? raider_get_floor_level(floor_number)
+                : RAIDER_LEVEL_BASE
+            )
+        );
 
         row = raider_spawn_at_level(population, floor_number, cell.x, cell.y, yaw, level);
     }
@@ -647,8 +763,15 @@ debug_apply_spawn(Debug *debug,
     if (request.kind == DEBUG_SPAWN_KIND_AGENT)
     {
         SDL_snprintf(
-            what, sizeof(what), "%s %s agent", NATION_TYPE_NAME[request.nation],
-            request.specialization < SPECIALIZATION_COUNT ? SPECIALIZATION_NAME[request.specialization] : "classless"
+            what,
+            sizeof(what),
+            "%s %s agent",
+            NATION_TYPE_NAME[request.nation],
+            (
+                request.specialization < SPECIALIZATION_COUNT
+                ? SPECIALIZATION_NAME[request.specialization]
+                : "classless"
+            )
         );
     }
     else
@@ -699,14 +822,25 @@ debug_run_command(Debug *debug,
 
         if (SDL_strcmp(word[2], "0") != 0 && SDL_strcmp(word[2], "1") != 0)
         {
-            SDL_snprintf(debug->reply, sizeof(debug->reply), "Use 0 or 1: set %s 1", DEBUG_OPTION_TABLE[option].name);
+            SDL_snprintf(
+                debug->reply,
+                sizeof(debug->reply),
+                "Use 0 or 1: set %s 1",
+                DEBUG_OPTION_TABLE[option].name
+            );
 
             return;
         }
 
         debug->option[option] = word[2][0] == '1';
 
-        SDL_snprintf(debug->reply, sizeof(debug->reply), "%s %d", DEBUG_OPTION_TABLE[option].name, (int)debug->option[option]);
+        SDL_snprintf(
+            debug->reply,
+            sizeof(debug->reply),
+            "%s %d",
+            DEBUG_OPTION_TABLE[option].name,
+            (int)debug->option[option]
+        );
 
         return;
     }
@@ -719,7 +853,14 @@ debug_run_command(Debug *debug,
         {
             char entry[DEBUG_REPLY_CAPACITY];
 
-            SDL_snprintf(entry, sizeof(entry), "%s%s %d", option > 0 ? "  " : "", DEBUG_OPTION_TABLE[option].name, (int)debug->option[option]);
+            SDL_snprintf(
+                entry,
+                sizeof(entry),
+                "%s%s %d",
+                option > 0 ? "  " : "",
+                DEBUG_OPTION_TABLE[option].name,
+                (int)debug->option[option]
+            );
             SDL_strlcat(debug->reply, entry, sizeof(debug->reply));
         }
 
@@ -733,7 +874,11 @@ debug_run_command(Debug *debug,
 
         if (word_count != 2 || end == word[1] || *end != '\0' || share < 0.0 || share >= 1.0)
         {
-            SDL_strlcpy(debug->reply, "Usage: time <share of the day, 0 midnight up to 1>", sizeof(debug->reply));
+            SDL_strlcpy(
+                debug->reply,
+                "Usage: time <share of the day, 0 midnight up to 1>",
+                sizeof(debug->reply)
+            );
 
             return;
         }
@@ -754,7 +899,11 @@ debug_run_command(Debug *debug,
 
     if (SDL_strcasecmp(word[0], "help") == 0 && word_count == 1)
     {
-        SDL_strlcpy(debug->reply, "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help", sizeof(debug->reply));
+        SDL_strlcpy(
+            debug->reply,
+            "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help",
+            sizeof(debug->reply)
+        );
 
         return;
     }
@@ -785,7 +934,11 @@ debug_type(Debug *debug,
         --length;
     }
 
-    for (const char *cursor = platform->text; *cursor != '\0' && length + 1 < DEBUG_COMMAND_CAPACITY; ++cursor)
+    for (
+        const char *cursor = platform->text;
+        *cursor != '\0' && length + 1 < DEBUG_COMMAND_CAPACITY;
+        ++cursor
+    )
     {
         if (*cursor != '~' && *cursor != '`')
         {
@@ -898,7 +1051,11 @@ debug_add_breaches(Debug *debug,
         debug_add_box(
             debug,
             vec3_make(wall_x, wall_y, floor_z + 1.0f),
-            vec3_make(wall_x + (runs_y ? 1.0f : (f32)BREACH_WIDTH), wall_y + (runs_y ? (f32)BREACH_WIDTH : 1.0f), floor_z + (f32)FLOOR_HEIGHT),
+            vec3_make(
+                wall_x + (runs_y ? 1.0f : (f32)BREACH_WIDTH),
+                wall_y + (runs_y ? (f32)BREACH_WIDTH : 1.0f),
+                floor_z + (f32)FLOOR_HEIGHT
+            ),
             DEBUG_COLOR_BREACH
         );
     }
@@ -911,11 +1068,24 @@ debug_add_breaches(Debug *debug,
         }
 
         const s32 row = hoverbike->breach[slot];
-        const Vec3 at = vec3_make(hoverbike->position[AXIS_X][slot], hoverbike->position[AXIS_Y][slot], hoverbike->position[AXIS_Z][slot]);
-        const Vec3 inside = vec3_make((f32)breach->x[row] + 0.5f, (f32)breach->y[row] + 0.5f, (f32)world_get_height(breach->floor_number[row]) + 1.5f);
+        const Vec3 at = vec3_make(
+            hoverbike->position[AXIS_X][slot],
+            hoverbike->position[AXIS_Y][slot],
+            hoverbike->position[AXIS_Z][slot]
+        );
+        const Vec3 inside = vec3_make(
+            (f32)breach->x[row] + 0.5f,
+            (f32)breach->y[row] + 0.5f,
+            (f32)world_get_height(breach->floor_number[row]) + 1.5f
+        );
 
         // The box holds the whole hoverbike whichever way it is turned.
-        debug_add_box(debug, vec3_make(at.x - 2.5f, at.y - 2.5f, at.z), vec3_make(at.x + 2.5f, at.y + 2.5f, at.z + 4.0f), DEBUG_COLOR_HOVERBIKE);
+        debug_add_box(
+            debug,
+            vec3_make(at.x - 2.5f, at.y - 2.5f, at.z),
+            vec3_make(at.x + 2.5f, at.y + 2.5f, at.z + 4.0f),
+            DEBUG_COLOR_HOVERBIKE
+        );
         debug_add_line(debug, vec3_make(at.x, at.y, at.z + 1.0f), inside, DEBUG_COLOR_HOVERBIKE);
     }
 }

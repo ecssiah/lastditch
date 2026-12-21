@@ -176,7 +176,9 @@ trade_warn_player(Population *population)
             break;
 
         case SHIP_PHASE_UNLOADING:
-            steps_before = ship->steps_left[nation] == SHIP_PHASE_STEPS[SHIP_PHASE_UNLOADING] ? 0 : -1;
+            steps_before = (
+                ship->steps_left[nation] == SHIP_PHASE_STEPS[SHIP_PHASE_UNLOADING] ? 0 : -1
+            );
             break;
 
         default:
@@ -244,8 +246,18 @@ trade_place_ship(Population *population,
     const NationType nation = (NationType)row;
     const ShipPhase phase = (ShipPhase)ship->phase[row];
     const Vec3 dock = trade_get_platform_point(nation, SHIP_DOCK_DEPTH, (f32)ROOF_Z);
-    const IBounds2 post = nation_get_layout_bounds(nation, TOWER_SIZE / 2 + TRADER_STAND_DEPTH, TOWER_SIZE / 2 + TRADER_STAND_DEPTH + 1, 0, 1);
-    const Vec3 stand = vec3_make((f32)post.min.x + 0.5f, (f32)post.min.y + 0.5f, (f32)(ROOF_Z + 1) + TRADER_CENTER_HEIGHT);
+    const IBounds2 post = nation_get_layout_bounds(
+        nation,
+        TOWER_SIZE / 2 + TRADER_STAND_DEPTH,
+        TOWER_SIZE / 2 + TRADER_STAND_DEPTH + 1,
+        0,
+        1
+    );
+    const Vec3 stand = vec3_make(
+        (f32)post.min.x + 0.5f,
+        (f32)post.min.y + 0.5f,
+        (f32)(ROOF_Z + 1) + TRADER_CENTER_HEIGHT
+    );
     const s32 *normal = DIRECTION_NORMAL[NATION_DIRECTION[nation]];
     const f32 along_x = (f32)-normal[AXIS_Y];
     const f32 along_y = (f32)normal[AXIS_X];
@@ -280,7 +292,10 @@ trade_place_ship(Population *population,
 
         case SHIP_PHASE_LOADING:
             turn = f32_min(done / TRADER_TURN_SHARE, 1.0f);
-            out = f32_min(1.0f, 1.0f - (done - TRADER_TURN_SHARE) / (1.0f - TRADER_HOLD_SHARE - TRADER_TURN_SHARE));
+            out = f32_min(
+                1.0f,
+                1.0f - (done - TRADER_TURN_SHARE) / (1.0f - TRADER_HOLD_SHARE - TRADER_TURN_SHARE)
+            );
             break;
 
         case SHIP_PHASE_LEAVING:
@@ -307,8 +322,12 @@ trade_place_ship(Population *population,
         return;
     }
 
-    actor->position[AXIS_X][trader_row] = ship->position[AXIS_X][row] + (stand.x - ship->position[AXIS_X][row]) * out;
-    actor->position[AXIS_Y][trader_row] = ship->position[AXIS_Y][row] + (stand.y - ship->position[AXIS_Y][row]) * out;
+    actor->position[AXIS_X][trader_row] = (
+        ship->position[AXIS_X][row] + (stand.x - ship->position[AXIS_X][row]) * out
+    );
+    actor->position[AXIS_Y][trader_row] = (
+        ship->position[AXIS_Y][row] + (stand.y - ship->position[AXIS_Y][row]) * out
+    );
     actor->position[AXIS_Z][trader_row] = ship->position[AXIS_Z][row] + 1.0f + TRADER_CENTER_HEIGHT;
 
     // Facing the tower is facing away from the way the ship looks; it turns round
@@ -364,7 +383,11 @@ trade_add_trader(Population *population,
 
     const s32 equipment_row = equipment_table_insert(&population->equipment, trader.actor_id);
 
-    equipment_table_wear(&population->equipment, equipment_row, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+    equipment_table_wear(
+        &population->equipment,
+        equipment_row,
+        combat_make_shield(COMBAT_TRIBAL_LEVEL)
+    );
     population_set_specialization(population, row, SPECIALIZATION_ECONOMIC);
 
     LOG_INFO("Generated %s trader, ID: %i", NATION_TYPE_NAME[nation], (int)trader.actor_id);
@@ -383,7 +406,11 @@ trade_init_ships(Population *population)
 
         yaw = yaw < 0.0f ? yaw + 360.0f : yaw;
 
-        const s32 row = ship_table_insert(&population->ship, SHIP_FIRST_ARRIVAL_STEPS + nation * SHIP_ARRIVAL_STAGGER_STEPS, yaw);
+        const s32 row = ship_table_insert(
+            &population->ship,
+            SHIP_FIRST_ARRIVAL_STEPS + nation * SHIP_ARRIVAL_STAGGER_STEPS,
+            yaw
+        );
         ShipTable *ship = &population->ship;
         ActorTable *actor = &population->actor;
 
@@ -450,7 +477,11 @@ trade_steps_until_open(const Population *population,
 
     s32 steps = ship->steps_left[nation];
 
-    for (s32 next = (phase + 1) % SHIP_PHASE_COUNT; next != SHIP_PHASE_OPEN; next = (next + 1) % SHIP_PHASE_COUNT)
+    for (
+        s32 next = (phase + 1) % SHIP_PHASE_COUNT;
+        next != SHIP_PHASE_OPEN;
+        next = (next + 1) % SHIP_PHASE_COUNT
+    )
     {
         steps += SHIP_PHASE_STEPS[next];
     }
@@ -489,7 +520,9 @@ trade_get_pile_value(const World *world,
         {
             for (s32 level = 0; level < STASH_HEIGHT_MAX; ++level)
             {
-                value += block_get_components(world_get_block_type(world, x, y, ROOF_Z + 1 + level));
+                value += block_get_components(
+                    world_get_block_type(world, x, y, ROOF_Z + 1 + level)
+                );
             }
         }
     }
@@ -546,10 +579,37 @@ trade_append_store_tasks(const World *world,
 
     s32 beside_x;
     s32 beside_y;
-    if (scavenge_find_beside(world, &population->actor, actor_row, storage.x, storage.y, ROOF_FLOOR_NUMBER, &beside_x, &beside_y))
+    if (
+        scavenge_find_beside(
+            world,
+            &population->actor,
+            actor_row,
+            storage.x,
+            storage.y,
+            ROOF_FLOOR_NUMBER,
+            &beside_x,
+            &beside_y
+        )
+    )
     {
-        task_table_append(&population->tasks, row, TASK_TYPE_WALK, beside_x, beside_y, ROOF_FLOOR_NUMBER, 0);
-        task_table_append(&population->tasks, row, TASK_TYPE_STORE_PROVISIONS, storage.x, storage.y, ROOF_FLOOR_NUMBER, 0);
+        task_table_append(
+            &population->tasks,
+            row,
+            TASK_TYPE_WALK,
+            beside_x,
+            beside_y,
+            ROOF_FLOOR_NUMBER,
+            0
+        );
+        task_table_append(
+            &population->tasks,
+            row,
+            TASK_TYPE_STORE_PROVISIONS,
+            storage.x,
+            storage.y,
+            ROOF_FLOOR_NUMBER,
+            0
+        );
     }
 }
 
@@ -568,11 +628,27 @@ trade_append_walk_to_platform(Population *population,
                               const s32 row,
                               const NationType nation)
 {
-    const s32 depth = TOWER_SIZE / 2 + random_uniform_s32(&population->random, TRADE_WAIT_DEPTH_MIN, TRADE_WAIT_DEPTH_MAX);
-    const s32 along = random_uniform_s32(&population->random, -TRADE_WAIT_ALONG_MAX, TRADE_WAIT_ALONG_MAX);
+    const s32 depth = TOWER_SIZE / 2 + random_uniform_s32(
+        &population->random,
+        TRADE_WAIT_DEPTH_MIN,
+        TRADE_WAIT_DEPTH_MAX
+    );
+    const s32 along = random_uniform_s32(
+        &population->random,
+        -TRADE_WAIT_ALONG_MAX,
+        TRADE_WAIT_ALONG_MAX
+    );
     const IBounds2 cell = nation_get_layout_bounds(nation, depth, depth + 1, along, along + 1);
 
-    task_table_append(&population->tasks, row, TASK_TYPE_WALK, cell.min.x, cell.min.y, ROOF_FLOOR_NUMBER, 0);
+    task_table_append(
+        &population->tasks,
+        row,
+        TASK_TYPE_WALK,
+        cell.min.x,
+        cell.min.y,
+        ROOF_FLOOR_NUMBER,
+        0
+    );
 }
 
 // Documented in src/app/trade.h.
@@ -654,7 +730,10 @@ trade_plan(World *world,
     const NationType nation = actor->nation_type[actor_row];
     const InventoryTable *inventory = &population->inventory;
     const s32 inventory_row = inventory_table_find_row(inventory, actor->actor_id[actor_row]);
-    const int has_room = inventory_row != TABLE_ROW_NONE && inventory_table_count_quantity(inventory, inventory_row) < INVENTORY_CAPACITY;
+    const int has_room = (
+        inventory_row != TABLE_ROW_NONE &&
+        inventory_table_count_quantity(inventory, inventory_row) < INVENTORY_CAPACITY
+    );
 
     // Plating left over from building goes back to the nation's.
     construction_return_load(population, row, actor_row);
@@ -667,17 +746,34 @@ trade_plan(World *world,
 
     // With credit in hand there is no need to fetch another block.
     // A block with no components in it is no use to the trader, so it goes home.
-    if (actor->held_block[actor_row] != BLOCK_TYPE_NONE && block_get_components(actor->held_block[actor_row]) == 0)
+    if (
+        actor->held_block[actor_row] != BLOCK_TYPE_NONE &&
+        block_get_components(actor->held_block[actor_row]) == 0
+    )
     {
         if (!scavenge_append_stash_tasks(world, population, row, actor_row))
         {
-            task_table_append(&population->tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, STASH_WAIT_STEPS);
+            task_table_append(
+                &population->tasks,
+                row,
+                TASK_TYPE_PAUSE,
+                0,
+                0,
+                ROOF_FLOOR_NUMBER,
+                STASH_WAIT_STEPS
+            );
         }
 
         return;
     }
 
-    if (has_room && (actor->held_block[actor_row] != BLOCK_TYPE_NONE || population->nation_components[nation] >= TRADE_PRICE_WATER))
+    if (
+        has_room &&
+        (
+            actor->held_block[actor_row] != BLOCK_TYPE_NONE ||
+            population->nation_components[nation] >= TRADE_PRICE_WATER
+        )
+    )
     {
         task_table_append(&population->tasks, row, TASK_TYPE_OFFER, 0, 0, ROOF_FLOOR_NUMBER, 0);
         return;
@@ -687,11 +783,42 @@ trade_plan(World *world,
     s32 y;
     s32 beside_x;
     s32 beside_y;
-    if (has_room && (trade_find_platform_stock(world, nation, &x, &y) || trade_find_pile(world, nation, &x, &y)) &&
-        scavenge_find_beside(world, actor, actor_row, x, y, ROOF_FLOOR_NUMBER, &beside_x, &beside_y))
+    if (
+        has_room &&
+        (
+            trade_find_platform_stock(world, nation, &x, &y) ||
+            trade_find_pile(world, nation, &x, &y)
+        ) &&
+        scavenge_find_beside(
+            world,
+            actor,
+            actor_row,
+            x,
+            y,
+            ROOF_FLOOR_NUMBER,
+            &beside_x,
+            &beside_y
+        )
+    )
     {
-        task_table_append(&population->tasks, row, TASK_TYPE_WALK, beside_x, beside_y, ROOF_FLOOR_NUMBER, 0);
-        task_table_append(&population->tasks, row, TASK_TYPE_TAKE_BLOCK, x, y, ROOF_FLOOR_NUMBER, 0);
+        task_table_append(
+            &population->tasks,
+            row,
+            TASK_TYPE_WALK,
+            beside_x,
+            beside_y,
+            ROOF_FLOOR_NUMBER,
+            0
+        );
+        task_table_append(
+            &population->tasks,
+            row,
+            TASK_TYPE_TAKE_BLOCK,
+            x,
+            y,
+            ROOF_FLOOR_NUMBER,
+            0
+        );
         return;
     }
 
@@ -742,7 +869,9 @@ trade_buy_one(Population *population,
               const ItemType type)
 {
     ShipTable *ship = &population->ship;
-    s32 *stock = type == ITEM_TYPE_RATION ? &ship->ration_stock[nation] : &ship->water_stock[nation];
+    s32 *stock = (
+        type == ITEM_TYPE_RATION ? &ship->ration_stock[nation] : &ship->water_stock[nation]
+    );
     const s32 price = type == ITEM_TYPE_RATION ? TRADE_PRICE_RATION : TRADE_PRICE_WATER;
 
     if (*stock <= 0 || population->nation_components[nation] < price)
@@ -750,7 +879,9 @@ trade_buy_one(Population *population,
         return false;
     }
 
-    if (!inventory_table_add(&population->inventory, inventory_row, item_make(type, ITEM_AMOUNT_START, ITEM_QUALITY_START)))
+    const Item item = item_make(type, ITEM_AMOUNT_START, ITEM_QUALITY_START);
+
+    if (!inventory_table_add(&population->inventory, inventory_row, item))
     {
         return false;
     }
@@ -775,11 +906,15 @@ trade_get_line_place(const Population *population,
     {
         const s32 offset = other * TASK_CAPACITY;
 
-        if (tasks->task_count[other] > 0 &&
+        if (
+            tasks->task_count[other] > 0 &&
             tasks->type[offset] == TASK_TYPE_OFFER &&
             tasks->phase[offset] != 0 &&
             tasks->x[offset] < ticket &&
-            population->actor.nation_type[actor_table_find_row(&population->actor, tasks->actor_id[other])] == nation)
+            population->actor.nation_type[
+                actor_table_find_row(&population->actor, tasks->actor_id[other])
+            ] == nation
+        )
         {
             ++place;
         }
@@ -826,7 +961,10 @@ trade_deal(Population *population,
 
     int bought = true;
 
-    while (bought && inventory_table_count_quantity(&population->inventory, inventory_row) < INVENTORY_CAPACITY)
+    while (
+        bought &&
+        inventory_table_count_quantity(&population->inventory, inventory_row) < INVENTORY_CAPACITY
+    )
     {
         // Counting what this agent already carries spreads one trip across both.
         s32 carried_rations = population->nation_rations[nation];
@@ -834,16 +972,21 @@ trade_deal(Population *population,
 
         for (s32 index = 0; index < population->inventory.item_count[inventory_row]; ++index)
         {
-            const Item *item = &population->inventory.item[inventory_row * INVENTORY_CAPACITY + index];
+            const Item *item =
+                &population->inventory.item[inventory_row * INVENTORY_CAPACITY + index];
 
             carried_rations += item->type == ITEM_TYPE_RATION ? item->quantity : 0;
             carried_water += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
         }
 
-        const ItemType first = carried_water <= carried_rations ? ITEM_TYPE_WATER : ITEM_TYPE_RATION;
+        const ItemType first = (
+            carried_water <= carried_rations ? ITEM_TYPE_WATER : ITEM_TYPE_RATION
+        );
         const ItemType second = first == ITEM_TYPE_WATER ? ITEM_TYPE_RATION : ITEM_TYPE_WATER;
-
-        bought = trade_buy_one(population, nation, inventory_row, first) || trade_buy_one(population, nation, inventory_row, second);
+        bought = (
+            trade_buy_one(population, nation, inventory_row, first) ||
+            trade_buy_one(population, nation, inventory_row, second)
+        );
     }
 }
 
@@ -890,7 +1033,14 @@ trade_update_offer(World *world,
         }
 
         // Moving up means a new route; one on a ladder finishes climbing first.
-        if (!actor->is_kinematic[actor_row] && (path->goal_x[path_row] != spot.x || path->goal_y[path_row] != spot.y || path->goal_floor[path_row] != ROOF_FLOOR_NUMBER))
+        if (
+            !actor->is_kinematic[actor_row] &&
+            (
+                path->goal_x[path_row] != spot.x ||
+                path->goal_y[path_row] != spot.y ||
+                path->goal_floor[path_row] != ROOF_FLOOR_NUMBER
+            )
+        )
         {
             navigation_request(population, actor_id, spot.x, spot.y, ROOF_FLOOR_NUMBER);
         }
@@ -917,7 +1067,10 @@ trade_update_offer(World *world,
         return TASK_STATUS_RUNNING;
     }
 
-    const s32 components = population->nation_components[nation] + block_get_components(actor->held_block[actor_row]);
+    const s32 components = (
+        population->nation_components[nation] +
+        block_get_components(actor->held_block[actor_row])
+    );
     const int can_buy = (ship->ration_stock[nation] > 0 && components >= TRADE_PRICE_RATION) ||
         (ship->water_stock[nation] > 0 && components >= TRADE_PRICE_WATER);
 
@@ -957,7 +1110,9 @@ trade_update_store(World *world,
 
         if (trade_item_is_provision(item))
         {
-            population->nation_rations[nation] += item->type == ITEM_TYPE_RATION ? item->quantity : 0;
+            population->nation_rations[nation] += (
+                item->type == ITEM_TYPE_RATION ? item->quantity : 0
+            );
             population->nation_water[nation] += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
 
             inventory_table_remove(inventory, inventory_row, index);

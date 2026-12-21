@@ -59,7 +59,11 @@ culture_get_pattern_design(Culture *culture,
 {
     const DesignTargetRecord *record = &DESIGN_TARGET_TABLE[target];
 
-    return record->kind == DESIGN_KIND_PATTERN ? &culture->pattern[record->slot][nation_type] : NULL;
+    return (
+        record->kind == DESIGN_KIND_PATTERN
+            ? &culture->pattern[record->slot][nation_type]
+            : NULL
+    );
 }
 
 // Documented in src/app/culture.h.
@@ -105,11 +109,19 @@ culture_init(Culture *culture,
                 culture_get_pattern_design(culture, (DesignTarget)target, (NationType)nation)
             ) && is_complete;
 
-            const PatternDesign *pattern = culture_get_pattern_design(culture, (DesignTarget)target, (NationType)nation);
+            const PatternDesign *pattern = culture_get_pattern_design(
+                culture,
+                (DesignTarget)target,
+                (NationType)nation
+            );
 
             if (pattern != NULL)
             {
-                memcpy(&culture->pattern_generation[DESIGN_TARGET_TABLE[target].slot][nation][0], pattern, sizeof(*pattern));
+                memcpy(
+                    &culture->pattern_generation[DESIGN_TARGET_TABLE[target].slot][nation][0],
+                    pattern,
+                    sizeof(*pattern)
+                );
             }
 
             culture->revision[target][nation] = 1;
@@ -142,7 +154,9 @@ culture_adopt(Culture *culture,
     {
         memcpy(own_pattern, pattern, sizeof(*own_pattern));
         memcpy(
-            &culture->pattern_generation[DESIGN_TARGET_TABLE[target].slot][nation_type][culture->generation[target][nation_type]],
+            &culture->pattern_generation[DESIGN_TARGET_TABLE[target].slot][nation_type][
+                culture->generation[target][nation_type]
+            ],
             pattern,
             sizeof(*own_pattern)
         );
@@ -164,7 +178,11 @@ culture_save(Culture *culture,
 
     const VoxelDesign *voxel = culture_get_voxel_design(culture, target, nation_type);
     const PatternDesign *pattern = culture_get_pattern_design(culture, target, nation_type);
-    const int is_saved = voxel != NULL ? voxel_design_save(voxel, path) : pattern != NULL && pattern_design_save(pattern, path);
+    const int is_saved = (
+        voxel != NULL
+            ? voxel_design_save(voxel, path)
+            : (pattern != NULL && pattern_design_save(pattern, path))
+    );
 
     if (is_saved)
     {
@@ -221,7 +239,10 @@ culture_begin_generation(Culture *culture,
                          const DesignTarget target,
                          const NationType nation_type)
 {
-    if (DESIGN_TARGET_TABLE[target].kind != DESIGN_KIND_PATTERN || culture->generation[target][nation_type] >= DESIGN_GENERATION_CAPACITY - 1)
+    if (
+        DESIGN_TARGET_TABLE[target].kind != DESIGN_KIND_PATTERN ||
+        culture->generation[target][nation_type] >= DESIGN_GENERATION_CAPACITY - 1
+    )
     {
         return false;
     }
@@ -237,7 +258,11 @@ culture_get_pattern_block(const Culture *culture,
                           const DesignTarget target,
                           const NationType nation_type)
 {
-    return design_get_generation_block(target, nation_type, culture->generation[target][nation_type]);
+    return design_get_generation_block(
+        target,
+        nation_type,
+        culture->generation[target][nation_type]
+    );
 }
 
 // Documented in src/app/culture.h.

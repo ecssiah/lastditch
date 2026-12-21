@@ -35,7 +35,11 @@ memory_arena_init(MemoryArena *arena,
 
     if (arena->base == NULL)
     {
-        LOG_FATAL("Out of memory taking %.1f MB for the %s arena", (double)capacity / (1024.0 * 1024.0), name);
+        LOG_FATAL(
+            "Out of memory taking %.1f MB for the %s arena",
+            (double)capacity / (1024.0 * 1024.0),
+            name
+        );
     }
 
     ++memory_block_count;
@@ -53,7 +57,9 @@ memory_arena_push(MemoryArena *arena,
 
     // Chunks line up in memory, wherever the block itself starts.
     const uintptr_t next = (uintptr_t)(arena->base + arena->used);
-    const size_t start = arena->used + (size_t)(((next + (MEMORY_ALIGNMENT - 1)) & ~(uintptr_t)(MEMORY_ALIGNMENT - 1)) - next);
+    const size_t start = arena->used + (size_t)(
+        ((next + (MEMORY_ALIGNMENT - 1)) & ~(uintptr_t)(MEMORY_ALIGNMENT - 1)) - next
+    );
     // An empty chunk still gets an address of its own, so no column is ever NULL.
     const size_t size = element_size * (size_t)(count > 0 ? count : 1);
 
@@ -61,7 +67,9 @@ memory_arena_push(MemoryArena *arena,
     {
         LOG_FATAL(
             "The %s arena is full: %.1f MB of %.1f MB used, and %.1f MB more asked for",
-            arena->name, (double)arena->used / (1024.0 * 1024.0), (double)arena->capacity / (1024.0 * 1024.0),
+            arena->name,
+            (double)arena->used / (1024.0 * 1024.0),
+            (double)arena->capacity / (1024.0 * 1024.0),
             (double)size / (1024.0 * 1024.0)
         );
     }

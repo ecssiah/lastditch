@@ -16,12 +16,13 @@
 // of BOX_MODEL_TABLE in tools/model_data.c.
 const char *const ITEM_TYPE_NAME[ITEM_TYPE_COUNT] =
 {
-    "ration", "water", "fuel", "plating", "military_cap", "merchant_cap", "head_wrap", "firearm", "shield", "judge_crown"
+    "ration", "water", "fuel", "plating", "military_cap", "merchant_cap", "head_wrap", "firearm",
+    "shield", "judge_crown"
 };
 const char *const ITEM_DISPLAY_NAME[ITEM_TYPE_COUNT] =
 {
-    "Ration", "Water", "Fuel", "Metal Plating", "Military Cap", "Merchant's Cap", "Head Wrap", "Firearm", "Personal Shield",
-    "Judge's Crown"
+    "Ration", "Water", "Fuel", "Metal Plating", "Military Cap", "Merchant's Cap", "Head Wrap",
+    "Firearm", "Personal Shield", "Judge's Crown"
 };
 const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =
 {
@@ -33,7 +34,10 @@ const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =
     "A soft cap with a fur band, worn by those who deal for their nation.",
     "A length of linen wound about the head, worn by those who keep the faith.",
     "A short rifle that fires charged projectiles.",
-    "A belt and emitter that throws a field about its wearer, which weakens with every hit it takes.",
+    (
+        "A belt and emitter that throws a field about its wearer, "
+        "which weakens with every hit it takes."
+    ),
     "A golden band about the brow that marks its wearer as the judge of a nation."
 };
 const ItemCategory ITEM_CATEGORY[ITEM_TYPE_COUNT] =
@@ -271,7 +275,13 @@ inventory_table_add(InventoryTable *table,
     {
         Item *stack = &table->item[row * INVENTORY_CAPACITY + index];
 
-        if (ITEM_CATEGORY[item.type] == ITEM_CATEGORY_USABLE && stack->type == item.type && stack->nation_type == item.nation_type && stack->amount == item.amount && stack->quality == item.quality)
+        if (
+            ITEM_CATEGORY[item.type] == ITEM_CATEGORY_USABLE &&
+            stack->type == item.type &&
+            stack->nation_type == item.nation_type &&
+            stack->amount == item.amount &&
+            stack->quality == item.quality
+        )
         {
             stack->quantity += item.quantity;
 
@@ -504,12 +514,23 @@ item_format_inventory(const InventoryTable *inventory,
 
         if (item->quantity > 1 && length < capacity)
         {
-            length += (size_t)SDL_snprintf(buffer + length, capacity - length, " x%i", (int)item->quantity);
+            length += (size_t)SDL_snprintf(
+                buffer + length,
+                capacity - length,
+                " x%i",
+                (int)item->quantity
+            );
         }
 
         if (length < capacity)
         {
-            length += (size_t)SDL_snprintf(buffer + length, capacity - length, ": amount %.2f, quality %.2f", (double)item->amount, (double)item->quality);
+            length += (size_t)SDL_snprintf(
+                buffer + length,
+                capacity - length,
+                ": amount %.2f, quality %.2f",
+                (double)item->amount,
+                (double)item->quality
+            );
         }
     }
 }

@@ -158,7 +158,13 @@ test_tables_area_table(void)
     {
         const s32 area_id = insert_order[index];
 
-        record = test_tables_make_area(area_id, area_id % 3, area_id, 2 * area_id, area_id + 4, 2 * area_id + 6);
+        record = test_tables_make_area(
+            area_id,
+            area_id % 3,
+            area_id,
+            2 * area_id,
+            area_id + 4,
+            2 * area_id + 6);
         record.area_type = area_id == 9 ? AREA_TYPE_ROOM : AREA_TYPE_FREE;
 
         area_table_insert(&table, &record);
@@ -216,7 +222,9 @@ test_tables_area_table(void)
     TEST_CHECK_S32(table.row_count, 5 + 3 * TEST_DATA_AREA_BATCH);
     TEST_CHECK_S32(table.area_id[0], 0);
     TEST_CHECK_S32(table.area_id[4], 9);
-    TEST_CHECK_S32(table.bounds_min[AXIS_X][table.row_count - 1], 100 + 3 * TEST_DATA_AREA_BATCH - 1);
+    TEST_CHECK_S32(
+        table.bounds_min[AXIS_X][table.row_count - 1],
+        100 + 3 * TEST_DATA_AREA_BATCH - 1);
 
     area_table_clear(&table);
 
@@ -335,21 +343,45 @@ test_tables_link_table_and_indexes(void)
     // many squares, once.
     {
         s32 overlap[8];
-        s32 count = area_floor_index_find_overlapping(&floor_index, &area, ibounds2_make(6, 2, 10, 4), 2, overlap, 8);
+        s32 count = area_floor_index_find_overlapping(
+            &floor_index,
+            &area,
+            ibounds2_make(6, 2, 10, 4),
+            2,
+            overlap,
+            8);
 
         TEST_CHECK_S32(count, 2);
         TEST_CHECK_S32(area.area_id[overlap[0]], 10);
         TEST_CHECK_S32(area.area_id[overlap[1]], 20);
 
-        count = area_floor_index_find_overlapping(&floor_index, &area, ibounds2_make(17, 1, 18, 2), 2, overlap, 8);
+        count = area_floor_index_find_overlapping(
+            &floor_index,
+            &area,
+            ibounds2_make(17, 1, 18, 2),
+            2,
+            overlap,
+            8);
         TEST_CHECK_S32(count, 1);
         TEST_CHECK_S32(area.area_id[overlap[0]], 30);
 
         // A rectangle that only touches an area's edge does not overlap it.
-        count = area_floor_index_find_overlapping(&floor_index, &area, ibounds2_make(-8, 0, 0, 8), 2, overlap, 8);
+        count = area_floor_index_find_overlapping(
+            &floor_index,
+            &area,
+            ibounds2_make(-8, 0, 0, 8),
+            2,
+            overlap,
+            8);
         TEST_CHECK_S32(count, 0);
 
-        count = area_floor_index_find_overlapping(&floor_index, &area, ibounds2_make(0, 0, 64, 64), 3, overlap, 8);
+        count = area_floor_index_find_overlapping(
+            &floor_index,
+            &area,
+            ibounds2_make(0, 0, 64, 64),
+            3,
+            overlap,
+            8);
         TEST_CHECK_S32(count, 1);
         TEST_CHECK_S32(area.area_id[overlap[0]], 50);
     }
@@ -383,18 +415,33 @@ test_tables_link_table_and_indexes(void)
 
     // Area 20 (row 1) touches both links; its neighbours touch one each;
     // the area on the other floor touches none.
-    row_array = area_link_index_get_rows(&link_index, &area, &link, area_table_find_row(&area, 20), &row_count);
+    row_array = area_link_index_get_rows(
+        &link_index,
+        &area,
+        &link,
+        area_table_find_row(&area, 20),
+        &row_count);
 
     TEST_CHECK_S32(row_count, 2);
     TEST_CHECK_S32(link.link_id[row_array[0]], 0);
     TEST_CHECK_S32(link.link_id[row_array[1]], 1);
 
-    row_array = area_link_index_get_rows(&link_index, &area, &link, area_table_find_row(&area, 10), &row_count);
+    row_array = area_link_index_get_rows(
+        &link_index,
+        &area,
+        &link,
+        area_table_find_row(&area, 10),
+        &row_count);
 
     TEST_CHECK_S32(row_count, 1);
     TEST_CHECK_S32(link.link_id[row_array[0]], 0);
 
-    row_array = area_link_index_get_rows(&link_index, &area, &link, area_table_find_row(&area, 30), &row_count);
+    row_array = area_link_index_get_rows(
+        &link_index,
+        &area,
+        &link,
+        area_table_find_row(&area, 30),
+        &row_count);
 
     TEST_CHECK_S32(row_count, 1);
     TEST_CHECK_S32(link.link_id[row_array[0]], 1);
@@ -478,7 +525,9 @@ test_tables_item_tables(void)
     {
         item = item_make((ItemType)(row % 3), 0.1f + 0.1f * (f32)row, 1.0f);
 
-        TEST_CHECK_S32(item_table_insert(&items, item, vec3_make((f32)row + 0.25f, 20.75f, 30.0f)), row);
+        TEST_CHECK_S32(
+            item_table_insert(&items, item, vec3_make((f32)row + 0.25f, 20.75f, 30.0f)),
+            row);
         TEST_CHECK_S32(items.item_id[row], row);
     }
     TEST_TALLY_END();
@@ -522,12 +571,17 @@ test_tables_item_tables(void)
     TEST_CHECK_S32(items.item_id[0], 2);
 
     item_format_inventory(&inventory, agent_row, line, sizeof(line));
-    TEST_CHECK(strcmp(line, "Agent 17 inventory (1/4)\n    Ration: amount 0.10, quality 1.00") == 0);
+    TEST_CHECK(
+        strcmp(line, "Agent 17 inventory (1/4)\n    Ration: amount 0.10, quality 1.00") == 0);
 
     TEST_CHECK(item_pick_up(&items, &inventory, agent_row, 0));
 
     item_format_inventory(&inventory, agent_row, line, sizeof(line));
-    TEST_CHECK(strcmp(line, "Agent 17 inventory (2/4)\n    Ration: amount 0.10, quality 1.00\n    Fuel: amount 0.30, quality 1.00") == 0);
+    TEST_CHECK(
+        strcmp(
+            line,
+            "Agent 17 inventory (2/4)\n    Ration: amount 0.10, quality 1.00\n    Fuel: "
+            "amount 0.30, quality 1.00") == 0);
 
     TEST_CHECK(item_pick_up(&items, &inventory, agent_row, 0));
     TEST_CHECK(item_pick_up(&items, &inventory, agent_row, 0));
@@ -541,7 +595,12 @@ test_tables_item_tables(void)
     TEST_CHECK_S32(inventory.item_count[agent_row], INVENTORY_CAPACITY);
 
     item_format_inventory(&inventory, agent_row, line, sizeof(line));
-    TEST_CHECK(strcmp(line, "Agent 17 inventory (4/4)\n    Ration: amount 0.10, quality 1.00\n    Fuel: amount 0.30, quality 1.00\n    Ration: amount 0.40, quality 1.00\n    Water: amount 0.50, quality 1.00") == 0);
+    TEST_CHECK(
+        strcmp(
+            line,
+            "Agent 17 inventory (4/4)\n    Ration: amount 0.10, quality 1.00\n    Fuel: "
+            "amount 0.30, quality 1.00\n    Ration: amount 0.40, quality 1.00\n    Water: "
+            "amount 0.50, quality 1.00") == 0);
 
     // Two of a kind with different stats stay apart, each with an entry of its own.
     TEST_CHECK_S32(inventory.item[agent_row * INVENTORY_CAPACITY].type, ITEM_TYPE_RATION);
@@ -559,17 +618,29 @@ test_tables_item_tables(void)
         plating.quantity = 5;
 
         TEST_CHECK(inventory_table_add(&inventory, stack_row, plating));
-        TEST_CHECK(inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f)));
-        TEST_CHECK(inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
+        TEST_CHECK(
+            inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f)));
+        TEST_CHECK(
+            inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
         TEST_CHECK_S32(inventory.item_count[stack_row], 2);
         TEST_CHECK_S32(inventory_table_find_type(&inventory, stack_row, ITEM_TYPE_PLATING), 0);
-        TEST_CHECK_S32(inventory_table_find_type(&inventory, stack_row, ITEM_TYPE_WATER), TABLE_ROW_NONE);
+        TEST_CHECK_S32(
+            inventory_table_find_type(&inventory, stack_row, ITEM_TYPE_WATER),
+            TABLE_ROW_NONE);
         TEST_CHECK_S32(inventory.item[stack_row * INVENTORY_CAPACITY].quantity, 6);
         TEST_CHECK_S32(inventory_table_count_quantity(&inventory, stack_row), 7);
 
         // What is worn never stacks: each one is put on by itself.
-        TEST_CHECK(inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
-        TEST_CHECK(inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
+        TEST_CHECK(
+            inventory_table_add(
+                &inventory,
+                stack_row,
+                item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
+        TEST_CHECK(
+            inventory_table_add(
+                &inventory,
+                stack_row,
+                item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
         TEST_CHECK_S32(inventory.item_count[stack_row], 4);
         TEST_CHECK_S32(inventory.item[stack_row * INVENTORY_CAPACITY + 2].quantity, 1);
 
@@ -577,7 +648,11 @@ test_tables_item_tables(void)
         inventory_table_remove(&inventory, stack_row, 2);
 
         item_format_inventory(&inventory, stack_row, line, sizeof(line));
-        TEST_CHECK(strcmp(line, "Agent 900 inventory (2/4)\n    Metal Plating x6: amount 1.00, quality 1.00\n    Ration: amount 1.00, quality 1.00") == 0);
+        TEST_CHECK(
+            strcmp(
+                line,
+                "Agent 900 inventory (2/4)\n    Metal Plating x6: amount 1.00, quality 1.00\n "
+                "   Ration: amount 1.00, quality 1.00") == 0);
     }
 
     // The neighbouring row's inventory is untouched, and a short buffer is safe.
@@ -612,8 +687,12 @@ test_tables_equipment(void)
     // A type is equipment exactly when it has a slot, and only the headwear is.
     for (s32 row = 0; row < ITEM_TYPE_COUNT; ++row)
     {
-        TEST_CHECK_S32(ITEM_CATEGORY[row], row < ITEM_USABLE_TYPE_COUNT ? ITEM_CATEGORY_USABLE : ITEM_CATEGORY_EQUIPMENT);
-        TEST_CHECK_S32(ITEM_CATEGORY[row] == ITEM_CATEGORY_EQUIPMENT, ITEM_EQUIPMENT_SLOT[row] != EQUIPMENT_SLOT_NONE);
+        TEST_CHECK_S32(
+            ITEM_CATEGORY[row],
+            row < ITEM_USABLE_TYPE_COUNT ? ITEM_CATEGORY_USABLE : ITEM_CATEGORY_EQUIPMENT);
+        TEST_CHECK_S32(
+            ITEM_CATEGORY[row] == ITEM_CATEGORY_EQUIPMENT,
+            ITEM_EQUIPMENT_SLOT[row] != EQUIPMENT_SLOT_NONE);
     }
     TEST_TALLY_END();
 
@@ -675,13 +754,18 @@ test_tables_equipment(void)
     TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
 
     // A usable item cannot be worn: it stays where it is.
-    TEST_CHECK(!equipment_table_wear(&equipment, equipment_row, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
+    TEST_CHECK(
+        !equipment_table_wear(&equipment, equipment_row, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
     TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
 
-    TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make(ITEM_TYPE_RATION, 0.1f, 1.0f)));
-    TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make_judge_crown(NATION_TYPE_WOLF)));
-    TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make(ITEM_TYPE_FUEL, 0.3f, 1.0f)));
-    TEST_CHECK(inventory_table_add(&inventory, inventory_row, item_make_judge_crown(NATION_TYPE_BEAR)));
+    TEST_CHECK(
+        inventory_table_add(&inventory, inventory_row, item_make(ITEM_TYPE_RATION, 0.1f, 1.0f)));
+    TEST_CHECK(
+        inventory_table_add(&inventory, inventory_row, item_make_judge_crown(NATION_TYPE_WOLF)));
+    TEST_CHECK(
+        inventory_table_add(&inventory, inventory_row, item_make(ITEM_TYPE_FUEL, 0.3f, 1.0f)));
+    TEST_CHECK(
+        inventory_table_add(&inventory, inventory_row, item_make_judge_crown(NATION_TYPE_BEAR)));
 
     TEST_CHECK(!item_equip(&inventory, inventory_row, 0, &equipment, equipment_row));
     TEST_CHECK_S32(inventory.item_count[inventory_row], 4);
@@ -691,7 +775,9 @@ test_tables_equipment(void)
     TEST_CHECK_S32(inventory.item_count[inventory_row], 3);
     TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY].type, ITEM_TYPE_RATION);
     TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY + 1].type, ITEM_TYPE_FUEL);
-    TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY + 2].type, ITEM_TYPE_JUDGE_CROWN);
+    TEST_CHECK_S32(
+        inventory.item[inventory_row * INVENTORY_CAPACITY + 2].type,
+        ITEM_TYPE_JUDGE_CROWN);
 
     const Item *worn = equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
 
@@ -706,7 +792,9 @@ test_tables_equipment(void)
     // The slot is taken, so a second hat stays in the inventory, and the first stays on.
     TEST_CHECK(!item_equip(&inventory, inventory_row, 2, &equipment, equipment_row));
     TEST_CHECK_S32(inventory.item_count[inventory_row], 3);
-    TEST_CHECK_S32(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD)->nation_type, NATION_TYPE_WOLF);
+    TEST_CHECK_S32(
+        equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD)->nation_type,
+        NATION_TYPE_WOLF);
 
     // The neighbouring actor wears nothing.
     TEST_CHECK(equipment_table_get_worn(&equipment, other_row, EQUIPMENT_SLOT_HEAD) == NULL);
@@ -714,8 +802,14 @@ test_tables_equipment(void)
     // Taking it off empties the slot, so another can go on.
     equipment_table_take_off(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
     TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
-    TEST_CHECK(equipment_table_wear(&equipment, equipment_row, item_make(ITEM_TYPE_HEAD_WRAP, 1.0f, 1.0f)));
-    TEST_CHECK_S32(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD)->type, ITEM_TYPE_HEAD_WRAP);
+    TEST_CHECK(
+        equipment_table_wear(
+            &equipment,
+            equipment_row,
+            item_make(ITEM_TYPE_HEAD_WRAP, 1.0f, 1.0f)));
+    TEST_CHECK_S32(
+        equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD)->type,
+        ITEM_TYPE_HEAD_WRAP);
 }
 
 // ----------------------------------------------------------------------------
@@ -734,7 +828,9 @@ test_tables_ladder_table(void)
 
     ladder_table_init(&table, test_get_arena(), 64);
 
-    TEST_CHECK_S32(ladder_table_find_touching(&table, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f), TABLE_ROW_NONE);
+    TEST_CHECK_S32(
+        ladder_table_find_touching(&table, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f),
+        TABLE_ROW_NONE);
 
     TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 10, 20, DIRECTION_SOUTH), 0);
 
@@ -757,9 +853,15 @@ test_tables_ladder_table(void)
     TEST_CHECK_S32(ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 45.0f, 46.0f), 1);
 
     // Against a face is not overlapping; nor is above or below it.
-    TEST_CHECK_S32(ladder_table_find_touching(&table, 4.0f, 5.0f, 6.2f, 6.8f, 9.0f, 11.0f), TABLE_ROW_NONE);
-    TEST_CHECK_S32(ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 30.0f, 32.0f), TABLE_ROW_NONE);
-    TEST_CHECK_S32(ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 6.0f, 8.0f), TABLE_ROW_NONE);
+    TEST_CHECK_S32(
+        ladder_table_find_touching(&table, 4.0f, 5.0f, 6.2f, 6.8f, 9.0f, 11.0f),
+        TABLE_ROW_NONE);
+    TEST_CHECK_S32(
+        ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 30.0f, 32.0f),
+        TABLE_ROW_NONE);
+    TEST_CHECK_S32(
+        ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 6.0f, 8.0f),
+        TABLE_ROW_NONE);
 }
 
 // ----------------------------------------------------------------------------
@@ -915,7 +1017,9 @@ test_tables_reference_tables(void)
         TEST_CHECK_S32(DIRECTION_NORMAL[opposite][AXIS_X], -normal[AXIS_X]);
         TEST_CHECK_S32(DIRECTION_NORMAL[opposite][AXIS_Y], -normal[AXIS_Y]);
         TEST_CHECK_S32(DIRECTION_NORMAL[opposite][AXIS_Z], -normal[AXIS_Z]);
-        TEST_CHECK_S32(DIRECTION_STRIDE[direction], world_cell_coordinate_to_index(normal[AXIS_X], normal[AXIS_Y], normal[AXIS_Z]));
+        TEST_CHECK_S32(
+            DIRECTION_STRIDE[direction],
+            world_cell_coordinate_to_index(normal[AXIS_X], normal[AXIS_Y], normal[AXIS_Z]));
         TEST_CHECK_S32(direction_from_mask((u8)(1u << direction)), direction);
     }
     TEST_TALLY_END();
@@ -927,9 +1031,15 @@ test_tables_reference_tables(void)
     TEST_CHECK_F32(direction_from_angle(90.0f).y, 1.0f, 1e-6f);
     TEST_CHECK_S32(direction_rotate_point(ivec2_make(3, 0), ivec2_make(0, 0), DIRECTION_WEST).y, 3);
     s32 x;
-    TEST_CHECK_S32(direction_rotate_point(ivec2_make(3, 0), ivec2_make(0, 0), DIRECTION_SOUTH).x, -3);
-    TEST_CHECK_S32(direction_rotate_point(ivec2_make(3, 1), ivec2_make(1, 1), DIRECTION_EAST).y, -1);
-    TEST_CHECK_S32(direction_rotate_point(ivec2_make(3, 1), ivec2_make(1, 1), DIRECTION_NORTH).x, 3);
+    TEST_CHECK_S32(
+        direction_rotate_point(ivec2_make(3, 0), ivec2_make(0, 0), DIRECTION_SOUTH).x,
+        -3);
+    TEST_CHECK_S32(
+        direction_rotate_point(ivec2_make(3, 1), ivec2_make(1, 1), DIRECTION_EAST).y,
+        -1);
+    TEST_CHECK_S32(
+        direction_rotate_point(ivec2_make(3, 1), ivec2_make(1, 1), DIRECTION_NORTH).x,
+        3);
 
     // Generated block tables: every face type is valid and only the empty
     // block has faces without a texture.
@@ -1014,14 +1124,22 @@ test_tables_reference_tables(void)
         if (outward == AXIS_X)
         {
             TEST_CHECK(sign * (temple.min.x + temple.max.x - 2 * WORLD_CENTER_S32) > 0);
-            TEST_CHECK_S32(sign > 0 ? platform.min.x : platform.max.x, sign > 0 ? TOWER_BORDER + TOWER_SIZE : TOWER_BORDER);
-            TEST_CHECK_S32(sign > 0 ? TOWER_BORDER + TOWER_SIZE - temple.max.x : temple.min.x - TOWER_BORDER, TEMPLE_BORDER_OFFSET);
+            TEST_CHECK_S32(
+                sign > 0 ? platform.min.x : platform.max.x,
+                sign > 0 ? TOWER_BORDER + TOWER_SIZE : TOWER_BORDER);
+            TEST_CHECK_S32(
+                sign > 0 ? TOWER_BORDER + TOWER_SIZE - temple.max.x : temple.min.x - TOWER_BORDER,
+                TEMPLE_BORDER_OFFSET);
         }
         else
         {
             TEST_CHECK(sign * (temple.min.y + temple.max.y - 2 * WORLD_CENTER_S32) > 0);
-            TEST_CHECK_S32(sign > 0 ? platform.min.y : platform.max.y, sign > 0 ? TOWER_BORDER + TOWER_SIZE : TOWER_BORDER);
-            TEST_CHECK_S32(sign > 0 ? TOWER_BORDER + TOWER_SIZE - temple.max.y : temple.min.y - TOWER_BORDER, TEMPLE_BORDER_OFFSET);
+            TEST_CHECK_S32(
+                sign > 0 ? platform.min.y : platform.max.y,
+                sign > 0 ? TOWER_BORDER + TOWER_SIZE : TOWER_BORDER);
+            TEST_CHECK_S32(
+                sign > 0 ? TOWER_BORDER + TOWER_SIZE - temple.max.y : temple.min.y - TOWER_BORDER,
+                TEMPLE_BORDER_OFFSET);
         }
     }
     TEST_TALLY_END();
@@ -1073,7 +1191,9 @@ test_tables_reference_tables(void)
         // nothing above it on the roof, also carries the cap over it.
         const s32 storeys = structure->area_type == AREA_TYPE_ELEVATOR_TOP ? 3 : 1;
 
-        TEST_CHECK(structure->extent_z > 0 && structure->offset_z + structure->extent_z <= storeys * FLOOR_SIZE_Z + 1);
+        TEST_CHECK(
+            (structure->extent_z > 0) &&
+            (structure->offset_z + structure->extent_z <= storeys * FLOOR_SIZE_Z + 1));
 
         for (other = row + 2; other < AREA_STRUCTURE_COUNT; ++other)
         {
@@ -1203,8 +1323,15 @@ test_tables_voxel_designs(void)
     TEST_CHECK_S32(voxel_design_get(&design, 21, 0, 0), 2);
 
     // A file holds the design exactly.
-    TEST_CHECK(voxel_design_paint(&design, VOXEL_DESIGN_MIN_X, VOXEL_DESIGN_MIN_Y, VOXEL_DESIGN_MIN_Z, gold));
-    TEST_CHECK(voxel_design_paint(&design, VOXEL_DESIGN_MIN_X + VOXEL_DESIGN_SIZE_X - 1, 5, 30, red));
+    TEST_CHECK(
+        voxel_design_paint(
+            &design,
+            VOXEL_DESIGN_MIN_X,
+            VOXEL_DESIGN_MIN_Y,
+            VOXEL_DESIGN_MIN_Z,
+            gold));
+    TEST_CHECK(
+        voxel_design_paint(&design, VOXEL_DESIGN_MIN_X + VOXEL_DESIGN_SIZE_X - 1, 5, 30, red));
     TEST_CHECK(voxel_design_save(&design, scratch_path));
     TEST_CHECK(voxel_design_load(&loaded, scratch_path));
     TEST_CHECK(memcmp(loaded.voxel, design.voxel, sizeof(design.voxel)) == 0);
@@ -1233,7 +1360,10 @@ test_tables_voxel_designs(void)
 
         if (file != NULL)
         {
-            fputs("# test\nldv 1\ncolor 1 2 3\nrun 16 0 0 4 1\nrun 26 0 0 4 1\nrun 18 1 0 2 2\nnot a record\n", file);
+            fputs(
+                "# test\nldv 1\ncolor 1 2 3\nrun 16 0 0 4 1\nrun 26 0 0 4 1\nrun 18 1 0 2 2\n"
+                "not a record\n",
+                file);
             fclose(file);
         }
 
@@ -1281,7 +1411,9 @@ test_tables_pattern_designs(void)
     TEST_CHECK(!pattern_design_paint(&pattern, 3, 5, bone));
     TEST_CHECK(memcmp(pattern_design_get(&pattern, 3, 5), bone, 3) == 0);
     TEST_CHECK_S32(pattern_design_get(&pattern, 3, 5)[3], 255);
-    TEST_CHECK_S32(pattern.pixel[(5 * PATTERN_DESIGN_SIZE + 3) * PATTERN_DESIGN_BYTES_PER_PIXEL], bone[0]);
+    TEST_CHECK_S32(
+        pattern.pixel[(5 * PATTERN_DESIGN_SIZE + 3) * PATTERN_DESIGN_BYTES_PER_PIXEL],
+        bone[0]);
 
     for (s32 x = 0; x < PATTERN_DESIGN_SIZE; ++x)
     {
@@ -1332,23 +1464,45 @@ test_tables_culture(void)
     // The corner post is a pattern of its own, with generations of its own blocks and
     // faces, apart from the insignia's, each nation's together.
     TEST_CHECK_S32(DESIGN_TARGET_TABLE[DESIGN_TARGET_CORNER_POST].kind, DESIGN_KIND_PATTERN);
-    TEST_CHECK(DESIGN_TARGET_TABLE[DESIGN_TARGET_CORNER_POST].slot != DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].slot);
+    TEST_CHECK(
+        DESIGN_TARGET_TABLE[DESIGN_TARGET_CORNER_POST].slot !=
+        DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].slot);
 
     TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         for (s32 generation = 0; generation < DESIGN_GENERATION_CAPACITY; ++generation)
         {
-            const BlockType post = design_get_generation_block(DESIGN_TARGET_CORNER_POST, (NationType)nation, generation);
-            const BlockType insignia = design_get_generation_block(DESIGN_TARGET_INSIGNIA, (NationType)nation, generation);
+            const BlockType post = design_get_generation_block(
+                DESIGN_TARGET_CORNER_POST,
+                (NationType)nation,
+                generation);
+            const BlockType insignia = design_get_generation_block(
+                DESIGN_TARGET_INSIGNIA,
+                (NationType)nation,
+                generation);
 
             TEST_CHECK(post != insignia);
-            TEST_CHECK_S32(insignia, design_get_generation_block(DESIGN_TARGET_INSIGNIA, (NationType)nation, generation));
-            TEST_CHECK_S32(post, BLOCK_TYPE_CORNER_POST_BEAR_G01 + nation * DESIGN_GENERATION_CAPACITY + generation);
-            TEST_CHECK_S32(design_get_generation_face(DESIGN_TARGET_CORNER_POST, (NationType)nation, generation), FACE_TYPE_CORNER_POST_BEAR_G01 + nation * DESIGN_GENERATION_CAPACITY + generation);
+            TEST_CHECK_S32(
+                insignia,
+                design_get_generation_block(
+                    DESIGN_TARGET_INSIGNIA,
+                    (NationType)nation,
+                    generation));
+            TEST_CHECK_S32(
+                post,
+                BLOCK_TYPE_CORNER_POST_BEAR_G01 + nation * DESIGN_GENERATION_CAPACITY + generation);
+            TEST_CHECK_S32(
+                design_get_generation_face(
+                    DESIGN_TARGET_CORNER_POST,
+                    (NationType)nation,
+                    generation),
+                FACE_TYPE_CORNER_POST_BEAR_G01 + nation * DESIGN_GENERATION_CAPACITY + generation);
         }
 
-        TEST_CHECK_S32(design_get_pattern_face(DESIGN_TARGET_CORNER_POST, (NationType)nation), FACE_TYPE_CORNER_POST_BEAR + nation);
+        TEST_CHECK_S32(
+            design_get_pattern_face(DESIGN_TARGET_CORNER_POST, (NationType)nation),
+            FACE_TYPE_CORNER_POST_BEAR + nation);
     }
     TEST_TALLY_END();
     TEST_CHECK_S32(PATTERN_DESIGN_SIZE, FACE_TEXTURE_SIZE);
@@ -1360,7 +1514,10 @@ test_tables_culture(void)
 
         for (s32 other = target + 1; other < DESIGN_TARGET_COUNT; ++other)
         {
-            TEST_CHECK(strcmp(DESIGN_TARGET_TABLE[target].save_name, DESIGN_TARGET_TABLE[other].save_name) != 0);
+            TEST_CHECK(
+                strcmp(
+                    DESIGN_TARGET_TABLE[target].save_name,
+                    DESIGN_TARGET_TABLE[other].save_name) != 0);
         }
     }
     TEST_TALLY_END();
@@ -1371,7 +1528,9 @@ test_tables_culture(void)
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         char name[64];
-        const FaceType face_type = design_get_pattern_face(DESIGN_TARGET_INSIGNIA, (NationType)nation);
+        const FaceType face_type = design_get_pattern_face(
+            DESIGN_TARGET_INSIGNIA,
+            (NationType)nation);
         const BlockType block_type = culture_get_insignia_block_type((NationType)nation);
 
         snprintf(name, sizeof(name), "insignia_%s", NATION_TYPE_NAME[nation]);
@@ -1394,13 +1553,24 @@ test_tables_culture(void)
     TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        const VoxelDesign *crown = culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, (NationType)nation);
-        const PatternDesign *insignia = culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, (NationType)nation);
+        const VoxelDesign *crown = culture_get_voxel_design(
+            &culture,
+            DESIGN_TARGET_JUDGE_CROWN,
+            (NationType)nation);
+        const PatternDesign *insignia = culture_get_pattern_design(
+            &culture,
+            DESIGN_TARGET_INSIGNIA,
+            (NationType)nation);
 
         TEST_CHECK(crown != NULL);
         TEST_CHECK(insignia != NULL);
-        TEST_CHECK(culture_get_pattern_design(&culture, DESIGN_TARGET_JUDGE_CROWN, (NationType)nation) == NULL);
-        TEST_CHECK(culture_get_voxel_design(&culture, DESIGN_TARGET_INSIGNIA, (NationType)nation) == NULL);
+        TEST_CHECK(
+            culture_get_pattern_design(
+                &culture,
+                DESIGN_TARGET_JUDGE_CROWN,
+                (NationType)nation) == NULL);
+        TEST_CHECK(
+            culture_get_voxel_design(&culture, DESIGN_TARGET_INSIGNIA, (NationType)nation) == NULL);
         TEST_CHECK_S32(culture.revision[DESIGN_TARGET_JUDGE_CROWN][nation], 1);
 
         // The band, its points and a stone of the nation's color in front of it.
@@ -1427,18 +1597,38 @@ test_tables_culture(void)
     TEST_TALLY_END();
 
     // A tribe that adopts a design wears it; the others keep theirs.
-    memcpy(&voxel, &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), sizeof(voxel));
+    memcpy(
+        &voxel,
+        &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)),
+        sizeof(voxel));
     TEST_CHECK(voxel_design_erase(&voxel, 20, 0, 3));
     TEST_CHECK(voxel_design_paint(&voxel, 0, 0, 22, gold));
 
     culture_adopt(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION, &voxel, NULL);
     TEST_CHECK_S32(culture.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_LION], 2);
     TEST_CHECK_S32(culture.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_BEAR], 1);
-    TEST_CHECK_S32(voxel_design_get(&(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), 0, 0, 22), 1);
-    TEST_CHECK_S32(voxel_design_get(&(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_BEAR)), 0, 0, 22), 0);
+    TEST_CHECK_S32(
+        voxel_design_get(
+            &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)),
+            0,
+            0,
+            22),
+        1);
+    TEST_CHECK_S32(
+        voxel_design_get(
+            &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_BEAR)),
+            0,
+            0,
+            22),
+        0);
 
     (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)).pixel[0] = 1;
-    culture_adopt(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION, NULL, &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)));
+    culture_adopt(
+        &culture,
+        DESIGN_TARGET_INSIGNIA,
+        NATION_TYPE_LION,
+        NULL,
+        &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)));
     TEST_CHECK_S32(culture.revision[DESIGN_TARGET_INSIGNIA][NATION_TYPE_LION], 2);
 
     // A later game starts from the templates and takes the saved designs back on.
@@ -1446,18 +1636,37 @@ test_tables_culture(void)
     TEST_CHECK(culture_save(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION, ""));
 
     culture_init(&later, test_get_asset_directory());
-    TEST_CHECK_S32(voxel_design_get(&(*culture_get_voxel_design(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), 0, 0, 22), 0);
+    TEST_CHECK_S32(
+        voxel_design_get(
+            &(*culture_get_voxel_design(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)),
+            0,
+            0,
+            22),
+        0);
     TEST_CHECK(culture_load_saved(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION, ""));
     TEST_CHECK(culture_load_saved(&later, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION, ""));
-    TEST_CHECK(memcmp(&(*culture_get_voxel_design(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)), sizeof(VoxelDesign)) == 0);
-    TEST_CHECK(memcmp(&(*culture_get_pattern_design(&later, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)), &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)), sizeof(PatternDesign)) == 0);
+    TEST_CHECK(
+        memcmp(
+            &(*culture_get_voxel_design(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)),
+            &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION)),
+            sizeof(VoxelDesign)) == 0);
+    TEST_CHECK(
+        memcmp(
+            &(*culture_get_pattern_design(&later, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)),
+            &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, NATION_TYPE_LION)),
+            sizeof(PatternDesign)) == 0);
     TEST_CHECK_S32(later.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_LION], 2);
 
     remove(DESIGN_TARGET_TABLE[DESIGN_TARGET_JUDGE_CROWN].save_name);
     remove(DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].save_name);
 
     // With nothing saved, a tribe keeps what it has.
-    TEST_CHECK(!culture_load_saved(&later, DESIGN_TARGET_JUDGE_CROWN, NATION_TYPE_LION, "no_such_directory/"));
+    TEST_CHECK(
+        !culture_load_saved(
+            &later,
+            DESIGN_TARGET_JUDGE_CROWN,
+            NATION_TYPE_LION,
+            "no_such_directory/"));
     TEST_CHECK_S32(later.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_LION], 2);
 }
 
@@ -1492,7 +1701,15 @@ test_tables_class_hat_designs(void)
         const s32 base = record->kind == DESIGN_KIND_VOXEL ? 0 : DESIGN_VOXEL_SLOT_COUNT;
 
         TEST_CHECK(record->slot >= 0);
-        TEST_CHECK(record->slot < (record->kind == DESIGN_KIND_VOXEL ? DESIGN_VOXEL_SLOT_COUNT : DESIGN_PATTERN_SLOT_COUNT));
+        TEST_CHECK(
+            record->slot <
+            (
+                (
+                    record->kind == DESIGN_KIND_VOXEL
+                    ? DESIGN_VOXEL_SLOT_COUNT
+                    : DESIGN_PATTERN_SLOT_COUNT
+                )
+            ));
         TEST_CHECK(SDL_strlen(record->adopted_message) > 0);
 
         slot_used[base + record->slot] += 1;
@@ -1528,13 +1745,19 @@ test_tables_class_hat_designs(void)
     // hat's model: the military cap's peak reaches 24 pixels in front of the brow.
     for (s32 target = DESIGN_TARGET_MILITARY_CAP; target <= DESIGN_TARGET_HEAD_WRAP; ++target)
     {
-        const VoxelDesign *bear = culture_get_voxel_design(&culture, (DesignTarget)target, NATION_TYPE_BEAR);
+        const VoxelDesign *bear = culture_get_voxel_design(
+            &culture,
+            (DesignTarget)target,
+            NATION_TYPE_BEAR);
 
         TEST_CHECK(voxel_design_count(bear) > 1000);
 
         for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
         {
-            const VoxelDesign *own = culture_get_voxel_design(&culture, (DesignTarget)target, (NationType)nation);
+            const VoxelDesign *own = culture_get_voxel_design(
+                &culture,
+                (DesignTarget)target,
+                (NationType)nation);
 
             TEST_CHECK(nation == NATION_TYPE_BEAR || own != bear);
             TEST_CHECK(memcmp(own, bear, sizeof(*own)) == 0);
@@ -1542,11 +1765,25 @@ test_tables_class_hat_designs(void)
     }
     TEST_TALLY_END();
 
-    TEST_CHECK(voxel_design_get(culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION), 24, 0, 0) != 0);
-    TEST_CHECK_S32(voxel_design_get(culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION), 25, 0, 0), 0);
+    TEST_CHECK(
+        voxel_design_get(
+            culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION),
+            24,
+            0,
+            0) != 0);
+    TEST_CHECK_S32(
+        voxel_design_get(
+            culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION),
+            25,
+            0,
+            0),
+        0);
 
     // The Lion tribe redesigns its soldiers' cap: only its cap changes.
-    memcpy(&hat, culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION), sizeof(hat));
+    memcpy(
+        &hat,
+        culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION),
+        sizeof(hat));
     TEST_CHECK(voxel_design_paint(&hat, 0, 0, 30, red));
 
     culture_adopt(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION, &hat, NULL);
@@ -1554,7 +1791,10 @@ test_tables_class_hat_designs(void)
     TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        const VoxelDesign *own = culture_get_voxel_design(&culture, DESIGN_TARGET_MILITARY_CAP, (NationType)nation);
+        const VoxelDesign *own = culture_get_voxel_design(
+            &culture,
+            DESIGN_TARGET_MILITARY_CAP,
+            (NationType)nation);
         const int is_lion = nation == NATION_TYPE_LION;
 
         TEST_CHECK_S32(voxel_design_get(own, 0, 0, 30) != 0, is_lion);
@@ -1573,7 +1813,13 @@ test_tables_class_hat_designs(void)
     }
     TEST_TALLY_END();
 
-    TEST_CHECK_S32(voxel_design_get(culture_get_voxel_design(&culture, DESIGN_TARGET_MERCHANT_CAP, NATION_TYPE_LION), 0, 0, 30), 0);
+    TEST_CHECK_S32(
+        voxel_design_get(
+            culture_get_voxel_design(&culture, DESIGN_TARGET_MERCHANT_CAP, NATION_TYPE_LION),
+            0,
+            0,
+            30),
+        0);
 
     // A later game takes the saved cap on for the Lion tribe alone.
     TEST_CHECK(culture_save(&culture, DESIGN_TARGET_MILITARY_CAP, NATION_TYPE_LION, ""));
@@ -1585,9 +1831,12 @@ test_tables_class_hat_designs(void)
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         TEST_CHECK_S32(
-            voxel_design_get(culture_get_voxel_design(&later, DESIGN_TARGET_MILITARY_CAP, (NationType)nation), 0, 0, 30) != 0,
-            nation == NATION_TYPE_LION
-        );
+            voxel_design_get(
+                culture_get_voxel_design(&later, DESIGN_TARGET_MILITARY_CAP, (NationType)nation),
+                0,
+                0,
+                30) != 0,
+            nation == NATION_TYPE_LION);
     }
     TEST_TALLY_END();
 
@@ -1626,7 +1875,12 @@ test_tables_structure_grid(void)
 
     // Every project of the floor a rectangle about the first room may overlap, the
     // hallway too, though its corner lies thirty cells back, in ascending order.
-    s32 count = structure_grid_find(&grid, ROOF_FLOOR_NUMBER, ibounds2_make(38, 41, 44, 43), rows, STRUCTURE_CAPACITY);
+    s32 count = structure_grid_find(
+        &grid,
+        ROOF_FLOOR_NUMBER,
+        ibounds2_make(38, 41, 44, 43),
+        rows,
+        STRUCTURE_CAPACITY);
     s32 found = 0;
 
     TEST_TALLY_BEGIN();
@@ -1647,15 +1901,32 @@ test_tables_structure_grid(void)
     TEST_CHECK(!(found & (1 << 4)));
 
     // The floor above holds only its own.
-    count = structure_grid_find(&grid, ROOF_FLOOR_NUMBER + 1, ibounds2_make(38, 41, 44, 43), rows, STRUCTURE_CAPACITY);
+    count = structure_grid_find(
+        &grid,
+        ROOF_FLOOR_NUMBER + 1,
+        ibounds2_make(38, 41, 44, 43),
+        rows,
+        STRUCTURE_CAPACITY);
     TEST_CHECK_S32(count, 1);
     TEST_CHECK_S32(rows[0], 3);
 
     // Far from them all, only the one there; and a floor outside the tower holds none.
-    count = structure_grid_find(&grid, ROOF_FLOOR_NUMBER, ibounds2_make(204, 204, 205, 205), rows, STRUCTURE_CAPACITY);
+    count = structure_grid_find(
+        &grid,
+        ROOF_FLOOR_NUMBER,
+        ibounds2_make(204, 204, 205, 205),
+        rows,
+        STRUCTURE_CAPACITY);
     TEST_CHECK_S32(count, 1);
     TEST_CHECK_S32(rows[0], 4);
-    TEST_CHECK_S32(structure_grid_find(&grid, FLOOR_COUNT, ibounds2_make(0, 0, 64, 64), rows, STRUCTURE_CAPACITY), 0);
+    TEST_CHECK_S32(
+        structure_grid_find(
+            &grid,
+            FLOOR_COUNT,
+            ibounds2_make(0, 0, 64, 64),
+            rows,
+            STRUCTURE_CAPACITY),
+        0);
 }
 
 // ----------------------------------------------------------------------------
@@ -1752,7 +2023,9 @@ test_tables_actor_grid(void)
         TEST_CHECK_S32(ladder_table_find_at(&ladder, 150, 3, 12), 350);
         TEST_CHECK_S32(ladder_table_find_at(&ladder, 150, 3, 20), TABLE_ROW_NONE);
         TEST_CHECK_S32(ladder_table_find_at(&ladder, 150, 4, 12), TABLE_ROW_NONE);
-        TEST_CHECK_S32(ladder_table_find_touching(&ladder, 149.8f, 150.2f, 2.5f, 3.5f, 11.0f, 12.0f), 349);
+        TEST_CHECK_S32(
+            ladder_table_find_touching(&ladder, 149.8f, 150.2f, 2.5f, 3.5f, 11.0f, 12.0f),
+            349);
     }
 }
 

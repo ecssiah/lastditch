@@ -43,27 +43,48 @@
 // Purpose: Write the row of a tribe's symbol, and of a saved game.
 // ----------------------------------------------------------------------------
 #define TITLE_SYMBOL(nation) \
-    { TITLE_VIEW_MAIN, TITLE_ELEMENT_SYMBOL, "", TITLE_ACTION_CHOOSE_TRIBE, (nation), TITLE_SYMBOL_TOP, TITLE_SYMBOL_HEIGHT, (nation), NATION_TYPE_COUNT }
+    { \
+        TITLE_VIEW_MAIN, TITLE_ELEMENT_SYMBOL, "", TITLE_ACTION_CHOOSE_TRIBE, (nation), \
+        TITLE_SYMBOL_TOP, TITLE_SYMBOL_HEIGHT, (nation), NATION_TYPE_COUNT \
+    }
 #define TITLE_SAVE(row) \
-    { TITLE_VIEW_LOAD, TITLE_ELEMENT_SAVE, "", TITLE_ACTION_LOAD_SAVE, (row), TITLE_CONTENT_TOP + (f32)(row) * TITLE_SAVE_PITCH, TITLE_SAVE_HEIGHT, 0, 1 }
+    { \
+        TITLE_VIEW_LOAD, TITLE_ELEMENT_SAVE, "", TITLE_ACTION_LOAD_SAVE, (row), \
+        TITLE_CONTENT_TOP + (f32)(row) * TITLE_SAVE_PITCH, TITLE_SAVE_HEIGHT, 0, 1 \
+    }
 
 const TitleElementRecord TITLE_ELEMENT_TABLE[TITLE_ELEMENT_COUNT] =
 {
-    { TITLE_VIEW_MAIN, TITLE_ELEMENT_BUTTON, "New Game", TITLE_ACTION_NEW_GAME, 0, TITLE_CONTENT_TOP, TITLE_BUTTON_HEIGHT, 0, 1 },
+    {
+        TITLE_VIEW_MAIN, TITLE_ELEMENT_BUTTON, "New Game", TITLE_ACTION_NEW_GAME, 0,
+        TITLE_CONTENT_TOP, TITLE_BUTTON_HEIGHT, 0, 1
+    },
     TITLE_SYMBOL(NATION_TYPE_BEAR),
     TITLE_SYMBOL(NATION_TYPE_EAGLE),
     TITLE_SYMBOL(NATION_TYPE_LION),
     TITLE_SYMBOL(NATION_TYPE_WOLF),
-    { TITLE_VIEW_MAIN, TITLE_ELEMENT_CAPTION, "", TITLE_ACTION_NONE, 0, TITLE_SYMBOL_TOP + TITLE_SYMBOL_HEIGHT + 4.0f, 48.0f, 0, 1 },
-    { TITLE_VIEW_MAIN, TITLE_ELEMENT_BUTTON, "Load Game", TITLE_ACTION_SHOW_SAVES, 0, TITLE_LOAD_TOP, TITLE_BUTTON_HEIGHT, 0, 1 },
-    { TITLE_VIEW_MAIN, TITLE_ELEMENT_BUTTON, "Exit", TITLE_ACTION_EXIT, 0, TITLE_EXIT_TOP, TITLE_BUTTON_HEIGHT, 0, 1 },
+    {
+        TITLE_VIEW_MAIN, TITLE_ELEMENT_CAPTION, "", TITLE_ACTION_NONE, 0,
+        TITLE_SYMBOL_TOP + TITLE_SYMBOL_HEIGHT + 4.0f, 48.0f, 0, 1
+    },
+    {
+        TITLE_VIEW_MAIN, TITLE_ELEMENT_BUTTON, "Load Game", TITLE_ACTION_SHOW_SAVES, 0,
+        TITLE_LOAD_TOP, TITLE_BUTTON_HEIGHT, 0, 1
+    },
+    {
+        TITLE_VIEW_MAIN, TITLE_ELEMENT_BUTTON, "Exit", TITLE_ACTION_EXIT, 0,
+        TITLE_EXIT_TOP, TITLE_BUTTON_HEIGHT, 0, 1
+    },
     TITLE_SAVE(0),
     TITLE_SAVE(1),
     TITLE_SAVE(2),
     TITLE_SAVE(3),
     TITLE_SAVE(4),
     TITLE_SAVE(5),
-    { TITLE_VIEW_LOAD, TITLE_ELEMENT_BUTTON, "Back", TITLE_ACTION_BACK, 0, TITLE_BACK_TOP, TITLE_BUTTON_HEIGHT, 0, 1 },
+    {
+        TITLE_VIEW_LOAD, TITLE_ELEMENT_BUTTON, "Back", TITLE_ACTION_BACK, 0,
+        TITLE_BACK_TOP, TITLE_BUTTON_HEIGHT, 0, 1
+    },
 };
 
 // ----------------------------------------------------------------------------
@@ -135,7 +156,10 @@ title_get_element_rect(const s32 element,
     const TitleElementRecord *record = &TITLE_ELEMENT_TABLE[element];
     const MenuRect frame = title_get_frame((TitleView)record->view, width, height);
     const f32 inner = frame.width - 2.0f * TITLE_INSET;
-    const f32 column_width = (inner - (f32)(record->column_count - 1) * TITLE_COLUMN_GAP) / (f32)record->column_count;
+    const f32 column_width = (
+        (inner - (f32)(record->column_count - 1) * TITLE_COLUMN_GAP) /
+        (f32)record->column_count
+    );
     MenuRect rect;
 
     rect.x = frame.x + TITLE_INSET + (f32)record->column * (column_width + TITLE_COLUMN_GAP);
@@ -153,7 +177,10 @@ title_element_is_shown(const Title *title,
 {
     const TitleElementRecord *record = &TITLE_ELEMENT_TABLE[element];
 
-    return record->view == (u8)title->view && (record->kind != TITLE_ELEMENT_SAVE || record->index < title->save_count);
+    return (
+        record->view == (u8)title->view &&
+        (record->kind != TITLE_ELEMENT_SAVE || record->index < title->save_count)
+    );
 }
 
 // Documented in src/app/title.h.
@@ -163,7 +190,10 @@ title_element_is_enabled(const Title *title,
 {
     const TitleAction action = (TitleAction)TITLE_ELEMENT_TABLE[element].action;
 
-    return action != TITLE_ACTION_NONE && (action != TITLE_ACTION_NEW_GAME || title->tribe < NATION_TYPE_COUNT);
+    return (
+        action != TITLE_ACTION_NONE &&
+        (action != TITLE_ACTION_NEW_GAME || title->tribe < NATION_TYPE_COUNT)
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -186,7 +216,11 @@ title_find_hover_element(const Title *title,
             continue;
         }
 
-        const MenuRect rect = title_get_element_rect(element, (f32)platform->window_width, (f32)platform->window_height);
+        const MenuRect rect = title_get_element_rect(
+            element,
+            (f32)platform->window_width,
+            (f32)platform->window_height
+        );
 
         if (platform->pointer_x >= rect.x && platform->pointer_x < rect.x + rect.width &&
             platform->pointer_y >= rect.y && platform->pointer_y < rect.y + rect.height)

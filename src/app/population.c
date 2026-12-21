@@ -66,7 +66,11 @@ population_set_specialization(Population *population,
 
     if (specialization < SPECIALIZATION_COUNT)
     {
-        equipment_table_wear(equipment, equipment_row, item_make(SPECIALIZATION_HAT[specialization], 1.0f, 1.0f));
+        equipment_table_wear(
+            equipment,
+            equipment_row,
+            item_make(SPECIALIZATION_HAT[specialization], 1.0f, 1.0f)
+        );
     }
 
     // A soldier is issued a firearm, if its hands are free, and hands it back when it
@@ -77,7 +81,12 @@ population_set_specialization(Population *population,
     {
         equipment_table_wear(equipment, equipment_row, combat_make_firearm(COMBAT_TRIBAL_LEVEL));
     }
-    else if (specialization != SPECIALIZATION_MILITARY && was_military && held != NULL && held->type == ITEM_TYPE_FIREARM)
+    else if (
+        specialization != SPECIALIZATION_MILITARY &&
+        was_military &&
+        held != NULL &&
+        held->type == ITEM_TYPE_FIREARM
+    )
     {
         equipment_table_take_off(equipment, equipment_row, EQUIPMENT_SLOT_HAND);
     }
@@ -124,8 +133,16 @@ population_init_judge(Population *population,
     inventory_table_insert(&population->inventory, judge.actor_id);
 
     s32 equipment_row = equipment_table_insert(&population->equipment, judge.actor_id);
-    equipment_table_wear(&population->equipment, equipment_row, item_make_judge_crown(judge.nation_type));
-    equipment_table_wear(&population->equipment, equipment_row, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+    equipment_table_wear(
+        &population->equipment,
+        equipment_row,
+        item_make_judge_crown(judge.nation_type)
+    );
+    equipment_table_wear(
+        &population->equipment,
+        equipment_row,
+        combat_make_shield(COMBAT_TRIBAL_LEVEL)
+    );
 
     LOG_INFO(
         "Generated %s judge, ID: %i, at (%.1f %.1f %.1f)",
@@ -203,7 +220,8 @@ population_init_specializations(Population *population)
 
         for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
         {
-            const s32 count = FOCUS_TABLE[JUDGE_TEMPERAMENT_TABLE[nation].first_focus].specialization_count[kind];
+            const s32 count =
+                FOCUS_TABLE[JUDGE_TEMPERAMENT_TABLE[nation].first_focus].specialization_count[kind];
 
             if (first < count)
             {
@@ -299,7 +317,11 @@ population_assign_gender(Population *population,
 
     for (s32 other = 0; other < actor->row_count && nation < NATION_TYPE_COUNT; ++other)
     {
-        if (other != row && actor->nation_type[other] == nation && actor->condition[other] == ACTOR_CONDITION_ALIVE)
+        if (
+            other != row &&
+            actor->nation_type[other] == nation &&
+            actor->condition[other] == ACTOR_CONDITION_ALIVE
+        )
         {
             ++count[actor->gender[other]];
         }
@@ -307,7 +329,11 @@ population_assign_gender(Population *population,
 
     if (count[GENDER_MALE] != count[GENDER_FEMALE])
     {
-        actor->gender[row] = (u8)(count[GENDER_MALE] < count[GENDER_FEMALE] ? GENDER_MALE : GENDER_FEMALE);
+        actor->gender[row] = (u8)(
+            count[GENDER_MALE] < count[GENDER_FEMALE]
+                ? GENDER_MALE
+                : GENDER_FEMALE
+        );
         return;
     }
 
@@ -398,7 +424,11 @@ population_spawn_agent(Population *population,
 
     const s32 equipment_row = equipment_table_insert(&population->equipment, agent.actor_id);
 
-    equipment_table_wear(&population->equipment, equipment_row, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+    equipment_table_wear(
+        &population->equipment,
+        equipment_row,
+        combat_make_shield(COMBAT_TRIBAL_LEVEL)
+    );
 
     return row;
 }
@@ -436,7 +466,12 @@ population_init_agents(Population *population)
             rotation.z = random_uniform_s32(&population->random, 0, 360);
 
             const Vec3 rotation_degrees = vec3_from_ivec3(rotation);
-            const s32 row = population_spawn_agent(population, nation_type, vec3_from_ivec3(position), rotation_degrees.z);
+            const s32 row = population_spawn_agent(
+                population,
+                nation_type,
+                vec3_from_ivec3(position),
+                rotation_degrees.z
+            );
             const s32 actor_id = population->actor.actor_id[row];
 
             LOG_INFO(
@@ -512,13 +547,22 @@ population_init(Population *population)
         population->nation_judge_is_ai[row] = 1;
         population->nation_scavenge_floor[row] = JUDGE_TEMPERAMENT_TABLE[row].first_floor;
         population->nation_focus[row] = JUDGE_TEMPERAMENT_TABLE[row].first_focus;
-        population->nation_structure_limit[row] = FOCUS_TABLE[population->nation_focus[row]].structure_limit;
+        population->nation_structure_limit[row] =
+            FOCUS_TABLE[population->nation_focus[row]].structure_limit;
         population->nation_stability[row] = STABILITY_START;
         population->nation_devotion[row] = DEVOTION_START;
         population->nation_rations[row] = NATION_RATIONS_START;
         population->nation_water[row] = NATION_WATER_START;
-        population->nation_insignia_block[row] = design_get_generation_block(DESIGN_TARGET_INSIGNIA, (NationType)row, 0);
-        population->nation_corner_post_block[row] = design_get_generation_block(DESIGN_TARGET_CORNER_POST, (NationType)row, 0);
+        population->nation_insignia_block[row] = design_get_generation_block(
+            DESIGN_TARGET_INSIGNIA,
+            (NationType)row,
+            0
+        );
+        population->nation_corner_post_block[row] = design_get_generation_block(
+            DESIGN_TARGET_CORNER_POST,
+            (NationType)row,
+            0
+        );
     }
 
     for (s32 row = 0; row < population->actor.row_count; ++row)
@@ -529,7 +573,11 @@ population_init(Population *population)
         }
     }
 
-    LOG_INFO("POPULATION INIT: %.1f MB of %.1f MB", (double)memory->used / (1024.0 * 1024.0), (double)memory->capacity / (1024.0 * 1024.0));
+    LOG_INFO(
+        "POPULATION INIT: %.1f MB of %.1f MB",
+        (double)memory->used / (1024.0 * 1024.0),
+        (double)memory->capacity / (1024.0 * 1024.0)
+    );
 }
 
 // Documented in src/app/population.h.

@@ -54,7 +54,14 @@ lastditch_run_headless(const int argc,
     log_set_console_level(LOG_LEVEL_WARN);
     log_init();
 
-    headless_run(&options, &lastditch_app.world, &lastditch_app.population, &lastditch_app.action, stdout, NULL);
+    headless_run(
+        &options,
+        &lastditch_app.world,
+        &lastditch_app.population,
+        &lastditch_app.action,
+        stdout,
+        NULL
+    );
 
     population_quit(&lastditch_app.population);
     world_quit(&lastditch_app.world);

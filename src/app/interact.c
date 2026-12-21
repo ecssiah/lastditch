@@ -81,7 +81,8 @@ static const char INTERACT_LINE_STRANGER[] = "You are not my judge.";
 static const char INTERACT_LINE_OTHER_JUDGE[] = "I rule my own people, judge, as you rule yours.";
 static const char INTERACT_LINE_OTHER_TRADER[] = "I trade only with my own people.";
 static const char INTERACT_LINE_TRADER_COMING[] = "I'll be open for trade soon, judge.";
-static const char INTERACT_LINE_TRADER_OPEN[] = "Bring me server blocks, and I'll give you food and water.";
+static const char INTERACT_LINE_TRADER_OPEN[] =
+    "Bring me server blocks, and I'll give you food and water.";
 static const char INTERACT_LINE_TRADER_SOLD_OUT[] = "I've sold all I brought this time.";
 static const char INTERACT_LINE_TRADER_LEAVING[] = "I'm done trading until I come back.";
 static const char INTERACT_LINE_DEAD[] = "(There is no answer. They are dead.)";
@@ -146,9 +147,14 @@ interact_find_target(const World *world,
     for (s32 floor = floor_low; floor <= floor_high; ++floor)
     {
         near_count += actor_grid_find(
-            &population->actor_grid, floor,
-            f32_min(eye.x, end.x) - reach, f32_min(eye.y, end.y) - reach, f32_max(eye.x, end.x) + reach, f32_max(eye.y, end.y) + reach,
-            near + near_count, ACTOR_CAPACITY - near_count
+            &population->actor_grid,
+            floor,
+            f32_min(eye.x, end.x) - reach,
+            f32_min(eye.y, end.y) - reach,
+            f32_max(eye.x, end.x) + reach,
+            f32_max(eye.y, end.y) + reach,
+            near + near_count,
+            ACTOR_CAPACITY - near_count
         );
     }
 
@@ -179,10 +185,24 @@ interact_find_target(const World *world,
             actor->collider_radius[AXIS_Z][row]
         );
 
-        const f32 distance = ray_hit_box(eye, forward, actor_table_get_position(actor, row), radius);
+        const f32 distance = ray_hit_box(
+            eye,
+            forward,
+            actor_table_get_position(actor, row),
+            radius
+        );
 
         // The nearest is met, and of those as near, the last in the table.
-        if (distance != RAY_MISS && (distance < nearest || (distance == nearest && (target == TABLE_ROW_NONE || row > target))))
+        if (
+            distance != RAY_MISS &&
+            (
+                distance < nearest ||
+                (
+                    distance == nearest &&
+                    (target == TABLE_ROW_NONE || row > target)
+                )
+            )
+        )
         {
             target = row;
             nearest = distance;
@@ -261,7 +281,11 @@ interact_talk(Population *population,
     char speaker[DIALOG_SPEAKER_CAPACITY];
     char nation_name[DIALOG_SPEAKER_CAPACITY];
     const char *name = nation_get_personal_name(nation, actor->name[row]);
-    const char *role = type == ACTOR_TYPE_JUDGE ? "judge" : (type == ACTOR_TYPE_TRADER ? "trader" : (actor->is_child[row] ? "child" : "agent"));
+    const char *role = (
+        type == ACTOR_TYPE_JUDGE
+        ? "judge"
+        : (type == ACTOR_TYPE_TRADER ? "trader" : (actor->is_child[row] ? "child" : "agent"))
+    );
     const s32 age = life_get_age(population, row, now);
 
     SDL_strlcpy(nation_name, NATION_TYPE_NAME[nation], sizeof(nation_name));
@@ -272,11 +296,30 @@ interact_talk(Population *population,
     // title, and a child has none.
     if (type == ACTOR_TYPE_AGENT && !actor->is_child[row] && specialization < SPECIALIZATION_COUNT)
     {
-        SDL_snprintf(speaker, sizeof(speaker), "%s%s%d, %s %s, %s", name != NULL ? name : "", name != NULL ? ", " : "", (int)age, nation_name, role, SPECIALIZATION_NAME[specialization]);
+        SDL_snprintf(
+            speaker,
+            sizeof(speaker),
+            "%s%s%d, %s %s, %s",
+            name != NULL ? name : "",
+            name != NULL ? ", " : "",
+            (int)age,
+            nation_name,
+            role,
+            SPECIALIZATION_NAME[specialization]
+        );
     }
     else
     {
-        SDL_snprintf(speaker, sizeof(speaker), "%s%s%d, %s %s", name != NULL ? name : "", name != NULL ? ", " : "", (int)age, nation_name, role);
+        SDL_snprintf(
+            speaker,
+            sizeof(speaker),
+            "%s%s%d, %s %s",
+            name != NULL ? name : "",
+            name != NULL ? ", " : "",
+            (int)age,
+            nation_name,
+            role
+        );
     }
 
     if (type == ACTOR_TYPE_JUDGE)
@@ -287,27 +330,50 @@ interact_talk(Population *population,
 
     if (type == ACTOR_TYPE_TRADER)
     {
-        dialog_open(&population->dialog, actor->actor_id[row], speaker, is_own ? interact_describe_trader(population, nation) : INTERACT_LINE_OTHER_TRADER);
+        dialog_open(
+            &population->dialog,
+            actor->actor_id[row],
+            speaker,
+            is_own ? interact_describe_trader(population, nation) : INTERACT_LINE_OTHER_TRADER
+        );
         return;
     }
 
-    const char *text = actor->condition[row] == ACTOR_CONDITION_ALIVE ? INTERACT_LINE_STRANGER : INTERACT_LINE_DEAD;
+    const char *text = (
+        actor->condition[row] == ACTOR_CONDITION_ALIVE
+        ? INTERACT_LINE_STRANGER
+        : INTERACT_LINE_DEAD
+    );
 
-    if (judge_row != TABLE_ROW_NONE && actor->nation_type[judge_row] == nation && actor->condition[row] == ACTOR_CONDITION_ALIVE)
+    if (
+        judge_row != TABLE_ROW_NONE &&
+        actor->nation_type[judge_row] == nation &&
+        actor->condition[row] == ACTOR_CONDITION_ALIVE
+    )
     {
         const s32 need_row = need_table_find_row(need, actor->actor_id[row]);
 
         if (need_row != TABLE_ROW_NONE)
         {
-            text = interact_describe_needs(need->food[need_row], need->water[need_row], need->energy[need_row]);
+            text = interact_describe_needs(
+                need->food[need_row],
+                need->water[need_row],
+                need->energy[need_row]
+            );
 
             // Well itself, an agent speaks of what troubles its people: unrest first,
             // then fading faith. This is how its judge learns of either.
-            if (text == INTERACT_LINE_WELL && population->nation_stability[nation] < STABILITY_RESTLESS)
+            if (
+                text == INTERACT_LINE_WELL &&
+                population->nation_stability[nation] < STABILITY_RESTLESS
+            )
             {
                 text = INTERACT_LINE_RESTLESS;
             }
-            else if (text == INTERACT_LINE_WELL && population->nation_devotion[nation] < DEVOTION_FADING)
+            else if (
+                text == INTERACT_LINE_WELL &&
+                population->nation_devotion[nation] < DEVOTION_FADING
+            )
             {
                 text = INTERACT_LINE_FADING;
             }
@@ -348,7 +414,10 @@ interact_update(const World *world,
         const Vec3 forward = quaternion_get_forward(control->orientation);
         const s32 target = interact_find_target(world, population, control->position, forward);
 
-        if (target == TABLE_ROW_NONE || (dialog->is_open && dialog->speaker_id == actor->actor_id[target]))
+        if (
+            target == TABLE_ROW_NONE ||
+            (dialog->is_open && dialog->speaker_id == actor->actor_id[target])
+        )
         {
             dialog_close(dialog);
         }
@@ -364,8 +433,12 @@ interact_update(const World *world,
     {
         const s32 speaker_row = actor_table_find_row(actor, dialog->speaker_id);
 
-        if (speaker_row == TABLE_ROW_NONE ||
-            vec3_length(vec3_subtract(actor_table_get_position(actor, speaker_row), control->position)) > INTERACT_CLOSE_RANGE)
+        if (
+            speaker_row == TABLE_ROW_NONE ||
+            vec3_length(
+                vec3_subtract(actor_table_get_position(actor, speaker_row), control->position)
+            ) > INTERACT_CLOSE_RANGE
+        )
         {
             dialog_close(dialog);
         }

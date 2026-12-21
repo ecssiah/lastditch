@@ -22,8 +22,17 @@
 //          does not stop the test, so one run reports every failure.
 // ----------------------------------------------------------------------------
 #define TEST_CHECK(condition) test_check((condition) ? true : false, #condition, __FILE__, __LINE__)
-#define TEST_CHECK_S32(actual, expected) test_check_s32((s32)(actual), (s32)(expected), #actual, __FILE__, __LINE__)
-#define TEST_CHECK_F32(actual, expected, tolerance) test_check_f32((f32)(actual), (f32)(expected), (f32)(tolerance), #actual, __FILE__, __LINE__)
+#define TEST_CHECK_S32(actual, expected) \
+    test_check_s32((s32)(actual), (s32)(expected), #actual, __FILE__, __LINE__)
+#define TEST_CHECK_F32(actual, expected, tolerance) \
+    test_check_f32( \
+        (f32)(actual), \
+        (f32)(expected), \
+        (f32)(tolerance), \
+        #actual, \
+        __FILE__, \
+        __LINE__ \
+    )
 
 // ----------------------------------------------------------------------------
 // Macro:   TEST_TALLY_BEGIN, TEST_TALLY_END

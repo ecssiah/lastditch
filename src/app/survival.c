@@ -104,9 +104,15 @@ static int
 survival_wants_scavenge(const Population *population,
                         const NationType nation)
 {
-    const s32 reserve = FOCUS_TABLE[population->nation_focus[nation]].reserve_per_agent * population->nation_agent_count[nation];
+    const s32 reserve = (
+        FOCUS_TABLE[population->nation_focus[nation]].reserve_per_agent *
+        population->nation_agent_count[nation]
+    );
 
-    return survival_get_wealth(population, nation) < reserve && !population->nation_yard_is_full[nation];
+    return (
+        survival_get_wealth(population, nation) < reserve &&
+        !population->nation_yard_is_full[nation]
+    );
 }
 
 // Documented in src/app/survival.h.
@@ -252,7 +258,15 @@ survival_plan_worship(World *world,
     }
 
     task_table_append(&population->tasks, row, TASK_TYPE_WALK, x, y, ROOF_FLOOR_NUMBER, 0);
-    task_table_append(&population->tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, WORSHIP_STEPS);
+    task_table_append(
+        &population->tasks,
+        row,
+        TASK_TYPE_PAUSE,
+        0,
+        0,
+        ROOF_FLOOR_NUMBER,
+        WORSHIP_STEPS
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -287,7 +301,10 @@ survival_plan_rest(World *world,
 
     // A block with no room for it at home stays in hand while the agent rests and
     // eats.
-    if (actor->held_block[actor_row] != BLOCK_TYPE_NONE && scavenge_append_stash_tasks(world, population, row, actor_row))
+    if (
+        actor->held_block[actor_row] != BLOCK_TYPE_NONE &&
+        scavenge_append_stash_tasks(world, population, row, actor_row)
+    )
     {
         return;
     }
@@ -307,7 +324,15 @@ survival_plan_rest(World *world,
         x >= home.x - NATION_WANDER_RADIUS && x <= home.x + NATION_WANDER_RADIUS &&
         y >= home.y - NATION_WANDER_RADIUS && y <= home.y + NATION_WANDER_RADIUS)
     {
-        task_table_append(&population->tasks, row, TASK_TYPE_WANDER, home.x, home.y, floor_number, NATION_WANDER_RADIUS);
+        task_table_append(
+            &population->tasks,
+            row,
+            TASK_TYPE_WANDER,
+            home.x,
+            home.y,
+            floor_number,
+            NATION_WANDER_RADIUS
+        );
     }
     else
     {

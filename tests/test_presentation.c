@@ -73,7 +73,9 @@ test_presentation_click_title(Title *title,
                               Platform *platform,
                               const s32 element)
 {
-    const MenuRect rect = title_get_element_rect(element, (f32)platform->window_width, (f32)platform->window_height);
+    const MenuRect rect = title_get_element_rect(element,
+                                                 (f32)platform->window_width,
+                                                 (f32)platform->window_height);
 
     platform->pointer_x = rect.x + rect.width / 2.0f;
     platform->pointer_y = rect.y + rect.height / 2.0f;
@@ -101,7 +103,8 @@ test_presentation_find_title_element(const TitleAction action,
 {
     for (s32 element = 0; element < TITLE_ELEMENT_COUNT; ++element)
     {
-        if (TITLE_ELEMENT_TABLE[element].action == (u8)action && TITLE_ELEMENT_TABLE[element].index == index)
+        if (TITLE_ELEMENT_TABLE[element].action == (u8)action &&
+            TITLE_ELEMENT_TABLE[element].index == index)
         {
             return element;
         }
@@ -158,7 +161,9 @@ test_presentation_title(void)
     for (s32 element = 0; element < TITLE_ELEMENT_COUNT; ++element)
     {
         const MenuRect rect = title_get_element_rect(element, width, height);
-        const MenuRect frame = title_get_frame((TitleView)TITLE_ELEMENT_TABLE[element].view, width, height);
+        const MenuRect frame = title_get_frame((TitleView)TITLE_ELEMENT_TABLE[element].view,
+                                               width,
+                                               height);
 
         TEST_CHECK(rect.x >= frame.x && rect.x + rect.width <= frame.x + frame.width);
         TEST_CHECK(rect.y >= frame.y && rect.y + rect.height <= frame.y + frame.height);
@@ -177,14 +182,18 @@ test_presentation_title(void)
     TEST_TALLY_END();
 
     const s32 new_game = test_presentation_find_title_element(TITLE_ACTION_NEW_GAME, 0);
-    const s32 lion = test_presentation_find_title_element(TITLE_ACTION_CHOOSE_TRIBE, NATION_TYPE_LION);
+    const s32 lion = test_presentation_find_title_element(
+        TITLE_ACTION_CHOOSE_TRIBE,
+        NATION_TYPE_LION);
     const s32 load_game = test_presentation_find_title_element(TITLE_ACTION_SHOW_SAVES, 0);
     const s32 back = test_presentation_find_title_element(TITLE_ACTION_BACK, 0);
     const s32 second_save = test_presentation_find_title_element(TITLE_ACTION_LOAD_SAVE, 1);
     const s32 third_save = test_presentation_find_title_element(TITLE_ACTION_LOAD_SAVE, 2);
 
     TEST_CHECK(new_game != TABLE_ROW_NONE && lion != TABLE_ROW_NONE && load_game != TABLE_ROW_NONE);
-    TEST_CHECK(back != TABLE_ROW_NONE && second_save != TABLE_ROW_NONE && third_save != TABLE_ROW_NONE);
+    TEST_CHECK(back != TABLE_ROW_NONE &&
+               second_save != TABLE_ROW_NONE &&
+               third_save != TABLE_ROW_NONE);
 
     // The Bear is chosen from the start, so New Game is ready at once.
     TEST_CHECK(title_element_is_enabled(&title, new_game));
@@ -256,8 +265,10 @@ test_presentation_title(void)
     for (s32 row = 0; row < screen.symbol.row_count; ++row)
     {
         TEST_CHECK(screen.symbol.size[row] > 0.0f);
-        TEST_CHECK(screen.symbol.x[row] >= 0.0f && screen.symbol.x[row] + screen.symbol.size[row] <= width);
-        TEST_CHECK(screen.symbol.y[row] >= 0.0f && screen.symbol.y[row] + screen.symbol.size[row] <= height);
+        TEST_CHECK(screen.symbol.x[row] >= 0.0f &&
+                   screen.symbol.x[row] + screen.symbol.size[row] <= width);
+        TEST_CHECK(screen.symbol.y[row] >= 0.0f &&
+                   screen.symbol.y[row] + screen.symbol.size[row] <= height);
     }
     TEST_TALLY_END();
 
@@ -288,7 +299,11 @@ test_presentation_title(void)
 
         for (s32 row = 0; row < screen.label.row_count; ++row)
         {
-            names_save = names_save || (SDL_strstr(screen.label.text[row], "Bear") != NULL && SDL_strstr(screen.label.text[row], "Year 1") != NULL);
+            names_save = (
+                names_save ||
+                (SDL_strstr(screen.label.text[row], "Bear") != NULL &&
+                 SDL_strstr(screen.label.text[row], "Year 1") != NULL)
+            );
         }
 
         TEST_CHECK(names_save);
@@ -307,7 +322,9 @@ test_presentation_title(void)
     {
         control_view_overview(&control, &platform, (f64)second);
 
-        const Vec3 to_middle = vec3_normalize(vec3_subtract(vec3_make(WORLD_CENTER_F32, WORLD_CENTER_F32, (f32)ROOF_Z), control.position));
+        const Vec3 to_middle = vec3_normalize(vec3_subtract(
+            vec3_make(WORLD_CENTER_F32, WORLD_CENTER_F32, (f32)ROOF_Z),
+            control.position));
 
         TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
         TEST_CHECK(control.position.z > (f32)ROOF_Z);
@@ -332,7 +349,9 @@ test_presentation_block_mesh(void)
     SectorQuadTable quad;
     sector_quad_table_init(&quad, arena, MESH_SECTOR_QUAD_CAPACITY);
     VoxelVertexTable vertex;
-    voxel_vertex_table_init(&vertex, arena, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
+    voxel_vertex_table_init(&vertex,
+                            arena,
+                            MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
 
     mesh_build_block_quads(BLOCK_TYPE_SYMBOL_WOLF, &quad);
     TEST_CHECK_S32(quad.row_count, DIRECTION_COUNT);
@@ -341,7 +360,8 @@ test_presentation_block_mesh(void)
     for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
     {
         TEST_CHECK_S32(quad.direction[direction], direction);
-        TEST_CHECK_S32(quad.face_type[direction], BLOCK_FACE_TYPE[BLOCK_TYPE_SYMBOL_WOLF][direction]);
+        TEST_CHECK_S32(quad.face_type[direction],
+                       BLOCK_FACE_TYPE[BLOCK_TYPE_SYMBOL_WOLF][direction]);
     }
     TEST_TALLY_END();
 
@@ -421,12 +441,15 @@ test_presentation_menu(void)
     for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
     {
         s32 change = 0;
-        const FastForwardField field = menu_get_target_change(MENU_BUTTON_TABLE[button].action, &change);
+        const FastForwardField field = menu_get_target_change(
+            MENU_BUTTON_TABLE[button].action,
+            &change);
 
         if (field != FAST_FORWARD_FIELD_COUNT)
         {
             TEST_CHECK_S32(MENU_BUTTON_TABLE[button].page, MENU_PAGE_TIME);
-            TEST_CHECK(change == (MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_LEFT ? -1 : 1));
+            TEST_CHECK(change ==
+                       (MENU_BUTTON_TABLE[button].slot == MENU_BUTTON_SLOT_LEFT ? -1 : 1));
             ++time_field_button_count;
         }
 
@@ -532,7 +555,8 @@ test_presentation_menu(void)
                 {
                     if (other != (s32)nation)
                     {
-                        TEST_CHECK(SDL_strcasestr(screen.label.text[row], NATION_TYPE_NAME[other]) == NULL);
+                        TEST_CHECK(SDL_strcasestr(screen.label.text[row],
+                                                  NATION_TYPE_NAME[other]) == NULL);
                     }
                 }
 
@@ -562,8 +586,10 @@ test_presentation_menu(void)
 
         for (s32 row = 0; row < screen.panel.row_count; ++row)
         {
-            TEST_CHECK(screen.panel.x[row] >= 0.0f && screen.panel.x[row] + screen.panel.width[row] <= width);
-            TEST_CHECK(screen.panel.y[row] >= 0.0f && screen.panel.y[row] + screen.panel.height[row] <= height);
+            TEST_CHECK(screen.panel.x[row] >= 0.0f &&
+                       screen.panel.x[row] + screen.panel.width[row] <= width);
+            TEST_CHECK(screen.panel.y[row] >= 0.0f &&
+                       screen.panel.y[row] + screen.panel.height[row] <= height);
             TEST_CHECK(screen.panel.width[row] > 0.0f && screen.panel.height[row] > 0.0f);
         }
 
@@ -609,7 +635,10 @@ test_presentation_menu(void)
                          y <= height / 2.0f && y + screen.panel.height[row] > height / 2.0f));
 
             // The arms are light, over darker backings drawn first.
-            TEST_CHECK(row < SCREEN_CROSSHAIR_PANEL_COUNT / 2 ? screen.panel.color[row].r < 0.5f : screen.panel.color[row].r > 0.5f);
+            TEST_CHECK(row < SCREEN_CROSSHAIR_PANEL_COUNT / 2
+                           ? screen.panel.color[row].r < 0.5f
+                           : screen.panel.color[row].r >
+                       0.5f);
         }
         TEST_TALLY_END();
 
@@ -698,7 +727,15 @@ test_presentation_menu(void)
     screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
     {
-        static const char *const FORBIDDEN[] = { "Military", "Religious", "Economic", "Unassigned", "Store", "Components", "Ship" };
+        static const char *const FORBIDDEN[] = {
+            "Military",
+            "Religious",
+            "Economic",
+            "Unassigned",
+            "Store",
+            "Components",
+            "Ship"
+        };
         int has_rule_name = false;
 
         TEST_TALLY_BEGIN();
@@ -706,7 +743,9 @@ test_presentation_menu(void)
         {
             for (s32 word = 0; word < (s32)(sizeof(FORBIDDEN) / sizeof(FORBIDDEN[0])); ++word)
             {
-                TEST_CHECK(strncmp(screen.label.text[row], FORBIDDEN[word], strlen(FORBIDDEN[word])) != 0);
+                TEST_CHECK(strncmp(screen.label.text[row],
+                                   FORBIDDEN[word],
+                                   strlen(FORBIDDEN[word])) != 0);
             }
 
             has_rule_name = has_rule_name || strcmp(screen.label.text[row], "Set Focus") == 0;
@@ -720,7 +759,10 @@ test_presentation_menu(void)
     // Messages sit at the bottom right whatever else is on screen, newest lowest, after
     // everything else.
     {
-        const s32 labels_before = (screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL), screen.label.row_count);
+        const s32 labels_before = (
+            screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL),
+            screen.label.row_count
+        );
 
         message_table_send(&population.message, "older");
 
@@ -782,25 +824,35 @@ test_presentation_menu(void)
             for (s32 row = first + 1; row < first + 9; ++row)
             {
                 TEST_CHECK(screen.label.y[row] > screen.label.y[row - 1]);
-                TEST_CHECK(screen.label.y[row] < layout.page.y + layout.page.height - layout.tabs.height);
+                TEST_CHECK(screen.label.y[row] <
+                           layout.page.y + layout.page.height - layout.tabs.height);
             }
             TEST_TALLY_END();
         }
 
-        TEST_CHECK(inventory_table_add(&population.inventory, judge_row, item_make(ITEM_TYPE_RATION, 0.5f, 0.25f)));
-        TEST_CHECK(inventory_table_add(&population.inventory, judge_row, item_make(ITEM_TYPE_FUEL, 1.0f, 1.0f)));
+        TEST_CHECK(inventory_table_add(&population.inventory,
+                                       judge_row,
+                                       item_make(ITEM_TYPE_RATION, 0.5f, 0.25f)));
+        TEST_CHECK(inventory_table_add(&population.inventory,
+                                       judge_row,
+                                       item_make(ITEM_TYPE_FUEL, 1.0f, 1.0f)));
 
-        const s32 equipment_row = equipment_table_find_row(&population.equipment, population.judge_id);
+        const s32 equipment_row = equipment_table_find_row(
+            &population.equipment,
+            population.judge_id);
 
-        population.equipment.is_worn[equipment_row * EQUIPMENT_SLOT_COUNT + EQUIPMENT_SLOT_HEAD] = 0;
-        population.equipment.item[equipment_row * EQUIPMENT_SLOT_COUNT + EQUIPMENT_SLOT_WAIST].amount = 0.375f;
+        population.equipment.is_worn[equipment_row * EQUIPMENT_SLOT_COUNT +
+                                     EQUIPMENT_SLOT_HEAD] = 0;
+        population.equipment.item[equipment_row * EQUIPMENT_SLOT_COUNT +
+                                  EQUIPMENT_SLOT_WAIST].amount = 0.375f;
 
         screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
         TEST_CHECK(strcmp(screen.label.text[first + 1], "Head: Empty") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 3], "Waist: Personal Shield (38%)") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 4], "Inventory (2/4)") == 0);
-        TEST_CHECK(strcmp(screen.label.text[first + 5], "1: Ration, amount 0.50, quality 0.25") == 0);
+        TEST_CHECK(strcmp(screen.label.text[first + 5],
+                          "1: Ration, amount 0.50, quality 0.25") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 6], "2: Fuel, amount 1.00, quality 1.00") == 0);
         TEST_CHECK(strcmp(screen.label.text[first + 7], "3: Empty") == 0);
     }
@@ -849,8 +901,11 @@ test_presentation_menu(void)
         const MenuLayout layout = menu_get_layout(width, height);
 
         TEST_CHECK_F32(menu_get_tab_rect(0, width, height).x, layout.tabs.x, 1e-3f);
-        TEST_CHECK_F32(menu_get_tab_rect(MENU_PAGE_COUNT - 1, width, height).x + menu_get_tab_rect(MENU_PAGE_COUNT - 1, width, height).width,
-                       layout.tabs.x + layout.tabs.width, 1e-3f);
+        TEST_CHECK_F32(
+            menu_get_tab_rect(MENU_PAGE_COUNT - 1, width, height).x +
+            menu_get_tab_rect(MENU_PAGE_COUNT - 1, width, height).width,
+            layout.tabs.x + layout.tabs.width,
+            1e-3f);
 
         // Off the tabs, none is lit, and a click there changes nothing.
         platform.pointer_x = layout.page.x + layout.page.width - 2.0f;
@@ -874,8 +929,10 @@ test_presentation_menu(void)
         const f32 inside_y = rect.y + rect.height / 2.0f;
         const f32 outside_x = rect.x + rect.width + 10.0f;
 
-        TEST_CHECK(rect.x >= layout.page.x && rect.x + rect.width <= layout.page.x + layout.page.width);
-        TEST_CHECK(rect.y >= layout.page.y && rect.y + rect.height <= layout.page.y + layout.page.height);
+        TEST_CHECK(rect.x >= layout.page.x &&
+                   rect.x + rect.width <= layout.page.x + layout.page.width);
+        TEST_CHECK(rect.y >= layout.page.y &&
+                   rect.y + rect.height <= layout.page.y + layout.page.height);
 
         // Away from the button nothing is lit.
         platform.pointer_x = outside_x;
@@ -1004,7 +1061,8 @@ test_presentation_screen(void)
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK_S32(screen.label.row_count, 4 + 1);
-    TEST_CHECK(strcmp(screen.label.text[0], "Position 40.2 200.8 20.0") == 0 || strcmp(screen.label.text[0], "Position 40.3 200.8 20.0") == 0);
+    TEST_CHECK(strcmp(screen.label.text[0], "Position 40.2 200.8 20.0") == 0 ||
+               strcmp(screen.label.text[0], "Position 40.3 200.8 20.0") == 0);
     TEST_CHECK(strcmp(screen.label.text[1], "Cell 40 200 20") == 0);
     TEST_CHECK(strcmp(screen.label.text[2], "Sector 1 6") == 0);
     TEST_CHECK(strcmp(screen.label.text[3], "Floor T-3") == 0);
@@ -1052,8 +1110,16 @@ test_presentation_debug(const World *world)
     for (s32 row = 0; row < debug.line.row_count; ++row)
     {
         const DebugVertex *vertex = &debug.line.vertex[row];
-        const int is_red = vertex->color[0] == 1.0f && vertex->color[1] == 0.0f && vertex->color[2] == 0.0f;
-        const int is_cyan = vertex->color[0] == 0.0f && vertex->color[1] == 1.0f && vertex->color[2] == 1.0f;
+        const int is_red = (
+            vertex->color[0] == 1.0f &&
+            vertex->color[1] == 0.0f &&
+            vertex->color[2] == 0.0f
+        );
+        const int is_cyan = (
+            vertex->color[0] == 0.0f &&
+            vertex->color[1] == 1.0f &&
+            vertex->color[2] == 1.0f
+        );
 
         red_count += is_red;
         cyan_count += is_cyan;
@@ -1144,7 +1210,10 @@ test_presentation_time(void)
 
     for (s32 row = 0; row < screen.label.row_count; ++row)
     {
-        has_now = has_now || strcmp(screen.label.text[row], "Now: Week Day 1, Day 1 of Month 1, Year 1, 07:00") == 0;
+        has_now = (
+            has_now ||
+            strcmp(screen.label.text[row], "Now: Week Day 1, Day 1 of Month 1, Year 1, 07:00") == 0
+        );
         has_target_line = has_target_line || strncmp(screen.label.text[row], "Target", 6) == 0;
         has_year = has_year || strcmp(screen.label.text[row], "Year 1") == 0;
         has_hour = has_hour || strcmp(screen.label.text[row], "07:00") == 0;
@@ -1272,10 +1341,18 @@ test_presentation_skyline(void)
     for (s32 triangle = 0; triangle < MESH_SKYLINE_VERTEX_COUNT / 3; ++triangle)
     {
         const SkylineVertex *corner = &vertex[triangle * 3];
-        const Vec3 a = vec3_make(corner[0].position[0], corner[0].position[1], corner[0].position[2]);
-        const Vec3 b = vec3_make(corner[1].position[0], corner[1].position[1], corner[1].position[2]);
-        const Vec3 c = vec3_make(corner[2].position[0], corner[2].position[1], corner[2].position[2]);
-        const Vec3 normal = vec3_make(corner[0].normal[0], corner[0].normal[1], corner[0].normal[2]);
+        const Vec3 a = vec3_make(corner[0].position[0],
+                                 corner[0].position[1],
+                                 corner[0].position[2]);
+        const Vec3 b = vec3_make(corner[1].position[0],
+                                 corner[1].position[1],
+                                 corner[1].position[2]);
+        const Vec3 c = vec3_make(corner[2].position[0],
+                                 corner[2].position[1],
+                                 corner[2].position[2]);
+        const Vec3 normal = vec3_make(corner[0].normal[0],
+                                      corner[0].normal[1],
+                                      corner[0].normal[2]);
         const Vec3 winding = vec3_cross(vec3_subtract(b, a), vec3_subtract(c, a));
 
         // Counter-clockwise as seen from outside: the winding points along the normal.
@@ -1328,9 +1405,16 @@ test_presentation_clouds(void)
     // Across the edges, neighbours differ no more than neighbours inside do.
     for (s32 index = 0; index < MESH_CLOUD_TEXTURE_SIZE; ++index)
     {
-        const s32 across_x = texels[(index * MESH_CLOUD_TEXTURE_SIZE + last) * 4] - texels[(index * MESH_CLOUD_TEXTURE_SIZE) * 4];
-        const s32 across_y = texels[(last * MESH_CLOUD_TEXTURE_SIZE + index) * 4] - texels[index * 4];
-        const s32 step = s32_max(across_x < 0 ? -across_x : across_x, across_y < 0 ? -across_y : across_y);
+        const s32 across_x = (
+            texels[(index * MESH_CLOUD_TEXTURE_SIZE + last) * 4] -
+            texels[(index * MESH_CLOUD_TEXTURE_SIZE) * 4]
+        );
+        const s32 across_y = (
+            texels[(last * MESH_CLOUD_TEXTURE_SIZE + index) * 4] -
+            texels[index * 4]
+        );
+        const s32 step = s32_max(across_x < 0 ? -across_x : across_x,
+                                 across_y < 0 ? -across_y : across_y);
 
         seam_step_max = s32_max(seam_step_max, step);
     }
@@ -1362,7 +1446,9 @@ test_presentation_mesh_block(void)
     SectorQuadTable quad;
     sector_quad_table_init(&quad, arena, MESH_SECTOR_QUAD_CAPACITY);
     VoxelVertexTable vertex;
-    voxel_vertex_table_init(&vertex, arena, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
+    voxel_vertex_table_init(&vertex,
+                            arena,
+                            MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
     world_init_tables(&world);
 
     // Sector (2, 1) starts at cell (64, 32).
@@ -1421,9 +1507,12 @@ test_presentation_mesh_block(void)
     // Face types before FACE_TYPE_NONE keep their index as texture layer;
     // the ones after it move down by one. The stored value is one-based.
     TEST_CHECK(mesh_encode_face_texture_index(FACE_TYPE_CARVED1) == 1u);
-    TEST_CHECK(mesh_encode_face_texture_index((FaceType)(FACE_TYPE_NONE - 1)) == (u32)FACE_TYPE_NONE);
-    TEST_CHECK(mesh_encode_face_texture_index((FaceType)(FACE_TYPE_NONE + 1)) == (u32)FACE_TYPE_NONE + 1u);
-    TEST_CHECK(mesh_encode_face_texture_index((FaceType)(FACE_TYPE_COUNT - 1)) == (u32)FACE_TYPE_COUNT - 1u);
+    TEST_CHECK(mesh_encode_face_texture_index(
+        (FaceType)(FACE_TYPE_NONE - 1)) == (u32)FACE_TYPE_NONE);
+    TEST_CHECK(mesh_encode_face_texture_index(
+        (FaceType)(FACE_TYPE_NONE + 1)) == (u32)FACE_TYPE_NONE + 1u);
+    TEST_CHECK(mesh_encode_face_texture_index((FaceType)(FACE_TYPE_COUNT - 1)) ==
+               (u32)FACE_TYPE_COUNT - 1u);
 
     // Every other sector is empty.
     mesh_build_sector_quads(&world, 0, &quad);
@@ -1455,7 +1544,9 @@ test_presentation_mesh_world(const World *world)
     SectorQuadTable quad;
     sector_quad_table_init(&quad, arena, MESH_SECTOR_QUAD_CAPACITY);
     VoxelVertexTable vertex;
-    voxel_vertex_table_init(&vertex, arena, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
+    voxel_vertex_table_init(&vertex,
+                            arena,
+                            MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
 
     TEST_TALLY_BEGIN();
     for (s32 sector_index = 0; sector_index < WORLD_AREA_IN_SECTORS; ++sector_index)
@@ -1536,14 +1627,25 @@ test_presentation_pixel_grid(const ModelVertexTable *vertex,
         {
             const ModelVertex *a = &vertex->vertex[row - 2];
             const ModelVertex *b = &vertex->vertex[row - 1];
-            const f32 e0[3] = { (b->position[0] - a->position[0]) * pixels_per_cell, (b->position[1] - a->position[1]) * pixels_per_cell, (b->position[2] - a->position[2]) * pixels_per_cell };
-            const f32 e1[3] = { (corner->position[0] - a->position[0]) * pixels_per_cell, (corner->position[1] - a->position[1]) * pixels_per_cell, (corner->position[2] - a->position[2]) * pixels_per_cell };
+            const f32 e0[3] = {
+                (b->position[0] - a->position[0]) * pixels_per_cell,
+                (b->position[1] - a->position[1]) * pixels_per_cell,
+                (b->position[2] - a->position[2]) * pixels_per_cell
+            };
+            const f32 e1[3] = {
+                (corner->position[0] - a->position[0]) * pixels_per_cell,
+                (corner->position[1] - a->position[1]) * pixels_per_cell,
+                (corner->position[2] - a->position[2]) * pixels_per_cell
+            };
             const f32 cross_x = e0[1] * e1[2] - e0[2] * e1[1];
             const f32 cross_y = e0[2] * e1[0] - e0[0] * e1[2];
             const f32 cross_z = e0[0] * e1[1] - e0[1] * e1[0];
             const f32 surface = f32_abs(cross_x) + f32_abs(cross_y) + f32_abs(cross_z);
             const f32 texture = f32_abs(
-                ((b->uv[0] - a->uv[0]) * (corner->uv[1] - a->uv[1]) - (b->uv[1] - a->uv[1]) * (corner->uv[0] - a->uv[0])) * texels * texels
+                (((b->uv[0] - a->uv[0]) * (corner->uv[1] - a->uv[1]) -
+                  (b->uv[1] - a->uv[1]) * (corner->uv[0] - a->uv[0])) *
+                 texels *
+                 texels)
             );
 
             TEST_CHECK_F32(texture, surface, 1e-2f);
@@ -1584,7 +1686,10 @@ test_presentation_model(void)
         "v 5.0 5.0";
 
     ModelVertexTable vertex;
-    model_vertex_table_init(&vertex, test_get_arena(), MESH_MODEL_VERTEX_CAPACITY, MESH_MODEL_SOURCE_CAPACITY);
+    model_vertex_table_init(&vertex,
+                            test_get_arena(),
+                            MESH_MODEL_VERTEX_CAPACITY,
+                            MESH_MODEL_SOURCE_CAPACITY);
 
     TEST_CHECK(!mesh_load_model("no_such_directory/no_such_model.obj", &vertex));
     TEST_CHECK_S32(vertex.row_count, 0);
@@ -1629,7 +1734,11 @@ test_presentation_model(void)
     TEST_TALLY_BEGIN();
     for (s32 model_index = 0; model_index < ACTOR_MODEL_COUNT; ++model_index)
     {
-        SDL_snprintf(path, sizeof(path), "%stextures/actor/%s.png", test_get_asset_directory(), ACTOR_TEXTURE_NAME[model_index]);
+        SDL_snprintf(path,
+                     sizeof(path),
+                     "%stextures/actor/%s.png",
+                     test_get_asset_directory(),
+                     ACTOR_TEXTURE_NAME[model_index]);
 
         FILE *texture_file = fopen(path, "rb");
 
@@ -1659,7 +1768,11 @@ test_presentation_model(void)
         // top of the body and half its width.
         const f32 shoulder_top = (is_child ? 2.0f : 14.0f) / (f32)CELL_SIZE_IN_PIXELS;
         const f32 head_bottom = shoulder_top + 6.0f / (f32)CELL_SIZE_IN_PIXELS;
-        const f32 expected_top = is_child ? LIFE_CHILD_HALF_HEIGHT : 58.0f / (f32)CELL_SIZE_IN_PIXELS;
+        const f32 expected_top = (
+            is_child
+            ? LIFE_CHILD_HALF_HEIGHT
+            : 58.0f / (f32)CELL_SIZE_IN_PIXELS
+        );
         const f32 expected_head = (is_child ? 14.0f : 18.0f) / (f32)CELL_SIZE_IN_PIXELS;
         f32 widest = 0.0f;
         f32 widest_low = f32_infinity();
@@ -1667,7 +1780,11 @@ test_presentation_model(void)
         f32 head_width = 0.0f;
         f32 top = -f32_infinity();
 
-        SDL_snprintf(path, sizeof(path), "%smodel/actor_%s.obj", test_get_asset_directory(), ACTOR_BODY_FILE_NAME[body]);
+        SDL_snprintf(path,
+                     sizeof(path),
+                     "%smodel/actor_%s.obj",
+                     test_get_asset_directory(),
+                     ACTOR_BODY_FILE_NAME[body]);
 
         TEST_CHECK(mesh_load_model(path, &vertex));
         TEST_CHECK(vertex.row_count > 0);
@@ -1818,9 +1935,21 @@ test_presentation_model(void)
             const f32 y = vertex.vertex[row].position[1];
             const f32 z = vertex.vertex[row].position[2];
 
-            deck_vertex_count += z == 1.0f && vertex.vertex[row].normal[2] > 0.5f && x >= -2.0f && x <= 2.0f;
+            deck_vertex_count += (
+                z == 1.0f &&
+                vertex.vertex[row].normal[2] > 0.5f &&
+                x >= -2.0f &&
+                x <= 2.0f
+            );
 
-            in_the_way_count += x > -4.0f && x < 2.0f && y > -1.0f && y < 1.0f && z > 1.0f && z < 3.0f;
+            in_the_way_count += (
+                x > -4.0f &&
+                x < 2.0f &&
+                y > -1.0f &&
+                y < 1.0f &&
+                z > 1.0f &&
+                z < 3.0f
+            );
         }
 
         TEST_CHECK(deck_vertex_count > 0);
@@ -1864,15 +1993,22 @@ test_presentation_model(void)
             bike_left = f32_max(bike_left, y);
             bike_right = f32_min(bike_right, y);
 
-            if (z == HOVERBIKE_DECK_HEIGHT && vertex.vertex[row].normal[2] > 0.5f && f32_abs(x - HOVERBIKE_CABIN_OFFSET) <= rider_half_width * 2.0f)
+            if (z == HOVERBIKE_DECK_HEIGHT &&
+                vertex.vertex[row].normal[2] > 0.5f &&
+                f32_abs(x - HOVERBIKE_CABIN_OFFSET) <= rider_half_width * 2.0f)
             {
                 bike_deck_back = f32_min(bike_deck_back, x);
                 bike_deck_front = f32_max(bike_deck_front, x);
                 bike_deck_left = f32_max(bike_deck_left, y);
             }
 
-            bike_in_the_way_count += y > -rider_half_width && x > HOVERBIKE_CABIN_OFFSET - rider_half_width && x < HOVERBIKE_CABIN_OFFSET + rider_half_width &&
-                z > HOVERBIKE_DECK_HEIGHT && z < HOVERBIKE_DECK_HEIGHT + rider_height;
+            bike_in_the_way_count += (
+                y > -rider_half_width &&
+                x > HOVERBIKE_CABIN_OFFSET - rider_half_width &&
+                x < HOVERBIKE_CABIN_OFFSET + rider_half_width &&
+                z > HOVERBIKE_DECK_HEIGHT &&
+                z < HOVERBIKE_DECK_HEIGHT + rider_height
+            );
         }
 
         TEST_CHECK_F32(bike_lowest, 0.0f, 1e-4f);
@@ -1894,7 +2030,11 @@ test_presentation_model(void)
         // be a PNG of the size of the item texture array.
         for (s32 layer = 0; layer < ITEM_TEXTURE_LAYER_COUNT; ++layer)
         {
-            SDL_snprintf(path, sizeof(path), "%stextures/item/%s.png", test_get_asset_directory(), ITEM_TEXTURE_NAME[layer]);
+            SDL_snprintf(path,
+                         sizeof(path),
+                         "%stextures/item/%s.png",
+                         test_get_asset_directory(),
+                         ITEM_TEXTURE_NAME[layer]);
 
             {
                 FILE *texture = fopen(path, "rb");
@@ -1906,8 +2046,12 @@ test_presentation_model(void)
                 {
                     TEST_CHECK(fread(header, 1, sizeof(header), texture) == sizeof(header));
                     TEST_CHECK(memcmp(header, "\x89PNG", 4) == 0);
-                    TEST_CHECK_S32((header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19], ITEM_TEXTURE_SIZE);
-                    TEST_CHECK_S32((header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23], ITEM_TEXTURE_SIZE);
+                    TEST_CHECK_S32(
+                        (header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19],
+                        ITEM_TEXTURE_SIZE);
+                    TEST_CHECK_S32(
+                        (header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23],
+                        ITEM_TEXTURE_SIZE);
 
                     fclose(texture);
                 }
@@ -1919,12 +2063,24 @@ test_presentation_model(void)
         for (s32 item_type = 0; item_type < ITEM_TYPE_COUNT; ++item_type)
         {
             const int is_equipment = ITEM_CATEGORY[item_type] == ITEM_CATEGORY_EQUIPMENT;
-            const f32 radius_max = is_equipment ? EQUIPMENT_FOOTPRINT_RADIUS : ITEM_FOOTPRINT_RADIUS;
-            const f32 height_max = is_equipment ? EQUIPMENT_MODEL_HEIGHT_MAX : ITEM_MODEL_HEIGHT_MAX;
+            const f32 radius_max = (
+                is_equipment
+                ? EQUIPMENT_FOOTPRINT_RADIUS
+                : ITEM_FOOTPRINT_RADIUS
+            );
+            const f32 height_max = (
+                is_equipment
+                ? EQUIPMENT_MODEL_HEIGHT_MAX
+                : ITEM_MODEL_HEIGHT_MAX
+            );
             f32 signed_volume = 0.0f;
             f32 lowest = f32_infinity();
 
-            SDL_snprintf(path, sizeof(path), "%smodel/%s.obj", test_get_asset_directory(), ITEM_TYPE_NAME[item_type]);
+            SDL_snprintf(path,
+                         sizeof(path),
+                         "%smodel/%s.obj",
+                         test_get_asset_directory(),
+                         ITEM_TYPE_NAME[item_type]);
 
             TEST_CHECK(mesh_load_model(path, &vertex));
             TEST_CHECK(vertex.row_count > 0);
@@ -2024,8 +2180,14 @@ test_presentation_debug_toggle(void)
 
     for (s32 row = 0; row < PLATFORM_KEY_BINDING_COUNT; ++row)
     {
-        bound_count += PLATFORM_KEY_BINDING_TABLE[row].scancode == SDL_SCANCODE_GRAVE && PLATFORM_KEY_BINDING_TABLE[row].button == BUTTON_TYPE_GRAVE;
-        bound_count += PLATFORM_KEY_BINDING_TABLE[row].scancode == SDL_SCANCODE_RETURN && PLATFORM_KEY_BINDING_TABLE[row].button == BUTTON_TYPE_RETURN;
+        bound_count += (
+            PLATFORM_KEY_BINDING_TABLE[row].scancode == SDL_SCANCODE_GRAVE &&
+            PLATFORM_KEY_BINDING_TABLE[row].button == BUTTON_TYPE_GRAVE
+        );
+        bound_count += (
+            PLATFORM_KEY_BINDING_TABLE[row].scancode == SDL_SCANCODE_RETURN &&
+            PLATFORM_KEY_BINDING_TABLE[row].button == BUTTON_TYPE_RETURN
+        );
     }
 
     TEST_CHECK_S32(bound_count, 2);
@@ -2171,11 +2333,15 @@ test_presentation_debug_toggle(void)
     TEST_CHECK(debug.time_request < 0.0f);
 
     debug_run_command(&debug, "help");
-    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help") == 0);
+    TEST_CHECK(strcmp(
+        debug.reply,
+        "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help") == 0);
 
     // An empty command leaves the last answer.
     debug_run_command(&debug, "   ");
-    TEST_CHECK(strcmp(debug.reply, "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help") == 0);
+    TEST_CHECK(strcmp(
+        debug.reply,
+        "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help") == 0);
 
     // The lines of the areas are drawn only with their option on.
     TEST_CHECK_S32(debug_get_first_line_row(&debug), 0);
@@ -2190,7 +2356,8 @@ test_presentation_debug_toggle(void)
     debug_update(&debug, test_get_world(), &population);
 
     // The breaches are marked, a box each, and there are no hoverbikes in flight yet.
-    TEST_CHECK_S32(debug.line.row_count, debug.static_row_count + test_get_world()->breach.row_count * 24);
+    TEST_CHECK_S32(debug.line.row_count,
+                   debug.static_row_count + test_get_world()->breach.row_count * 24);
 
     debug_run_command(&debug, "set breaches 0");
     debug_update(&debug, test_get_world(), &population);
@@ -2272,13 +2439,20 @@ test_presentation_debug_toggle(void)
 static void
 test_presentation_interact_needs(void)
 {
-    TEST_CHECK(strcmp(interact_describe_needs(1.0f, 1.0f, 1.0f), "I'm well, judge, and nothing troubles me.") == 0);
-    TEST_CHECK(strcmp(interact_describe_needs(NEED_CONSUME_BELOW, 0.9f, 0.9f), "I'm well, judge, and nothing troubles me.") == 0);
-    TEST_CHECK(strcmp(interact_describe_needs(0.5f, 0.9f, 0.9f), "I could do with a ration soon.") == 0);
-    TEST_CHECK(strcmp(interact_describe_needs(0.9f, 0.2f, 0.5f), "I'm thirsty, judge, and I need water.") == 0);
-    TEST_CHECK(strcmp(interact_describe_needs(0.5f, 0.5f, 0.05f), "I can hardly stand and need rest now.") == 0);
-    TEST_CHECK(strcmp(interact_describe_needs(0.3f, 0.3f, 0.3f), "I'm hungry, judge, and I need a ration.") == 0);
-    TEST_CHECK(strcmp(interact_describe_needs(0.9f, 0.0f, 0.9f), "I'm parched and won't last without water.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(1.0f, 1.0f, 1.0f),
+                      "I'm well, judge, and nothing troubles me.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(NEED_CONSUME_BELOW, 0.9f, 0.9f),
+                      "I'm well, judge, and nothing troubles me.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.5f, 0.9f, 0.9f),
+                      "I could do with a ration soon.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.9f, 0.2f, 0.5f),
+                      "I'm thirsty, judge, and I need water.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.5f, 0.5f, 0.05f),
+                      "I can hardly stand and need rest now.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.3f, 0.3f, 0.3f),
+                      "I'm hungry, judge, and I need a ration.") == 0);
+    TEST_CHECK(strcmp(interact_describe_needs(0.9f, 0.0f, 0.9f),
+                      "I'm parched and won't last without water.") == 0);
 }
 
 // ----------------------------------------------------------------------------
@@ -2375,7 +2549,8 @@ test_presentation_interact(const World *world)
 
     // The judge's eyes, a little above its center, looking out level.
     control.actor_id = population.judge_id;
-    control.position = vec3_add(actor_table_get_position(actor, judge_row), vec3_make(0.0f, 0.0f, 0.7f));
+    control.position = vec3_add(actor_table_get_position(actor, judge_row),
+                                vec3_make(0.0f, 0.0f, 0.7f));
     control.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, 0.0f);
 
     const s32 need_row = need_table_find_row(need, actor->actor_id[friend_row]);
@@ -2391,7 +2566,11 @@ test_presentation_interact(const World *world)
 
     // An agent right ahead answers with what it needs most.
     test_presentation_interact_place(&population, &control, friend_row, 1.5f);
-    TEST_CHECK_S32(interact_find_target(world, &population, control.position, quaternion_get_forward(control.orientation)), friend_row);
+    TEST_CHECK_S32(interact_find_target(world,
+                                        &population,
+                                        control.position,
+                                        quaternion_get_forward(control.orientation)),
+                   friend_row);
 
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
     test_presentation_press(&platform, BUTTON_TYPE_F);
@@ -2454,11 +2633,17 @@ test_presentation_interact(const World *world)
     TEST_CHECK(strcmp(population.dialog.text, "I'm well, judge, and nothing troubles me.") == 0);
 
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
-    test_presentation_interact_place(&population, &control, friend_row, INTERACT_CLOSE_RANGE - 0.5f);
+    test_presentation_interact_place(&population,
+                                     &control,
+                                     friend_row,
+                                     INTERACT_CLOSE_RANGE - 0.5f);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(population.dialog.is_open);
 
-    test_presentation_interact_place(&population, &control, friend_row, INTERACT_CLOSE_RANGE + 0.5f);
+    test_presentation_interact_place(&population,
+                                     &control,
+                                     friend_row,
+                                     INTERACT_CLOSE_RANGE + 0.5f);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(!population.dialog.is_open);
 
@@ -2471,32 +2656,45 @@ test_presentation_interact(const World *world)
         const f32 radius = actor->collider_radius[AXIS_Y][friend_row];
 
         test_presentation_interact_place(&population, &control, friend_row, -1.5f);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), TABLE_ROW_NONE);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
+                       TABLE_ROW_NONE);
 
         test_presentation_interact_place(&population, &control, friend_row, 1.0f);
         actor->position[AXIS_X][friend_row] += (radius + 0.1f) * right.x;
         actor->position[AXIS_Y][friend_row] += (radius + 0.1f) * right.y;
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), TABLE_ROW_NONE);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
+                       TABLE_ROW_NONE);
 
         test_presentation_interact_place(&population, &control, friend_row, 1.0f);
         actor->position[AXIS_X][friend_row] += (radius - 0.1f) * right.x;
         actor->position[AXIS_Y][friend_row] += (radius - 0.1f) * right.y;
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), friend_row);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
+                       friend_row);
 
         // Looking down past an agent's feet misses it.
         test_presentation_interact_place(&population, &control, friend_row, 1.5f);
-        TEST_CHECK_S32(
-            interact_find_target(world, &population, control.position, vec3_normalize(vec3_add(forward, vec3_make(0.0f, 0.0f, -3.0f)))),
-            TABLE_ROW_NONE
-        );
+        TEST_CHECK_S32(interact_find_target(world,
+                                            &population,
+                                            control.position,
+                                            vec3_normalize(
+                                                vec3_add(forward, vec3_make(0.0f, 0.0f, -3.0f)))),
+                       TABLE_ROW_NONE);
 
         // The ray reaches an agent whose near side is in range though its center is
         // not, but not one wholly out of range.
-        test_presentation_interact_place(&population, &control, friend_row, INTERACT_RANGE + radius - 0.1f);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), friend_row);
+        test_presentation_interact_place(&population,
+                                         &control,
+                                         friend_row,
+                                         INTERACT_RANGE + radius - 0.1f);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
+                       friend_row);
 
-        test_presentation_interact_place(&population, &control, friend_row, INTERACT_RANGE + radius + 0.1f);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), TABLE_ROW_NONE);
+        test_presentation_interact_place(&population,
+                                         &control,
+                                         friend_row,
+                                         INTERACT_RANGE + radius + 0.1f);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
+                       TABLE_ROW_NONE);
 
         // Of two agents in line, the nearer one hides the farther.
         test_presentation_interact_place(&population, &control, friend_row, 2.2f);
@@ -2504,7 +2702,8 @@ test_presentation_interact(const World *world)
         actor->position[AXIS_Y][stranger_row] = control.position.y + 1.0f * forward.y;
         actor->position[AXIS_Z][stranger_row] = control.position.z;
         actor_grid_build(&population.actor_grid, &population.actor);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward), stranger_row);
+        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
+                       stranger_row);
     }
 
     // An agent of another nation will not tell another judge how it is.
@@ -2520,12 +2719,14 @@ test_presentation_interact(const World *world)
     {
         const NationType other_nation = (NationType)((nation + 1) % NATION_TYPE_COUNT);
         const s32 own_trader = actor_table_find_row(actor, population.ship.trader_id[nation]);
-        const s32 other_trader = actor_table_find_row(actor, population.ship.trader_id[other_nation]);
+        const s32 other_trader = actor_table_find_row(actor,
+                                                      population.ship.trader_id[other_nation]);
         s32 other_judge = TABLE_ROW_NONE;
 
         for (s32 row = 0; row < actor->row_count; ++row)
         {
-            if (actor->actor_type[row] == ACTOR_TYPE_JUDGE && actor->nation_type[row] == other_nation)
+            if (actor->actor_type[row] == ACTOR_TYPE_JUDGE &&
+                actor->nation_type[row] == other_nation)
             {
                 other_judge = row;
             }
@@ -2540,15 +2741,32 @@ test_presentation_interact(const World *world)
             const char *line;
         } talk[] =
         {
-            { own_trader, SHIP_PHASE_UNLOADING, SHIP_RATION_STOCK, "trader", "I'll be open for trade soon, judge." },
-            { own_trader, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "trader", "Bring me server blocks, and I'll give you food and water." },
+            {
+                own_trader, SHIP_PHASE_UNLOADING, SHIP_RATION_STOCK, "trader",
+                "I'll be open for trade soon, judge."
+            },
+            {
+                own_trader, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "trader",
+                "Bring me server blocks, and I'll give you food and water."
+            },
             { own_trader, SHIP_PHASE_OPEN, 0, "trader", "I've sold all I brought this time." },
-            { own_trader, SHIP_PHASE_LEAVING, SHIP_RATION_STOCK, "trader", "I'm done trading until I come back." },
-            { other_trader, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "trader", "I trade only with my own people." },
-            { other_judge, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "judge", "I rule my own people, judge, as you rule yours." }
+            {
+                own_trader, SHIP_PHASE_LEAVING, SHIP_RATION_STOCK, "trader",
+                "I'm done trading until I come back."
+            },
+            {
+                other_trader, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "trader",
+                "I trade only with my own people."
+            },
+            {
+                other_judge, SHIP_PHASE_OPEN, SHIP_RATION_STOCK, "judge",
+                "I rule my own people, judge, as you rule yours."
+            }
         };
 
-        TEST_CHECK(own_trader != TABLE_ROW_NONE && other_trader != TABLE_ROW_NONE && other_judge != TABLE_ROW_NONE);
+        TEST_CHECK(own_trader != TABLE_ROW_NONE &&
+                   other_trader != TABLE_ROW_NONE &&
+                   other_judge != TABLE_ROW_NONE);
 
         TEST_TALLY_BEGIN();
         for (s32 index = 0; index < (s32)(sizeof(talk) / sizeof(talk[0])); ++index)
@@ -2583,8 +2801,15 @@ test_presentation_interact(const World *world)
 
         // The player's own judge, whose eyes the ray starts from, is never the one it
         // looks at.
-        test_presentation_interact_place(&population, &control, stranger_row, INTERACT_RANGE + 5.0f);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, quaternion_get_forward(control.orientation)), TABLE_ROW_NONE);
+        test_presentation_interact_place(&population,
+                                         &control,
+                                         stranger_row,
+                                         INTERACT_RANGE + 5.0f);
+        TEST_CHECK_S32(interact_find_target(world,
+                                            &population,
+                                            control.position,
+                                            quaternion_get_forward(control.orientation)),
+                       TABLE_ROW_NONE);
     }
 
     // The free camera is nobody in the world: the conversation ends and none starts.
@@ -2628,14 +2853,30 @@ test_presentation_interact(const World *world)
         }
 
         TEST_CHECK(found);
-        TEST_CHECK_F32(world_cast_ray(world, control.position, quaternion_get_forward(control.orientation), INTERACT_RANGE), 0.5f, 1e-4f);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, quaternion_get_forward(control.orientation)), TABLE_ROW_NONE);
+        TEST_CHECK_F32(world_cast_ray(world,
+                                      control.position,
+                                      quaternion_get_forward(control.orientation),
+                                      INTERACT_RANGE),
+                       0.5f,
+                       1e-4f);
+        TEST_CHECK_S32(interact_find_target(world,
+                                            &population,
+                                            control.position,
+                                            quaternion_get_forward(control.orientation)),
+                       TABLE_ROW_NONE);
 
         // Turned away from the block, the ray runs its full length.
-        TEST_CHECK_F32(world_cast_ray(world, control.position, vec3_make(-1.0f, 0.0f, 0.0f), 0.9f), 0.9f, 1e-4f);
+        TEST_CHECK_F32(world_cast_ray(world, control.position, vec3_make(-1.0f, 0.0f, 0.0f), 0.9f),
+                       0.9f,
+                       1e-4f);
 
         // Inside a block, the ray stops at once.
-        TEST_CHECK_F32(world_cast_ray(world, vec3_add(control.position, vec3_make(1.0f, 0.0f, 0.0f)), vec3_make(1.0f, 0.0f, 0.0f), INTERACT_RANGE), 0.0f, 0.0f);
+        TEST_CHECK_F32(world_cast_ray(world,
+                                      vec3_add(control.position, vec3_make(1.0f, 0.0f, 0.0f)),
+                                      vec3_make(1.0f, 0.0f, 0.0f),
+                                      INTERACT_RANGE),
+                       0.0f,
+                       0.0f);
     }
 
     population_quit(&population);
@@ -2768,7 +3009,9 @@ test_presentation_text_panels(void)
         // A long answer above a long command.
         debug_run_command(&debug, "list");
         debug.is_typing = true;
-        SDL_strlcpy(debug.command, "set routes 0 and then a great deal more typed past the edge", sizeof(debug.command));
+        SDL_strlcpy(debug.command,
+                    "set routes 0 and then a great deal more typed past the edge",
+                    sizeof(debug.command));
         screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);
         TEST_CHECK_S32(screen.label.row_count, 2);
         test_presentation_check_text_panel(&screen, 0, 0, 2, width, height);
@@ -2781,7 +3024,10 @@ test_presentation_text_panels(void)
         }
 
         // The dialog, with the longest line an agent says.
-        dialog_open(&population.dialog, 1, "Eagle agent, Religious", "I'm parched and won't last without water.");
+        dialog_open(&population.dialog,
+                    1,
+                    "Eagle agent, Religious",
+                    "I'm parched and won't last without water.");
         debug.is_visible = false;
         screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);
         TEST_CHECK_S32(screen.panel.row_count, 1 + SCREEN_CROSSHAIR_PANEL_COUNT);
@@ -2815,7 +3061,10 @@ test_presentation_voxel_design_mesh(void)
     static const u8 gold[3] = { 198, 156, 54 };
     static const u8 gray[3] = { 100, 100, 100 };
     ModelVertexTable vertex;
-    model_vertex_table_init(&vertex, test_get_arena(), MESH_MODEL_VERTEX_CAPACITY, MESH_MODEL_SOURCE_CAPACITY);
+    model_vertex_table_init(&vertex,
+                            test_get_arena(),
+                            MESH_MODEL_VERTEX_CAPACITY,
+                            MESH_MODEL_SOURCE_CAPACITY);
 
     voxel_design_clear(&design);
     mesh_build_voxel_design(&design, &vertex);
@@ -2864,8 +3113,12 @@ test_presentation_voxel_design_mesh(void)
         const ModelVertex *a = &vertex.vertex[row];
         const ModelVertex *b = &vertex.vertex[row + 1];
         const ModelVertex *c = &vertex.vertex[row + 2];
-        const Vec3 edge_1 = vec3_make(b->position[0] - a->position[0], b->position[1] - a->position[1], b->position[2] - a->position[2]);
-        const Vec3 edge_2 = vec3_make(c->position[0] - a->position[0], c->position[1] - a->position[1], c->position[2] - a->position[2]);
+        const Vec3 edge_1 = vec3_make(b->position[0] - a->position[0],
+                                      b->position[1] - a->position[1],
+                                      b->position[2] - a->position[2]);
+        const Vec3 edge_2 = vec3_make(c->position[0] - a->position[0],
+                                      c->position[1] - a->position[1],
+                                      c->position[2] - a->position[2]);
         const Vec3 normal = vec3_make(a->normal[0], a->normal[1], a->normal[2]);
 
         TEST_CHECK(vec3_dot(vec3_cross(edge_1, edge_2), normal) > 0.0f);
@@ -2885,7 +3138,9 @@ test_presentation_voxel_design_mesh(void)
     {
         const u8 *texel = &texels[(direction * MESH_DESIGN_TEXTURE_WIDTH) * 4];
 
-        TEST_CHECK_S32(texel[0], (s32)f32_clamp((f32)gold[0] * DESIGN_FACE_SHADE[direction] + 0.5f, 0.0f, 255.0f));
+        TEST_CHECK_S32(
+            texel[0],
+            (s32)f32_clamp((f32)gold[0] * DESIGN_FACE_SHADE[direction] + 0.5f, 0.0f, 255.0f));
         TEST_CHECK_S32(texel[3], 255);
         TEST_CHECK_S32(texels[(direction * MESH_DESIGN_TEXTURE_WIDTH + 1) * 4 + 3], 0);
     }
@@ -2896,17 +3151,29 @@ test_presentation_voxel_design_mesh(void)
     {
         ModelVertex face[SECTOR_VERTEX_COUNT_PER_QUAD];
 
-        mesh_build_design_face(18, 0, 0, DIRECTION_EAST, 0.25f, MESH_DESIGN_HIGHLIGHT_COLUMN, MESH_DESIGN_HIGHLIGHT_ERASE, face);
+        mesh_build_design_face(18,
+                               0,
+                               0,
+                               DIRECTION_EAST,
+                               0.25f,
+                               MESH_DESIGN_HIGHLIGHT_COLUMN,
+                               MESH_DESIGN_HIGHLIGHT_ERASE,
+                               face);
 
         TEST_TALLY_BEGIN();
         for (s32 row = 0; row < SECTOR_VERTEX_COUNT_PER_QUAD; ++row)
         {
             TEST_CHECK_F32(face[row].position[0] * (f32)CELL_SIZE_IN_PIXELS, 19.25f, 1e-4f);
-            TEST_CHECK_F32(face[row].uv[0] * (f32)MESH_DESIGN_TEXTURE_WIDTH, (f32)MESH_DESIGN_HIGHLIGHT_COLUMN + 0.5f, 1e-4f);
+            TEST_CHECK_F32(face[row].uv[0] * (f32)MESH_DESIGN_TEXTURE_WIDTH,
+                           (f32)MESH_DESIGN_HIGHLIGHT_COLUMN + 0.5f,
+                           1e-4f);
         }
         TEST_TALLY_END();
 
-        TEST_CHECK_S32(texels[(MESH_DESIGN_HIGHLIGHT_ERASE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4 + 3], 255);
+        TEST_CHECK_S32(
+            texels[(MESH_DESIGN_HIGHLIGHT_ERASE * MESH_DESIGN_TEXTURE_WIDTH +
+                    MESH_DESIGN_HIGHLIGHT_COLUMN) * 4 + 3],
+            255);
     }
 
     // Lightest on top, darkest below.
@@ -2935,7 +3202,9 @@ test_presentation_editor_ray(void)
     voxel_design_clear(&design);
 
     // Straight at the brow from in front: the head, with the pixel against it.
-    EditorRayHit hit = editor_cast_ray(&design, vec3_make(100.5f, 0.5f, 2.5f), vec3_make(-1.0f, 0.0f, 0.0f));
+    EditorRayHit hit = editor_cast_ray(&design,
+                                       vec3_make(100.5f, 0.5f, 2.5f),
+                                       vec3_make(-1.0f, 0.0f, 0.0f));
 
     TEST_CHECK(!hit.is_voxel);
     TEST_CHECK(hit.has_place);
@@ -2967,7 +3236,9 @@ test_presentation_editor_ray(void)
     TEST_CHECK_S32(hit.face, DIRECTION_EAST);
 
     // At an angle, the voxel against the face the ray crosses.
-    hit = editor_cast_ray(&design, vec3_make(18.5f, 0.5f, 50.0f), vec3_normalize(vec3_make(0.0f, 0.0f, -1.0f)));
+    hit = editor_cast_ray(&design,
+                          vec3_make(18.5f, 0.5f, 50.0f),
+                          vec3_normalize(vec3_make(0.0f, 0.0f, -1.0f)));
     TEST_CHECK(hit.is_voxel);
     TEST_CHECK_S32(hit.place[AXIS_Z], 3);
     TEST_CHECK_S32(hit.face, DIRECTION_UP);
@@ -3028,15 +3299,19 @@ test_presentation_editor(void)
     TEST_CHECK(!editor.is_modified);
     TEST_CHECK_S32(editor.tool, EDITOR_TOOL_PAINT);
     TEST_CHECK_S32(editor.swatch, 0);
-    TEST_CHECK(memcmp(editor.pattern.pixel, (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel, sizeof(editor.pattern.pixel)) == 0);
+    TEST_CHECK(memcmp(editor.pattern.pixel,
+                      (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel,
+                      sizeof(editor.pattern.pixel)) == 0);
 
     {
         const EditorLayout layout = editor_get_layout(width, height);
         const f32 scale = layout.canvas.width / (f32)PATTERN_DESIGN_SIZE;
 
         TEST_CHECK(scale >= 1.0f && scale == f32_floor(scale));
-        TEST_CHECK(layout.canvas.x >= layout.work.x && layout.canvas.x + layout.canvas.width <= layout.work.x + layout.work.width);
-        TEST_CHECK(layout.canvas.y >= layout.work.y && layout.canvas.y + layout.canvas.height <= layout.work.y + layout.work.height);
+        TEST_CHECK(layout.canvas.x >= layout.work.x &&
+                   layout.canvas.x + layout.canvas.width <= layout.work.x + layout.work.width);
+        TEST_CHECK(layout.canvas.y >= layout.work.y &&
+                   layout.canvas.y + layout.canvas.height <= layout.work.y + layout.work.height);
         TEST_CHECK(layout.side.x + layout.side.width <= layout.work.x);
         TEST_CHECK(layout.work.x + layout.work.width <= layout.picker.x);
         TEST_CHECK(layout.picker.x + layout.picker.width <= width);
@@ -3048,8 +3323,10 @@ test_presentation_editor(void)
         {
             const MenuRect rect = editor_get_swatch_rect(swatch, width, height);
 
-            TEST_CHECK(rect.x >= layout.side.x && rect.x + rect.width <= layout.side.x + layout.side.width);
-            TEST_CHECK(rect.y >= layout.side.y && rect.y + rect.height <= layout.side.y + layout.side.height);
+            TEST_CHECK(rect.x >= layout.side.x &&
+                       rect.x + rect.width <= layout.side.x + layout.side.width);
+            TEST_CHECK(rect.y >= layout.side.y &&
+                       rect.y + rect.height <= layout.side.y + layout.side.height);
         }
         TEST_TALLY_END();
 
@@ -3058,7 +3335,11 @@ test_presentation_editor(void)
         {
             const MenuRect rect = editor_get_button_rect(&editor, button, width, height);
             const EditorButtonPlace place = EDITOR_BUTTON_TABLE[button].place;
-            const MenuRect band = place == EDITOR_BUTTON_PLACE_TOOL ? layout.side : (place == EDITOR_BUTTON_PLACE_PICKER ? layout.picker : layout.footer);
+            const MenuRect band = (
+                place == EDITOR_BUTTON_PLACE_TOOL
+                ? layout.side
+                : (place == EDITOR_BUTTON_PLACE_PICKER ? layout.picker : layout.footer)
+            );
 
             TEST_CHECK(rect.x >= band.x && rect.x + rect.width <= band.x + band.width);
             TEST_CHECK(rect.y >= band.y && rect.y + rect.height <= band.y + band.height);
@@ -3067,7 +3348,8 @@ test_presentation_editor(void)
             {
                 const MenuRect next = editor_get_button_rect(&editor, other, width, height);
 
-                if (editor_button_is_shown(&editor, button) && editor_button_is_shown(&editor, other))
+                if (editor_button_is_shown(&editor, button) &&
+                    editor_button_is_shown(&editor, other))
                 {
                     TEST_CHECK(rect.x + rect.width <= next.x || next.x + next.width <= rect.x ||
                                rect.y + rect.height <= next.y || next.y + next.height <= rect.y);
@@ -3115,18 +3397,29 @@ test_presentation_editor(void)
         TEST_TALLY_BEGIN();
         for (s32 x = 0; x < 4; ++x)
         {
-            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, 0), DESIGN_PALETTE[15], 3) == 0);
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, 0),
+                              DESIGN_PALETTE[15],
+                              3) == 0);
         }
         TEST_TALLY_END();
 
-        TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 4, 0), pattern_design_get(&(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)), 4, 0), 4) == 0);
+        TEST_CHECK(memcmp(
+            pattern_design_get(&editor.pattern, 4, 0),
+            pattern_design_get(
+                &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)),
+                4,
+                0),
+            4) == 0);
         TEST_CHECK(editor.is_modified);
 
         // The whole stroke is one step: undo takes it all back, redo brings it all
         // back, and there is nothing to undo before the state it opened in.
         TEST_CHECK_S32(editor.history_count, 2);
         TEST_CHECK(editor_undo(&editor));
-        TEST_CHECK(memcmp(editor.pattern.pixel, (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel, sizeof(editor.pattern.pixel)) == 0);
+        TEST_CHECK(memcmp(
+            editor.pattern.pixel,
+            (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel,
+            sizeof(editor.pattern.pixel)) == 0);
         TEST_CHECK(!editor_undo(&editor));
         TEST_CHECK(editor_redo(&editor));
         TEST_CHECK(!editor_redo(&editor));
@@ -3134,7 +3427,9 @@ test_presentation_editor(void)
         TEST_TALLY_BEGIN();
         for (s32 x = 0; x < 4; ++x)
         {
-            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, 0), DESIGN_PALETTE[15], 3) == 0);
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, 0),
+                              DESIGN_PALETTE[15],
+                              3) == 0);
         }
         TEST_TALLY_END();
 
@@ -3244,7 +3539,11 @@ test_presentation_editor(void)
         {
             static const char scratch_path[] = "lastditch_test_palette.txt";
             static Editor other;
-            const u8 mixed[3] = { editor.palette[15][0], editor.palette[15][1], editor.palette[15][2] };
+            const u8 mixed[3] = {
+                editor.palette[15][0],
+                editor.palette[15][1],
+                editor.palette[15][2]
+            };
 
             editor_init(&other);
             TEST_CHECK(editor_save_palette(&editor, scratch_path));
@@ -3271,16 +3570,23 @@ test_presentation_editor(void)
         }
 
         // The tribe's insignia is untouched until the design is saved.
-        TEST_CHECK(memcmp(pattern_design_get(&(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)), 0, 0), DESIGN_PALETTE[15], 3) != 0);
+        TEST_CHECK(memcmp(pattern_design_get(
+            &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)),
+            0,
+            0),
+                          DESIGN_PALETTE[15],
+                          3) != 0);
 
         // The editor is drawn instead of the menu, and only of the player's nation.
         menu.is_open = true;
         screen_update(&screen, &control, &menu, &population, width, height, NULL, &editor);
         TEST_CHECK(screen.panel.row_count > DESIGN_PALETTE_COUNT);
         TEST_CHECK(screen.panel.row_count < SCREEN_PANEL_CAPACITY);
-        TEST_CHECK(strstr(screen.label.text[0], DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].name) != NULL);
+        TEST_CHECK(strstr(screen.label.text[0],
+                          DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].name) != NULL);
         TEST_CHECK(strstr(screen.label.text[0], "not saved") != NULL);
-        TEST_CHECK(strcmp(screen.label.text[1], DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].purpose) == 0);
+        TEST_CHECK(strcmp(screen.label.text[1],
+                          DESIGN_TARGET_TABLE[DESIGN_TARGET_INSIGNIA].purpose) == 0);
 
         TEST_TALLY_BEGIN();
         for (s32 row = 0; row < screen.label.row_count; ++row)
@@ -3289,7 +3595,8 @@ test_presentation_editor(void)
             {
                 if (other != (s32)nation)
                 {
-                    TEST_CHECK(SDL_strcasestr(screen.label.text[row], NATION_TYPE_NAME[other]) == NULL);
+                    TEST_CHECK(SDL_strcasestr(screen.label.text[row],
+                                              NATION_TYPE_NAME[other]) == NULL);
                 }
             }
         }
@@ -3298,8 +3605,10 @@ test_presentation_editor(void)
         TEST_TALLY_BEGIN();
         for (s32 row = 0; row < screen.panel.row_count; ++row)
         {
-            TEST_CHECK(screen.panel.x[row] >= 0.0f && screen.panel.x[row] + screen.panel.width[row] <= width);
-            TEST_CHECK(screen.panel.y[row] >= 0.0f && screen.panel.y[row] + screen.panel.height[row] <= height);
+            TEST_CHECK(screen.panel.x[row] >= 0.0f &&
+                       screen.panel.x[row] + screen.panel.width[row] <= width);
+            TEST_CHECK(screen.panel.y[row] >= 0.0f &&
+                       screen.panel.y[row] + screen.panel.height[row] <= height);
         }
         TEST_TALLY_END();
 
@@ -3343,18 +3652,29 @@ test_presentation_editor(void)
             {
                 for (s32 x = 21; x < 29; ++x)
                 {
-                    TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, y), editor.color, 3) == 0);
+                    TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, x, y),
+                                      editor.color,
+                                      3) == 0);
                 }
             }
             TEST_TALLY_END();
 
             TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 20, 25), dark, 3) == 0);
             TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 30, 25), editor.color, 3) != 0 ||
-                       memcmp(pattern_design_get(&(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)), 30, 25), editor.color, 3) == 0);
+                       memcmp(pattern_design_get(
+                           &(*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)),
+                           30,
+                           25),
+                              editor.color,
+                              3) == 0);
             // One undo takes the whole fill back.
             TEST_CHECK(editor_undo(&editor));
-            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 25, 25), DESIGN_PALETTE[8], 3) == 0);
-            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 21, 21), DESIGN_PALETTE[8], 3) == 0);
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 25, 25),
+                              DESIGN_PALETTE[8],
+                              3) == 0);
+            TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 21, 21),
+                              DESIGN_PALETTE[8],
+                              3) == 0);
             TEST_CHECK(editor_redo(&editor));
             TEST_CHECK(memcmp(pattern_design_get(&editor.pattern, 21, 21), editor.color, 3) == 0);
 
@@ -3374,7 +3694,10 @@ test_presentation_editor(void)
             test_presentation_press(&platform, BUTTON_TYPE_NONE);
             editor_update(&editor, &platform, test_get_asset_directory());
 
-            TEST_CHECK(memcmp(editor.pattern.pixel, (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel, sizeof(editor.pattern.pixel)) == 0);
+            TEST_CHECK(memcmp(
+                editor.pattern.pixel,
+                (*culture_get_pattern_design(&culture, DESIGN_TARGET_INSIGNIA, nation)).pixel,
+                sizeof(editor.pattern.pixel)) == 0);
         }
 
         // Save is for the application; the editor stays open.
@@ -3405,7 +3728,9 @@ test_presentation_editor(void)
     // The crown: the camera looks at the front of the figure, and a click through
     // the middle of the view meets the crown's band.
     editor_open(&editor, DESIGN_TARGET_JUDGE_CROWN, nation, &culture);
-    TEST_CHECK(memcmp(&editor.voxel, &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, nation)), sizeof(editor.voxel)) == 0);
+    TEST_CHECK(memcmp(&editor.voxel,
+                      &(*culture_get_voxel_design(&culture, DESIGN_TARGET_JUDGE_CROWN, nation)),
+                      sizeof(editor.voxel)) == 0);
 
     {
         const EditorLayout layout = editor_get_layout(width, height);
@@ -3522,7 +3847,10 @@ test_presentation_editor(void)
         TEST_CHECK(editor.has_hover);
 
         {
-            const s32 number = voxel_design_get(&editor.voxel, editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z]);
+            const s32 number = voxel_design_get(&editor.voxel,
+                                                editor.hover[AXIS_X],
+                                                editor.hover[AXIS_Y],
+                                                editor.hover[AXIS_Z]);
 
             test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
             editor_update(&editor, &platform, test_get_asset_directory());
@@ -3548,10 +3876,13 @@ test_presentation_editor(void)
             }
 
             TEST_CHECK(gold != 0 && stone != 0 && gold != stone);
-            TEST_CHECK_S32(voxel_design_fill(&editor.voxel, 18, 0, 0, editor.voxel.color[gold - 1]), 0);
+            TEST_CHECK_S32(voxel_design_fill(&editor.voxel, 18, 0, 0, editor.voxel.color[gold - 1]),
+                           0);
             TEST_CHECK_S32(voxel_design_fill(&editor.voxel, 30, 0, 30, green), 0);
             TEST_CHECK_S32(voxel_design_fill(&editor.voxel, 18, 0, 0, green), gold_count);
-            TEST_CHECK(memcmp(editor.voxel.color[voxel_design_get(&editor.voxel, -19, 5, 2) - 1], green, 3) == 0);
+            TEST_CHECK(memcmp(editor.voxel.color[voxel_design_get(&editor.voxel, -19, 5, 2) - 1],
+                              green,
+                              3) == 0);
             TEST_CHECK_S32(voxel_design_get(&editor.voxel, 20, 0, 3), stone);
 
             // Through the editor: Fill in hand, a click on the band undoes as one step.
@@ -3564,7 +3895,10 @@ test_presentation_editor(void)
             TEST_CHECK(editor.has_hover);
 
             const s32 cursor_before = editor.history_cursor;
-            const s32 pointed = voxel_design_get(&editor.voxel, editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z]);
+            const s32 pointed = voxel_design_get(&editor.voxel,
+                                                 editor.hover[AXIS_X],
+                                                 editor.hover[AXIS_Y],
+                                                 editor.hover[AXIS_Z]);
 
             test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
             editor_update(&editor, &platform, test_get_asset_directory());
@@ -3572,10 +3906,19 @@ test_presentation_editor(void)
             editor_update(&editor, &platform, test_get_asset_directory());
 
             TEST_CHECK(pointed != 0);
-            TEST_CHECK(memcmp(editor.voxel.color[voxel_design_get(&editor.voxel, editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z]) - 1], editor.color, 3) == 0);
+            TEST_CHECK(memcmp(editor.voxel.color[voxel_design_get(&editor.voxel,
+                                                                  editor.hover[AXIS_X],
+                                                                  editor.hover[AXIS_Y],
+                                                                  editor.hover[AXIS_Z]) - 1],
+                              editor.color,
+                              3) == 0);
             TEST_CHECK_S32(editor.history_cursor, cursor_before + 1);
             TEST_CHECK(editor_undo(&editor));
-            TEST_CHECK_S32(voxel_design_get(&editor.voxel, editor.hover[AXIS_X], editor.hover[AXIS_Y], editor.hover[AXIS_Z]), pointed);
+            TEST_CHECK_S32(voxel_design_get(&editor.voxel,
+                                            editor.hover[AXIS_X],
+                                            editor.hover[AXIS_Y],
+                                            editor.hover[AXIS_Z]),
+                           pointed);
 
             editor.tool = EDITOR_TOOL_PAINT;
         }
@@ -3599,7 +3942,8 @@ test_presentation_editor(void)
 
         menu.is_open = true;
         screen_update(&screen, &control, &menu, &population, width, height, NULL, &editor);
-        TEST_CHECK(strstr(screen.label.text[0], DESIGN_TARGET_TABLE[DESIGN_TARGET_JUDGE_CROWN].name) != NULL);
+        TEST_CHECK(strstr(screen.label.text[0],
+                          DESIGN_TARGET_TABLE[DESIGN_TARGET_JUDGE_CROWN].name) != NULL);
         TEST_CHECK(screen.panel.row_count < SCREEN_PANEL_CAPACITY);
         TEST_CHECK(screen.label.row_count < SCREEN_LABEL_CAPACITY);
 

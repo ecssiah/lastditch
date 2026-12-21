@@ -56,7 +56,9 @@ raider_get_floor_level(const s32 floor_number)
 {
     const s32 past = raider_get_floors_past_near(floor_number);
 
-    return past == 0 ? RAIDER_LEVEL_BASE : RAIDER_DEEP_LEVEL_BASE + (past - 1) * RAIDER_LEVELS_PER_DEEP_FLOOR;
+    return past == 0
+        ? RAIDER_LEVEL_BASE
+        : RAIDER_DEEP_LEVEL_BASE + (past - 1) * RAIDER_LEVELS_PER_DEEP_FLOOR;
 }
 
 // Documented in src/app/raider.h.
@@ -69,8 +71,13 @@ raider_count_on_floor(const Population *population,
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        count += actor->actor_type[row] == ACTOR_TYPE_RAIDER && actor->condition[row] == ACTOR_CONDITION_ALIVE &&
-            actor->home_floor[row] == floor_number && !actor->stays_put[row] && actor->stay_steps[row] > 0;
+        count += (
+            actor->actor_type[row] == ACTOR_TYPE_RAIDER &&
+            actor->condition[row] == ACTOR_CONDITION_ALIVE &&
+            actor->home_floor[row] == floor_number &&
+            !actor->stays_put[row] &&
+            actor->stay_steps[row] > 0
+        );
     }
 
     return count;
@@ -84,7 +91,13 @@ raider_spawn(Population *population,
              const s32 y,
              const f32 yaw)
 {
-    return raider_spawn_at_level(population, floor_number, x, y, yaw, raider_get_floor_level(floor_number));
+    return raider_spawn_at_level(
+        population,
+        floor_number,
+        x,
+        y,
+        yaw,
+        raider_get_floor_level(floor_number));
 }
 
 // Documented in src/app/raider.h.
@@ -103,7 +116,10 @@ raider_spawn_at_level(Population *population,
     raider.nation_type = NATION_TYPE_NONE;
     raider.move_speed = ACTOR_DEFAULT_MOVE_SPEED * RAIDER_SPEED_SHARE;
     raider.turn_speed = ACTOR_DEFAULT_TURN_SPEED;
-    raider.position = vec3_make((f32)x + 0.5f, (f32)y + 0.5f, (f32)(world_get_height(floor_number) + 1) + RAIDER_CENTER_HEIGHT);
+    raider.position = vec3_make(
+        (f32)x + 0.5f,
+        (f32)y + 0.5f,
+        (f32)(world_get_height(floor_number) + 1) + RAIDER_CENTER_HEIGHT);
     raider.position_target = raider.position;
     raider.rotation_target = vec3_make(0.0f, 0.0f, yaw);
     raider.movement_yaw = yaw;
@@ -118,7 +134,10 @@ raider_spawn_at_level(Population *population,
 
     population->actor.level[row] = level;
     population->actor.home_floor[row] = floor_number;
-    population->actor.stay_steps[row] = random_uniform_s32(&population->hostile_random, RAIDER_STAY_STEPS_MIN, RAIDER_STAY_STEPS_MAX);
+    population->actor.stay_steps[row] = random_uniform_s32(
+        &population->hostile_random,
+        RAIDER_STAY_STEPS_MIN,
+        RAIDER_STAY_STEPS_MAX);
 
     task_table_insert(&population->tasks, raider.actor_id);
     path_table_insert(&population->path, raider.actor_id);
@@ -155,12 +174,19 @@ raider_find_place(const World *world,
     const AreaTable *area = &world->area;
     Random *random = &population->hostile_random;
     s32 floor_count = 0;
-    const s32 *floor_rows = area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &floor_count);
+    const s32 *floor_rows = area_floor_index_get_rows(
+        &world->area_floor_index,
+        area,
+        floor_number,
+        &floor_count);
     s32 count = 0;
 
     for (s32 index = 0; index < floor_count; ++index)
     {
-        count += area->area_type[floor_rows[index]] == AREA_TYPE_FREE || area->area_type[floor_rows[index]] == AREA_TYPE_ROOM;
+        count += (
+            area->area_type[floor_rows[index]] == AREA_TYPE_FREE ||
+            area->area_type[floor_rows[index]] == AREA_TYPE_ROOM
+        );
     }
 
     for (s32 attempt = 0; attempt < RAIDER_PLACE_ATTEMPTS && count > 0; ++attempt)
@@ -172,16 +198,25 @@ raider_find_place(const World *world,
         {
             const s32 candidate = floor_rows[index];
 
-            if ((area->area_type[candidate] == AREA_TYPE_FREE || area->area_type[candidate] == AREA_TYPE_ROOM) && chosen-- == 0)
+            if ((area->area_type[candidate] == AREA_TYPE_FREE ||
+                 area->area_type[candidate] == AREA_TYPE_ROOM) &&
+                chosen-- == 0)
             {
                 row = candidate;
             }
         }
 
-        const s32 cell_x = random_uniform_s32(random, area->bounds_min[AXIS_X][row], area->bounds_max[AXIS_X][row] - 1);
-        const s32 cell_y = random_uniform_s32(random, area->bounds_min[AXIS_Y][row], area->bounds_max[AXIS_Y][row] - 1);
+        const s32 cell_x = random_uniform_s32(
+            random,
+            area->bounds_min[AXIS_X][row],
+            area->bounds_max[AXIS_X][row] - 1);
+        const s32 cell_y = random_uniform_s32(
+            random,
+            area->bounds_min[AXIS_Y][row],
+            area->bounds_max[AXIS_Y][row] - 1);
 
-        if (world_is_standable(world, cell_x, cell_y, floor_number) && world_find_area(world, cell_x, cell_y, floor_number) == row)
+        if (world_is_standable(world, cell_x, cell_y, floor_number) &&
+            world_find_area(world, cell_x, cell_y, floor_number) == row)
         {
             *x = cell_x;
             *y = cell_y;
@@ -214,13 +249,22 @@ raider_place_all(const World *world,
             s32 x;
             s32 y;
 
-            if (population_has_room_for_actor(population) && raider_find_place(world, population, floor_number, &x, &y))
+            if (population_has_room_for_actor(population) &&
+                raider_find_place(world, population, floor_number, &x, &y))
             {
-                const s32 row = raider_spawn(population, floor_number, x, y, random_uniform_f32(&population->hostile_random, 0.0f, 360.0f));
+                const s32 row = raider_spawn(
+                    population,
+                    floor_number,
+                    x,
+                    y,
+                    random_uniform_f32(&population->hostile_random, 0.0f, 360.0f));
 
                 // The first have been here a while already: any of them may be near
                 // the end of its stay, so that they come and go from the start.
-                population->actor.stay_steps[row] = random_uniform_s32(&population->hostile_random, 1, RAIDER_STAY_STEPS_MAX);
+                population->actor.stay_steps[row] = random_uniform_s32(
+                    &population->hostile_random,
+                    1,
+                    RAIDER_STAY_STEPS_MAX);
             }
         }
     }
@@ -293,10 +337,18 @@ raider_get_route(const World *world,
     HoverbikeRoute route;
 
     route.hover = vec3_add(inside, vec3_scale(1.0f + HOVERBIKE_STANDOFF, out));
-    route.approach = vec3_add(vec3_add(inside, vec3_scale(middle, out)), vec3_scale(-HOVERBIKE_APPROACH_LENGTH, along));
-    route.departure = vec3_add(vec3_add(inside, vec3_scale(middle, out)), vec3_scale(HOVERBIKE_APPROACH_LENGTH, along));
-    route.start = vec3_add(vec3_add(route.approach, vec3_scale(-HOVERBIKE_STREET_DISTANCE, along)), rise);
-    route.end = vec3_add(vec3_add(route.departure, vec3_scale(HOVERBIKE_STREET_DISTANCE, along)), rise);
+    route.approach = vec3_add(
+        vec3_add(inside, vec3_scale(middle, out)),
+        vec3_scale(-HOVERBIKE_APPROACH_LENGTH, along));
+    route.departure = vec3_add(
+        vec3_add(inside, vec3_scale(middle, out)),
+        vec3_scale(HOVERBIKE_APPROACH_LENGTH, along));
+    route.start = vec3_add(
+        vec3_add(route.approach, vec3_scale(-HOVERBIKE_STREET_DISTANCE, along)),
+        rise);
+    route.end = vec3_add(
+        vec3_add(route.departure, vec3_scale(HOVERBIKE_STREET_DISTANCE, along)),
+        rise);
     route.yaw = f32_to_degrees(f32_atan2(along.y, along.x));
     route.yaw = route.yaw < 0.0f ? route.yaw + 360.0f : route.yaw;
 
@@ -338,9 +390,9 @@ raider_get_flight_point(const Vec3 hover,
 //           HOVERBIKE_CABIN_OFFSET ahead of the hoverbike's center, facing the
 //           nose. While the hoverbike hangs at its breach, its left side to it, a new
 //           raider stands in the cabin for HOVERBIKE_HOLD_SHARE of the hang and then
-//           walks out sideways through the hatch to the cell inside the breach, where it is put in the tower
-//           at the end of the hang; one being taken away walks in from that cell
-//           first and stands in the cabin for the rest.
+//           walks out sideways through the hatch to the cell inside the breach, where it
+//           is put in the tower at the end of the hang; one being taken away walks in
+//           from that cell first and stands in the cabin for the rest.
 // Params:   world      - the world, for its breaches
 //           population - population database
 //           slot       - slot of the hoverbike
@@ -376,7 +428,9 @@ raider_place_rider(const World *world,
         const f32 done = 1.0f - (f32)hoverbike->steps_left[slot] / (f32)HOVERBIKE_UNLOAD_STEPS;
         const f32 walk = 1.0f - HOVERBIKE_HOLD_SHARE;
 
-        out = hoverbike->passenger_id[slot] == TABLE_KEY_NONE ? (done - HOVERBIKE_HOLD_SHARE) / walk : 1.0f - done / walk;
+        out = hoverbike->passenger_id[slot] == TABLE_KEY_NONE
+            ? (done - HOVERBIKE_HOLD_SHARE) / walk
+            : 1.0f - done / walk;
         out = f32_clamp(out, 0.0f, 1.0f);
     }
 
@@ -410,10 +464,16 @@ raider_place_hoverbike(const World *world,
     const f32 left = (f32)hoverbike->steps_left[slot] / (f32)HOVERBIKE_FLIGHT_STEPS;
     // How far out it is, from 0 at the breach to 1 at the far end, easing in and out
     // at the breach.
-    const f32 share = phase == HOVERBIKE_PHASE_ARRIVING ? left : phase == HOVERBIKE_PHASE_LEAVING ? 1.0f - left : 0.0f;
+    const f32 share = phase == HOVERBIKE_PHASE_ARRIVING
+        ? left
+        : phase == HOVERBIKE_PHASE_LEAVING
+            ? 1.0f - left
+            : 0.0f;
     const Vec3 turn = phase == HOVERBIKE_PHASE_LEAVING ? route.departure : route.approach;
     const Vec3 far = phase == HOVERBIKE_PHASE_LEAVING ? route.end : route.start;
-    const f32 length = vec3_length(vec3_subtract(turn, route.hover)) + vec3_length(vec3_subtract(far, turn));
+    const f32 length =
+        vec3_length(vec3_subtract(turn, route.hover)) +
+        vec3_length(vec3_subtract(far, turn));
     const Vec3 position = raider_get_flight_point(route.hover, turn, far, length * share * share);
 
     hoverbike->yaw[slot] = route.yaw;
@@ -513,11 +573,17 @@ raider_send_wave(const World *world,
 
         for (s32 index = 0; index < HOVERBIKE_CAPACITY; ++index)
         {
-            coming += hoverbike->is_active[index] && hoverbike->passenger_id[index] == TABLE_KEY_NONE &&
-                world->breach.floor_number[hoverbike->breach[index]] == floor_number;
+            coming += (
+                hoverbike->is_active[index] &&
+                hoverbike->passenger_id[index] == TABLE_KEY_NONE &&
+                world->breach.floor_number[hoverbike->breach[index]] == floor_number
+            );
         }
 
-        const s32 missing = raider_get_floor_quota(floor_number) - raider_count_on_floor(population, floor_number) - coming;
+        const s32 missing =
+            raider_get_floor_quota(floor_number) -
+            raider_count_on_floor(population, floor_number) -
+            coming;
 
         for (s32 arrival = 0; arrival < missing && arrival < RAIDER_ARRIVALS_PER_WAVE; ++arrival)
         {
@@ -527,7 +593,9 @@ raider_send_wave(const World *world,
                 return;
             }
 
-            const s32 breach = floor_number * BREACHES_PER_FLOOR + random_uniform_s32(&population->hostile_random, 0, BREACHES_PER_FLOOR - 1);
+            const s32 breach =
+                floor_number * BREACHES_PER_FLOOR +
+                random_uniform_s32(&population->hostile_random, 0, BREACHES_PER_FLOOR - 1);
 
             if (!raider_launch_hoverbike(world, population, breach, TABLE_KEY_NONE))
             {
@@ -561,8 +629,12 @@ raider_update_stays(Population *population)
     {
         const s32 floor_number = actor->home_floor[row];
 
-        if (actor->actor_type[row] == ACTOR_TYPE_RAIDER && actor->condition[row] == ACTOR_CONDITION_ALIVE && !actor->stays_put[row] &&
-            actor->stay_steps[row] > 0 && floor_number >= 0 && floor_number < TOWER_FLOOR_COUNT)
+        if (actor->actor_type[row] == ACTOR_TYPE_RAIDER &&
+            actor->condition[row] == ACTOR_CONDITION_ALIVE &&
+            !actor->stays_put[row] &&
+            actor->stay_steps[row] > 0 &&
+            floor_number >= 0 &&
+            floor_number < TOWER_FLOOR_COUNT)
         {
             ++surplus[floor_number];
         }
@@ -570,7 +642,9 @@ raider_update_stays(Population *population)
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        if (actor->actor_type[row] != ACTOR_TYPE_RAIDER || actor->condition[row] != ACTOR_CONDITION_ALIVE || actor->stays_put[row])
+        if (actor->actor_type[row] != ACTOR_TYPE_RAIDER ||
+            actor->condition[row] != ACTOR_CONDITION_ALIVE ||
+            actor->stays_put[row])
         {
             continue;
         }
@@ -622,7 +696,8 @@ raider_is_at_breach(const World *world,
     const f32 dy = actor->position[AXIS_Y][row] - ((f32)world->breach.y[breach] + 0.5f);
 
     return actor->condition[row] == ACTOR_CONDITION_ALIVE &&
-        world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) == world->breach.floor_number[breach] &&
+        world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) ==
+            world->breach.floor_number[breach] &&
         dx * dx + dy * dy <= RAIDER_BOARD_REACH * RAIDER_BOARD_REACH;
 }
 
@@ -673,14 +748,19 @@ raider_update_hoverbikes(const World *world,
 
             // It hangs at the breach while its rider walks out, or in; but one sent
             // when there was room may find none left, and its rider stays aboard.
-            const int is_leaving = phase == HOVERBIKE_PHASE_UNLOADING || (is_bringing && !population_has_room_for_actor(population));
+            const int is_leaving =
+                phase == HOVERBIKE_PHASE_UNLOADING ||
+                (is_bringing && !population_has_room_for_actor(population));
 
             if (phase == HOVERBIKE_PHASE_ARRIVING && !is_bringing)
             {
-                const s32 passenger = actor_table_find_row(&population->actor, hoverbike->passenger_id[slot]);
+                const s32 passenger = actor_table_find_row(
+                    &population->actor,
+                    hoverbike->passenger_id[slot]);
 
                 // The one it came for is gone from the tower, and walks aboard.
-                if (passenger != TABLE_ROW_NONE && raider_is_at_breach(world, population, passenger, row))
+                if (passenger != TABLE_ROW_NONE &&
+                    raider_is_at_breach(world, population, passenger, row))
                 {
                     population_remove_actor(population, hoverbike->passenger_id[slot]);
 
@@ -689,13 +769,20 @@ raider_update_hoverbikes(const World *world,
                 }
             }
 
-            if (phase == HOVERBIKE_PHASE_UNLOADING && is_bringing && population_has_room_for_actor(population))
+            if (phase == HOVERBIKE_PHASE_UNLOADING &&
+                is_bringing &&
+                population_has_room_for_actor(population))
             {
                 // Its rider has walked out of the hatch in its left side, and is in the
                 // tower, facing in.
                 const f32 inward = hoverbike->yaw[slot] + 90.0f;
 
-                raider_spawn(population, breach->floor_number[row], breach->x[row], breach->y[row], inward >= 360.0f ? inward - 360.0f : inward);
+                raider_spawn(
+                    population,
+                    breach->floor_number[row],
+                    breach->x[row],
+                    breach->y[row],
+                    inward >= 360.0f ? inward - 360.0f : inward);
 
                 hoverbike->has_rider[slot] = 0;
             }
@@ -721,7 +808,8 @@ raider_update_hoverbikes(const World *world,
         {
             for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
             {
-                hoverbike->previous_rider_position[axis][slot] = hoverbike->rider_position[axis][slot];
+                hoverbike->previous_rider_position[axis][slot] =
+                    hoverbike->rider_position[axis][slot];
             }
         }
     }
@@ -733,7 +821,10 @@ raider_send_hoverbike(const World *world,
                       Population *population,
                       const s32 breach)
 {
-    return population_has_room_for_actor(population) && raider_launch_hoverbike(world, population, breach, TABLE_KEY_NONE);
+    return (
+        population_has_room_for_actor(population) &&
+        raider_launch_hoverbike(world, population, breach, TABLE_KEY_NONE)
+    );
 }
 
 // Documented in src/app/raider.h.
@@ -788,7 +879,10 @@ raider_plan(World *world,
         s32 nearest = floor_number * BREACHES_PER_FLOOR;
         f32 nearest_distance = f32_infinity();
 
-        for (s32 breach = floor_number * BREACHES_PER_FLOOR; breach < (floor_number + 1) * BREACHES_PER_FLOOR; ++breach)
+        for (
+            s32 breach = floor_number * BREACHES_PER_FLOOR;
+            breach < (floor_number + 1) * BREACHES_PER_FLOOR;
+            ++breach)
         {
             const f32 dx = actor->position[AXIS_X][actor_row] - (f32)world->breach.x[breach];
             const f32 dy = actor->position[AXIS_Y][actor_row] - (f32)world->breach.y[breach];
@@ -822,7 +916,10 @@ raider_plan(World *world,
     task_table_append(tasks, row, TASK_TYPE_WANDER, 0, 0, floor_number, SCAVENGE_LIMIT_NONE);
     task_table_append(
         tasks, row, TASK_TYPE_PAUSE, 0, 0, floor_number,
-        random_uniform_s32(&population->hostile_random, RAIDER_PAUSE_STEPS_MIN, RAIDER_PAUSE_STEPS_MAX)
+        random_uniform_s32(
+            &population->hostile_random,
+            RAIDER_PAUSE_STEPS_MIN,
+            RAIDER_PAUSE_STEPS_MAX)
     );
 }
 
@@ -844,7 +941,12 @@ raider_update_depart(World *world,
     {
         tasks->phase[offset] = 1;
 
-        navigation_request(population, actor_id, world->breach.x[breach], world->breach.y[breach], world->breach.floor_number[breach]);
+        navigation_request(
+            population,
+            actor_id,
+            world->breach.x[breach],
+            world->breach.y[breach],
+            world->breach.floor_number[breach]);
 
         return TASK_STATUS_RUNNING;
     }
@@ -872,7 +974,9 @@ raider_update_depart(World *world,
     // It waits at the breach, facing out, for the hoverbike that comes for it.
     for (s32 index = 0; index < HOVERBIKE_CAPACITY; ++index)
     {
-        if (hoverbike->is_active[index] && hoverbike->passenger_id[index] == actor_id && hoverbike->phase[index] != HOVERBIKE_PHASE_LEAVING)
+        if (hoverbike->is_active[index] &&
+            hoverbike->passenger_id[index] == actor_id &&
+            hoverbike->phase[index] != HOVERBIKE_PHASE_LEAVING)
         {
             return TASK_STATUS_RUNNING;
         }

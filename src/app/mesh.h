@@ -243,7 +243,8 @@ void mesh_build_block_quads(BlockType block_type,
 // from above.
 #define MESH_SKYLINE_FACES_PER_BOX (FACE_COUNT_PER_VOXEL - 1)
 // Vertices of the whole skyline.
-#define MESH_SKYLINE_VERTEX_COUNT (SKYLINE_BOX_COUNT * MESH_SKYLINE_FACES_PER_BOX * SECTOR_VERTEX_COUNT_PER_QUAD)
+#define MESH_SKYLINE_VERTEX_COUNT \
+    (SKYLINE_BOX_COUNT * MESH_SKYLINE_FACES_PER_BOX * SECTOR_VERTEX_COUNT_PER_QUAD)
 
 // ----------------------------------------------------------------------------
 // Function: mesh_build_skyline

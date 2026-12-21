@@ -63,8 +63,12 @@ rule_change_specialization(World *world,
         const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
 
         // Only the living change their calling.
-        if (actor->nation_type[actor_row] == nation && actor->specialization[actor_row] == (u8)from &&
-            actor->condition[actor_row] == ACTOR_CONDITION_ALIVE && !actor->is_child[actor_row])
+        if (
+            actor->nation_type[actor_row] == nation &&
+            actor->specialization[actor_row] == (u8)from &&
+            actor->condition[actor_row] == ACTOR_CONDITION_ALIVE &&
+            !actor->is_child[actor_row]
+        )
         {
             population_set_specialization(population, actor_row, to);
 
@@ -94,8 +98,11 @@ rule_count_specialization(const Population *population,
         const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
 
         // Children have no calling, and are not counted among the unassigned.
-        count += actor->nation_type[actor_row] == nation && actor->specialization[actor_row] == (u8)specialization &&
-            !actor->is_child[actor_row];
+        count += (
+            actor->nation_type[actor_row] == nation &&
+            actor->specialization[actor_row] == (u8)specialization &&
+            !actor->is_child[actor_row]
+        );
     }
 
     return count;
@@ -108,7 +115,13 @@ rule_add_specialization(World *world,
                         const NationType nation,
                         const SpecializationType specialization)
 {
-    return rule_change_specialization(world, population, nation, SPECIALIZATION_NONE, specialization);
+    return rule_change_specialization(
+        world,
+        population,
+        nation,
+        SPECIALIZATION_NONE,
+        specialization
+    );
 }
 
 // Documented in src/app/rule.h.
@@ -118,7 +131,13 @@ rule_remove_specialization(World *world,
                            const NationType nation,
                            const SpecializationType specialization)
 {
-    return rule_change_specialization(world, population, nation, specialization, SPECIALIZATION_NONE);
+    return rule_change_specialization(
+        world,
+        population,
+        nation,
+        specialization,
+        SPECIALIZATION_NONE
+    );
 }
 
 // Documented in src/app/rule.h.
@@ -145,7 +164,10 @@ rule_set_focus(Population *population,
 
     population->nation_focus[nation] = (u8)focus;
     population->nation_structure_limit[nation] = FOCUS_TABLE[focus].structure_limit;
-    population->nation_stability[nation] = f32_max(0.0f, population->nation_stability[nation] - FOCUS_CHANGE_SHOCK);
+    population->nation_stability[nation] = f32_max(
+        0.0f,
+        population->nation_stability[nation] - FOCUS_CHANGE_SHOCK
+    );
 }
 
 // Documented in src/app/rule.h.
@@ -176,7 +198,10 @@ rule_follow_focus(World *world,
 
     // An unassigned agent takes up a calling the focus wants more of; failing that, one
     // of a calling it wants fewer of gives it up, to take up another next time.
-    if (short_kind < SPECIALIZATION_COUNT && rule_add_specialization(world, population, nation, (SpecializationType)short_kind))
+    if (
+        short_kind < SPECIALIZATION_COUNT &&
+        rule_add_specialization(world, population, nation, (SpecializationType)short_kind)
+    )
     {
         return;
     }

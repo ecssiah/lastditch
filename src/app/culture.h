@@ -52,7 +52,9 @@ typedef struct Culture
 
     // Each generation each nation has of each pattern; keyed by the target's slot, then
     // NationType, then generation.
-    PatternDesign pattern_generation[DESIGN_PATTERN_SLOT_COUNT][NATION_TYPE_COUNT][DESIGN_GENERATION_CAPACITY];
+    PatternDesign pattern_generation[DESIGN_PATTERN_SLOT_COUNT]
+                                    [NATION_TYPE_COUNT]
+                                    [DESIGN_GENERATION_CAPACITY];
 } Culture;
 
 // ----------------------------------------------------------------------------

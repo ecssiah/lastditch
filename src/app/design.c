@@ -110,7 +110,11 @@ voxel_design_index(const s32 x,
                    const s32 y,
                    const s32 z)
 {
-    return ((z - VOXEL_DESIGN_MIN_Z) * VOXEL_DESIGN_SIZE_Y + (y - VOXEL_DESIGN_MIN_Y)) * VOXEL_DESIGN_SIZE_X + (x - VOXEL_DESIGN_MIN_X);
+    return (
+        (((z - VOXEL_DESIGN_MIN_Z) * VOXEL_DESIGN_SIZE_Y + (y - VOXEL_DESIGN_MIN_Y)) *
+            VOXEL_DESIGN_SIZE_X) +
+        (x - VOXEL_DESIGN_MIN_X)
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -455,11 +459,19 @@ voxel_design_load(VoxelDesign *design,
         }
         else if (SDL_sscanf(line, "run %d %d %d %d %d", &x, &y, &z, &length, &number) == 5)
         {
-            if (number >= 1 && number <= design->color_count && length > 0 && length <= VOXEL_DESIGN_SIZE_X)
+            if (
+                number >= 1 &&
+                number <= design->color_count &&
+                length > 0 &&
+                length <= VOXEL_DESIGN_SIZE_X
+            )
             {
                 for (s32 step = 0; step < length; ++step)
                 {
-                    if (voxel_design_contains(x + step, y, z) && !voxel_design_is_head(x + step, y, z))
+                    if (
+                        voxel_design_contains(x + step, y, z) &&
+                        !voxel_design_is_head(x + step, y, z)
+                    )
                     {
                         design->voxel[voxel_design_index(x + step, y, z)] = (u8)number;
                     }
@@ -492,7 +504,11 @@ voxel_design_save(const VoxelDesign *design,
         return false;
     }
 
-    int is_written = SDL_IOprintf(stream, "# Last Ditch voxel design\nldv %d\n", VOXEL_DESIGN_FILE_VERSION) > 0;
+    int is_written = SDL_IOprintf(
+        stream,
+        "# Last Ditch voxel design\nldv %d\n",
+        VOXEL_DESIGN_FILE_VERSION
+    ) > 0;
 
     for (s32 row = 0; is_written && row < design->color_count; ++row)
     {
@@ -502,9 +518,17 @@ voxel_design_save(const VoxelDesign *design,
         ) > 0;
     }
 
-    for (s32 z = VOXEL_DESIGN_MIN_Z; is_written && z < VOXEL_DESIGN_MIN_Z + VOXEL_DESIGN_SIZE_Z; ++z)
+    for (
+        s32 z = VOXEL_DESIGN_MIN_Z;
+        is_written && z < VOXEL_DESIGN_MIN_Z + VOXEL_DESIGN_SIZE_Z;
+        ++z
+    )
     {
-        for (s32 y = VOXEL_DESIGN_MIN_Y; is_written && y < VOXEL_DESIGN_MIN_Y + VOXEL_DESIGN_SIZE_Y; ++y)
+        for (
+            s32 y = VOXEL_DESIGN_MIN_Y;
+            is_written && y < VOXEL_DESIGN_MIN_Y + VOXEL_DESIGN_SIZE_Y;
+            ++y
+        )
         {
             s32 x = VOXEL_DESIGN_MIN_X;
 
@@ -513,14 +537,25 @@ voxel_design_save(const VoxelDesign *design,
                 const s32 number = voxel_design_get(design, x, y, z);
                 s32 length = 1;
 
-                while (voxel_design_get(design, x + length, y, z) == number && voxel_design_contains(x + length, y, z))
+                while (
+                    voxel_design_get(design, x + length, y, z) == number &&
+                    voxel_design_contains(x + length, y, z)
+                )
                 {
                     ++length;
                 }
 
                 if (number != 0)
                 {
-                    is_written = SDL_IOprintf(stream, "run %d %d %d %d %d\n", (int)x, (int)y, (int)z, (int)length, (int)number) > 0;
+                    is_written = SDL_IOprintf(
+                        stream,
+                        "run %d %d %d %d %d\n",
+                        (int)x,
+                        (int)y,
+                        (int)z,
+                        (int)length,
+                        (int)number
+                    ) > 0;
                 }
 
                 x += length;
@@ -653,7 +688,11 @@ pattern_design_load(PatternDesign *pattern,
 
         for (s32 row = 0; row < PATTERN_DESIGN_SIZE; ++row)
         {
-            memcpy(&pattern->pixel[(size_t)row * row_size], (const u8 *)surface->pixels + (size_t)row * (size_t)surface->pitch, row_size);
+            memcpy(
+                &pattern->pixel[(size_t)row * row_size],
+                (const u8 *)surface->pixels + (size_t)row * (size_t)surface->pitch,
+                row_size
+            );
         }
 
         SDL_UnlockSurface(surface);
@@ -695,10 +734,22 @@ pattern_design_save(const PatternDesign *pattern,
 
 // The generation rows of each nation lie together, in NationType order, with no others
 // among them.
-typedef char DesignGenerationFaceCheck[FACE_TYPE_INSIGNIA_WOLF_G16 - FACE_TYPE_INSIGNIA_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
-typedef char DesignGenerationBlockCheck[BLOCK_TYPE_INSIGNIA_WOLF_G16 - BLOCK_TYPE_INSIGNIA_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
-typedef char DesignPostFaceCheck[FACE_TYPE_CORNER_POST_WOLF_G16 - FACE_TYPE_CORNER_POST_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
-typedef char DesignPostBlockCheck[BLOCK_TYPE_CORNER_POST_WOLF_G16 - BLOCK_TYPE_CORNER_POST_BEAR_G01 + 1 == NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY ? 1 : -1];
+typedef char DesignGenerationFaceCheck[
+    (FACE_TYPE_INSIGNIA_WOLF_G16 - FACE_TYPE_INSIGNIA_BEAR_G01 + 1 ==
+        NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY) ? 1 : -1
+];
+typedef char DesignGenerationBlockCheck[
+    (BLOCK_TYPE_INSIGNIA_WOLF_G16 - BLOCK_TYPE_INSIGNIA_BEAR_G01 + 1 ==
+        NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY) ? 1 : -1
+];
+typedef char DesignPostFaceCheck[
+    (FACE_TYPE_CORNER_POST_WOLF_G16 - FACE_TYPE_CORNER_POST_BEAR_G01 + 1 ==
+        NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY) ? 1 : -1
+];
+typedef char DesignPostBlockCheck[
+    (BLOCK_TYPE_CORNER_POST_WOLF_G16 - BLOCK_TYPE_CORNER_POST_BEAR_G01 + 1 ==
+        NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY) ? 1 : -1
+];
 
 // Documented in src/app/design.h.
 FaceType
@@ -706,7 +757,9 @@ design_get_generation_face(const DesignTarget target,
                            const NationType nation_type,
                            const s32 generation)
 {
-    const FaceType first = target == DESIGN_TARGET_CORNER_POST ? FACE_TYPE_CORNER_POST_BEAR_G01 : FACE_TYPE_INSIGNIA_BEAR_G01;
+    const FaceType first = target == DESIGN_TARGET_CORNER_POST
+        ? FACE_TYPE_CORNER_POST_BEAR_G01
+        : FACE_TYPE_INSIGNIA_BEAR_G01;
 
     return (FaceType)(first + nation_type * DESIGN_GENERATION_CAPACITY + generation);
 }
@@ -717,7 +770,9 @@ design_get_generation_block(const DesignTarget target,
                             const NationType nation_type,
                             const s32 generation)
 {
-    const BlockType first = target == DESIGN_TARGET_CORNER_POST ? BLOCK_TYPE_CORNER_POST_BEAR_G01 : BLOCK_TYPE_INSIGNIA_BEAR_G01;
+    const BlockType first = target == DESIGN_TARGET_CORNER_POST
+        ? BLOCK_TYPE_CORNER_POST_BEAR_G01
+        : BLOCK_TYPE_INSIGNIA_BEAR_G01;
 
     return (BlockType)(first + nation_type * DESIGN_GENERATION_CAPACITY + generation);
 }
@@ -727,5 +782,12 @@ FaceType
 design_get_pattern_face(const DesignTarget target,
                         const NationType nation_type)
 {
-    return (FaceType)((target == DESIGN_TARGET_CORNER_POST ? FACE_TYPE_CORNER_POST_BEAR : FACE_TYPE_INSIGNIA_BEAR) + nation_type);
+    return (FaceType)(
+        (
+            target == DESIGN_TARGET_CORNER_POST
+                ? FACE_TYPE_CORNER_POST_BEAR
+                : FACE_TYPE_INSIGNIA_BEAR
+        ) +
+        nation_type
+    );
 }

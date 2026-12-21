@@ -281,10 +281,50 @@ actor_model_add_ledge(ActorLayout *layout,
 
     // The strips across the front and back, the whole depth of the frame, then those
     // along the sides between them.
-    actor_model_add_face(layout, body, direction, z, -outer->half_x, outer->half_x, -outer->half_y, -inner->half_y, false);
-    actor_model_add_face(layout, body, direction, z, -outer->half_x, outer->half_x, inner->half_y, outer->half_y, false);
-    actor_model_add_face(layout, body, direction, z, -outer->half_x, -inner->half_x, -inner->half_y, inner->half_y, false);
-    actor_model_add_face(layout, body, direction, z, inner->half_x, outer->half_x, -inner->half_y, inner->half_y, false);
+    actor_model_add_face(
+        layout,
+        body,
+        direction,
+        z,
+        -outer->half_x,
+        outer->half_x,
+        -outer->half_y,
+        -inner->half_y,
+        false
+    );
+    actor_model_add_face(
+        layout,
+        body,
+        direction,
+        z,
+        -outer->half_x,
+        outer->half_x,
+        inner->half_y,
+        outer->half_y,
+        false
+    );
+    actor_model_add_face(
+        layout,
+        body,
+        direction,
+        z,
+        -outer->half_x,
+        -inner->half_x,
+        -inner->half_y,
+        inner->half_y,
+        false
+    );
+    actor_model_add_face(
+        layout,
+        body,
+        direction,
+        z,
+        inner->half_x,
+        outer->half_x,
+        -inner->half_y,
+        inner->half_y,
+        false
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -309,12 +349,55 @@ actor_model_lay_out(const ActorBodyRecord *body,
     for (s32 row = 0; row < body->layer_count; ++row)
     {
         const ActorLayerRecord *layer = &body->layers[row];
-        const int has_eyes = body->eye_z >= layer->z0 && body->eye_z + ACTOR_MODEL_EYE_HEIGHT <= layer->z1;
+        const int has_eyes = (
+            body->eye_z >= layer->z0 &&
+            body->eye_z + ACTOR_MODEL_EYE_HEIGHT <= layer->z1
+        );
 
-        actor_model_add_face(layout, body, ACTOR_FACE_POSITIVE_X, layer->half_x, -layer->half_y, layer->half_y, layer->z0, layer->z1, has_eyes);
-        actor_model_add_face(layout, body, ACTOR_FACE_NEGATIVE_X, -layer->half_x, -layer->half_y, layer->half_y, layer->z0, layer->z1, false);
-        actor_model_add_face(layout, body, ACTOR_FACE_POSITIVE_Y, layer->half_y, -layer->half_x, layer->half_x, layer->z0, layer->z1, false);
-        actor_model_add_face(layout, body, ACTOR_FACE_NEGATIVE_Y, -layer->half_y, -layer->half_x, layer->half_x, layer->z0, layer->z1, false);
+        actor_model_add_face(
+            layout,
+            body,
+            ACTOR_FACE_POSITIVE_X,
+            layer->half_x,
+            -layer->half_y,
+            layer->half_y,
+            layer->z0,
+            layer->z1,
+            has_eyes
+        );
+        actor_model_add_face(
+            layout,
+            body,
+            ACTOR_FACE_NEGATIVE_X,
+            -layer->half_x,
+            -layer->half_y,
+            layer->half_y,
+            layer->z0,
+            layer->z1,
+            false
+        );
+        actor_model_add_face(
+            layout,
+            body,
+            ACTOR_FACE_POSITIVE_Y,
+            layer->half_y,
+            -layer->half_x,
+            layer->half_x,
+            layer->z0,
+            layer->z1,
+            false
+        );
+        actor_model_add_face(
+            layout,
+            body,
+            ACTOR_FACE_NEGATIVE_Y,
+            -layer->half_y,
+            -layer->half_x,
+            layer->half_x,
+            layer->z0,
+            layer->z1,
+            false
+        );
 
         if (row > 0)
         {
@@ -325,8 +408,28 @@ actor_model_lay_out(const ActorBodyRecord *body,
     const ActorLayerRecord *bottom = &body->layers[0];
     const ActorLayerRecord *top = &body->layers[body->layer_count - 1];
 
-    actor_model_add_face(layout, body, ACTOR_FACE_NEGATIVE_Z, bottom->z0, -bottom->half_x, bottom->half_x, -bottom->half_y, bottom->half_y, false);
-    actor_model_add_face(layout, body, ACTOR_FACE_POSITIVE_Z, top->z1, -top->half_x, top->half_x, -top->half_y, top->half_y, false);
+    actor_model_add_face(
+        layout,
+        body,
+        ACTOR_FACE_NEGATIVE_Z,
+        bottom->z0,
+        -bottom->half_x,
+        bottom->half_x,
+        -bottom->half_y,
+        bottom->half_y,
+        false
+    );
+    actor_model_add_face(
+        layout,
+        body,
+        ACTOR_FACE_POSITIVE_Z,
+        top->z1,
+        -top->half_x,
+        top->half_x,
+        -top->half_y,
+        top->half_y,
+        false
+    );
 
     // Shelves, tallest swatch first, ties in the order the faces were found.
     s32 order[ACTOR_MODEL_FACE_CAPACITY];
@@ -367,7 +470,11 @@ actor_model_lay_out(const ActorBodyRecord *body,
 
         if (face->width > ACTOR_TEXTURE_SIZE || y + face->height > ACTOR_TEXTURE_SIZE)
         {
-            tool_fail("the swatches of body %s do not fit in a texture of %d", body->name, ACTOR_TEXTURE_SIZE);
+            tool_fail(
+            "the swatches of body %s do not fit in a texture of %d",
+            body->name,
+            ACTOR_TEXTURE_SIZE
+        );
         }
 
         face->swatch_x = x;
@@ -400,7 +507,12 @@ actor_model_write_obj(const ActorBodyRecord *body,
     FILE *file = tool_open_output(path);
     const f64 size = (f64)ACTOR_TEXTURE_SIZE;
 
-    fprintf(file, "# Last Ditch actor model: %s, generated by build/lastditch_assets from tools/model_data.c\n", body->name);
+    fprintf(
+        file,
+        "# Last Ditch actor model: %s, generated by "
+        "build/lastditch_assets from tools/model_data.c\n",
+        body->name
+    );
     fprintf(file, "o actor_%s\n", body->name);
 
     for (s32 row = 0; row < layout->face_count; ++row)
@@ -417,7 +529,9 @@ actor_model_write_obj(const ActorBodyRecord *body,
 
             fprintf(
                 file, "v %.6f %.6f %.6f\n",
-                (f64)point[0] / (f64)CELL_SIZE_IN_PIXELS, (f64)point[1] / (f64)CELL_SIZE_IN_PIXELS, (f64)point[2] / (f64)CELL_SIZE_IN_PIXELS
+                (f64)point[0] / (f64)CELL_SIZE_IN_PIXELS,
+                (f64)point[1] / (f64)CELL_SIZE_IN_PIXELS,
+                (f64)point[2] / (f64)CELL_SIZE_IN_PIXELS
             );
         }
     }
@@ -432,14 +546,20 @@ actor_model_write_obj(const ActorBodyRecord *body,
             fprintf(
                 file, "vt %.10f %.10f\n",
                 (f64)(face->swatch_x + corner_u[corner] * face->width) / size,
-                (f64)(ACTOR_TEXTURE_SIZE - face->swatch_y - face->height + corner_v[corner] * face->height) / size
+                (f64)(
+                    ACTOR_TEXTURE_SIZE -
+                    face->swatch_y -
+                    face->height +
+                    corner_v[corner] * face->height
+                ) / size
             );
         }
     }
 
     for (s32 row = 0; row < layout->face_count; ++row)
     {
-        const ActorFaceDirectionRecord *record = &ACTOR_FACE_DIRECTION_TABLE[layout->face[row].direction];
+        const ActorFaceDirectionRecord *record =
+            &ACTOR_FACE_DIRECTION_TABLE[layout->face[row].direction];
         f64 normal[3] = { 0.0, 0.0, 0.0 };
 
         normal[record->normal_axis] = (f64)record->normal_sign;
@@ -454,8 +574,20 @@ actor_model_write_obj(const ActorBodyRecord *body,
     {
         const s32 first = row * 4 + 1;
 
-        fprintf(file, "f %d/%d/%d %d/%d/%d %d/%d/%d\n", first, first, first, first + 1, first + 1, first + 1, first + 2, first + 2, first + 2);
-        fprintf(file, "f %d/%d/%d %d/%d/%d %d/%d/%d\n", first, first, first, first + 2, first + 2, first + 2, first + 3, first + 3, first + 3);
+        fprintf(
+            file,
+            "f %d/%d/%d %d/%d/%d %d/%d/%d\n",
+            first, first, first,
+            first + 1, first + 1, first + 1,
+            first + 2, first + 2, first + 2
+        );
+        fprintf(
+            file,
+            "f %d/%d/%d %d/%d/%d %d/%d/%d\n",
+            first, first, first,
+            first + 2, first + 2, first + 2,
+            first + 3, first + 3, first + 3
+        );
     }
 
     fclose(file);
@@ -537,12 +669,20 @@ actor_model_paint(const ActorBodyRecord *body,
                 // The texel's place along V from the face's origin, counted up from
                 // the bottom of the swatch, and its height in the body.
                 const s32 along_v = face->height - 1 - texel_y;
-                const s32 height = record->v_axis == 2 ? face->origin[2] + along_v : face->origin[2];
-                const f64 rise = (f64)(height - layout->z_min) / (f64)(layout->z_max - layout->z_min);
-                const f64 light = record->light * (ACTOR_MODEL_FOOT_LIGHT + ACTOR_MODEL_RISE_LIGHT * rise);
+                const s32 height =
+                    record->v_axis == 2
+                    ? face->origin[2] + along_v
+                    : face->origin[2];
+                const f64 rise =
+                    (f64)(height - layout->z_min) / (f64)(layout->z_max - layout->z_min);
+                const f64 light =
+                    record->light * (ACTOR_MODEL_FOOT_LIGHT + ACTOR_MODEL_RISE_LIGHT * rise);
                 const s32 x = face->swatch_x + texel_x;
                 const s32 y = face->swatch_y + texel_y;
-                const char eye = face->has_eyes ? actor_model_eye_texel(body, face, texel_x, height) : '.';
+                const char eye =
+                    face->has_eyes
+                    ? actor_model_eye_texel(body, face, texel_x, height)
+                    : '.';
 
                 if (eye == 'W')
                 {
@@ -589,7 +729,13 @@ actor_model_generate(const ActorBodyRecord *body,
     {
         actor_model_paint(body, &layout, &looks[row], (u32)(row + 1) * 7919u, &image);
 
-        tool_make_path(path, "%s/textures/actor/%s_%s.png", asset_directory, looks[row].name, body->name);
+        tool_make_path(
+            path,
+            "%s/textures/actor/%s_%s.png",
+            asset_directory,
+            looks[row].name,
+            body->name
+        );
         image_save_png(&image, path);
     }
 }

@@ -207,7 +207,8 @@ int raider_send_hoverbike(const struct World *world,
 //           each hoverbike flies in down the street in front of its breach, never
 //           turning, drifts in to hang with the hatch in its side against it, its
 //           rider walking out of it into the tower or the one leaving walking in,
-//           and drifts out to fly on down the street. Nothing happens while population.raiders_are_enabled is clear.
+//           and drifts out to fly on down the street. Nothing happens while
+//           population.raiders_are_enabled is clear.
 // Params:   world      - the world, for its floors and breaches
 //           population - population database
 // Returns:  nothing

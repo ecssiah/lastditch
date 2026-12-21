@@ -33,7 +33,8 @@ const char *const ACTOR_BODY_FILE_NAME[ACTOR_BODY_COUNT] =
 
 const char *const ACTOR_TEXTURE_NAME[ACTOR_MODEL_COUNT] =
 {
-#define NATION(id, name, texture, direction) #texture "_male", #texture "_female", #texture "_boy", #texture "_girl",
+#define NATION(id, name, texture, direction) \
+    #texture "_male", #texture "_female", #texture "_boy", #texture "_girl",
 #include "nation_types.def"
 #undef NATION
     "raider_male",
@@ -142,7 +143,11 @@ const char *
 nation_get_personal_name(const NationType nation_type,
                          const u16 name)
 {
-    if (nation_type >= NATION_TYPE_COUNT || name == ACTOR_NAME_NONE || (s32)name >= NATION_PERSONAL_NAME_COUNT[nation_type])
+    if (
+        nation_type >= NATION_TYPE_COUNT ||
+        name == ACTOR_NAME_NONE ||
+        (s32)name >= NATION_PERSONAL_NAME_COUNT[nation_type]
+    )
     {
         return NULL;
     }
@@ -304,7 +309,13 @@ nation_get_totem_cell(const NationType nation_type,
     // The cells -TOTEM_ALONG - 1 and TOTEM_ALONG lie the same distance either side
     // of the middle of the temple's front.
     const s32 along = totem == 0 ? -TOTEM_ALONG - 1 : TOTEM_ALONG;
-    const IBounds2 cell = nation_get_layout_bounds(nation_type, TOTEM_DEPTH, TOTEM_DEPTH + 1, along, along + 1);
+    const IBounds2 cell = nation_get_layout_bounds(
+        nation_type,
+        TOTEM_DEPTH,
+        TOTEM_DEPTH + 1,
+        along,
+        along + 1
+    );
 
     return ivec3_make(cell.min.x, cell.min.y, ROOF_Z + 1);
 }

@@ -591,8 +591,11 @@ editor_get_layout(const f32 width,
 
     layout.side.x = EDITOR_MARGIN;
     layout.side.y = layout.header.y + layout.header.height + EDITOR_GAP;
-    layout.side.width = 2.0f * EDITOR_SIDE_PADDING +
-        (f32)EDITOR_SWATCH_COLUMNS * EDITOR_SWATCH_SIZE + (f32)(EDITOR_SWATCH_COLUMNS - 1) * EDITOR_SWATCH_GAP;
+    layout.side.width = (
+        2.0f * EDITOR_SIDE_PADDING +
+        (f32)EDITOR_SWATCH_COLUMNS * EDITOR_SWATCH_SIZE +
+        (f32)(EDITOR_SWATCH_COLUMNS - 1) * EDITOR_SWATCH_GAP
+    );
     layout.side.height = f32_max(0.0f, layout.footer.y - EDITOR_GAP - layout.side.y);
 
     layout.picker.width = layout.side.width;
@@ -674,17 +677,31 @@ editor_get_button_rect(const Editor *editor,
 
     if (place == EDITOR_BUTTON_PLACE_TOOL)
     {
-        const MenuRect last_swatch = editor_get_swatch_rect(DESIGN_PALETTE_COUNT - 1, width, height);
+        const MenuRect last_swatch = editor_get_swatch_rect(
+            DESIGN_PALETTE_COUNT - 1,
+            width,
+            height
+        );
 
         rect.x = layout.current_color.x;
-        rect.y = last_swatch.y + last_swatch.height + EDITOR_TOOL_TOP_GAP + (f32)position * (EDITOR_TOOL_HEIGHT + EDITOR_TOOL_GAP);
+        rect.y = (
+            last_swatch.y +
+            last_swatch.height +
+            EDITOR_TOOL_TOP_GAP +
+            (f32)position * (EDITOR_TOOL_HEIGHT + EDITOR_TOOL_GAP)
+        );
         rect.width = layout.current_color.width;
         rect.height = EDITOR_TOOL_HEIGHT;
     }
     else if (place == EDITOR_BUTTON_PLACE_PICKER)
     {
         rect.x = layout.shade.x;
-        rect.y = layout.hue.y + layout.hue.height + EDITOR_PICKER_BUTTON_GAP + (f32)position * (EDITOR_TOOL_HEIGHT + EDITOR_TOOL_GAP);
+        rect.y = (
+            layout.hue.y +
+            layout.hue.height +
+            EDITOR_PICKER_BUTTON_GAP +
+            (f32)position * (EDITOR_TOOL_HEIGHT + EDITOR_TOOL_GAP)
+        );
         rect.width = layout.shade.width;
         rect.height = EDITOR_TOOL_HEIGHT;
     }
@@ -694,7 +711,13 @@ editor_get_button_rect(const Editor *editor,
 
         rect.width = EDITOR_FOOTER_BUTTON_WIDTH;
         rect.height = EDITOR_FOOTER_BUTTON_HEIGHT;
-        rect.x = layout.footer.x + layout.footer.width - inset - (f32)(position + 1) * rect.width - (f32)position * inset;
+        rect.x = (
+            layout.footer.x +
+            layout.footer.width -
+            inset -
+            (f32)(position + 1) * rect.width -
+            (f32)position * inset
+        );
         rect.y = layout.footer.y + inset;
     }
 
@@ -794,7 +817,9 @@ editor_cast_ray(const VoxelDesign *design,
         const s32 last = volume_min[axis] + volume_size[axis] - 1;
 
         cell[axis] = (s32)floorf(entry);
-        cell[axis] = cell[axis] < volume_min[axis] ? volume_min[axis] : (cell[axis] > last ? last : cell[axis]);
+        cell[axis] = cell[axis] < volume_min[axis]
+            ? volume_min[axis]
+            : (cell[axis] > last ? last : cell[axis]);
 
         if (step_direction[axis] > 0.0f)
         {
@@ -821,7 +846,12 @@ editor_cast_ray(const VoxelDesign *design,
 
     while (voxel_design_contains(cell[AXIS_X], cell[AXIS_Y], cell[AXIS_Z]))
     {
-        const int is_voxel = voxel_design_get(design, cell[AXIS_X], cell[AXIS_Y], cell[AXIS_Z]) != 0;
+        const int is_voxel = voxel_design_get(
+            design,
+            cell[AXIS_X],
+            cell[AXIS_Y],
+            cell[AXIS_Z]
+        ) != 0;
         const int is_head = voxel_design_is_head(cell[AXIS_X], cell[AXIS_Y], cell[AXIS_Z]);
 
         if (is_voxel || is_head)
@@ -898,7 +928,11 @@ editor_update_camera(Editor *editor,
     editor->camera_pitch -= platform_button_is_down(platform, BUTTON_TYPE_S) ? key_turn : 0.0f;
 
     editor->camera_yaw = fmodf(editor->camera_yaw, 360.0f);
-    editor->camera_pitch = f32_clamp(editor->camera_pitch, -EDITOR_CAMERA_PITCH_LIMIT, EDITOR_CAMERA_PITCH_LIMIT);
+    editor->camera_pitch = f32_clamp(
+        editor->camera_pitch,
+        -EDITOR_CAMERA_PITCH_LIMIT,
+        EDITOR_CAMERA_PITCH_LIMIT
+    );
     editor->camera_distance = f32_clamp(
         editor->camera_distance * powf(EDITOR_CAMERA_ZOOM_STEP, platform->wheel_delta),
         EDITOR_CAMERA_DISTANCE_MIN,
@@ -911,10 +945,17 @@ editor_update_camera(Editor *editor,
 
     editor->camera_position = vec3_add(
         target,
-        vec3_scale(editor->camera_distance, vec3_make(cosf(pitch) * cosf(yaw), cosf(pitch) * sinf(yaw), sinf(pitch)))
+        vec3_scale(
+            editor->camera_distance,
+            vec3_make(cosf(pitch) * cosf(yaw), cosf(pitch) * sinf(yaw), sinf(pitch))
+        )
     );
 
-    editor->view_matrix = mat4_look_at(editor->camera_position, target, vec3_make(0.0f, 0.0f, 1.0f));
+    editor->view_matrix = mat4_look_at(
+        editor->camera_position,
+        target,
+        vec3_make(0.0f, 0.0f, 1.0f)
+    );
     editor->projection_matrix = mat4_projection(
         f32_to_radians(EDITOR_CAMERA_FIELD_OF_VIEW),
         layout->work.width / layout->work.height,
@@ -953,8 +994,14 @@ editor_find_hover(Editor *editor,
             const f32 scale = layout->canvas.width / (f32)PATTERN_DESIGN_SIZE;
 
             has_hover = true;
-            hover[AXIS_X] = s32_min(s32_max((s32)((platform->pointer_x - layout->canvas.x) / scale), 0), PATTERN_DESIGN_SIZE - 1);
-            hover[AXIS_Y] = s32_min(s32_max((s32)((platform->pointer_y - layout->canvas.y) / scale), 0), PATTERN_DESIGN_SIZE - 1);
+            hover[AXIS_X] = s32_min(
+                s32_max((s32)((platform->pointer_x - layout->canvas.x) / scale), 0),
+                PATTERN_DESIGN_SIZE - 1
+            );
+            hover[AXIS_Y] = s32_min(
+                s32_max((s32)((platform->pointer_y - layout->canvas.y) / scale), 0),
+                PATTERN_DESIGN_SIZE - 1
+            );
         }
     }
     else if (editor_rect_contains(layout->work, platform->pointer_x, platform->pointer_y))
@@ -967,12 +1014,17 @@ editor_find_hover(Editor *editor,
         const f32 tan_half = tanf(f32_to_radians(EDITOR_CAMERA_FIELD_OF_VIEW) / 2.0f);
         const f32 aspect = layout->work.width / layout->work.height;
         const f32 ndc_x = 2.0f * (platform->pointer_x - layout->work.x) / layout->work.width - 1.0f;
-        const f32 ndc_y = 1.0f - 2.0f * (platform->pointer_y - layout->work.y) / layout->work.height;
+        const f32 ndc_y = (
+            1.0f - 2.0f * (platform->pointer_y - layout->work.y) / layout->work.height
+        );
 
         const Vec3 direction = vec3_normalize(
             vec3_add(
                 forward,
-                vec3_add(vec3_scale(ndc_x * tan_half * aspect, right), vec3_scale(ndc_y * tan_half, up))
+                vec3_add(
+                    vec3_scale(ndc_x * tan_half * aspect, right),
+                    vec3_scale(ndc_y * tan_half, up)
+                )
             )
         );
 
@@ -1043,11 +1095,17 @@ editor_use_tool(Editor *editor)
             editor_set_color(editor, pattern_design_get(&editor->pattern, x, y));
             editor_set_tool(editor, EDITOR_TOOL_PAINT);
         }
-        else if (editor->tool == EDITOR_TOOL_PAINT && pattern_design_paint(&editor->pattern, x, y, editor->color))
+        else if (
+            editor->tool == EDITOR_TOOL_PAINT &&
+            pattern_design_paint(&editor->pattern, x, y, editor->color)
+        )
         {
             editor_change(editor);
         }
-        else if (editor->tool == EDITOR_TOOL_FILL && pattern_design_fill(&editor->pattern, x, y, editor->color) > 0)
+        else if (
+            editor->tool == EDITOR_TOOL_FILL &&
+            pattern_design_fill(&editor->pattern, x, y, editor->color) > 0
+        )
         {
             editor_change(editor);
         }
@@ -1103,9 +1161,17 @@ editor_find_hover_button(const Editor *editor,
 {
     for (s32 row = 0; row < EDITOR_BUTTON_COUNT; ++row)
     {
-        const MenuRect rect = editor_get_button_rect(editor, row, (f32)platform->window_width, (f32)platform->window_height);
+        const MenuRect rect = editor_get_button_rect(
+            editor,
+            row,
+            (f32)platform->window_width,
+            (f32)platform->window_height
+        );
 
-        if (editor_button_is_shown(editor, row) && editor_rect_contains(rect, platform->pointer_x, platform->pointer_y))
+        if (
+            editor_button_is_shown(editor, row) &&
+            editor_rect_contains(rect, platform->pointer_x, platform->pointer_y)
+        )
         {
             return row;
         }
@@ -1127,7 +1193,11 @@ editor_find_swatch(const Platform *platform)
 {
     for (s32 row = 0; row < DESIGN_PALETTE_COUNT; ++row)
     {
-        const MenuRect rect = editor_get_swatch_rect(row, (f32)platform->window_width, (f32)platform->window_height);
+        const MenuRect rect = editor_get_swatch_rect(
+            row,
+            (f32)platform->window_width,
+            (f32)platform->window_height
+        );
 
         if (editor_rect_contains(rect, platform->pointer_x, platform->pointer_y))
         {
@@ -1187,7 +1257,15 @@ editor_carry_out(Editor *editor,
             break;
 
         case EDITOR_ACTION_TEMPLATE:
-            if (culture_load_template(editor->target, editor->nation_type, asset_directory, &editor->voxel, &editor->pattern))
+            if (
+                culture_load_template(
+                    editor->target,
+                    editor->nation_type,
+                    asset_directory,
+                    &editor->voxel,
+                    &editor->pattern
+                )
+            )
             {
                 editor_change(editor);
             }
@@ -1218,7 +1296,10 @@ editor_update(Editor *editor,
         return;
     }
 
-    const EditorLayout layout = editor_get_layout((f32)platform->window_width, (f32)platform->window_height);
+    const EditorLayout layout = editor_get_layout(
+        (f32)platform->window_width,
+        (f32)platform->window_height
+    );
 
     if (editor_get_kind(editor) == DESIGN_KIND_VOXEL)
     {
@@ -1270,11 +1351,19 @@ editor_update(Editor *editor,
     // A press in the picker mixes for as long as it is held, even off the picker.
     if (editor->mix != EDITOR_MIX_NONE && platform_button_is_down(platform, BUTTON_TYPE_MOUSE_1))
     {
-        const f32 across = f32_clamp((platform->pointer_x - layout.shade.x) / layout.shade.width, 0.0f, 1.0f);
+        const f32 across = f32_clamp(
+            (platform->pointer_x - layout.shade.x) / layout.shade.width,
+            0.0f,
+            1.0f
+        );
 
         if (editor->mix == EDITOR_MIX_SHADE)
         {
-            const f32 down = f32_clamp((platform->pointer_y - layout.shade.y) / layout.shade.height, 0.0f, 1.0f);
+            const f32 down = f32_clamp(
+                (platform->pointer_y - layout.shade.y) / layout.shade.height,
+                0.0f,
+                1.0f
+            );
 
             editor_mix_color(editor, editor->hue, across, 1.0f - down);
         }
@@ -1295,7 +1384,10 @@ editor_update(Editor *editor,
         }
         else if (platform_button_is_down(platform, BUTTON_TYPE_MOUSE_2))
         {
-            editor->drag_distance += fabsf((f32)platform->pointer_delta_x) + fabsf((f32)platform->pointer_delta_y);
+            editor->drag_distance += (
+                fabsf((f32)platform->pointer_delta_x) +
+                fabsf((f32)platform->pointer_delta_y)
+            );
 
             if (editor->drag_distance > EDITOR_CLICK_DRAG_LIMIT)
             {
@@ -1305,8 +1397,15 @@ editor_update(Editor *editor,
 
         if (platform_button_is_released(platform, BUTTON_TYPE_MOUSE_2))
         {
-            if (editor->is_erasing &&
-                voxel_design_erase(&editor->voxel, editor->erase_target[AXIS_X], editor->erase_target[AXIS_Y], editor->erase_target[AXIS_Z]))
+            if (
+                editor->is_erasing &&
+                voxel_design_erase(
+                    &editor->voxel,
+                    editor->erase_target[AXIS_X],
+                    editor->erase_target[AXIS_Y],
+                    editor->erase_target[AXIS_Z]
+                )
+            )
             {
                 editor_change(editor);
             }
@@ -1317,7 +1416,10 @@ editor_update(Editor *editor,
 
     if (platform_button_is_released(platform, BUTTON_TYPE_MOUSE_1))
     {
-        if (editor->pressed_button != TABLE_ROW_NONE && editor->pressed_button == editor->hover_button)
+        if (
+            editor->pressed_button != TABLE_ROW_NONE &&
+            editor->pressed_button == editor->hover_button
+        )
         {
             editor->action = EDITOR_BUTTON_TABLE[editor->pressed_button].action;
         }
@@ -1336,7 +1438,9 @@ editor_update(Editor *editor,
     {
         if (platform_button_is_pressed(platform, BUTTON_TYPE_Z))
         {
-            editor->action = platform_button_is_down(platform, BUTTON_TYPE_SHIFT) ? EDITOR_ACTION_REDO : EDITOR_ACTION_UNDO;
+            editor->action = platform_button_is_down(platform, BUTTON_TYPE_SHIFT)
+                ? EDITOR_ACTION_REDO
+                : EDITOR_ACTION_UNDO;
         }
         else if (platform_button_is_pressed(platform, BUTTON_TYPE_Y))
         {

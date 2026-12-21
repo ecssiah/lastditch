@@ -118,9 +118,9 @@ void rule_set_focus(struct Population *population,
 // ----------------------------------------------------------------------------
 // Function: rule_follow_focus
 // Purpose:  Moves a nation's split of callings one agent toward the split its focus
-//           aims for, as its agents spread themselves across the callings: one agent of a calling it has too
-//           many of becomes unassigned, or an unassigned one takes a calling it has
-//           too few of.
+//           aims for, as its agents spread themselves across the callings: one agent of a
+//           calling it has too many of becomes unassigned, or an unassigned one takes a
+//           calling it has too few of.
 // Params:   world      - the world the agents act in
 //           population - population database
 //           nation     - nation to rule

@@ -193,6 +193,7 @@ f32 fast_forward_get_progress(const FastForward *fast_forward,
 // ----------------------------------------------------------------------------
 void fast_forward_format_status(const FastForward *fast_forward,
                                 const Clock *clock,
-                                char line[FAST_FORWARD_STATUS_LINE_COUNT][FAST_FORWARD_STATUS_LINE_CAPACITY]);
+                                char line[FAST_FORWARD_STATUS_LINE_COUNT]
+                                         [FAST_FORWARD_STATUS_LINE_CAPACITY]);
 
 #endif

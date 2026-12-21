@@ -59,7 +59,10 @@ test_navigation_give_lines(Debug *debug)
 {
     debug->line.row_count = 0;
     debug->line.row_capacity = TEST_NAVIGATION_LINE_CAPACITY;
-    debug->line.vertex = (DebugVertex *)column_reserve(test_get_arena(), sizeof(DebugVertex), TEST_NAVIGATION_LINE_CAPACITY);
+    debug->line.vertex = (DebugVertex *)column_reserve(
+        test_get_arena(),
+        sizeof(DebugVertex),
+        TEST_NAVIGATION_LINE_CAPACITY);
 }
 
 // ----------------------------------------------------------------------------
@@ -126,8 +129,14 @@ test_navigation_pick_cell(const World *world,
     {
         *floor_number = random_uniform_s32(random, 0, ROOF_FLOOR_NUMBER);
         s32 area_count;
-        const s32 *area_rows = area_floor_index_get_rows(&world->area_floor_index, &world->area, *floor_number, &area_count);
-        IBounds2 bounds = area_table_get_bounds(&world->area, area_rows[random_uniform_s32(random, 0, area_count - 1)]);
+        const s32 *area_rows = area_floor_index_get_rows(
+            &world->area_floor_index,
+            &world->area,
+            *floor_number,
+            &area_count);
+        IBounds2 bounds = area_table_get_bounds(
+            &world->area,
+            area_rows[random_uniform_s32(random, 0, area_count - 1)]);
 
         *x = random_uniform_s32(random, bounds.min.x, bounds.max.x - 1);
         *y = random_uniform_s32(random, bounds.min.y, bounds.max.y - 1);
@@ -192,7 +201,10 @@ test_navigation_count_components(const World *world,
     {
         const s32 area_1_row = area_table_find_row(area, link->area_1_id[row]);
         const s32 area_2_row = area_table_find_row(area, link->area_2_id[row]);
-        const int is_cut = link->link_type[row] == LINK_TYPE_VERTICAL && area->floor_number[area_1_row] == transition;
+        const int is_cut = (
+            (link->link_type[row] == LINK_TYPE_VERTICAL) &&
+            (area->floor_number[area_1_row] == transition)
+        );
 
         if (row != removed && !is_cut)
         {
@@ -230,23 +242,34 @@ test_navigation_access_points(const World *world)
     for (s32 access = 0; access < ELEVATOR_ACCESS_COUNT; ++access)
     {
         const ElevatorAccessRecord *record = &ELEVATOR_ACCESS_TABLE[access];
-        const ElevatorAccessRecord *next = &ELEVATOR_ACCESS_TABLE[(access + 1) % ELEVATOR_ACCESS_COUNT];
+        const ElevatorAccessRecord *next =
+            &ELEVATOR_ACCESS_TABLE[(access + 1) % ELEVATOR_ACCESS_COUNT];
         const IVec2 rim = world_get_elevator_rim(access);
         s32 vertical_count = 0;
 
         // A quarter turn about the center of the world, whose corner is at
         // WORLD_CENTER_S32: (x, y) from there becomes (-y, x), in cell centers.
-        TEST_CHECK_S32(2 * next->x + 1 - 2 * WORLD_CENTER_S32, -(2 * record->y + 1 - 2 * WORLD_CENTER_S32));
-        TEST_CHECK_S32(2 * next->y + 1 - 2 * WORLD_CENTER_S32, 2 * record->x + 1 - 2 * WORLD_CENTER_S32);
+        TEST_CHECK_S32(
+            2 * next->x + 1 - 2 * WORLD_CENTER_S32,
+            -(2 * record->y + 1 - 2 * WORLD_CENTER_S32));
+        TEST_CHECK_S32(
+            2 * next->y + 1 - 2 * WORLD_CENTER_S32,
+            2 * record->x + 1 - 2 * WORLD_CENTER_S32);
 
-        TEST_CHECK_S32(world_find_nearest_elevator_access((f32)rim.x + 0.5f, (f32)rim.y + 0.5f), access);
+        TEST_CHECK_S32(
+            world_find_nearest_elevator_access((f32)rim.x + 0.5f, (f32)rim.y + 0.5f),
+            access);
 
         population_quit(&population);
         memset(&population, 0, sizeof(population));
         population_init_tables(&population);
         random_seed(&population.random, POPULATION_SEED);
 
-        const s32 actor_id = test_navigation_add_agent(&population, rim.x, rim.y, ROOF_FLOOR_NUMBER);
+        const s32 actor_id = test_navigation_add_agent(
+            &population,
+            rim.x,
+            rim.y,
+            ROOF_FLOOR_NUMBER);
 
         navigation_request(&population, actor_id, rim.x, rim.y, 0);
         navigation_update(world, &population, NAVIGATION_EXPANSION_BUDGET);
@@ -255,7 +278,9 @@ test_navigation_access_points(const World *world)
 
         for (s32 index = 0; index < population.path.corridor_count[0]; ++index)
         {
-            const s32 link_row = link_table_find_row(&world->link, population.path.corridor_link_id[index]);
+            const s32 link_row = link_table_find_row(
+                &world->link,
+                population.path.corridor_link_id[index]);
 
             if (world->link.link_type[link_row] == LINK_TYPE_VERTICAL)
             {
@@ -315,8 +340,18 @@ test_navigation_vertical_links(const World *world)
     {
         // The ladder is no block: the column is open through every floor above the
         // base, whose solid floor is what stops a climb at the bottom.
-        TEST_CHECK(world_is_solid(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, world_get_height(floor_number)) == (floor_number == 0));
-        TEST_CHECK(world_is_ladder(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, world_get_height(floor_number) + 1));
+        TEST_CHECK(
+            world_is_solid(
+                world,
+                ELEVATOR_LINK_X,
+                ELEVATOR_LINK_Y,
+                world_get_height(floor_number)) == (floor_number == 0));
+        TEST_CHECK(
+            world_is_ladder(
+                world,
+                ELEVATOR_LINK_X,
+                ELEVATOR_LINK_Y,
+                world_get_height(floor_number) + 1));
         TEST_CHECK(world_is_standable(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, floor_number));
         TEST_CHECK(world_is_standable(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y - 1, floor_number));
     }
@@ -339,7 +374,11 @@ test_navigation_vertical_links(const World *world)
     }
     TEST_TALLY_END();
 
-    const s32 temple_ladder_count = NATION_TYPE_COUNT * (TEMPLE_FLOOR_COUNT - 1) * TEMPLE_LADDERS_PER_FLOOR;
+    const s32 temple_ladder_count = (
+        NATION_TYPE_COUNT *
+        (TEMPLE_FLOOR_COUNT - 1) *
+        TEMPLE_LADDERS_PER_FLOOR
+    );
 
     TEST_CHECK_S32(vertical_count, ROOF_FLOOR_NUMBER * ELEVATOR_ACCESS_COUNT + temple_ladder_count);
 
@@ -367,18 +406,26 @@ test_navigation_vertical_links(const World *world)
 
             // The column is open through every floor above the base, and the rim
             // has a floor.
-            TEST_CHECK(world_is_solid(world, record->x, record->y, world_get_height(level)) == (level == 0));
+            TEST_CHECK(
+                world_is_solid(
+                    world,
+                    record->x,
+                    record->y,
+                    world_get_height(level)) == (level == 0));
             TEST_CHECK(world_is_solid(world, rim.x, rim.y, world_get_height(level)));
         }
     }
     TEST_TALLY_END();
 
     TEST_CHECK(!world_is_ladder(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, world_get_height(0)));
-    TEST_CHECK(!world_is_ladder(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, ROOF_Z + 1 + WALK_CLEARANCE_Z));
+    TEST_CHECK(
+        !world_is_ladder(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, ROOF_Z + 1 + WALK_CLEARANCE_Z));
     TEST_CHECK(!world_is_ladder(world, ELEVATOR_LINK_X + 1, ELEVATOR_LINK_Y, ROOF_Z));
 
     TEST_TALLY_BEGIN();
-    for (floor_number = world_get_height(0) + 1; floor_number < ROOF_Z + 1 + WALK_CLEARANCE_Z; ++floor_number)
+    for (floor_number = world_get_height(0) + 1;
+         floor_number < ROOF_Z + 1 + WALK_CLEARANCE_Z;
+         ++floor_number)
     {
         TEST_CHECK(world_is_ladder(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, floor_number));
         TEST_CHECK(!world_is_solid(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, floor_number));
@@ -392,7 +439,9 @@ test_navigation_vertical_links(const World *world)
     {
         if (removed < 0 || link->link_type[removed] == LINK_TYPE_VERTICAL)
         {
-            TEST_CHECK_S32(test_navigation_count_components(world, parent, removed, TABLE_ROW_NONE), 1);
+            TEST_CHECK_S32(
+                test_navigation_count_components(world, parent, removed, TABLE_ROW_NONE),
+                1);
         }
     }
     TEST_TALLY_END();
@@ -400,7 +449,9 @@ test_navigation_vertical_links(const World *world)
     TEST_TALLY_BEGIN();
     for (s32 transition = 0; transition < ROOF_FLOOR_NUMBER; ++transition)
     {
-        TEST_CHECK_S32(test_navigation_count_components(world, parent, TABLE_ROW_NONE, transition), 2);
+        TEST_CHECK_S32(
+            test_navigation_count_components(world, parent, TABLE_ROW_NONE, transition),
+            2);
     }
     TEST_TALLY_END();
 }
@@ -443,8 +494,12 @@ test_navigation_search(const World *world)
     TEST_TALLY_BEGIN();
     for (s32 index = 0; index < population.path.corridor_count[0]; ++index)
     {
-        const s32 link_row = link_table_find_row(&world->link, population.path.corridor_link_id[index]);
-        const s32 area_row = area_table_find_row(&world->area, population.path.corridor_area_id[index]);
+        const s32 link_row = link_table_find_row(
+            &world->link,
+            population.path.corridor_link_id[index]);
+        const s32 area_row = area_table_find_row(
+            &world->area,
+            population.path.corridor_area_id[index]);
         const s32 floor_number = world->area.floor_number[area_row];
 
         if (world->link.link_type[link_row] == LINK_TYPE_VERTICAL)
@@ -472,7 +527,9 @@ test_navigation_search(const World *world)
     TEST_TALLY_BEGIN();
     for (s32 index = 0; index < population.path.corridor_count[0]; ++index)
     {
-        const s32 link_row = link_table_find_row(&world->link, population.path.corridor_link_id[index]);
+        const s32 link_row = link_table_find_row(
+            &world->link,
+            population.path.corridor_link_id[index]);
 
         TEST_CHECK_S32(world->link.link_type[link_row], LINK_TYPE_WALK);
     }
@@ -527,7 +584,11 @@ test_navigation_waypoints(const World *world)
     random_seed(&population.random, POPULATION_SEED);
 
     // A long open line across the roof, through several areas.
-    s32 actor_id = test_navigation_add_agent(&population, lane_x, TOWER_BORDER + 44, ROOF_FLOOR_NUMBER);
+    s32 actor_id = test_navigation_add_agent(
+        &population,
+        lane_x,
+        TOWER_BORDER + 44,
+        ROOF_FLOOR_NUMBER);
 
     navigation_request(&population, actor_id, lane_x, TOWER_BORDER + 184, ROOF_FLOOR_NUMBER);
     navigation_update(world, &population, NAVIGATION_EXPANSION_BUDGET);
@@ -551,7 +612,12 @@ test_navigation_waypoints(const World *world)
 
     actor_id = test_navigation_add_agent(&population, TOWER_BORDER + 8, TOWER_BORDER + 8 + 40, 0);
 
-    navigation_request(&population, actor_id, TOWER_BORDER + TOWER_SIZE - 10, WORLD_CENTER_S32 + 10, ROOF_FLOOR_NUMBER);
+    navigation_request(
+        &population,
+        actor_id,
+        TOWER_BORDER + TOWER_SIZE - 10,
+        WORLD_CENTER_S32 + 10,
+        ROOF_FLOOR_NUMBER);
     navigation_update(world, &population, NAVIGATION_EXPANSION_BUDGET);
 
     TEST_CHECK_S32(path->status[0], PATH_STATUS_READY);
@@ -562,8 +628,13 @@ test_navigation_waypoints(const World *world)
         const s32 area_1 = area_table_find_row(&world->area, world->link.area_1_id[link_row]);
         const s32 area_2 = area_table_find_row(&world->area, world->link.area_2_id[link_row]);
 
-        door_count += world->link.link_type[link_row] == LINK_TYPE_WALK &&
-            (world->area.area_type[area_1] == AREA_TYPE_ROOM || world->area.area_type[area_2] == AREA_TYPE_ROOM);
+        door_count += (
+            (world->link.link_type[link_row] == LINK_TYPE_WALK) &&
+            (
+                (world->area.area_type[area_1] == AREA_TYPE_ROOM) ||
+                (world->area.area_type[area_2] == AREA_TYPE_ROOM)
+            )
+        );
     }
 
     for (s32 index = 0; index < path->waypoint_count[0]; ++index)
@@ -608,12 +679,18 @@ test_navigation_climb(World *world)
     random_seed(&population.random, POPULATION_SEED);
     action_init(&action);
 
-    s32 actor_id = test_navigation_add_agent(&population, ELEVATOR_LINK_X, rim_y, ROOF_FLOOR_NUMBER);
+    s32 actor_id = test_navigation_add_agent(
+        &population,
+        ELEVATOR_LINK_X,
+        rim_y,
+        ROOF_FLOOR_NUMBER);
 
     navigation_request(&population, actor_id, ELEVATOR_LINK_X, rim_y, 0);
 
     TEST_TALLY_BEGIN();
-    for (s32 step = 0; step < STEPS_FROM_SECONDS(135) && population.path.status[0] != PATH_STATUS_IDLE; ++step)
+    for (s32 step = 0;
+         step < STEPS_FROM_SECONDS(135) && population.path.status[0] != PATH_STATUS_IDLE;
+         ++step)
     {
         action_update(&action, world, &population);
 
@@ -629,7 +706,8 @@ test_navigation_climb(World *world)
             if (was_kinematic)
             {
                 const f32 climbed = previous_z - actor->position[AXIS_Z][0];
-                const f32 step_count = f32_ceil((f32)FLOOR_SIZE_Z / (TEST_NAVIGATION_SPEED * FIXED_FRAME_TIME_32));
+                const f32 step_count = f32_ceil(
+                    (f32)FLOOR_SIZE_Z / (TEST_NAVIGATION_SPEED * FIXED_FRAME_TIME_32));
 
                 TEST_CHECK(climbed <= TEST_NAVIGATION_SPEED * FIXED_FRAME_TIME_32 + 1e-3f);
                 TEST_CHECK_F32(climbed, (f32)FLOOR_SIZE_Z / step_count, 1e-3f);
@@ -642,7 +720,12 @@ test_navigation_climb(World *world)
     TEST_TALLY_END();
 
     TEST_CHECK_S32(population.path.status[0], PATH_STATUS_IDLE);
-    TEST_CHECK_S32(kinematic_steps, ROOF_FLOOR_NUMBER * (s32)f32_ceil((f32)FLOOR_SIZE_Z / (TEST_NAVIGATION_SPEED * FIXED_FRAME_TIME_32)));
+    TEST_CHECK_S32(
+        kinematic_steps,
+        (
+            ROOF_FLOOR_NUMBER *
+            (s32)f32_ceil((f32)FLOOR_SIZE_Z / (TEST_NAVIGATION_SPEED * FIXED_FRAME_TIME_32))
+        ));
     TEST_CHECK_S32(world_get_floor((s32)f32_floor(actor->position[AXIS_Z][0])), 0);
     TEST_CHECK_F32(actor->position[AXIS_X][0], (f32)ELEVATOR_LINK_X + 0.5f, 0.06f);
     TEST_CHECK_F32(actor->position[AXIS_Y][0], (f32)rim_y + 0.5f, 0.06f);
@@ -659,7 +742,9 @@ test_navigation_climb(World *world)
 
     navigation_request(&population, actor_id, ELEVATOR_LINK_X, rim_y, 2);
 
-    for (s32 step = 0; step < STEPS_FROM_SECONDS(135) && population.path.status[0] != PATH_STATUS_IDLE; ++step)
+    for (s32 step = 0;
+         step < STEPS_FROM_SECONDS(135) && population.path.status[0] != PATH_STATUS_IDLE;
+         ++step)
     {
         action_update(&action, world, &population);
     }
@@ -732,14 +817,18 @@ test_navigation_soak(World *world)
 
         for (s32 row = 0; row < path->row_count; ++row)
         {
-            busy_count += path->status[row] == PATH_STATUS_PENDING || path->status[row] == PATH_STATUS_READY;
+            busy_count += (
+                (path->status[row] == PATH_STATUS_PENDING) ||
+                (path->status[row] == PATH_STATUS_READY)
+            );
             unreachable_count += path->status[row] == PATH_STATUS_UNREACHABLE;
 
             if (!actor->is_kinematic[row])
             {
                 const s32 x = (s32)f32_floor(actor->position[AXIS_X][row]);
                 const s32 y = (s32)f32_floor(actor->position[AXIS_Y][row]);
-                const s32 floor_number = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row]));
+                const s32 floor_number = world_get_floor(
+                    (s32)f32_floor(actor->position[AXIS_Z][row]));
 
                 off_ground_count += !world_is_standable(world, x, y, floor_number);
             }
@@ -753,7 +842,9 @@ test_navigation_soak(World *world)
     TEST_TALLY_BEGIN();
     for (s32 row = 0; row < path->row_count; ++row)
     {
-        TEST_CHECK_S32(world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])), path->goal_floor[row]);
+        TEST_CHECK_S32(
+            world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])),
+            path->goal_floor[row]);
         TEST_CHECK_F32(actor->position[AXIS_X][row], (f32)path->goal_x[row] + 0.5f, 0.06f);
         TEST_CHECK_F32(actor->position[AXIS_Y][row], (f32)path->goal_y[row] + 0.5f, 0.06f);
     }
@@ -802,10 +893,22 @@ test_navigation_run_scenario(World *world)
         action_update(&action, world, &population);
     }
 
-    hash = test_hash_bytes(hash, population.actor.position[AXIS_X], sizeof(f32) * TEST_NAVIGATION_REPEAT_COUNT);
-    hash = test_hash_bytes(hash, population.actor.position[AXIS_Y], sizeof(f32) * TEST_NAVIGATION_REPEAT_COUNT);
-    hash = test_hash_bytes(hash, population.actor.position[AXIS_Z], sizeof(f32) * TEST_NAVIGATION_REPEAT_COUNT);
-    hash = test_hash_bytes(hash, population.path.waypoint_index, sizeof(s32) * TEST_NAVIGATION_REPEAT_COUNT);
+    hash = test_hash_bytes(
+        hash,
+        population.actor.position[AXIS_X],
+        sizeof(f32) * TEST_NAVIGATION_REPEAT_COUNT);
+    hash = test_hash_bytes(
+        hash,
+        population.actor.position[AXIS_Y],
+        sizeof(f32) * TEST_NAVIGATION_REPEAT_COUNT);
+    hash = test_hash_bytes(
+        hash,
+        population.actor.position[AXIS_Z],
+        sizeof(f32) * TEST_NAVIGATION_REPEAT_COUNT);
+    hash = test_hash_bytes(
+        hash,
+        population.path.waypoint_index,
+        sizeof(s32) * TEST_NAVIGATION_REPEAT_COUNT);
 
     population_quit(&population);
 
@@ -867,7 +970,10 @@ test_navigation_wander(World *world)
             const s32 actor_row = actor_table_find_row(actor, path->actor_id[row]);
             const IVec3 home = nation_get_home(actor->nation_type[actor_row]);
 
-            wrong_floor_count += world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row])) != world_get_floor(home.z);
+            wrong_floor_count += (
+                world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row])) !=
+                world_get_floor(home.z)
+            );
 
             if (path->status[row] == PATH_STATUS_READY)
             {
@@ -881,10 +987,13 @@ test_navigation_wander(World *world)
                     continue;
                 }
 
-                far_goal_count +=
-                    path->goal_floor[row] != world_get_floor(home.z) ||
-                    path->goal_x[row] < home.x - NATION_WANDER_RADIUS || path->goal_x[row] > home.x + NATION_WANDER_RADIUS ||
-                    path->goal_y[row] < home.y - NATION_WANDER_RADIUS || path->goal_y[row] > home.y + NATION_WANDER_RADIUS;
+                far_goal_count += (
+                    (path->goal_floor[row] != world_get_floor(home.z)) ||
+                    (path->goal_x[row] < home.x - NATION_WANDER_RADIUS) ||
+                    (path->goal_x[row] > home.x + NATION_WANDER_RADIUS) ||
+                    (path->goal_y[row] < home.y - NATION_WANDER_RADIUS) ||
+                    (path->goal_y[row] > home.y + NATION_WANDER_RADIUS)
+                );
             }
         }
 
@@ -1170,7 +1279,12 @@ test_navigation_stash_choice(void)
         TEST_CHECK_S32(tasks->y[task], spot_2_y);
 
         // It holds that choice all the way to the spot.
-        for (s32 step = 0; step < STEPS_FROM_SECONDS(135) && actor->held_block[agent_actor_row] != BLOCK_TYPE_NONE; ++step)
+        for (s32 step = 0;
+             (
+                 (step < STEPS_FROM_SECONDS(135)) &&
+                 (actor->held_block[agent_actor_row] != BLOCK_TYPE_NONE)
+             );
+             ++step)
         {
             action_update(&action, &world, &population);
 
@@ -1184,23 +1298,41 @@ test_navigation_stash_choice(void)
         }
 
         TEST_CHECK_S32(actor->held_block[agent_actor_row], BLOCK_TYPE_NONE);
-        TEST_CHECK_S32(world_get_block_type(&world, spot_2_x, spot_2_y, ROOF_Z + 1), BLOCK_TYPE_SERVER3);
+        TEST_CHECK_S32(
+            world_get_block_type(&world, spot_2_x, spot_2_y, ROOF_Z + 1),
+            BLOCK_TYPE_SERVER3);
 
         // The full pile did not grow past the limit.
-        TEST_CHECK_S32(test_navigation_count_servers(&world, spot_0_x, spot_0_y, ROOF_Z + 1, spot_0_x + 1, spot_0_y + 1, ROOF_Z + FLOOR_SIZE_Z), STASH_HEIGHT_MAX);
+        TEST_CHECK_S32(
+            test_navigation_count_servers(
+                &world,
+                spot_0_x,
+                spot_0_y,
+                ROOF_Z + 1,
+                spot_0_x + 1,
+                spot_0_y + 1,
+                ROOF_Z + FLOOR_SIZE_Z),
+            STASH_HEIGHT_MAX);
 
         // A second block of the same kind joins that pile rather than starting
         // another, because the agent can see it.
         actor->held_block[agent_actor_row] = BLOCK_TYPE_SERVER3;
         tasks->task_count[agent_row] = 0;
 
-        for (s32 step = 0; step < STEPS_FROM_SECONDS(135) && actor->held_block[agent_actor_row] != BLOCK_TYPE_NONE; ++step)
+        for (s32 step = 0;
+             (
+                 (step < STEPS_FROM_SECONDS(135)) &&
+                 (actor->held_block[agent_actor_row] != BLOCK_TYPE_NONE)
+             );
+             ++step)
         {
             action_update(&action, &world, &population);
         }
 
         TEST_CHECK_S32(actor->held_block[agent_actor_row], BLOCK_TYPE_NONE);
-        TEST_CHECK_S32(world_get_block_type(&world, spot_2_x, spot_2_y, ROOF_Z + 2), BLOCK_TYPE_SERVER3);
+        TEST_CHECK_S32(
+            world_get_block_type(&world, spot_2_x, spot_2_y, ROOF_Z + 2),
+            BLOCK_TYPE_SERVER3);
     }
     TEST_TALLY_END();
 
@@ -1234,7 +1366,11 @@ test_navigation_ladder(World *world)
     random_seed(&population.random, POPULATION_SEED);
     action_init(&action);
 
-    s32 actor_id = test_navigation_add_agent(&population, ELEVATOR_LINK_X, rim_y, ROOF_FLOOR_NUMBER);
+    s32 actor_id = test_navigation_add_agent(
+        &population,
+        ELEVATOR_LINK_X,
+        rim_y,
+        ROOF_FLOOR_NUMBER);
 
     // Settle on the rim first.
     for (s32 step = 0; step < STEPS_FROM_SECONDS(2); ++step)
@@ -1249,7 +1385,9 @@ test_navigation_ladder(World *world)
     navigation_request(&population, actor_id, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, ROOF_FLOOR_NUMBER);
 
     TEST_TALLY_BEGIN();
-    for (s32 step = 0; step < STEPS_FROM_SECONDS(40) && population.path.status[0] != PATH_STATUS_IDLE; ++step)
+    for (s32 step = 0;
+         step < STEPS_FROM_SECONDS(40) && population.path.status[0] != PATH_STATUS_IDLE;
+         ++step)
     {
         action_update(&action, world, &population);
 
@@ -1281,9 +1419,22 @@ test_navigation_ladder(World *world)
     TEST_TALLY_BEGIN();
     for (s32 attempt = 0; attempt < 200; ++attempt)
     {
-        if (scavenge_wander(world, &population, actor_id, 0, ROOF_FLOOR_NUMBER, 0, 0, SCAVENGE_LIMIT_NONE))
+        if (scavenge_wander(
+            world,
+            &population,
+            actor_id,
+            0,
+            ROOF_FLOOR_NUMBER,
+            0,
+            0,
+            SCAVENGE_LIMIT_NONE))
         {
-            TEST_CHECK(!world_is_ladder(world, population.path.goal_x[0], population.path.goal_y[0], ROOF_Z + 1));
+            TEST_CHECK(
+                !world_is_ladder(
+                    world,
+                    population.path.goal_x[0],
+                    population.path.goal_y[0],
+                    ROOF_Z + 1));
         }
     }
     TEST_TALLY_END();
@@ -1318,7 +1469,13 @@ test_navigation_scavenge_floors(void)
         population.nation_scavenge_floor[row] = ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
     }
 
-    task_table_insert(tasks, test_navigation_add_agent(&population, ELEVATOR_LINK_X, ELEVATOR_LINK_Y - 1, ROOF_FLOOR_NUMBER));
+    task_table_insert(
+        tasks,
+        test_navigation_add_agent(
+            &population,
+            ELEVATOR_LINK_X,
+            ELEVATOR_LINK_Y - 1,
+            ROOF_FLOOR_NUMBER));
 
     s32 seen[SCAVENGE_FLOOR_RANGE];
     TEST_TALLY_BEGIN();
@@ -1339,7 +1496,9 @@ test_navigation_scavenge_floors(void)
             floor_number = tasks->floor_number[last];
 
             TEST_CHECK_S32(tasks->type[last], TASK_TYPE_SEARCH_RESOURCE);
-            TEST_CHECK(floor_number >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE && floor_number <= ROOF_FLOOR_NUMBER - 1);
+            TEST_CHECK(
+                (floor_number >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE) &&
+                (floor_number <= ROOF_FLOOR_NUMBER - 1));
             TEST_CHECK_S32(tasks->task_count[0], floor_number == start ? 1 : 2);
 
             ++seen[ROOF_FLOOR_NUMBER - 1 - floor_number];
@@ -1393,7 +1552,11 @@ test_navigation_set_ring(World *world,
         {
             for (s32 x = center_x - ring; x <= center_x + ring; ++x)
             {
-                if (x == center_x - ring || x == center_x + ring || y == center_y - ring || y == center_y + ring)
+                if (
+                    (x == center_x - ring) ||
+                    (x == center_x + ring) ||
+                    (y == center_y - ring) ||
+                    (y == center_y + ring))
                 {
                     world_edit_block(world, x, y, z, block_type);
                 }
@@ -1456,7 +1619,9 @@ test_navigation_gather_wander(World *world)
 
         wander_seen += tasks->task_count[row] > 0 && tasks->type[offset] == TASK_TYPE_WANDER;
 
-        if (population.path.goal_x[path_row] != goal_x || population.path.goal_y[path_row] != goal_y)
+        if (
+            (population.path.goal_x[path_row] != goal_x) ||
+            (population.path.goal_y[path_row] != goal_y))
         {
             const s32 new_x = population.path.goal_x[path_row];
             const s32 new_y = population.path.goal_y[path_row];
@@ -1468,9 +1633,12 @@ test_navigation_gather_wander(World *world)
             // outside the fan when the shot is short.
             TEST_CHECK(f32_abs(angle_get_shortest_delta(from_yaw, yaw)) <= VIEW_HALF_ANGLE + 25.0f);
             TEST_CHECK(world_is_standable(world, new_x, new_y, ROOF_FLOOR_NUMBER));
-            TEST_CHECK(scavenge_line_of_sight(world, ROOF_FLOOR_NUMBER, from_x, from_y, new_x, new_y));
-            TEST_CHECK(new_x >= home.x - NATION_WANDER_RADIUS && new_x <= home.x + NATION_WANDER_RADIUS);
-            TEST_CHECK(new_y >= home.y - NATION_WANDER_RADIUS && new_y <= home.y + NATION_WANDER_RADIUS);
+            TEST_CHECK(
+                scavenge_line_of_sight(world, ROOF_FLOOR_NUMBER, from_x, from_y, new_x, new_y));
+            TEST_CHECK(
+                new_x >= home.x - NATION_WANDER_RADIUS && new_x <= home.x + NATION_WANDER_RADIUS);
+            TEST_CHECK(
+                new_y >= home.y - NATION_WANDER_RADIUS && new_y <= home.y + NATION_WANDER_RADIUS);
 
             ++legs_seen;
         }
@@ -1520,7 +1688,9 @@ test_navigation_gather_wander(World *world)
     TEST_CHECK_S32(tasks->type[offset], TASK_TYPE_WANDER);
     TEST_CHECK_F32(actor->rotation_target[AXIS_Z][actor_row], 180.0f, 0.0f);
 
-    for (s32 step = 0; step < STEPS_FROM_SECONDS(8) && tasks->type[offset] != TASK_TYPE_IDLE; ++step)
+    for (s32 step = 0;
+         step < STEPS_FROM_SECONDS(8) && tasks->type[offset] != TASK_TYPE_IDLE;
+         ++step)
     {
         action_update(&action, world, &population);
     }
@@ -1587,7 +1757,9 @@ test_navigation_interrupts(void)
     {
         const s32 other_row = actor_table_find_row(actor, tasks->actor_id[other]);
 
-        if (actor->nation_type[other_row] == nation && actor->specialization[other_row] != SPECIALIZATION_ECONOMIC)
+        if (
+            (actor->nation_type[other_row] == nation) &&
+            (actor->specialization[other_row] != SPECIALIZATION_ECONOMIC))
         {
             row = other;
         }
@@ -1616,12 +1788,16 @@ test_navigation_interrupts(void)
     task_interrupt(&world, &population, row);
     TEST_CHECK_S32(actor->activity[actor_row], ACTIVITY_SCAVENGE);
     TEST_CHECK_S32(tasks->type[offset], TASK_TYPE_WALK);
-    TEST_CHECK(tasks->floor_number[offset] >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE && tasks->floor_number[offset] < ROOF_FLOOR_NUMBER);
+    TEST_CHECK(
+        (tasks->floor_number[offset] >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE) &&
+        (tasks->floor_number[offset] < ROOF_FLOOR_NUMBER));
     TEST_CHECK_S32(tasks->type[offset + 1], TASK_TYPE_SEARCH_RESOURCE);
     TEST_CHECK_S32(population.path.goal_floor[row], tasks->floor_number[offset]);
 
     // It reaches the floor, finds something and starts working on it.
-    for (s32 step = 0; step < STEPS_FROM_SECONDS(400) && tasks->type[offset] != TASK_TYPE_GATHER_BLOCK; ++step)
+    for (s32 step = 0;
+         step < STEPS_FROM_SECONDS(400) && tasks->type[offset] != TASK_TYPE_GATHER_BLOCK;
+         ++step)
     {
         action_update(&action, &world, &population);
     }
@@ -1642,7 +1818,9 @@ test_navigation_interrupts(void)
     population.nation_components[nation] = 0;
     task_interrupt(&world, &population, row);
 
-    for (s32 step = 0; step < STEPS_FROM_SECONDS(400) && actor->held_block[actor_row] == BLOCK_TYPE_NONE; ++step)
+    for (s32 step = 0;
+         step < STEPS_FROM_SECONDS(400) && actor->held_block[actor_row] == BLOCK_TYPE_NONE;
+         ++step)
     {
         action_update(&action, &world, &population);
     }
@@ -1665,11 +1843,17 @@ test_navigation_interrupts(void)
         TEST_CHECK_S32(tasks->task_count[row], task_count);
         TEST_CHECK(test_navigation_find_stash_task(tasks, row) != TABLE_ROW_NONE);
 
-        for (s32 step = 0; step < STEPS_FROM_SECONDS(400) && actor->held_block[actor_row] != BLOCK_TYPE_NONE; ++step)
+        for (s32 step = 0;
+             step < STEPS_FROM_SECONDS(400) && actor->held_block[actor_row] != BLOCK_TYPE_NONE;
+             ++step)
         {
             action_update(&action, &world, &population);
 
-            pause_while_holding += actor->held_block[actor_row] != BLOCK_TYPE_NONE && tasks->task_count[row] > 0 && tasks->type[offset] == TASK_TYPE_PAUSE;
+            pause_while_holding += (
+                (actor->held_block[actor_row] != BLOCK_TYPE_NONE) &&
+                (tasks->task_count[row] > 0) &&
+                (tasks->type[offset] == TASK_TYPE_PAUSE)
+            );
         }
 
         TEST_CHECK_S32(actor->held_block[actor_row], BLOCK_TYPE_NONE);
@@ -1684,7 +1868,10 @@ test_navigation_interrupts(void)
     }
 
     TEST_CHECK(test_navigation_find_stash_task(tasks, row) == TABLE_ROW_NONE);
-    TEST_CHECK(tasks->type[offset] == TASK_TYPE_WALK || tasks->type[offset] == TASK_TYPE_WANDER || tasks->type[offset] == TASK_TYPE_PAUSE);
+    TEST_CHECK(
+        (tasks->type[offset] == TASK_TYPE_WALK) ||
+        (tasks->type[offset] == TASK_TYPE_WANDER) ||
+        (tasks->type[offset] == TASK_TYPE_PAUSE));
 
     // A resting agent holding a block with no stash task yet, as one
     // would be after a failed route, also plans to put it away first.
@@ -1764,18 +1951,55 @@ test_navigation_scavenging(void)
     }
 
     TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_SERVER1), SERVER_BLOCK_TABLE[0].gather_cost);
-    TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_SERVER7), SERVER_BLOCK_TABLE[SERVER_BLOCK_COUNT - 1].gather_cost);
+    TEST_CHECK_S32(
+        block_get_gather_cost(BLOCK_TYPE_SERVER7),
+        SERVER_BLOCK_TABLE[SERVER_BLOCK_COUNT - 1].gather_cost);
     TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_METAL2), 0);
     TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_NONE), 0);
 
-    s32 floor_servers_before = test_navigation_count_servers(&world, 0, 0, floor_z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, ROOF_Z);
-    s32 temple_servers_before = test_navigation_count_servers(&world, temple.min.x, temple.min.y, ROOF_Z, temple.max.x, temple.max.y, ROOF_Z + FLOOR_SIZE_Z);
-    s32 lower_servers_before = test_navigation_count_servers(&world, 0, 0, 0, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, floor_z);
-    s32 other_servers_before = test_navigation_count_servers(&world, 0, 0, ROOF_Z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, ROOF_Z + FLOOR_SIZE_Z) - temple_servers_before;
+    s32 floor_servers_before = test_navigation_count_servers(
+        &world,
+        0,
+        0,
+        floor_z,
+        WORLD_SIZE_IN_CELLS,
+        WORLD_SIZE_IN_CELLS,
+        ROOF_Z);
+    s32 temple_servers_before = test_navigation_count_servers(
+        &world,
+        temple.min.x,
+        temple.min.y,
+        ROOF_Z,
+        temple.max.x,
+        temple.max.y,
+        ROOF_Z + FLOOR_SIZE_Z);
+    s32 lower_servers_before = test_navigation_count_servers(
+        &world,
+        0,
+        0,
+        0,
+        WORLD_SIZE_IN_CELLS,
+        WORLD_SIZE_IN_CELLS,
+        floor_z);
+    s32 other_servers_before = test_navigation_count_servers(
+        &world,
+        0,
+        0,
+        ROOF_Z,
+        WORLD_SIZE_IN_CELLS,
+        WORLD_SIZE_IN_CELLS,
+        ROOF_Z + FLOOR_SIZE_Z) - temple_servers_before;
 
     TEST_CHECK(floor_servers_before > 0);
 
-    s32 deep_servers_before = test_navigation_count_servers(&world, 0, 0, floor_z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, floor_z + FLOOR_SIZE_Z);
+    s32 deep_servers_before = test_navigation_count_servers(
+        &world,
+        0,
+        0,
+        floor_z,
+        WORLD_SIZE_IN_CELLS,
+        WORLD_SIZE_IN_CELLS,
+        floor_z + FLOOR_SIZE_Z);
     s32 upper_servers_before = floor_servers_before - deep_servers_before;
 
     TEST_CHECK(deep_servers_before > 0);
@@ -1791,7 +2015,8 @@ test_navigation_scavenging(void)
             const s32 actor_row = actor_table_find_row(actor, tasks->actor_id[row]);
             const s32 cell_x = (s32)f32_floor(actor->position[AXIS_X][actor_row]);
             const s32 cell_y = (s32)f32_floor(actor->position[AXIS_Y][actor_row]);
-            const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
+            const s32 actor_floor = world_get_floor(
+                (s32)f32_floor(actor->position[AXIS_Z][actor_row]));
 
             if (actor->nation_type[actor_row] != judge_nation)
             {
@@ -1833,9 +2058,30 @@ test_navigation_scavenging(void)
     }
 
     {
-        const s32 floor_servers = test_navigation_count_servers(&world, 0, 0, floor_z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, ROOF_Z);
-        const s32 temple_servers = test_navigation_count_servers(&world, temple.min.x, temple.min.y, ROOF_Z, temple.max.x, temple.max.y, ROOF_Z + FLOOR_SIZE_Z);
-        const s32 other_servers = test_navigation_count_servers(&world, 0, 0, ROOF_Z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, ROOF_Z + FLOOR_SIZE_Z) - temple_servers;
+        const s32 floor_servers = test_navigation_count_servers(
+            &world,
+            0,
+            0,
+            floor_z,
+            WORLD_SIZE_IN_CELLS,
+            WORLD_SIZE_IN_CELLS,
+            ROOF_Z);
+        const s32 temple_servers = test_navigation_count_servers(
+            &world,
+            temple.min.x,
+            temple.min.y,
+            ROOF_Z,
+            temple.max.x,
+            temple.max.y,
+            ROOF_Z + FLOOR_SIZE_Z);
+        const s32 other_servers = test_navigation_count_servers(
+            &world,
+            0,
+            0,
+            ROOF_Z,
+            WORLD_SIZE_IN_CELLS,
+            WORLD_SIZE_IN_CELLS,
+            ROOF_Z + FLOOR_SIZE_Z) - temple_servers;
 
         temple_servers_after = temple_servers;
 
@@ -1844,10 +2090,35 @@ test_navigation_scavenging(void)
 
         // The floors above the deepest gave up blocks; the deepest, where agents go
         // least, gained none.
-        TEST_CHECK(test_navigation_count_servers(&world, 0, 0, floor_z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, floor_z + FLOOR_SIZE_Z) <= deep_servers_before);
-        TEST_CHECK(test_navigation_count_servers(&world, 0, 0, floor_z + FLOOR_SIZE_Z, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, ROOF_Z) < upper_servers_before);
+        TEST_CHECK(
+            test_navigation_count_servers(
+                &world,
+                0,
+                0,
+                floor_z,
+                WORLD_SIZE_IN_CELLS,
+                WORLD_SIZE_IN_CELLS,
+                floor_z + FLOOR_SIZE_Z) <= deep_servers_before);
+        TEST_CHECK(
+            test_navigation_count_servers(
+                &world,
+                0,
+                0,
+                floor_z + FLOOR_SIZE_Z,
+                WORLD_SIZE_IN_CELLS,
+                WORLD_SIZE_IN_CELLS,
+                ROOF_Z) < upper_servers_before);
         TEST_CHECK_S32(other_servers, other_servers_before);
-        TEST_CHECK_S32(test_navigation_count_servers(&world, 0, 0, 0, WORLD_SIZE_IN_CELLS, WORLD_SIZE_IN_CELLS, floor_z), lower_servers_before);
+        TEST_CHECK_S32(
+            test_navigation_count_servers(
+                &world,
+                0,
+                0,
+                0,
+                WORLD_SIZE_IN_CELLS,
+                WORLD_SIZE_IN_CELLS,
+                floor_z),
+            lower_servers_before);
     }
 
     // The edits kept the masks exactly as a full recomputation finds them, and
@@ -1861,7 +2132,14 @@ test_navigation_scavenging(void)
     {
         for (s32 x = temple.min.x; x < temple.max.x; ++x)
         {
-            if (test_navigation_count_servers(&world, x, y, ROOF_Z, x + 1, y + 1, ROOF_Z + FLOOR_SIZE_Z) > 0)
+            if (test_navigation_count_servers(
+                &world,
+                x,
+                y,
+                ROOF_Z,
+                x + 1,
+                y + 1,
+                ROOF_Z + FLOOR_SIZE_Z) > 0)
             {
                 TEST_CHECK(world.sector_dirty[world_cell_coordinate_to_sector_index(x, y)]);
             }
@@ -1881,7 +2159,14 @@ test_navigation_scavenging(void)
             s32 x;
             s32 y;
             const int is_usable = scavenge_get_stash_spot(judge_nation, spot, &x, &y);
-            const s32 pile = test_navigation_count_servers(&world, x, y, ROOF_Z + 1, x + 1, y + 1, ROOF_Z + FLOOR_SIZE_Z - 1);
+            const s32 pile = test_navigation_count_servers(
+                &world,
+                x,
+                y,
+                ROOF_Z + 1,
+                x + 1,
+                y + 1,
+                ROOF_Z + FLOOR_SIZE_Z - 1);
 
             stray_count -= pile;
 
@@ -1947,7 +2232,9 @@ test_navigation_scavenging(void)
         {
             const f32 slack = (f32)NATION_WANDER_RADIUS + 1.5f;
 
-            TEST_CHECK_S32(world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row])), world_get_floor(home.z));
+            TEST_CHECK_S32(
+                world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row])),
+                world_get_floor(home.z));
             moved_away += f32_abs(actor->position[AXIS_X][actor_row] - (f32)home.x) > slack;
             moved_away += f32_abs(actor->position[AXIS_Y][actor_row] - (f32)home.y) > slack;
         }

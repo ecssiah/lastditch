@@ -125,45 +125,71 @@ const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT] =
 {
     // area type                shape  offset x, y, z      scale   extent x, y, z   block
     // A room is walls and a floor. Its ceiling is the floor of whatever lies above it.
-    { AREA_TYPE_ROOM,           WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT, BLOCK_TYPE_SMOOTH4 },
-    { AREA_TYPE_ROOM,           BOX,   0,  0, 0,           1, 1,   0,  0, 1,            BLOCK_TYPE_SMOOTH3 },
+    { AREA_TYPE_ROOM,           WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT,
+        BLOCK_TYPE_SMOOTH4 },
+    { AREA_TYPE_ROOM,           BOX,   0,  0, 0,           1, 1,   0,  0, 1,
+        BLOCK_TYPE_SMOOTH3 },
 
     // Elevator segments are metal walls and a floor with a door opening on each side.
     // The base floor is whole; every floor above it is cut through to the shaft below,
     // and the top segment on the roof has a ceiling of its own.
-    { AREA_TYPE_ELEVATOR_TOP,   WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT, BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, 0,           1, 1,   0,  0, 1,            BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, CAP_Z,       1, 1,   0,  0, 1,            BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_TOP,   WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,      BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_TOP,   WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,      BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,            BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_TOP,   WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT,
+        BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, 0,           1, 1,   0,  0, 1,
+        BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_TOP,   BOX,   0,  0, CAP_Z,       1, 1,   0,  0, 1,
+        BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_TOP,   WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,
+        BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_TOP,   WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,
+        BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_TOP,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,
+        BLOCK_TYPE_NONE },
     // Above it stands a cap with no way in: a band of wall as tall as a square of
     // compass blocks set into the middle of each side, showing outward which way it
     // faces, and over it a pyramid stepping in to a small square top.
-    { AREA_TYPE_ELEVATOR_TOP,   WALLS,   0, 0, CAP_Z + 1,                1, 1, 0, 0, COMPASS_SIZE,   BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_TOP,   PYRAMID, 0, 0, CAP_Z + 1 + COMPASS_SIZE, 1, 1, 0, 0, PYRAMID_LAYERS, BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_TOP,   CUBE,    COMPASS_ALONG, 0, CAP_Z + 1,                 0, 0, COMPASS_SIZE, 1, COMPASS_SIZE, BLOCK_TYPE_COMPASS },
-    { AREA_TYPE_ELEVATOR_TOP,   CUBE,    ELEVATOR_SIZE - 1, COMPASS_ALONG, CAP_Z + 1, 0, 0, 1, COMPASS_SIZE, COMPASS_SIZE, BLOCK_TYPE_COMPASS },
-    { AREA_TYPE_ELEVATOR_TOP,   CUBE,    COMPASS_ALONG, ELEVATOR_SIZE - 1, CAP_Z + 1, 0, 0, COMPASS_SIZE, 1, COMPASS_SIZE, BLOCK_TYPE_COMPASS },
-    { AREA_TYPE_ELEVATOR_TOP,   CUBE,    0, COMPASS_ALONG, CAP_Z + 1,                 0, 0, 1, COMPASS_SIZE, COMPASS_SIZE, BLOCK_TYPE_COMPASS },
+    { AREA_TYPE_ELEVATOR_TOP,   WALLS,   0, 0, CAP_Z + 1,                1, 1, 0, 0,
+        COMPASS_SIZE,   BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_TOP,   PYRAMID, 0, 0, CAP_Z + 1 + COMPASS_SIZE, 1, 1, 0, 0,
+        PYRAMID_LAYERS, BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_TOP,   CUBE,    COMPASS_ALONG, 0, CAP_Z + 1,                 0, 0,
+        COMPASS_SIZE, 1, COMPASS_SIZE, BLOCK_TYPE_COMPASS },
+    { AREA_TYPE_ELEVATOR_TOP,   CUBE,    ELEVATOR_SIZE - 1, COMPASS_ALONG, CAP_Z + 1, 0, 0, 1,
+        COMPASS_SIZE, COMPASS_SIZE, BLOCK_TYPE_COMPASS },
+    { AREA_TYPE_ELEVATOR_TOP,   CUBE,    COMPASS_ALONG, ELEVATOR_SIZE - 1, CAP_Z + 1, 0, 0,
+        COMPASS_SIZE, 1, COMPASS_SIZE, BLOCK_TYPE_COMPASS },
+    { AREA_TYPE_ELEVATOR_TOP,   CUBE,    0, COMPASS_ALONG, CAP_Z + 1,                 0, 0, 1,
+        COMPASS_SIZE, COMPASS_SIZE, BLOCK_TYPE_COMPASS },
 
-    { AREA_TYPE_ELEVATOR_MID,   WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT, BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  0, 0,           1, 1,   0,  0, 1,            BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_MID,   WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,      BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_MID,   WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,      BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,            BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_MID,   WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT,
+        BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_MID,   BOX,   0,  0, 0,           1, 1,   0,  0, 1,
+        BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_MID,   WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,
+        BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_MID,   WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,
+        BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_MID,   BOX,   3,  3, 0,           1, 1,  -6, -6, 1,
+        BLOCK_TYPE_NONE },
 
-    { AREA_TYPE_ELEVATOR_BASE,  WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT, BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  0, 0,           1, 1,   0,  0, 1,            BLOCK_TYPE_METAL2 },
-    { AREA_TYPE_ELEVATOR_BASE,  WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,      BLOCK_TYPE_NONE },
-    { AREA_TYPE_ELEVATOR_BASE,  WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,      BLOCK_TYPE_NONE }
+    { AREA_TYPE_ELEVATOR_BASE,  WALLS, 0,  0, 1,           1, 1,   0,  0, FLOOR_HEIGHT,
+        BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_BASE,  BOX,   0,  0, 0,           1, 1,   0,  0, 1,
+        BLOCK_TYPE_METAL2 },
+    { AREA_TYPE_ELEVATOR_BASE,  WALLS,   3,  0, 1,           1, 1,  -6,  0, SHAFT_Z,
+        BLOCK_TYPE_NONE },
+    { AREA_TYPE_ELEVATOR_BASE,  WALLS,   0,  3, 1,           1, 1,   0, -6, SHAFT_Z,
+        BLOCK_TYPE_NONE }
 };
 
 const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT] =
 {
-    { NATION_TYPE_EAGLE, BLOCK_TYPE_STONE_EAGLE, BLOCK_TYPE_SYMBOL_EAGLE, BLOCK_TYPE_INSIGNIA_EAGLE },
-    { NATION_TYPE_WOLF,  BLOCK_TYPE_STONE_WOLF,  BLOCK_TYPE_SYMBOL_WOLF,  BLOCK_TYPE_INSIGNIA_WOLF },
-    { NATION_TYPE_BEAR,  BLOCK_TYPE_STONE_BEAR,  BLOCK_TYPE_SYMBOL_BEAR,  BLOCK_TYPE_INSIGNIA_BEAR },
+    { NATION_TYPE_EAGLE, BLOCK_TYPE_STONE_EAGLE, BLOCK_TYPE_SYMBOL_EAGLE,
+        BLOCK_TYPE_INSIGNIA_EAGLE },
+    { NATION_TYPE_WOLF,  BLOCK_TYPE_STONE_WOLF,  BLOCK_TYPE_SYMBOL_WOLF,
+        BLOCK_TYPE_INSIGNIA_WOLF },
+    { NATION_TYPE_BEAR,  BLOCK_TYPE_STONE_BEAR,  BLOCK_TYPE_SYMBOL_BEAR,
+        BLOCK_TYPE_INSIGNIA_BEAR },
     { NATION_TYPE_LION,  BLOCK_TYPE_STONE_LION,  BLOCK_TYPE_SYMBOL_LION,  BLOCK_TYPE_INSIGNIA_LION }
 };
 

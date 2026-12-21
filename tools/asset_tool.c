@@ -8,8 +8,8 @@
 //
 //          Usage: lastditch_assets <assets directory> [name ...]
 //          With names, only the assets of those names are written: a model, an
-//          actor body with its looks, a tile or a recolored texture. `make assets` writes them all into
-//          assets/.
+//          actor body with its looks, a tile or a recolored texture. `make assets` writes them
+//          all into assets/.
 // ============================================================================
 
 #include <stdlib.h>
@@ -87,7 +87,12 @@ main(int argc,
     {
         if (asset_tool_is_asked_for(ACTOR_BODY_TABLE[row].name, name_count, names))
         {
-            actor_model_generate(&ACTOR_BODY_TABLE[row], ACTOR_LOOK_TABLE, ACTOR_LOOK_TABLE_COUNT, asset_directory);
+            actor_model_generate(
+                &ACTOR_BODY_TABLE[row],
+                ACTOR_LOOK_TABLE,
+                ACTOR_LOOK_TABLE_COUNT,
+                asset_directory
+            );
             ++written_count;
         }
     }
@@ -112,7 +117,11 @@ main(int argc,
 
     if (name_count > 0 && written_count < name_count)
     {
-        fprintf(stderr, "lastditch_assets: %d of the names given are no asset\n", name_count - written_count);
+        fprintf(
+            stderr,
+            "lastditch_assets: %d of the names given are no asset\n",
+            name_count - written_count
+        );
 
         return EXIT_FAILURE;
     }

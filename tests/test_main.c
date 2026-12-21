@@ -133,7 +133,11 @@ test_record(const char *failure)
 
         if (failure != NULL && test_state.tally_failure_count++ == 0)
         {
-            snprintf(test_state.tally_first_failure, sizeof(test_state.tally_first_failure), "%s", failure);
+            snprintf(
+                test_state.tally_first_failure,
+                sizeof(test_state.tally_first_failure),
+                "%s",
+                failure);
         }
 
         return;
@@ -184,7 +188,15 @@ test_check_s32(const s32 actual,
         return;
     }
 
-    snprintf(failure, sizeof(failure), "%s:%d: %s is %ld, expected %ld", file, line, expression, (long)actual, (long)expected);
+    snprintf(
+        failure,
+        sizeof(failure),
+        "%s:%d: %s is %ld, expected %ld",
+        file,
+        line,
+        expression,
+        (long)actual,
+        (long)expected);
     test_record(failure);
 }
 
@@ -206,7 +218,15 @@ test_check_f32(const f32 actual,
         return;
     }
 
-    snprintf(failure, sizeof(failure), "%s:%d: %s is %.9g, expected %.9g", file, line, expression, (double)actual, (double)expected);
+    snprintf(
+        failure,
+        sizeof(failure),
+        "%s:%d: %s is %.9g, expected %.9g",
+        file,
+        line,
+        expression,
+        (double)actual,
+        (double)expected);
     test_record(failure);
 }
 
@@ -245,9 +265,14 @@ test_tally_end(void)
     }
 
     snprintf(
-        failure, sizeof(failure), "%s:%d: %ld of %ld checks gathered here failed; the first: %s",
-        test_state.tally_file, (int)test_state.tally_line,
-        (long)test_state.tally_failure_count, (long)test_state.tally_check_count, test_state.tally_first_failure
+        failure,
+        sizeof(failure),
+        "%s:%d: %ld of %ld checks gathered here failed; the first: %s",
+        test_state.tally_file,
+        (int)test_state.tally_line,
+        (long)test_state.tally_failure_count,
+        (long)test_state.tally_check_count,
+        test_state.tally_first_failure
     );
     test_record(failure);
 }
@@ -405,7 +430,11 @@ main(int argc,
             test_state.check_count++;
             test_state.failure_count++;
 
-            fprintf(stderr, "FAILED %s:%d: tally left open\n", test_state.tally_file, (int)test_state.tally_line);
+            fprintf(
+                stderr,
+                "FAILED %s:%d: tally left open\n",
+                test_state.tally_file,
+                (int)test_state.tally_line);
         }
 
         printf(
@@ -421,7 +450,10 @@ main(int argc,
         world_quit(&test_state.world);
     }
 
-    printf("total %ld checks, %ld failed\n", (long)test_state.check_count, (long)test_state.failure_count);
+    printf(
+        "total %ld checks, %ld failed\n",
+        (long)test_state.check_count,
+        (long)test_state.failure_count);
 
     return test_state.failure_count == 0 ? 0 : 1;
 }

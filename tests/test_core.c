@@ -258,11 +258,20 @@ test_core_vector(void)
     const Vec3 zero = vec3_normalize(vec3_make(0.0f, 0.0f, 0.0f));
     const Quaternion yaw_90 = quaternion_from_euler_degrees(0.0f, 0.0f, 90.0f);
     const Quaternion pitch_45 = quaternion_from_euler_degrees(45.0f, 0.0f, 0.0f);
-    const Quaternion half = quaternion_spherical_interpolation_to(quaternion_identity(), yaw_90, 0.5f);
+    const Quaternion half = quaternion_spherical_interpolation_to(
+        quaternion_identity(),
+        yaw_90,
+        0.5f);
     const Quaternion yaw_45 = quaternion_from_euler_degrees(0.0f, 0.0f, 45.0f);
-    const Quaternion quarter = quaternion_spherical_interpolation_to(quaternion_identity(), yaw_90, 0.25f);
+    const Quaternion quarter = quaternion_spherical_interpolation_to(
+        quaternion_identity(),
+        yaw_90,
+        0.25f);
     const Quaternion yaw_22 = quaternion_from_euler_degrees(0.0f, 0.0f, 22.5f);
-    const Quaternion beyond = quaternion_spherical_interpolation_to(quaternion_identity(), yaw_90, 7.0f);
+    const Quaternion beyond = quaternion_spherical_interpolation_to(
+        quaternion_identity(),
+        yaw_90,
+        7.0f);
     const Quaternion general = quaternion_from_euler_degrees(30.0f, 0.0f, 60.0f);
     const Quaternion rolled = quaternion_from_euler_degrees(0.0f, 90.0f, 0.0f);
     const Quaternion product = quaternion_multiply(
@@ -330,7 +339,10 @@ test_core_vector(void)
     TEST_CHECK_F32(forward.z, 0.5f, 1e-6f);
     TEST_CHECK_F32(right.z, 0.0f, 1e-6f);
     TEST_CHECK_F32(vec3_dot(forward, right), 0.0f, 1e-6f);
-    TEST_CHECK_F32(vec3_length(quaternion_rotate_vector(general, vec3_make(1.0f, 2.0f, 3.0f))), f32_square_root(14.0f), 1e-5f);
+    TEST_CHECK_F32(
+        vec3_length(quaternion_rotate_vector(general, vec3_make(1.0f, 2.0f, 3.0f))),
+        f32_square_root(14.0f),
+        1e-5f);
 
     // A quarter roll about the forward axis tips up over to the side and
     // leaves forward alone.
@@ -373,7 +385,11 @@ test_core_matrix(void)
     const Mat4 product = mat4_multiply(translation, rotation);
     const Mat4 same = mat4_multiply(identity, translation);
     const Mat4 view = mat4_view(vec3_make(5.0f, 6.0f, 7.0f), quaternion_identity());
-    const Mat4 orthographic = mat4_orthographic(vec2_make(0.0f, 0.0f), vec2_make(800.0f, 600.0f), 0.0f, 1.0f);
+    const Mat4 orthographic = mat4_orthographic(
+        vec2_make(0.0f, 0.0f),
+        vec2_make(800.0f, 600.0f),
+        0.0f,
+        1.0f);
     const Mat4 projection = mat4_projection(F32_PI / 3.0f, 1.5f, 0.1f, 1000.0f);
 
     TEST_CHECK(sizeof(Mat4) == 16 * sizeof(f32));
@@ -403,12 +419,24 @@ test_core_matrix(void)
 
     // The view matrix moves the camera position to the origin.
     TEST_CHECK_F32(
-        view.entry[0][0] * 5.0f + view.entry[1][0] * 6.0f + view.entry[2][0] * 7.0f + view.entry[3][0],
-        0.0f, 1e-5f
+        (
+            view.entry[0][0] * 5.0f +
+            view.entry[1][0] * 6.0f +
+            view.entry[2][0] * 7.0f +
+            view.entry[3][0]
+        ),
+        0.0f,
+        1e-5f
     );
     TEST_CHECK_F32(
-        view.entry[0][2] * 5.0f + view.entry[1][2] * 6.0f + view.entry[2][2] * 7.0f + view.entry[3][2],
-        0.0f, 1e-5f
+        (
+            view.entry[0][2] * 5.0f +
+            view.entry[1][2] * 6.0f +
+            view.entry[2][2] * 7.0f +
+            view.entry[3][2]
+        ),
+        0.0f,
+        1e-5f
     );
 
     // The orthographic matrix maps the top-left pixel to (-1, 1).
@@ -504,13 +532,34 @@ test_core_ray(void)
     const Vec3 center = vec3_make(5.0f, 0.0f, 0.0f);
     const Vec3 radius = vec3_make(1.0f, 0.5f, 2.0f);
 
-    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius), 4.0f, 1e-5f);
-    TEST_CHECK_F32(ray_hit_box(vec3_make(10.0f, 0.0f, 0.0f), vec3_make(-1.0f, 0.0f, 0.0f), center, radius), 4.0f, 1e-5f);
-    TEST_CHECK_F32(ray_hit_box(vec3_make(5.0f, 0.2f, 1.0f), vec3_make(0.0f, 0.0f, 1.0f), center, radius), 0.0f, 0.0f);
-    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.4f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius), 4.0f, 1e-5f);
-    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.6f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius), RAY_MISS, 0.0f);
-    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(-1.0f, 0.0f, 0.0f), center, radius), RAY_MISS, 0.0f);
-    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.0f, 1.0f, 0.0f), center, radius), RAY_MISS, 0.0f);
+    TEST_CHECK_F32(
+        ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius),
+        4.0f,
+        1e-5f);
+    TEST_CHECK_F32(
+        ray_hit_box(vec3_make(10.0f, 0.0f, 0.0f), vec3_make(-1.0f, 0.0f, 0.0f), center, radius),
+        4.0f,
+        1e-5f);
+    TEST_CHECK_F32(
+        ray_hit_box(vec3_make(5.0f, 0.2f, 1.0f), vec3_make(0.0f, 0.0f, 1.0f), center, radius),
+        0.0f,
+        0.0f);
+    TEST_CHECK_F32(
+        ray_hit_box(vec3_make(0.0f, 0.4f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius),
+        4.0f,
+        1e-5f);
+    TEST_CHECK_F32(
+        ray_hit_box(vec3_make(0.0f, 0.6f, 0.0f), vec3_make(1.0f, 0.0f, 0.0f), center, radius),
+        RAY_MISS,
+        0.0f);
+    TEST_CHECK_F32(
+        ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(-1.0f, 0.0f, 0.0f), center, radius),
+        RAY_MISS,
+        0.0f);
+    TEST_CHECK_F32(
+        ray_hit_box(vec3_make(0.0f, 0.0f, 0.0f), vec3_make(0.0f, 1.0f, 0.0f), center, radius),
+        RAY_MISS,
+        0.0f);
 
     // At 45 degrees in the XY plane the ray enters through the near X face.
     {
@@ -521,7 +570,14 @@ test_core_ray(void)
     }
 
     // Aimed at the box but far enough off to the side, it passes by.
-    TEST_CHECK_F32(ray_hit_box(vec3_make(0.0f, -4.0f, 0.0f), vec3_normalize(vec3_make(1.0f, 0.5f, 0.0f)), center, radius), RAY_MISS, 0.0f);
+    TEST_CHECK_F32(
+        ray_hit_box(
+            vec3_make(0.0f, -4.0f, 0.0f),
+            vec3_normalize(vec3_make(1.0f, 0.5f, 0.0f)),
+            center,
+            radius),
+        RAY_MISS,
+        0.0f);
 }
 
 // ----------------------------------------------------------------------------
@@ -569,7 +625,10 @@ test_core_snapshot_init(TestSnapshotDatabase *database)
 {
     memory_arena_init(&database->memory, "snapshot test", TEST_CORE_SNAPSHOT_BYTES);
 
-    database->value = (f32 *)column_reserve(&database->memory, sizeof(f32), TEST_CORE_SNAPSHOT_ROWS);
+    database->value = (f32 *)column_reserve(
+        &database->memory,
+        sizeof(f32),
+        TEST_CORE_SNAPSHOT_ROWS);
     database->flag = (u8 *)column_reserve(&database->memory, sizeof(u8), TEST_CORE_SNAPSHOT_ROWS);
 }
 
@@ -623,15 +682,21 @@ test_core_snapshot(void)
     TEST_CHECK(snapshot_read(stream, &loaded, sizeof(loaded), &loaded.memory));
 
     // Its columns are its own, and hold what the saved ones did.
-    TEST_CHECK((u8 *)loaded.value >= loaded.memory.base && (u8 *)loaded.value < loaded.memory.base + loaded.memory.capacity);
-    TEST_CHECK((u8 *)loaded.flag >= loaded.memory.base && (u8 *)loaded.flag < loaded.memory.base + loaded.memory.capacity);
+    TEST_CHECK(
+        (u8 *)loaded.value >= loaded.memory.base &&
+        (u8 *)loaded.value < loaded.memory.base + loaded.memory.capacity);
+    TEST_CHECK(
+        (u8 *)loaded.flag >= loaded.memory.base &&
+        (u8 *)loaded.flag < loaded.memory.base + loaded.memory.capacity);
     TEST_CHECK(loaded.memory.name != NULL && strcmp(loaded.memory.name, "snapshot test") == 0);
     TEST_CHECK_S32(loaded.row_count, saved.row_count);
     TEST_CHECK(memcmp(loaded.value, saved.value, sizeof(f32) * TEST_CORE_SNAPSHOT_ROWS) == 0);
     TEST_CHECK(memcmp(loaded.flag, saved.flag, TEST_CORE_SNAPSHOT_ROWS) == 0);
 
     // The random stream goes on as the saved one does.
-    TEST_CHECK_S32(random_uniform_s32(&loaded.random, 0, 1000000), random_uniform_s32(&saved.random, 0, 1000000));
+    TEST_CHECK_S32(
+        random_uniform_s32(&loaded.random, 0, 1000000),
+        random_uniform_s32(&saved.random, 0, 1000000));
 
     // A snapshot of a database of another size is refused.
     SDL_SeekIO(stream, 0, SDL_IO_SEEK_SET);

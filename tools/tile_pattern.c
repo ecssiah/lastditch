@@ -83,7 +83,10 @@ tile_pattern_paint(const TilePatternRecord *pattern,
                 const s32 tooth = along % band->period;
                 const s32 tip = SDL_min(tooth, band->period - 1 - tooth) - 1;
 
-                *color = tile_pattern_get_color(distance - band->first <= tip ? &band->color : &band->other_color, nation);
+                *color = tile_pattern_get_color(
+                    distance - band->first <= tip ? &band->color : &band->other_color,
+                    nation
+                );
 
                 return true;
             }
@@ -99,7 +102,10 @@ tile_pattern_paint(const TilePatternRecord *pattern,
                 return true;
 
             case TILE_FILL_ALTERNATE:
-                *color = tile_pattern_get_color(distance % 2 == 0 ? &band->color : &band->other_color, nation);
+                *color = tile_pattern_get_color(
+                    distance % 2 == 0 ? &band->color : &band->other_color,
+                    nation
+                );
 
                 return true;
 
@@ -137,7 +143,12 @@ tile_pattern_generate(const TilePatternRecord *pattern,
 
                 if (!tile_pattern_paint(pattern, nation, x, y, &color))
                 {
-                    tool_fail("no band of %s covers the pixel at %d %d", pattern->name, (int)x, (int)y);
+                    tool_fail(
+                        "no band of %s covers the pixel at %d %d",
+                        pattern->name,
+                        (int)x,
+                        (int)y
+                    );
                 }
 
                 color.red = tool_channel((f64)color.red, wobble);
@@ -148,7 +159,14 @@ tile_pattern_generate(const TilePatternRecord *pattern,
             }
         }
 
-        tool_make_path(path, "%s/textures/%s/%s_%s.png", asset_directory, pattern->directory, pattern->name, NATION_NAME_TABLE[nation]);
+        tool_make_path(
+            path,
+            "%s/textures/%s/%s_%s.png",
+            asset_directory,
+            pattern->directory,
+            pattern->name,
+            NATION_NAME_TABLE[nation]
+        );
         image_save_png(image, path);
     }
 

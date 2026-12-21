@@ -208,9 +208,9 @@ void debug_init(Debug *debug,
 // Function: debug_update_input
 // Purpose:  Runs one frame of debug mode's own input. The ~ key enters or leaves
 //           debug mode, and leaving stops any typing. In debug mode Enter starts
-//           typing a command, unless can_start_typing is false; while typing, the frame's text is added (without ~
-//           or `), Backspace deletes, Enter runs the command and stops typing, and
-//           Escape stops typing without running it. Does nothing without
+//           typing a command, unless can_start_typing is false; while typing, the frame's
+//           text is added (without ~ or `), Backspace deletes, Enter runs the command and
+//           stops typing, and Escape stops typing without running it. Does nothing without
 //           DEBUG_TOOLS_ENABLED.
 // Params:   debug            - debug state
 //           platform         - source of the buttons and the typed text

@@ -27,7 +27,8 @@
 // Order:     faces in Direction order
 // Lifetime:  compiled in, read-only
 // ----------------------------------------------------------------------------
-static const s32 VOXEL_VERTEX_TABLE[FACE_COUNT_PER_VOXEL][VERTEX_COUNT_PER_FACE][COORDINATES_PER_VERTEX] =
+static const s32
+    VOXEL_VERTEX_TABLE[FACE_COUNT_PER_VOXEL][VERTEX_COUNT_PER_FACE][COORDINATES_PER_VERTEX] =
 {
     { { 1, 0, 0 }, { 1, 1, 0 }, { 1, 1, 1 }, { 1, 0, 1 } },
     { { 0, 1, 0 }, { 0, 0, 0 }, { 0, 0, 1 }, { 0, 1, 1 } },
@@ -254,8 +255,16 @@ mesh_build_cloud_texels(u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_S
                 along_x = along_x * along_x * (3.0f - 2.0f * along_x);
                 along_y = along_y * along_y * (3.0f - 2.0f * along_y);
 
-                const f32 bottom = mesh_cloud_lattice(x0, y0, octave) + (mesh_cloud_lattice(x1, y0, octave) - mesh_cloud_lattice(x0, y0, octave)) * along_x;
-                const f32 top = mesh_cloud_lattice(x0, y1, octave) + (mesh_cloud_lattice(x1, y1, octave) - mesh_cloud_lattice(x0, y1, octave)) * along_x;
+                const f32 bottom = (
+                    mesh_cloud_lattice(x0, y0, octave) +
+                    (mesh_cloud_lattice(x1, y0, octave) - mesh_cloud_lattice(x0, y0, octave)) *
+                        along_x
+                );
+                const f32 top = (
+                    mesh_cloud_lattice(x0, y1, octave) +
+                    (mesh_cloud_lattice(x1, y1, octave) - mesh_cloud_lattice(x0, y1, octave)) *
+                        along_x
+                );
 
                 value += amplitude * (bottom + (top - bottom) * along_y);
                 amplitude_total += amplitude;
@@ -329,7 +338,11 @@ void
 mesh_build_sector_vertices(const SectorQuadTable *quad,
                            VoxelVertexTable *vertex)
 {
-    table_require_room("voxel vertex", quad->row_count * SECTOR_VERTEX_COUNT_PER_QUAD, vertex->row_capacity);
+    table_require_room(
+        "voxel vertex",
+        quad->row_count * SECTOR_VERTEX_COUNT_PER_QUAD,
+        vertex->row_capacity
+    );
 
     vertex->row_count = 0;
 
@@ -428,7 +441,13 @@ mesh_load_model(const char *path,
         {
             if (sscanf(line, "v %f %f %f", &values[0], &values[1], &values[2]) == 3)
             {
-                mesh_append_f32(position_array, &position_count, vertex->source_capacity, values, 3);
+                mesh_append_f32(
+                    position_array,
+                    &position_count,
+                    vertex->source_capacity,
+                    values,
+                    3
+                );
             }
         }
         else if (strncmp(line, "vn ", 3) == 0)
@@ -522,7 +541,10 @@ mesh_voxel_design_face_is_shown(const VoxelDesign *design,
     const s32 next_y = y + normal[AXIS_Y];
     const s32 next_z = z + normal[AXIS_Z];
 
-    return voxel_design_get(design, next_x, next_y, next_z) == 0 && !voxel_design_is_head(next_x, next_y, next_z);
+    return (
+        voxel_design_get(design, next_x, next_y, next_z) == 0 &&
+        !voxel_design_is_head(next_x, next_y, next_z)
+    );
 }
 
 // Documented in src/app/mesh.h.
@@ -540,7 +562,11 @@ mesh_build_voxel_design(const VoxelDesign *design,
         // holds is drawn only as far as it fits.
         if (pass == 1 && face_count * SECTOR_VERTEX_COUNT_PER_QUAD > vertex->row_capacity)
         {
-            LOG_WARN("A design of %d faces is drawn with only its first %d", (int)face_count, (int)(vertex->row_capacity / SECTOR_VERTEX_COUNT_PER_QUAD));
+            LOG_WARN(
+                "A design of %d faces is drawn with only its first %d",
+                (int)face_count,
+                (int)(vertex->row_capacity / SECTOR_VERTEX_COUNT_PER_QUAD)
+            );
         }
 
         for (s32 z = VOXEL_DESIGN_MIN_Z; z < VOXEL_DESIGN_MIN_Z + VOXEL_DESIGN_SIZE_Z; ++z)
@@ -574,7 +600,16 @@ mesh_build_voxel_design(const VoxelDesign *design,
                             continue;
                         }
 
-                        mesh_build_design_face(x, y, z, direction, 0.0f, number - 1, direction, &vertex->vertex[vertex->row_count]);
+                        mesh_build_design_face(
+                            x,
+                            y,
+                            z,
+                            direction,
+                            0.0f,
+                            number - 1,
+                            direction,
+                            &vertex->vertex[vertex->row_count]
+                        );
                         vertex->row_count += SECTOR_VERTEX_COUNT_PER_QUAD;
                     }
                 }
@@ -605,9 +640,15 @@ mesh_build_design_face(const s32 x,
         const s32 *corner = VOXEL_VERTEX_TABLE[direction][VOXEL_VERTEX_INDEX_TABLE[element]];
         ModelVertex *model_vertex = &vertex[element];
 
-        model_vertex->position[0] = ((f32)(x + corner[0]) + lift * (f32)normal[AXIS_X]) / (f32)CELL_SIZE_IN_PIXELS;
-        model_vertex->position[1] = ((f32)(y + corner[1]) + lift * (f32)normal[AXIS_Y]) / (f32)CELL_SIZE_IN_PIXELS;
-        model_vertex->position[2] = ((f32)(z + corner[2]) + lift * (f32)normal[AXIS_Z]) / (f32)CELL_SIZE_IN_PIXELS;
+        model_vertex->position[0] = (
+            ((f32)(x + corner[0]) + lift * (f32)normal[AXIS_X]) / (f32)CELL_SIZE_IN_PIXELS
+        );
+        model_vertex->position[1] = (
+            ((f32)(y + corner[1]) + lift * (f32)normal[AXIS_Y]) / (f32)CELL_SIZE_IN_PIXELS
+        );
+        model_vertex->position[2] = (
+            ((f32)(z + corner[2]) + lift * (f32)normal[AXIS_Z]) / (f32)CELL_SIZE_IN_PIXELS
+        );
 
         model_vertex->normal[0] = (f32)normal[AXIS_X];
         model_vertex->normal[1] = (f32)normal[AXIS_Y];
@@ -633,7 +674,9 @@ mesh_build_voxel_design_texels(const VoxelDesign *design,
 
             for (s32 channel = 0; channel < DESIGN_COLOR_CHANNELS; ++channel)
             {
-                const f32 shaded = (f32)design->color[row][channel] * DESIGN_FACE_SHADE[direction] + 0.5f;
+                const f32 shaded = (
+                    (f32)design->color[row][channel] * DESIGN_FACE_SHADE[direction] + 0.5f
+                );
 
                 texel[channel] = (u8)f32_clamp(shaded, 0.0f, 255.0f);
             }
@@ -647,7 +690,21 @@ mesh_build_voxel_design_texels(const VoxelDesign *design,
     {
         static const u8 highlight[2][4] = { { 255, 244, 196, 255 }, { 236, 64, 52, 255 } };
 
-        memcpy(&texels[((size_t)MESH_DESIGN_HIGHLIGHT_PLACE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4], highlight[0], 4);
-        memcpy(&texels[((size_t)MESH_DESIGN_HIGHLIGHT_ERASE * MESH_DESIGN_TEXTURE_WIDTH + MESH_DESIGN_HIGHLIGHT_COLUMN) * 4], highlight[1], 4);
+        memcpy(
+            &texels[
+                ((size_t)MESH_DESIGN_HIGHLIGHT_PLACE * MESH_DESIGN_TEXTURE_WIDTH +
+                 MESH_DESIGN_HIGHLIGHT_COLUMN) * 4
+            ],
+            highlight[0],
+            4
+        );
+        memcpy(
+            &texels[
+                ((size_t)MESH_DESIGN_HIGHLIGHT_ERASE * MESH_DESIGN_TEXTURE_WIDTH +
+                 MESH_DESIGN_HIGHLIGHT_COLUMN) * 4
+            ],
+            highlight[1],
+            4
+        );
     }
 }

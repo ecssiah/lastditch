@@ -23,7 +23,8 @@
 // ----------------------------------------------------------------------------
 typedef struct Inputs
 {
-    // Requested motion: x strafes right, y moves forward, z moves up; x and y are normalized together.
+    // Requested motion: x strafes right, y moves forward, z moves up; x and y are normalized
+    // together.
     Vec3 move;
     // Pointer motion since the last frame: x turns, y pitches.
     Vec2 rotate;

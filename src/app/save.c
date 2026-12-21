@@ -87,8 +87,17 @@ save_make_name(char *name,
     SDL_TimeToDateTime(time, &date, true);
 
     SDL_snprintf(
-        name, capacity, "%s_%04d%02d%02d_%02d%02d%02d%s",
-        NATION_TYPE_NAME[nation], date.year, date.month, date.day, date.hour, date.minute, date.second, SAVE_FILE_EXTENSION
+        name,
+        capacity,
+        "%s_%04d%02d%02d_%02d%02d%02d%s",
+        NATION_TYPE_NAME[nation],
+        date.year,
+        date.month,
+        date.day,
+        date.hour,
+        date.minute,
+        date.second,
+        SAVE_FILE_EXTENSION
     );
 }
 
@@ -220,7 +229,10 @@ save_read_stream(SDL_IOStream *stream,
     population_quit(population);
     population_init_tables(population);
 
-    if (header.world_used != world->memory.used || header.population_used != population->memory.used)
+    if (
+        header.world_used != world->memory.used ||
+        header.population_used != population->memory.used
+    )
     {
         return SAVE_READ_FAILED;
     }
@@ -255,7 +267,14 @@ save_read_game(const char *path,
         return SAVE_READ_REFUSED;
     }
 
-    const SaveReadResult result = save_read_stream(stream, action, world, population, culture, nation);
+    const SaveReadResult result = save_read_stream(
+        stream,
+        action,
+        world,
+        population,
+        culture,
+        nation
+    );
 
     SDL_CloseIO(stream);
 
@@ -336,7 +355,11 @@ save_list_add(void *userdata,
         return SDL_ENUM_CONTINUE;
     }
 
-    const s32 last = list->row_count < SAVE_LIST_CAPACITY ? list->row_count : SAVE_LIST_CAPACITY - 1;
+    const s32 last = (
+        list->row_count < SAVE_LIST_CAPACITY
+            ? list->row_count
+            : SAVE_LIST_CAPACITY - 1
+    );
 
     for (s32 other = last; other > row; --other)
     {

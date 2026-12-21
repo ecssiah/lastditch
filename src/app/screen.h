@@ -236,8 +236,8 @@ void screen_update_fast_forward(Screen *screen,
 //           the judge is in a conversation, and, if the debug text is shown, the
 //           camera position and the cell, sector and floor that contain it.
 //           In debug mode the command line is shown at the bottom left, unless
-//           the menu is open and no command is being typed. The player's messages are always shown, at the bottom
-//           right of the screen, newest lowest.
+//           the menu is open and no command is being typed. The player's messages
+//           are always shown, at the bottom right of the screen, newest lowest.
 // Params:   screen - screen state
 //           control - source of the camera position
 //           menu    - state of the primary menu

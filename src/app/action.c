@@ -157,10 +157,26 @@ work_remember(World *world,
 
     for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
     {
-        memcpy(actor->previous_position[axis], actor->position[axis], sizeof(f32) * (size_t)actor->row_count);
-        memcpy(ship->previous_position[axis], ship->position[axis], sizeof(f32) * (size_t)ship->row_count);
-        memcpy(hoverbike->previous_position[axis], hoverbike->position[axis], sizeof(hoverbike->position[axis]));
-        memcpy(hoverbike->previous_rider_position[axis], hoverbike->rider_position[axis], sizeof(hoverbike->rider_position[axis]));
+        memcpy(
+            actor->previous_position[axis],
+            actor->position[axis],
+            sizeof(f32) * (size_t)actor->row_count
+        );
+        memcpy(
+            ship->previous_position[axis],
+            ship->position[axis],
+            sizeof(f32) * (size_t)ship->row_count
+        );
+        memcpy(
+            hoverbike->previous_position[axis],
+            hoverbike->position[axis],
+            sizeof(hoverbike->position[axis])
+        );
+        memcpy(
+            hoverbike->previous_rider_position[axis],
+            hoverbike->rider_position[axis],
+            sizeof(hoverbike->rider_position[axis])
+        );
     }
 
     memcpy(actor->previous_yaw, actor->movement_yaw, sizeof(f32) * (size_t)actor->row_count);
@@ -196,9 +212,17 @@ work_orient(World *world,
             continue;
         }
 
-        actor->movement_yaw[row] = angle_interpolate_to(actor->movement_yaw[row], target_yaw, actor->turn_speed[row], FIXED_FRAME_TIME_32);
+        actor->movement_yaw[row] = angle_interpolate_to(
+            actor->movement_yaw[row],
+            target_yaw,
+            actor->turn_speed[row],
+            FIXED_FRAME_TIME_32
+        );
 
-        if (f32_abs(angle_get_shortest_delta(actor->movement_yaw[row], target_yaw)) <= ACTION_FACING_DEGREES)
+        if (
+            f32_abs(angle_get_shortest_delta(actor->movement_yaw[row], target_yaw)) <=
+            ACTION_FACING_DEGREES
+        )
         {
             actor->movement_yaw[row] = target_yaw;
         }

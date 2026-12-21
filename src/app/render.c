@@ -198,39 +198,103 @@ typedef struct LayerUniform
 
 const RenderPipelineRecord RENDER_PIPELINE_TABLE[RENDER_PIPELINE_COUNT] =
 {
-    // shader    primitive type                       vertex pitch                 depth  cull   blend  samplers, uniforms (vertex, fragment)  sampler addressing
-    { "sky",    SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(SkyVertex),      false, false, false, 1, 1, 1, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
-    { "debug",  SDL_GPU_PRIMITIVETYPE_LINELIST,     (u32)sizeof(DebugVertex),    true,  false, false, 0, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
-    { "sector", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(VoxelVertex),    true,  true,  false, 1, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
-    { "skyline", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(SkylineVertex), true,  true,  false, 0, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
-    { "model",  SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(ModelVertex),    true,  true,  false, 1, 2, 1, SDL_GPU_SAMPLERADDRESSMODE_REPEAT },
-    { "ui",     SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(UiVertex),       false, false, true,  0, 1, 0, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE },
-    { "text",   SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(TextVertex),     false, false, true,  1, 1, 0, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE }
+    // shader, primitive type, vertex pitch, depth, cull, blend,
+    // samplers, uniforms (vertex, fragment), sampler addressing
+    {
+        "sky", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(SkyVertex),
+        false, false, false, 1, 1, 1, SDL_GPU_SAMPLERADDRESSMODE_REPEAT
+    },
+    {
+        "debug", SDL_GPU_PRIMITIVETYPE_LINELIST, (u32)sizeof(DebugVertex),
+        true, false, false, 0, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT
+    },
+    {
+        "sector", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(VoxelVertex),
+        true, true, false, 1, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT
+    },
+    {
+        "skyline", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(SkylineVertex),
+        true, true, false, 0, 2, 0, SDL_GPU_SAMPLERADDRESSMODE_REPEAT
+    },
+    {
+        "model", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(ModelVertex),
+        true, true, false, 1, 2, 1, SDL_GPU_SAMPLERADDRESSMODE_REPEAT
+    },
+    {
+        "ui", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(UiVertex),
+        false, false, true, 0, 1, 0, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
+    },
+    {
+        "text", SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, (u32)sizeof(TextVertex),
+        false, false, true, 1, 1, 0, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
+    }
 };
 
 const RenderVertexAttributeRecord RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VERTEX_ATTRIBUTE_COUNT] =
 {
     // pipeline               location  format                                 offset
-    { RENDER_PIPELINE_SKY,    0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(SkyVertex, position) },
+    {
+        RENDER_PIPELINE_SKY, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+        (u32)offsetof(SkyVertex, position)
+    },
 
-    { RENDER_PIPELINE_DEBUG,  0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(DebugVertex, position) },
-    { RENDER_PIPELINE_DEBUG,  1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(DebugVertex, color) },
+    {
+        RENDER_PIPELINE_DEBUG, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        (u32)offsetof(DebugVertex, position)
+    },
+    {
+        RENDER_PIPELINE_DEBUG, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        (u32)offsetof(DebugVertex, color)
+    },
 
-    { RENDER_PIPELINE_SECTOR, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT,   (u32)offsetof(VoxelVertex, vertex) },
-    { RENDER_PIPELINE_SECTOR, 1, SDL_GPU_VERTEXELEMENTFORMAT_UINT,   (u32)offsetof(VoxelVertex, face_type) },
+    {
+        RENDER_PIPELINE_SECTOR, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT,
+        (u32)offsetof(VoxelVertex, vertex)
+    },
+    {
+        RENDER_PIPELINE_SECTOR, 1, SDL_GPU_VERTEXELEMENTFORMAT_UINT,
+        (u32)offsetof(VoxelVertex, face_type)
+    },
 
-    { RENDER_PIPELINE_SKYLINE, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(SkylineVertex, position) },
-    { RENDER_PIPELINE_SKYLINE, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(SkylineVertex, normal) },
-    { RENDER_PIPELINE_SKYLINE, 2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(SkylineVertex, color) },
+    {
+        RENDER_PIPELINE_SKYLINE, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        (u32)offsetof(SkylineVertex, position)
+    },
+    {
+        RENDER_PIPELINE_SKYLINE, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        (u32)offsetof(SkylineVertex, normal)
+    },
+    {
+        RENDER_PIPELINE_SKYLINE, 2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        (u32)offsetof(SkylineVertex, color)
+    },
 
-    { RENDER_PIPELINE_MODEL,  0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(ModelVertex, position) },
-    { RENDER_PIPELINE_MODEL,  1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, (u32)offsetof(ModelVertex, normal) },
-    { RENDER_PIPELINE_MODEL,  2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(ModelVertex, uv) },
+    {
+        RENDER_PIPELINE_MODEL, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        (u32)offsetof(ModelVertex, position)
+    },
+    {
+        RENDER_PIPELINE_MODEL, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3,
+        (u32)offsetof(ModelVertex, normal)
+    },
+    {
+        RENDER_PIPELINE_MODEL, 2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+        (u32)offsetof(ModelVertex, uv)
+    },
 
-    { RENDER_PIPELINE_UI,     0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(UiVertex, position) },
-    { RENDER_PIPELINE_UI,     1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, (u32)offsetof(UiVertex, color) },
+    {
+        RENDER_PIPELINE_UI, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+        (u32)offsetof(UiVertex, position)
+    },
+    {
+        RENDER_PIPELINE_UI, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4,
+        (u32)offsetof(UiVertex, color)
+    },
 
-    { RENDER_PIPELINE_TEXT,   0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(TextVertex, position) },
+    {
+        RENDER_PIPELINE_TEXT, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2,
+        (u32)offsetof(TextVertex, position)
+    },
     { RENDER_PIPELINE_TEXT,   1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, (u32)offsetof(TextVertex, uv) }
 };
 
@@ -282,7 +346,13 @@ render_load_shader(const Render *render,
     }
 
     char relative_path[RENDER_PATH_CAPACITY];
-    SDL_snprintf(relative_path, sizeof(relative_path), "assets/shaders/compiled/%s.%s", name, extension);
+    SDL_snprintf(
+        relative_path,
+        sizeof(relative_path),
+        "assets/shaders/compiled/%s.%s",
+        name,
+        extension
+    );
     char path[RENDER_PATH_CAPACITY];
     platform_resolve_path(platform, relative_path, path, sizeof(path));
 
@@ -409,7 +479,9 @@ render_create_pipeline(const Render *render,
     info.vertex_input_state.num_vertex_attributes = attribute_count;
     info.primitive_type = record->primitive_type;
     info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    info.rasterizer_state.cull_mode = record->cull_enabled ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
+    info.rasterizer_state.cull_mode = (
+        record->cull_enabled ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE
+    );
     info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     info.rasterizer_state.enable_depth_clip = true;
     info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
@@ -597,7 +669,13 @@ render_create_texture_array(const Render *render,
     for (u32 layer = 0; layer < layer_count; ++layer)
     {
         char relative_path[RENDER_PATH_CAPACITY];
-        SDL_snprintf(relative_path, sizeof(relative_path), "assets/textures/%s/%s.png", directory, name_array[layer]);
+        SDL_snprintf(
+            relative_path,
+            sizeof(relative_path),
+            "assets/textures/%s/%s.png",
+            directory,
+            name_array[layer]
+        );
         char path[RENDER_PATH_CAPACITY];
         platform_resolve_path(platform, relative_path, path, sizeof(path));
 
@@ -657,7 +735,11 @@ render_create_texture_array(const Render *render,
 
         for (u32 row = 0; row < height; ++row)
         {
-            memcpy(mapped + layer * layer_size + row * row_size, pixels + row * source_pitch, row_size);
+            memcpy(
+                mapped + layer * layer_size + row * row_size,
+                pixels + row * source_pitch,
+                row_size
+            );
         }
 
         if (must_unlock)
@@ -892,7 +974,11 @@ render_upload_mesh(const Render *render,
 
     if (size > render->upload_capacity)
     {
-        LOG_FATAL("A mesh of %u bytes does not fit the upload buffer of %u", (unsigned)size, (unsigned)render->upload_capacity);
+        LOG_FATAL(
+            "A mesh of %u bytes does not fit the upload buffer of %u",
+            (unsigned)size,
+            (unsigned)render->upload_capacity
+        );
     }
 
     if (*buffer == NULL || size > *capacity)
@@ -904,7 +990,9 @@ render_upload_mesh(const Render *render,
         }
 
         const size_t wanted = size + size / 4;
-        const size_t rounded = (wanted + RENDER_BUFFER_STEP - 1) / RENDER_BUFFER_STEP * RENDER_BUFFER_STEP;
+        const size_t rounded = (
+            (wanted + RENDER_BUFFER_STEP - 1) / RENDER_BUFFER_STEP * RENDER_BUFFER_STEP
+        );
 
         SDL_GPUBufferCreateInfo buffer_info;
         SDL_zero(buffer_info);
@@ -980,7 +1068,11 @@ render_upload_dynamic_buffer(const Render *render,
     // The buffer was made with room for the most a frame holds.
     if (size > target->capacity)
     {
-        LOG_FATAL("A frame's %u bytes do not fit a dynamic buffer of %u", (unsigned)size, (unsigned)target->capacity);
+        LOG_FATAL(
+            "A frame's %u bytes do not fit a dynamic buffer of %u",
+            (unsigned)size,
+            (unsigned)target->capacity
+        );
     }
 
     void *mapped = SDL_MapGPUTransferBuffer(render->device, target->transfer, true);
@@ -1132,7 +1224,12 @@ render_load_symbols(Render *render,
         char relative_path[RENDER_PATH_CAPACITY];
         char path[RENDER_PATH_CAPACITY];
 
-        SDL_snprintf(relative_path, sizeof(relative_path), "assets/textures/block/symbol_%s.png", NATION_TYPE_NAME[nation]);
+        SDL_snprintf(
+            relative_path,
+            sizeof(relative_path),
+            "assets/textures/block/symbol_%s.png",
+            NATION_TYPE_NAME[nation]
+        );
         platform_resolve_path(platform, relative_path, path, sizeof(path));
 
         SDL_Surface *loaded = IMG_Load(path);
@@ -1242,11 +1339,22 @@ render_load_model_data(Render *render,
     ModelGpuTable *model = &render->model_context.model;
     char relative_path[RENDER_PATH_CAPACITY];
 
-    SDL_snprintf(relative_path, sizeof(relative_path), "assets/model/actor_%s.obj", ACTOR_BODY_FILE_NAME[model_index % ACTOR_BODY_COUNT]);
+    SDL_snprintf(
+        relative_path,
+        sizeof(relative_path),
+        "assets/model/actor_%s.obj",
+        ACTOR_BODY_FILE_NAME[model_index % ACTOR_BODY_COUNT]
+    );
 
     model->texture_layer[model_index] = model_index;
 
-    render_load_model_file(render, platform, relative_path, &model->buffer[model_index], &model->vertex_count[model_index]);
+    render_load_model_file(
+        render,
+        platform,
+        relative_path,
+        &model->buffer[model_index],
+        &model->vertex_count[model_index]
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1276,9 +1384,20 @@ render_load_items(Render *render,
     {
         char relative_path[RENDER_PATH_CAPACITY];
 
-        SDL_snprintf(relative_path, sizeof(relative_path), "assets/model/%s.obj", ITEM_TYPE_NAME[item_type]);
+        SDL_snprintf(
+            relative_path,
+            sizeof(relative_path),
+            "assets/model/%s.obj",
+            ITEM_TYPE_NAME[item_type]
+        );
 
-        render_load_model_file(render, platform, relative_path, &item_model->buffer[item_type], &item_model->vertex_count[item_type]);
+        render_load_model_file(
+            render,
+            platform,
+            relative_path,
+            &item_model->buffer[item_type],
+            &item_model->vertex_count[item_type]
+        );
     }
 }
 
@@ -1382,24 +1501,61 @@ render_init_staging(Render *render)
     memory_arena_init(memory, "render", RENDER_MEMORY_BYTES);
 
     sector_quad_table_init(&render->voxel_context.quad, memory, MESH_SECTOR_QUAD_CAPACITY);
-    voxel_vertex_table_init(&render->voxel_context.vertex, memory, MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD);
-    model_vertex_table_init(&render->model_context.vertex, memory, MESH_MODEL_VERTEX_CAPACITY, MESH_MODEL_SOURCE_CAPACITY);
+    voxel_vertex_table_init(
+        &render->voxel_context.vertex,
+        memory,
+        MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD
+    );
+    model_vertex_table_init(
+        &render->model_context.vertex,
+        memory,
+        MESH_MODEL_VERTEX_CAPACITY,
+        MESH_MODEL_SOURCE_CAPACITY
+    );
 
-    text->vertex.vertex = (TextVertex *)column_reserve(memory, sizeof(TextVertex), RENDER_TEXT_VERTEX_CAPACITY);
+    text->vertex.vertex = (TextVertex *)column_reserve(
+        memory,
+        sizeof(TextVertex),
+        RENDER_TEXT_VERTEX_CAPACITY
+    );
     text->vertex.row_capacity = RENDER_TEXT_VERTEX_CAPACITY;
     text->index.index = (u32 *)column_reserve(memory, sizeof(u32), RENDER_TEXT_INDEX_CAPACITY);
     text->index.row_capacity = RENDER_TEXT_INDEX_CAPACITY;
-    text->batch.index_count = (u32 *)column_reserve(memory, sizeof(u32), RENDER_TEXT_BATCH_CAPACITY);
-    text->batch.first_index = (u32 *)column_reserve(memory, sizeof(u32), RENDER_TEXT_BATCH_CAPACITY);
-    text->batch.vertex_offset = (s32 *)column_reserve(memory, sizeof(s32), RENDER_TEXT_BATCH_CAPACITY);
-    text->batch.texture = (SDL_GPUTexture **)column_reserve(memory, sizeof(SDL_GPUTexture *), RENDER_TEXT_BATCH_CAPACITY);
+    text->batch.index_count = (u32 *)column_reserve(
+        memory,
+        sizeof(u32),
+        RENDER_TEXT_BATCH_CAPACITY
+    );
+    text->batch.first_index = (u32 *)column_reserve(
+        memory,
+        sizeof(u32),
+        RENDER_TEXT_BATCH_CAPACITY
+    );
+    text->batch.vertex_offset = (s32 *)column_reserve(
+        memory,
+        sizeof(s32),
+        RENDER_TEXT_BATCH_CAPACITY
+    );
+    text->batch.texture = (SDL_GPUTexture **)column_reserve(
+        memory,
+        sizeof(SDL_GPUTexture *),
+        RENDER_TEXT_BATCH_CAPACITY
+    );
     text->batch.row_capacity = RENDER_TEXT_BATCH_CAPACITY;
 
-    render->ui_context.vertex.vertex = (UiVertex *)column_reserve(memory, sizeof(UiVertex), RENDER_UI_VERTEX_CAPACITY);
+    render->ui_context.vertex.vertex = (UiVertex *)column_reserve(
+        memory,
+        sizeof(UiVertex),
+        RENDER_UI_VERTEX_CAPACITY
+    );
     render->ui_context.vertex.row_capacity = RENDER_UI_VERTEX_CAPACITY;
 
     // Every mesh fits it: a sector's, which is the largest there can be, or a model's.
-    const size_t sector_bytes = (size_t)MESH_SECTOR_QUAD_CAPACITY * SECTOR_VERTEX_COUNT_PER_QUAD * sizeof(VoxelVertex);
+    const size_t sector_bytes = (
+        (size_t)MESH_SECTOR_QUAD_CAPACITY *
+        SECTOR_VERTEX_COUNT_PER_QUAD *
+        sizeof(VoxelVertex)
+    );
     const size_t model_bytes = (size_t)MESH_MODEL_VERTEX_CAPACITY * sizeof(ModelVertex);
 
     SDL_GPUTransferBufferCreateInfo transfer_info;
@@ -1412,11 +1568,36 @@ render_init_staging(Render *render)
 
     assert(render->upload_transfer != NULL);
 
-    render_create_dynamic_buffer(render, &render->ui_context.vertex_buffer, RENDER_UI_VERTEX_CAPACITY * sizeof(UiVertex), SDL_GPU_BUFFERUSAGE_VERTEX);
-    render_create_dynamic_buffer(render, &text->vertex_buffer, RENDER_TEXT_VERTEX_CAPACITY * sizeof(TextVertex), SDL_GPU_BUFFERUSAGE_VERTEX);
-    render_create_dynamic_buffer(render, &text->index_buffer, RENDER_TEXT_INDEX_CAPACITY * sizeof(u32), SDL_GPU_BUFFERUSAGE_INDEX);
-    render_create_dynamic_buffer(render, &render->design_context.line_buffer, DESIGN_LINE_VERTEX_CAPACITY * sizeof(DebugVertex), SDL_GPU_BUFFERUSAGE_VERTEX);
-    render_create_dynamic_buffer(render, &render->design_context.face_buffer, DESIGN_FACE_VERTEX_COUNT * sizeof(ModelVertex), SDL_GPU_BUFFERUSAGE_VERTEX);
+    render_create_dynamic_buffer(
+        render,
+        &render->ui_context.vertex_buffer,
+        RENDER_UI_VERTEX_CAPACITY * sizeof(UiVertex),
+        SDL_GPU_BUFFERUSAGE_VERTEX
+    );
+    render_create_dynamic_buffer(
+        render,
+        &text->vertex_buffer,
+        RENDER_TEXT_VERTEX_CAPACITY * sizeof(TextVertex),
+        SDL_GPU_BUFFERUSAGE_VERTEX
+    );
+    render_create_dynamic_buffer(
+        render,
+        &text->index_buffer,
+        RENDER_TEXT_INDEX_CAPACITY * sizeof(u32),
+        SDL_GPU_BUFFERUSAGE_INDEX
+    );
+    render_create_dynamic_buffer(
+        render,
+        &render->design_context.line_buffer,
+        DESIGN_LINE_VERTEX_CAPACITY * sizeof(DebugVertex),
+        SDL_GPU_BUFFERUSAGE_VERTEX
+    );
+    render_create_dynamic_buffer(
+        render,
+        &render->design_context.face_buffer,
+        DESIGN_FACE_VERTEX_COUNT * sizeof(ModelVertex),
+        SDL_GPU_BUFFERUSAGE_VERTEX
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1491,7 +1672,11 @@ render_update_sector_meshes(Render *render,
     VoxelContext *context = &render->voxel_context;
     s32 rebuilt_count = 0;
 
-    for (s32 sector_index = 0; sector_index < WORLD_AREA_IN_SECTORS && rebuilt_count < RENDER_SECTOR_REBUILDS_PER_FRAME; ++sector_index)
+    for (
+        s32 sector_index = 0;
+        sector_index < WORLD_AREA_IN_SECTORS && rebuilt_count < RENDER_SECTOR_REBUILDS_PER_FRAME;
+        ++sector_index
+    )
     {
         if (!world->sector_dirty[sector_index])
         {
@@ -1559,7 +1744,11 @@ render_init_sky_render(Render *render)
         MESH_CLOUD_TEXTURE_SIZE, MESH_CLOUD_TEXTURE_SIZE, texels, false
     );
 
-    render->sky_context.buffer = render_create_static_buffer(render, RENDER_SKY_TRIANGLE, sizeof(RENDER_SKY_TRIANGLE));
+    render->sky_context.buffer = render_create_static_buffer(
+        render,
+        RENDER_SKY_TRIANGLE,
+        sizeof(RENDER_SKY_TRIANGLE)
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1835,7 +2024,10 @@ render_prepare_text_geometry(Render *render,
 
         if (cache->is_large[label_row] != label->is_large[label_row])
         {
-            if (!TTF_SetTextFont(text, label->is_large[label_row] ? context->large_font : context->font))
+            if (!TTF_SetTextFont(
+                text,
+                label->is_large[label_row] ? context->large_font : context->font
+            ))
             {
                 LOG_ERROR("Failed to change SDL_ttf font: %s", SDL_GetError());
                 assert(0 && "Failed to change SDL_ttf font");
@@ -1873,7 +2065,11 @@ render_prepare_text_geometry(Render *render,
             assert(sequence->image_type != TTF_IMAGE_SDF);
             assert(sequence->num_vertices >= 0 && sequence->num_indices >= 0);
 
-            table_require_room("text vertex", vertex->row_count + sequence->num_vertices, vertex->row_capacity);
+            table_require_room(
+                "text vertex",
+                vertex->row_count + sequence->num_vertices,
+                vertex->row_capacity
+            );
 
             for (s32 element = 0; element < sequence->num_vertices; ++element)
             {
@@ -1887,7 +2083,11 @@ render_prepare_text_geometry(Render *render,
                 text_vertex->uv[1] = sequence->uv[element].y;
             }
 
-            table_require_room("text index", index->row_count + sequence->num_indices, index->row_capacity);
+            table_require_room(
+                "text index",
+                index->row_count + sequence->num_indices,
+                index->row_capacity
+            );
 
             for (s32 element = 0; element < sequence->num_indices; ++element)
             {
@@ -2233,7 +2433,11 @@ render_get_actor_position(const Render *render,
 {
     return render_blend_point(
         render,
-        vec3_make(actor->previous_position[AXIS_X][row], actor->previous_position[AXIS_Y][row], actor->previous_position[AXIS_Z][row]),
+        vec3_make(
+            actor->previous_position[AXIS_X][row],
+            actor->previous_position[AXIS_Y][row],
+            actor->previous_position[AXIS_Z][row]
+        ),
         actor_table_get_position(actor, row)
     );
 }
@@ -2299,7 +2503,10 @@ render_draw_models(const Render *render,
     for (s32 row = 0; row < actor->row_count; ++row)
     {
         // A nation's look, or the raiders', which is kept at NATION_TYPE_NONE.
-        const s32 model_row = actor->nation_type[row] * ACTOR_BODY_COUNT + ACTOR_BODY_OF(actor->gender[row], actor->is_child[row]);
+        const s32 model_row = actor->nation_type[row] * ACTOR_BODY_COUNT + ACTOR_BODY_OF(
+            actor->gender[row],
+            actor->is_child[row]
+        );
         const int is_dead = actor->condition[row] != ACTOR_CONDITION_ALIVE;
         Vec3 position = render_get_actor_position(render, actor, row);
 
@@ -2319,7 +2526,11 @@ render_draw_models(const Render *render,
 
         if (is_dead)
         {
-            object.model = mat4_rotate(object.model, f32_to_radians(-90.0f), vec3_make(0.0f, 1.0f, 0.0f));
+            object.model = mat4_rotate(
+                object.model,
+                f32_to_radians(-90.0f),
+                vec3_make(0.0f, 1.0f, 0.0f)
+            );
         }
 
         LayerUniform layer;
@@ -2390,10 +2601,17 @@ render_draw_held_blocks(const Render *render,
         // turned and moved into place. It keeps the size of a block in the world.
         // The block keeps its place before the actor, which is drawn between steps.
         const Vec3 drawn = render_get_actor_position(render, actor, row);
-        const Vec3 center = vec3_add(held_block_get_center(actor, row), vec3_subtract(drawn, actor_table_get_position(actor, row)));
+        const Vec3 center = vec3_add(
+            held_block_get_center(actor, row),
+            vec3_subtract(drawn, actor_table_get_position(actor, row))
+        );
 
         object.model = mat4_translate(mat4_diagonal(1.0f), center);
-        object.model = mat4_rotate(object.model, f32_to_radians(render_get_actor_yaw(render, actor, row)), vec3_make(0.0f, 0.0f, 1.0f));
+        object.model = mat4_rotate(
+            object.model,
+            f32_to_radians(render_get_actor_yaw(render, actor, row)),
+            vec3_make(0.0f, 0.0f, 1.0f)
+        );
         object.model = mat4_translate(object.model, vec3_make(-0.5f, -0.5f, -0.5f));
 
         SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
@@ -2511,7 +2729,10 @@ render_draw_equipment(const Render *render,
         const s32 actor_row = actor_table_find_row(actor, equipment->actor_id[row]);
 
         // What a body has is not drawn on it, since it lies down.
-        if (equipment->actor_id[row] == control->actor_id || actor->condition[actor_row] != ACTOR_CONDITION_ALIVE)
+        if (
+            equipment->actor_id[row] == control->actor_id ||
+            actor->condition[actor_row] != ACTOR_CONDITION_ALIVE
+        )
         {
             continue;
         }
@@ -2528,9 +2749,16 @@ render_draw_equipment(const Render *render,
             ObjectUniform object;
             object.model = mat4_translate(
                 mat4_diagonal(1.0f),
-                vec3_add(render_get_actor_position(render, actor, actor_row), vec3_make(0.0f, 0.0f, EQUIPMENT_SLOT_HEIGHT[slot]))
+                vec3_add(
+                    render_get_actor_position(render, actor, actor_row),
+                    vec3_make(0.0f, 0.0f, EQUIPMENT_SLOT_HEIGHT[slot])
+                )
             );
-            object.model = mat4_rotate(object.model, f32_to_radians(render_get_actor_yaw(render, actor, actor_row)), vec3_make(0.0f, 0.0f, 1.0f));
+            object.model = mat4_rotate(
+                object.model,
+                f32_to_radians(render_get_actor_yaw(render, actor, actor_row)),
+                vec3_make(0.0f, 0.0f, 1.0f)
+            );
 
             // What a tribe designed is worn only by its own: the wearer's nation picks
             // the design.
@@ -2545,8 +2773,16 @@ render_draw_equipment(const Render *render,
                 continue;
             }
 
-            SDL_GPUBuffer *buffer = is_designed ? design->voxel.buffer[design_slot][nation] : item_model->buffer[item->type];
-            const u32 vertex_count = is_designed ? design->voxel.vertex_count[design_slot][nation] : item_model->vertex_count[item->type];
+            SDL_GPUBuffer *buffer = (
+                is_designed
+                    ? design->voxel.buffer[design_slot][nation]
+                    : item_model->buffer[item->type]
+            );
+            const u32 vertex_count = (
+                is_designed
+                    ? design->voxel.vertex_count[design_slot][nation]
+                    : item_model->vertex_count[item->type]
+            );
 
             // A design with no voxels leaves its wearer bare.
             if (buffer == NULL || vertex_count == 0)
@@ -2560,7 +2796,11 @@ render_draw_equipment(const Render *render,
 
             LayerUniform layer;
             SDL_zero(layer);
-            layer.layer = is_designed ? design_slot * NATION_TYPE_COUNT + (s32)nation : item_get_texture_layer(item);
+            layer.layer = (
+                is_designed
+                    ? design_slot * NATION_TYPE_COUNT + (s32)nation
+                    : item_get_texture_layer(item)
+            );
 
             SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
             SDL_PushGPUFragmentUniformData(commands, 0, &layer, sizeof(layer));
@@ -2667,11 +2907,25 @@ render_draw_ships(const Render *render,
         }
 
         render_draw_ship_model(
-            render, pass, commands, context->ship_texture, 0, context->ship_buffer, context->ship_vertex_count,
+            render,
+            pass,
+            commands,
+            context->ship_texture,
+            0,
+            context->ship_buffer,
+            context->ship_vertex_count,
             render_blend_point(
                 render,
-                vec3_make(ship->previous_position[AXIS_X][row], ship->previous_position[AXIS_Y][row], ship->previous_position[AXIS_Z][row]),
-                vec3_make(ship->position[AXIS_X][row], ship->position[AXIS_Y][row], ship->position[AXIS_Z][row])
+                vec3_make(
+                    ship->previous_position[AXIS_X][row],
+                    ship->previous_position[AXIS_Y][row],
+                    ship->previous_position[AXIS_Z][row]
+                ),
+                vec3_make(
+                    ship->position[AXIS_X][row],
+                    ship->position[AXIS_Y][row],
+                    ship->position[AXIS_Z][row]
+                )
             ),
             ship->yaw[row]
         );
@@ -2746,8 +3000,15 @@ render_draw_projectiles(const Render *render,
             )
         );
         object.model = mat4_rotate(object.model, f32_atan2(vy, vx), vec3_make(0.0f, 0.0f, 1.0f));
-        object.model = mat4_rotate(object.model, -f32_atan2(vz, across), vec3_make(0.0f, 1.0f, 0.0f));
-        object.model = mat4_scale(object.model, vec3_make(RENDER_PROJECTILE_LENGTH, RENDER_PROJECTILE_WIDTH, RENDER_PROJECTILE_WIDTH));
+        object.model = mat4_rotate(
+            object.model,
+            -f32_atan2(vz, across),
+            vec3_make(0.0f, 1.0f, 0.0f)
+        );
+        object.model = mat4_scale(
+            object.model,
+            vec3_make(RENDER_PROJECTILE_LENGTH, RENDER_PROJECTILE_WIDTH, RENDER_PROJECTILE_WIDTH)
+        );
         object.model = mat4_translate(object.model, vec3_make(-0.5f, -0.5f, -0.5f));
 
         SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
@@ -2796,14 +3057,33 @@ render_draw_hoverbikes(const Render *render,
 
         const Vec3 position = render_blend_point(
             render,
-            vec3_make(hoverbike->previous_position[AXIS_X][slot], hoverbike->previous_position[AXIS_Y][slot], hoverbike->previous_position[AXIS_Z][slot]),
-            vec3_make(hoverbike->position[AXIS_X][slot], hoverbike->position[AXIS_Y][slot], hoverbike->position[AXIS_Z][slot])
+            vec3_make(
+                hoverbike->previous_position[AXIS_X][slot],
+                hoverbike->previous_position[AXIS_Y][slot],
+                hoverbike->previous_position[AXIS_Z][slot]
+            ),
+            vec3_make(
+                hoverbike->position[AXIS_X][slot],
+                hoverbike->position[AXIS_Y][slot],
+                hoverbike->position[AXIS_Z][slot]
+            )
         );
-        const f32 yaw = render_blend_yaw(render, hoverbike->previous_yaw[slot], hoverbike->yaw[slot]);
+        const f32 yaw = render_blend_yaw(
+            render,
+            hoverbike->previous_yaw[slot],
+            hoverbike->yaw[slot]
+        );
 
         render_draw_ship_model(
-            render, pass, commands, context->hoverbike_texture, 0, context->hoverbike_buffer, context->hoverbike_vertex_count,
-            position, yaw
+            render,
+            pass,
+            commands,
+            context->hoverbike_texture,
+            0,
+            context->hoverbike_buffer,
+            context->hoverbike_vertex_count,
+            position,
+            yaw
         );
 
         if (!hoverbike->has_rider[slot])
@@ -2817,14 +3097,31 @@ render_draw_hoverbikes(const Render *render,
         const int is_boarding = is_unloading && hoverbike->passenger_id[slot] != TABLE_KEY_NONE;
         const Vec3 rider = render_blend_point(
             render,
-            vec3_make(hoverbike->previous_rider_position[AXIS_X][slot], hoverbike->previous_rider_position[AXIS_Y][slot], hoverbike->previous_rider_position[AXIS_Z][slot]),
-            vec3_make(hoverbike->rider_position[AXIS_X][slot], hoverbike->rider_position[AXIS_Y][slot], hoverbike->rider_position[AXIS_Z][slot])
+            vec3_make(
+                hoverbike->previous_rider_position[AXIS_X][slot],
+                hoverbike->previous_rider_position[AXIS_Y][slot],
+                hoverbike->previous_rider_position[AXIS_Z][slot]
+            ),
+            vec3_make(
+                hoverbike->rider_position[AXIS_X][slot],
+                hoverbike->rider_position[AXIS_Y][slot],
+                hoverbike->rider_position[AXIS_Z][slot]
+            )
         );
 
         // A raider leaving rides in its own body; one yet to step out is drawn a man.
-        const s32 passenger_row = actor_table_find_row(&population->actor, hoverbike->passenger_id[slot]);
-        const s32 rider_model = NATION_TYPE_NONE * ACTOR_BODY_COUNT +
-            (passenger_row != TABLE_ROW_NONE ? population->actor.gender[passenger_row] : GENDER_MALE);
+        const s32 passenger_row = actor_table_find_row(
+            &population->actor,
+            hoverbike->passenger_id[slot]
+        );
+        const s32 rider_model = (
+            NATION_TYPE_NONE * ACTOR_BODY_COUNT +
+            (
+                passenger_row != TABLE_ROW_NONE
+                    ? population->actor.gender[passenger_row]
+                    : GENDER_MALE
+            )
+        );
 
         render_draw_ship_model(
             render, pass, commands, context->texture, context->model.texture_layer[rider_model],
@@ -2892,7 +3189,11 @@ render_draw_ladders(const Render *render,
                 mat4_diagonal(1.0f),
                 vec3_make((f32)ladder->x[row] + 0.5f, (f32)ladder->y[row] + 0.5f, (f32)z)
             );
-            object.model = mat4_rotate(object.model, f32_to_radians(ladder_yaw[ladder->direction[row]]), vec3_make(0.0f, 0.0f, 1.0f));
+            object.model = mat4_rotate(
+                object.model,
+                f32_to_radians(ladder_yaw[ladder->direction[row]]),
+                vec3_make(0.0f, 0.0f, 1.0f)
+            );
 
             SDL_PushGPUVertexUniformData(commands, 1, &object, sizeof(object));
             SDL_DrawGPUPrimitives(pass, render->model_context.ladder_vertex_count, 1, 0, 0);
@@ -3035,7 +3336,9 @@ render_upload_voxel_design(Render *render,
                            u32 *capacity,
                            u32 *vertex_count)
 {
-    static u8 texels[MESH_DESIGN_TEXTURE_WIDTH * MESH_DESIGN_TEXTURE_HEIGHT * RENDER_BYTES_PER_PIXEL];
+    static u8 texels[
+        MESH_DESIGN_TEXTURE_WIDTH * MESH_DESIGN_TEXTURE_HEIGHT * RENDER_BYTES_PER_PIXEL
+    ];
     ModelVertexTable *vertex = &render->model_context.vertex;
 
     mesh_build_voxel_design(design, vertex);
@@ -3044,7 +3347,13 @@ render_upload_voxel_design(Render *render,
     // The design's buffer is refilled in place.
     *vertex_count = (u32)vertex->row_count;
 
-    render_upload_mesh(render, buffer, capacity, vertex->vertex, (size_t)vertex->row_count * sizeof(ModelVertex));
+    render_upload_mesh(
+        render,
+        buffer,
+        capacity,
+        vertex->vertex,
+        (size_t)vertex->row_count * sizeof(ModelVertex)
+    );
 
     render_upload_texture_layer(
         render, render->design_context.texture, layer,
@@ -3088,8 +3397,12 @@ render_update_designs(Render *render,
             context->revision[target][nation] = culture->revision[target][nation];
 
             render_upload_voxel_design(
-                render, &culture->voxel[slot][nation], (u32)(slot * NATION_TYPE_COUNT + nation),
-                &context->voxel.buffer[slot][nation], &context->voxel.capacity[slot][nation], &context->voxel.vertex_count[slot][nation]
+                render,
+                &culture->voxel[slot][nation],
+                (u32)(slot * NATION_TYPE_COUNT + nation),
+                &context->voxel.buffer[slot][nation],
+                &context->voxel.capacity[slot][nation],
+                &context->voxel.vertex_count[slot][nation]
             );
         }
 
@@ -3103,23 +3416,40 @@ render_update_designs(Render *render,
             }
 
             const u8 *pixel = culture->pattern[DESIGN_TARGET_TABLE[target].slot][nation].pixel;
-            const FaceType face_type = design_get_pattern_face((DesignTarget)target, (NationType)nation);
+            const FaceType face_type = design_get_pattern_face(
+                (DesignTarget)target,
+                (NationType)nation
+            );
 
             context->revision[target][nation] = culture->revision[target][nation];
 
             // The block textures are stored bottom row first, like the files.
             render_upload_texture_layer(
-                render, render->voxel_context.texture, mesh_encode_face_texture_index(face_type) - 1u,
-                PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, pixel, true
+                render,
+                render->voxel_context.texture,
+                mesh_encode_face_texture_index(face_type) - 1u,
+                PATTERN_DESIGN_SIZE,
+                PATTERN_DESIGN_SIZE,
+                pixel,
+                true
             );
 
             // Only the generation in use can have changed. Blocks of the older ones
             // keep the layers they were built with.
-            const FaceType generation_face = design_get_generation_face((DesignTarget)target, (NationType)nation, culture->generation[target][nation]);
+            const FaceType generation_face = design_get_generation_face(
+                (DesignTarget)target,
+                (NationType)nation,
+                culture->generation[target][nation]
+            );
 
             render_upload_texture_layer(
-                render, render->voxel_context.texture, mesh_encode_face_texture_index(generation_face) - 1u,
-                PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE, pixel, true
+                render,
+                render->voxel_context.texture,
+                mesh_encode_face_texture_index(generation_face) - 1u,
+                PATTERN_DESIGN_SIZE,
+                PATTERN_DESIGN_SIZE,
+                pixel,
+                true
             );
         }
     }
@@ -3129,7 +3459,10 @@ render_update_designs(Render *render,
         return;
     }
 
-    if (editor_get_kind(editor) == DESIGN_KIND_VOXEL && context->editor_revision != editor->revision)
+    if (
+        editor_get_kind(editor) == DESIGN_KIND_VOXEL &&
+        context->editor_revision != editor->revision
+    )
     {
         context->editor_revision = editor->revision;
 
@@ -3139,7 +3472,10 @@ render_update_designs(Render *render,
         );
     }
 
-    if (editor_get_kind(editor) == DESIGN_KIND_PATTERN && context->canvas_revision != editor->view_revision)
+    if (
+        editor_get_kind(editor) == DESIGN_KIND_PATTERN &&
+        context->canvas_revision != editor->view_revision
+    )
     {
         static PatternDesign canvas;
 
@@ -3149,7 +3485,12 @@ render_update_designs(Render *render,
 
         if (editor->has_hover && editor->tool == EDITOR_TOOL_PAINT)
         {
-            pattern_design_paint(&canvas, editor->hover[AXIS_X], editor->hover[AXIS_Y], editor->color);
+            pattern_design_paint(
+                &canvas,
+                editor->hover[AXIS_X],
+                editor->hover[AXIS_Y],
+                editor->color
+            );
         }
 
         render_upload_texture_layer(
@@ -3181,12 +3522,22 @@ render_reload_designs(Render *render,
             // The blocks built with an older generation show its layer.
             for (s32 generation = 0; generation < culture->generation[target][nation]; ++generation)
             {
-                const FaceType face = design_get_generation_face((DesignTarget)target, (NationType)nation, generation);
+                const FaceType face = design_get_generation_face(
+                    (DesignTarget)target,
+                    (NationType)nation,
+                    generation
+                );
 
                 render_upload_texture_layer(
-                    render, render->voxel_context.texture, mesh_encode_face_texture_index(face) - 1u,
-                    PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE,
-                    culture->pattern_generation[DESIGN_TARGET_TABLE[target].slot][nation][generation].pixel, true
+                    render,
+                    render->voxel_context.texture,
+                    mesh_encode_face_texture_index(face) - 1u,
+                    PATTERN_DESIGN_SIZE,
+                    PATTERN_DESIGN_SIZE,
+                    culture->pattern_generation[
+                        DESIGN_TARGET_TABLE[target].slot
+                    ][nation][generation].pixel,
+                    true
                 );
             }
         }
@@ -3278,7 +3629,10 @@ render_prepare_editor_guides(Render *render,
 
     render_push_box_lines(
         render,
-        vec3_scale(pixel, vec3_make((f32)VOXEL_DESIGN_MIN_X, (f32)VOXEL_DESIGN_MIN_Y, (f32)VOXEL_DESIGN_MIN_Z)),
+        vec3_scale(
+            pixel,
+            vec3_make((f32)VOXEL_DESIGN_MIN_X, (f32)VOXEL_DESIGN_MIN_Y, (f32)VOXEL_DESIGN_MIN_Z)
+        ),
         vec3_scale(
             pixel,
             vec3_make(
@@ -3296,9 +3650,13 @@ render_prepare_editor_guides(Render *render,
     }
 
     mesh_build_design_face(
-        editor->face_cell[AXIS_X], editor->face_cell[AXIS_Y], editor->face_cell[AXIS_Z],
-        editor->face_direction, lift,
-        MESH_DESIGN_HIGHLIGHT_COLUMN, editor->is_erasing ? MESH_DESIGN_HIGHLIGHT_ERASE : MESH_DESIGN_HIGHLIGHT_PLACE,
+        editor->face_cell[AXIS_X],
+        editor->face_cell[AXIS_Y],
+        editor->face_cell[AXIS_Z],
+        editor->face_direction,
+        lift,
+        MESH_DESIGN_HIGHLIGHT_COLUMN,
+        editor->is_erasing ? MESH_DESIGN_HIGHLIGHT_ERASE : MESH_DESIGN_HIGHLIGHT_PLACE,
         context->face_vertex
     );
 
@@ -3366,7 +3724,10 @@ render_draw_editor_view(const Render *render,
         SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
 
         ObjectUniform object;
-        object.model = mat4_translate(mat4_diagonal(1.0f), vec3_make(0.0f, 0.0f, -EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_HEAD]));
+        object.model = mat4_translate(
+            mat4_diagonal(1.0f),
+            vec3_make(0.0f, 0.0f, -EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_HEAD])
+        );
 
         LayerUniform layer;
         SDL_zero(layer);
@@ -3501,12 +3862,22 @@ render_init(Render *render,
 
     render->depth_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 
-    if (!SDL_GPUTextureSupportsFormat(render->device, render->depth_format, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))
+    if (!SDL_GPUTextureSupportsFormat(
+        render->device,
+        render->depth_format,
+        SDL_GPU_TEXTURETYPE_2D,
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
+    ))
     {
         render->depth_format = SDL_GPU_TEXTUREFORMAT_D24_UNORM;
     }
 
-    assert(SDL_GPUTextureSupportsFormat(render->device, render->depth_format, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET));
+    assert(SDL_GPUTextureSupportsFormat(
+        render->device,
+        render->depth_format,
+        SDL_GPU_TEXTURETYPE_2D,
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
+    ));
 
     s32 width;
     s32 height;
@@ -3518,7 +3889,11 @@ render_init(Render *render,
     {
         const RenderPipelineRecord *record = &RENDER_PIPELINE_TABLE[pipeline_type];
 
-        render->pipeline[pipeline_type] = render_create_pipeline(render, platform, (RenderPipelineType)pipeline_type);
+        render->pipeline[pipeline_type] = render_create_pipeline(
+            render,
+            platform,
+            (RenderPipelineType)pipeline_type
+        );
         render->sampler[pipeline_type] = NULL;
 
         if (record->fragment_sampler_count > 0)
@@ -3557,7 +3932,11 @@ render_init(Render *render,
         (size_t)render->debug.line.row_capacity * sizeof(DebugVertex), SDL_GPU_BUFFERUSAGE_VERTEX
     );
 
-    LOG_INFO("RENDER INIT: %.1f MB of %.1f MB", (double)render->memory.used / (1024.0 * 1024.0), (double)render->memory.capacity / (1024.0 * 1024.0));
+    LOG_INFO(
+        "RENDER INIT: %.1f MB of %.1f MB",
+        (double)render->memory.used / (1024.0 * 1024.0),
+        (double)render->memory.capacity / (1024.0 * 1024.0)
+    );
 }
 
 // Documented in src/app/render.h.
@@ -3579,7 +3958,10 @@ render_update(Render *render,
     Uint32 height = 0;
     const int is_editing = editor->is_open;
     const int is_editing_voxels = is_editing && editor_get_kind(editor) == DESIGN_KIND_VOXEL;
-    const EditorLayout editor_layout = editor_get_layout((f32)render->drawable_width, (f32)render->drawable_height);
+    const EditorLayout editor_layout = editor_get_layout(
+        (f32)render->drawable_width,
+        (f32)render->drawable_height
+    );
 
     render->blend = f32_clamp(blend, 0.0f, 1.0f);
     render->screen.clock = &world->clock;
@@ -3587,7 +3969,16 @@ render_update(Render *render,
     render->screen.title = title;
     render->screen.saves = saves;
 
-    screen_update(&render->screen, control, menu, population, (f32)render->drawable_width, (f32)render->drawable_height, &render->debug, editor);
+    screen_update(
+        &render->screen,
+        control,
+        menu,
+        population,
+        (f32)render->drawable_width,
+        (f32)render->drawable_height,
+        &render->debug,
+        editor
+    );
 
     if (render->debug.is_visible)
     {
@@ -3599,7 +3990,10 @@ render_update(Render *render,
     render_update_designs(render, culture, editor);
 
     render_prepare_panel_geometry(render);
-    render_prepare_text_geometry(render, is_editing && !is_editing_voxels ? &editor_layout.canvas : NULL);
+    render_prepare_text_geometry(
+        render,
+        is_editing && !is_editing_voxels ? &editor_layout.canvas : NULL
+    );
 
     if (is_editing_voxels)
     {
@@ -3610,7 +4004,13 @@ render_update(Render *render,
 
     assert(commands != NULL);
 
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(commands, render->window, &swapchain, &width, &height))
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(
+        commands,
+        render->window,
+        &swapchain,
+        &width,
+        &height
+    ))
     {
         LOG_ERROR("Failed to acquire swapchain texture: %s", SDL_GetError());
         SDL_CancelGPUCommandBuffer(commands);
@@ -3634,7 +4034,9 @@ render_update(Render *render,
     // Lines before the first row to draw (the areas, with that option off) are
     // left out.
     const s32 debug_first_row = debug_get_first_line_row(&render->debug);
-    const s32 debug_row_count = render->debug.is_visible ? render->debug.line.row_count - debug_first_row : 0;
+    const s32 debug_row_count = (
+        render->debug.is_visible ? render->debug.line.row_count - debug_first_row : 0
+    );
 
     render->debug_context.vertex_count = (u32)debug_row_count;
 
@@ -3767,7 +4169,13 @@ render_update_fast_forward(Render *render,
     Uint32 width = 0;
     Uint32 height = 0;
 
-    screen_update_fast_forward(&render->screen, fast_forward, &world->clock, (f32)render->drawable_width, (f32)render->drawable_height);
+    screen_update_fast_forward(
+        &render->screen,
+        fast_forward,
+        &world->clock,
+        (f32)render->drawable_width,
+        (f32)render->drawable_height
+    );
 
     render_prepare_panel_geometry(render);
     render_prepare_text_geometry(render, NULL);
@@ -3776,7 +4184,13 @@ render_update_fast_forward(Render *render,
 
     assert(commands != NULL);
 
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(commands, render->window, &swapchain, &width, &height))
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(
+        commands,
+        render->window,
+        &swapchain,
+        &width,
+        &height
+    ))
     {
         LOG_ERROR("Failed to acquire swapchain texture: %s", SDL_GetError());
         SDL_CancelGPUCommandBuffer(commands);
@@ -3946,7 +4360,10 @@ render_quit(Render *render)
         {
             if (render->design_context.voxel.buffer[slot][row] != NULL)
             {
-                SDL_ReleaseGPUBuffer(render->device, render->design_context.voxel.buffer[slot][row]);
+                SDL_ReleaseGPUBuffer(
+                    render->device,
+                    render->design_context.voxel.buffer[slot][row]
+                );
                 render->design_context.voxel.buffer[slot][row] = NULL;
             }
         }

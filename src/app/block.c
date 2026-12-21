@@ -65,7 +65,11 @@ block_is_server(const BlockType block_type)
 s32
 block_get_gather_cost(const BlockType block_type)
 {
-    return block_is_server(block_type) ? SERVER_BLOCK_TABLE[block_type - BLOCK_TYPE_SERVER1].gather_cost : 0;
+    return (
+        block_is_server(block_type)
+            ? SERVER_BLOCK_TABLE[block_type - BLOCK_TYPE_SERVER1].gather_cost
+            : 0
+    );
 }
 
 // Documented in src/app/block.h.
@@ -76,14 +80,22 @@ block_get_gather_work(const BlockType block_type,
     const s32 depth = ROOF_FLOOR_NUMBER - floor_number;
     const s32 scale = (TOWER_FLOOR_COUNT - 1) * 4;
 
-    return block_get_gather_cost(block_type) * (scale + (depth - 1) * GATHER_DEPTH_QUARTERS) / scale;
+    return (
+        block_get_gather_cost(block_type) *
+        (scale + (depth - 1) * GATHER_DEPTH_QUARTERS) /
+        scale
+    );
 }
 
 // Documented in src/app/block.h.
 s32
 block_get_components(const BlockType block_type)
 {
-    return block_is_server(block_type) ? SERVER_BLOCK_TABLE[block_type - BLOCK_TYPE_SERVER1].components : 0;
+    return (
+        block_is_server(block_type)
+            ? SERVER_BLOCK_TABLE[block_type - BLOCK_TYPE_SERVER1].components
+            : 0
+    );
 }
 
 const StationRecord STATION_TABLE[STATION_TYPE_COUNT] =

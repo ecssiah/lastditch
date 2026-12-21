@@ -47,7 +47,11 @@ fast_forward_fit_day(FastForward *fast_forward)
         target->day = day_count - 1;
     }
 
-    target->week_day = target->month == CALENDAR_NEW_YEAR_MONTH ? -1 : target->day % CALENDAR_DAYS_PER_WEEK;
+    target->week_day = (
+        target->month == CALENDAR_NEW_YEAR_MONTH
+            ? -1
+            : target->day % CALENDAR_DAYS_PER_WEEK
+    );
 }
 
 // Documented in src/app/fast_forward.h.
@@ -81,7 +85,11 @@ fast_forward_adjust_target(FastForward *fast_forward,
     switch (field)
     {
         case FAST_FORWARD_FIELD_YEAR:
-            target->year = target->year + change < CALENDAR_FIRST_YEAR ? CALENDAR_FIRST_YEAR : target->year + change;
+            target->year = (
+                target->year + change < CALENDAR_FIRST_YEAR
+                    ? CALENDAR_FIRST_YEAR
+                    : target->year + change
+            );
             break;
 
         case FAST_FORWARD_FIELD_MONTH:
@@ -89,7 +97,10 @@ fast_forward_adjust_target(FastForward *fast_forward,
             break;
 
         case FAST_FORWARD_FIELD_DAY:
-            target->day = fast_forward_wrap(target->day + change, calendar_get_month_days(target->year, target->month));
+            target->day = fast_forward_wrap(
+                target->day + change,
+                calendar_get_month_days(target->year, target->month)
+            );
             break;
 
         case FAST_FORWARD_FIELD_HOUR:
@@ -198,16 +209,21 @@ fast_forward_get_progress(const FastForward *fast_forward,
         return 1.0f;
     }
 
-    const f64 done = (f64)(clock->step - fast_forward->start_step) / (f64)(fast_forward->target_step - fast_forward->start_step);
+    const f64 done = (
+        (f64)(clock->step - fast_forward->start_step) /
+        (f64)(fast_forward->target_step - fast_forward->start_step)
+    );
 
     return done > 1.0 ? 1.0f : (f32)done;
 }
 
 // Documented in src/app/fast_forward.h.
 void
-fast_forward_format_status(const FastForward *fast_forward,
-                           const Clock *clock,
-                           char line[FAST_FORWARD_STATUS_LINE_COUNT][FAST_FORWARD_STATUS_LINE_CAPACITY])
+fast_forward_format_status(
+    const FastForward *fast_forward,
+    const Clock *clock,
+    char line[FAST_FORWARD_STATUS_LINE_COUNT][FAST_FORWARD_STATUS_LINE_CAPACITY]
+)
 {
     char day[CALENDAR_TEXT_CAPACITY];
     const CalendarDate target = fast_forward->target;
@@ -216,11 +232,23 @@ fast_forward_format_status(const FastForward *fast_forward,
     calendar_format_day(clock_get_date(clock), line[0], FAST_FORWARD_STATUS_LINE_CAPACITY);
 
     calendar_format_day(target, day, sizeof(day));
-    SDL_snprintf(line[1], FAST_FORWARD_STATUS_LINE_CAPACITY, "Target:  %02d:%02d, %s", (int)target.hour, (int)target.minute, day);
+    SDL_snprintf(
+        line[1],
+        FAST_FORWARD_STATUS_LINE_CAPACITY,
+        "Target:  %02d:%02d, %s",
+        (int)target.hour,
+        (int)target.minute,
+        day
+    );
 
     if (fast_forward->rate > 0.0)
     {
-        SDL_snprintf(line[2], FAST_FORWARD_STATUS_LINE_CAPACITY, "Speed:   %.0fx real time", fast_forward->rate / FRAMES_PER_SECOND);
+        SDL_snprintf(
+            line[2],
+            FAST_FORWARD_STATUS_LINE_CAPACITY,
+            "Speed:   %.0fx real time",
+            fast_forward->rate / FRAMES_PER_SECOND
+        );
     }
     else
     {

@@ -24,7 +24,11 @@ void
 cell_table_init(CellTable *table,
                 MemoryArena *arena)
 {
-    table->block_type = (BlockType *)column_reserve(arena, sizeof(BlockType), WORLD_VOLUME_IN_CELLS);
+    table->block_type = (BlockType *)column_reserve(
+        arena,
+        sizeof(BlockType),
+        WORLD_VOLUME_IN_CELLS
+    );
     table->direction_mask = (u8 *)column_reserve(arena, sizeof(u8), WORLD_VOLUME_IN_CELLS);
 
     for (s32 cell_index = 0; cell_index < WORLD_VOLUME_IN_CELLS; ++cell_index)
@@ -461,7 +465,13 @@ world_is_on_crossing(const World *world,
     // A crossing lies within the two areas its link joins, so the links of the
     // cell's own area are the only ones it can lie on.
     s32 link_count;
-    const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, &world->area, link, area_row, &link_count);
+    const s32 *link_rows = area_link_index_get_rows(
+        &world->area_link_index,
+        &world->area,
+        link,
+        area_row,
+        &link_count
+    );
 
     for (s32 index = 0; index < link_count; ++index)
     {
@@ -479,8 +489,12 @@ world_is_on_crossing(const World *world,
 
         // The crossing runs from the cell before the border to the cell after it:
         // the lower cell across is the one at the link's position.
-        if (offset_across >= -1 && offset_across <= 2 &&
-            offset_along >= -NAVIGATION_CROSSING_CLEARANCE && offset_along <= NAVIGATION_CROSSING_CLEARANCE)
+        if (
+            offset_across >= -1 &&
+            offset_across <= 2 &&
+            offset_along >= -NAVIGATION_CROSSING_CLEARANCE &&
+            offset_along <= NAVIGATION_CROSSING_CLEARANCE
+        )
         {
             return true;
         }
@@ -498,7 +512,10 @@ world_is_standable(const World *world,
 {
     const s32 z = world_get_height(floor_number) + 1;
 
-    if (!world_is_on_tower(x, y, floor_number) || (!world_is_solid(world, x, y, z - 1) && !world_is_ladder(world, x, y, z)))
+    if (
+        !world_is_on_tower(x, y, floor_number) ||
+        (!world_is_solid(world, x, y, z - 1) && !world_is_ladder(world, x, y, z))
+    )
     {
         return false;
     }
@@ -538,12 +555,18 @@ world_link_is_walkable(const World *world,
     // between two open floors only needs a cell to stand on either side of it.
     const s32 other_row = area_table_find_row(&world->area, link->area_2_id[link_row]);
 
-    if (world->area.area_type[area_row] != AREA_TYPE_ROOM && world->area.area_type[other_row] != AREA_TYPE_ROOM)
+    if (
+        world->area.area_type[area_row] != AREA_TYPE_ROOM &&
+        world->area.area_type[other_row] != AREA_TYPE_ROOM
+    )
     {
         const s32 step_x = link->axis[link_row] == AXIS_Y ? 1 : 0;
         const s32 step_y = link->axis[link_row] == AXIS_X ? 1 : 0;
 
-        return world_is_standable(world, x, y, floor_number) && world_is_standable(world, x + step_x, y + step_y, floor_number);
+        return (
+            world_is_standable(world, x, y, floor_number) &&
+            world_is_standable(world, x + step_x, y + step_y, floor_number)
+        );
     }
 
     return world_crossing_is_walkable(world, x, y, link->axis[link_row], floor_number);
@@ -766,7 +789,12 @@ world_calculate_border(const AreaRecord *area_left,
             const s32 boundary_x = left.max.x == right.min.x ? left.max.x : left.min.x;
 
             border.axis = AXIS_Y;
-            border.bounds = ibounds2_make(boundary_x - 1, overlap_y_min, boundary_x + 1, overlap_y_max);
+            border.bounds = ibounds2_make(
+                boundary_x - 1,
+                overlap_y_min,
+                boundary_x + 1,
+                overlap_y_max
+            );
         }
     }
     else if (left.max.y == right.min.y || left.min.y == right.max.y)
@@ -780,7 +808,12 @@ world_calculate_border(const AreaRecord *area_left,
             const s32 boundary_y = left.max.y == right.min.y ? left.max.y : left.min.y;
 
             border.axis = AXIS_X;
-            border.bounds = ibounds2_make(overlap_x_min, boundary_y - 1, overlap_x_max, boundary_y + 1);
+            border.bounds = ibounds2_make(
+                overlap_x_min,
+                boundary_y - 1,
+                overlap_x_max,
+                boundary_y + 1
+            );
         }
     }
 
@@ -835,7 +868,10 @@ world_add_link(World *world,
     assert(area_1_row != TABLE_ROW_NONE);
     assert(area_2_row != TABLE_ROW_NONE);
     assert(area_1_row != area_2_row);
-    assert(world->area.floor_number[area_2_row] - world->area.floor_number[area_1_row] == (record->link_type == LINK_TYPE_VERTICAL ? 1 : 0));
+    assert(
+        world->area.floor_number[area_2_row] - world->area.floor_number[area_1_row] ==
+        (record->link_type == LINK_TYPE_VERTICAL ? 1 : 0)
+    );
 
     (void)area_1_row;
     (void)area_2_row;
@@ -947,11 +983,20 @@ world_areas_are_linked(const World *world,
 {
     const s32 id_2 = world->area.area_id[area_2];
     s32 link_count;
-    const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, &world->area, &world->link, area_1, &link_count);
+    const s32 *link_rows = area_link_index_get_rows(
+        &world->area_link_index,
+        &world->area,
+        &world->link,
+        area_1,
+        &link_count
+    );
 
     for (s32 index = 0; index < link_count; ++index)
     {
-        if (world->link.area_1_id[link_rows[index]] == id_2 || world->link.area_2_id[link_rows[index]] == id_2)
+        if (
+            world->link.area_1_id[link_rows[index]] == id_2 ||
+            world->link.area_2_id[link_rows[index]] == id_2
+        )
         {
             return true;
         }
@@ -974,14 +1019,23 @@ world_join_neighbors(World *world,
     }
 
     s32 row_count;
-    const s32 *row_array = area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &row_count);
+    const s32 *row_array = area_floor_index_get_rows(
+        &world->area_floor_index,
+        &world->area,
+        floor_number,
+        &row_count
+    );
 
     for (s32 index = 0; index < row_count; ++index)
     {
         const s32 here = area_table_find_row(&world->area, id);
         const s32 other = row_array[index];
 
-        if (other == here || world->area.area_type[other] != AREA_TYPE_FREE || world_areas_are_linked(world, here, other))
+        if (
+            other == here ||
+            world->area.area_type[other] != AREA_TYPE_FREE ||
+            world_areas_are_linked(world, here, other)
+        )
         {
             continue;
         }
@@ -1068,7 +1122,13 @@ world_carve_area(World *world,
     for (s32 index = 0; index < overlap_count; ++index)
     {
         s32 touching_count = 0;
-        const s32 *touching = area_link_index_get_rows(&world->area_link_index, area, link, old_row[index], &touching_count);
+        const s32 *touching = area_link_index_get_rows(
+            &world->area_link_index,
+            area,
+            link,
+            old_row[index],
+            &touching_count
+        );
 
         for (s32 entry = 0; entry < touching_count; ++entry)
         {
@@ -1147,7 +1207,11 @@ world_carve_area(World *world,
                     continue;
                 }
 
-                s32 cell[AXIS_COUNT] = { link->position[AXIS_X][row], link->position[AXIS_Y][row], 0 };
+                s32 cell[AXIS_COUNT] = {
+                    link->position[AXIS_X][row],
+                    link->position[AXIS_Y][row],
+                    0
+                };
 
                 if (link->link_type[row] == LINK_TYPE_WALK)
                 {
@@ -1165,7 +1229,13 @@ world_carve_area(World *world,
                 {
                     const IBounds2 b = piece_bounds[piece];
 
-                    if (piece_old[piece] == old && cell[AXIS_X] >= b.min.x && cell[AXIS_X] < b.max.x && cell[AXIS_Y] >= b.min.y && cell[AXIS_Y] < b.max.y)
+                    if (
+                        piece_old[piece] == old &&
+                        cell[AXIS_X] >= b.min.x &&
+                        cell[AXIS_X] < b.max.x &&
+                        cell[AXIS_Y] >= b.min.y &&
+                        cell[AXIS_Y] < b.max.y
+                    )
                     {
                         moved_to = piece_id[piece];
                     }
@@ -1173,8 +1243,14 @@ world_carve_area(World *world,
 
                 // A ladder that comes up inside the new area now comes up into it: a room
                 // built right over the room below is reached by that room's ladder.
-                if (moved_to == TABLE_ROW_NONE && link->link_type[row] == LINK_TYPE_VERTICAL &&
-                    cell[AXIS_X] >= bounds.min.x && cell[AXIS_X] < bounds.max.x && cell[AXIS_Y] >= bounds.min.y && cell[AXIS_Y] < bounds.max.y)
+                if (
+                    moved_to == TABLE_ROW_NONE &&
+                    link->link_type[row] == LINK_TYPE_VERTICAL &&
+                    cell[AXIS_X] >= bounds.min.x &&
+                    cell[AXIS_X] < bounds.max.x &&
+                    cell[AXIS_Y] >= bounds.min.y &&
+                    cell[AXIS_Y] < bounds.max.y
+                )
                 {
                     moved_to = record.area_id;
                 }
@@ -1259,7 +1335,10 @@ world_place_area(World *world,
     {
         const IBounds2 test_bounds = area_table_get_bounds(area, row);
 
-        if (area->floor_number[row] != record->floor_number || !ibounds2_overlaps(test_bounds, record->bounds))
+        if (
+            area->floor_number[row] != record->floor_number ||
+            !ibounds2_overlaps(test_bounds, record->bounds)
+        )
         {
             continue;
         }
@@ -1342,7 +1421,9 @@ world_place_content(World *world,
         const s32 inside_across = rows_run_along_x ? inside_y : inside_x;
         const s32 row_pitch = 1 + ROOM_RACK_AISLE_WIDTH;
         const s32 row_count = (inside_across + ROOM_RACK_AISLE_WIDTH) / row_pitch;
-        const s32 across_start = (inside_across - (row_count * row_pitch - ROOM_RACK_AISLE_WIDTH)) / 2;
+        const s32 across_start = (
+            (inside_across - (row_count * row_pitch - ROOM_RACK_AISLE_WIDTH)) / 2
+        );
         // Each row is broken into racks, with a gap between each two to cross to the
         // next aisle; a room too short for one whole rack gets one as long as it allows.
         const s32 rack_pitch = ROOM_RACK_LENGTH + ROOM_RACK_GAP;
@@ -1479,7 +1560,11 @@ world_construct_tower_frame(World *world)
         world,
         STRUCTURE_SHAPE_WIREFRAME,
         ivec3_make(TOWER_BORDER, TOWER_BORDER, ROOF_Z),
-        ivec3_make(WORLD_SIZE_IN_CELLS - 2 * TOWER_BORDER, WORLD_SIZE_IN_CELLS - 2 * TOWER_BORDER, 2),
+        ivec3_make(
+            WORLD_SIZE_IN_CELLS - 2 * TOWER_BORDER,
+            WORLD_SIZE_IN_CELLS - 2 * TOWER_BORDER,
+            2
+        ),
         BLOCK_TYPE_SMOOTH4
     );
 
@@ -1541,7 +1626,11 @@ world_construct_breaches(World *world)
             const int runs_y = direction == DIRECTION_EAST || direction == DIRECTION_WEST;
             const s32 *normal = DIRECTION_NORMAL[direction];
             const s32 wall = normal[AXIS_X] + normal[AXIS_Y] > 0 ? wall_max : wall_min;
-            const s32 along = random_uniform_s32(&random, wall_min + BREACH_CORNER_MARGIN, wall_max - BREACH_CORNER_MARGIN - BREACH_WIDTH);
+            const s32 along = random_uniform_s32(
+                &random,
+                wall_min + BREACH_CORNER_MARGIN,
+                wall_max - BREACH_CORNER_MARGIN - BREACH_WIDTH
+            );
             const s32 row = breach->row_count++;
 
             for (s32 width = 0; width < BREACH_WIDTH; ++width)
@@ -1721,14 +1810,23 @@ world_layout_roof_areas(World *world)
 
     for (s32 area_y = TOWER_BORDER; area_y < TOWER_SIZE + TOWER_BORDER; area_y += roof_area_size)
     {
-        for (s32 area_x = TOWER_BORDER; area_x < TOWER_SIZE + TOWER_BORDER; area_x += roof_area_size)
+        for (
+            s32 area_x = TOWER_BORDER;
+            area_x < TOWER_SIZE + TOWER_BORDER;
+            area_x += roof_area_size
+        )
         {
             AreaRecord record;
 
             record.area_id = sequence_next(&world->area.id_sequence);
             record.area_type = AREA_TYPE_FREE;
             record.floor_number = ROOF_FLOOR_NUMBER;
-            record.bounds = ibounds2_make(area_x, area_y, area_x + roof_area_size, area_y + roof_area_size);
+            record.bounds = ibounds2_make(
+                area_x,
+                area_y,
+                area_x + roof_area_size,
+                area_y + roof_area_size
+            );
 
             area_table_insert(&world->area, &record);
         }
@@ -1808,8 +1906,26 @@ world_layout_territory(World *world,
 
     world_place_area(world, &record);
 
-    world_set_cube(world, temple_origin.x, temple_origin.y, ROOF_Z, temple_size.x, temple_size.y, 1, territory->stone_block_type);
-    world_set_cube(world, temple_origin.x + 1, temple_origin.y + 1, ROOF_Z, temple_size.x - 2, temple_size.y - 2, 1, BLOCK_TYPE_SMOOTH4);
+    world_set_cube(
+        world,
+        temple_origin.x,
+        temple_origin.y,
+        ROOF_Z,
+        temple_size.x,
+        temple_size.y,
+        1,
+        territory->stone_block_type
+    );
+    world_set_cube(
+        world,
+        temple_origin.x + 1,
+        temple_origin.y + 1,
+        ROOF_Z,
+        temple_size.x - 2,
+        temple_size.y - 2,
+        1,
+        BLOCK_TYPE_SMOOTH4
+    );
 
     // Each storey is a ceiling of the nation's stone on a pillar in each corner, standing on
     // the ceiling of the storey below. That ceiling reaches beyond it, as a patio.
@@ -1819,15 +1935,50 @@ world_layout_territory(World *world,
         const IVec2 storey_size = ibounds2_size(storey);
         const s32 floor_z = ROOF_Z + level * FLOOR_SIZE_Z;
 
-        world_set_cube(world, storey.min.x, storey.min.y, floor_z + FLOOR_SIZE_Z, storey_size.x, storey_size.y, 1, territory->stone_block_type);
-        world_set_cube(world, storey.min.x + 1, storey.min.y + 1, floor_z + FLOOR_SIZE_Z, storey_size.x - 2, storey_size.y - 2, 1, BLOCK_TYPE_SMOOTH4);
+        world_set_cube(
+            world,
+            storey.min.x,
+            storey.min.y,
+            floor_z + FLOOR_SIZE_Z,
+            storey_size.x,
+            storey_size.y,
+            1,
+            territory->stone_block_type
+        );
+        world_set_cube(
+            world,
+            storey.min.x + 1,
+            storey.min.y + 1,
+            floor_z + FLOOR_SIZE_Z,
+            storey_size.x - 2,
+            storey_size.y - 2,
+            1,
+            BLOCK_TYPE_SMOOTH4
+        );
 
         for (s32 corner = 0; corner < 4; ++corner)
         {
-            const s32 pillar_x = (corner & 1) == 0 ? storey.min.x + pillar_offset : storey.max.x - pillar_offset - 1;
-            const s32 pillar_y = (corner & 2) == 0 ? storey.min.y + pillar_offset : storey.max.y - pillar_offset - 1;
+            const s32 pillar_x = (
+                (corner & 1) == 0
+                ? storey.min.x + pillar_offset
+                : storey.max.x - pillar_offset - 1
+            );
+            const s32 pillar_y = (
+                (corner & 2) == 0
+                ? storey.min.y + pillar_offset
+                : storey.max.y - pillar_offset - 1
+            );
 
-            world_set_cube(world, pillar_x, pillar_y, floor_z + 1, 1, 1, FLOOR_HEIGHT, territory->symbol_block_type);
+            world_set_cube(
+                world,
+                pillar_x,
+                pillar_y,
+                floor_z + 1,
+                1,
+                1,
+                FLOOR_HEIGHT,
+                territory->symbol_block_type
+            );
         }
 
         // The top of this storey is one area of the floor above, reached by ladders that
@@ -1847,9 +1998,25 @@ world_layout_territory(World *world,
                 s32 ladder_y;
                 u8 direction;
 
-                nation_get_temple_ladder(territory->nation_type, level, index, &ladder_x, &ladder_y, &direction);
+                nation_get_temple_ladder(
+                    territory->nation_type,
+                    level,
+                    index,
+                    &ladder_x,
+                    &ladder_y,
+                    &direction
+                );
 
-                world_set_cube(world, ladder_x, ladder_y, floor_z + FLOOR_SIZE_Z, 1, 1, 1, BLOCK_TYPE_NONE);
+                world_set_cube(
+                    world,
+                    ladder_x,
+                    ladder_y,
+                    floor_z + FLOOR_SIZE_Z,
+                    1,
+                    1,
+                    1,
+                    BLOCK_TYPE_NONE
+                );
             }
         }
     }
@@ -1865,8 +2032,26 @@ world_layout_territory(World *world,
     {
         const IVec3 base = nation_get_totem_cell(territory->nation_type, totem);
 
-        world_set_cube(world, base.x, base.y, base.z, 1, 1, TOTEM_HEIGHT - 1, territory->stone_block_type);
-        world_set_cube(world, base.x, base.y, base.z + TOTEM_HEIGHT - 1, 1, 1, 1, territory->insignia_block_type);
+        world_set_cube(
+            world,
+            base.x,
+            base.y,
+            base.z,
+            1,
+            1,
+            TOTEM_HEIGHT - 1,
+            territory->stone_block_type
+        );
+        world_set_cube(
+            world,
+            base.x,
+            base.y,
+            base.z + TOTEM_HEIGHT - 1,
+            1,
+            1,
+            1,
+            territory->insignia_block_type
+        );
     }
 
     record.area_id = sequence_next(&world->area.id_sequence);
@@ -1947,7 +2132,12 @@ world_calculate_links(World *world)
     {
         s32 row_count;
         const s32 *row_array =
-            area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &row_count);
+            area_floor_index_get_rows(
+                &world->area_floor_index,
+                &world->area,
+                floor_number,
+                &row_count
+            );
 
         for (s32 first = 0; first < row_count; ++first)
         {
@@ -1962,7 +2152,10 @@ world_calculate_links(World *world)
                 if (border_size.x > 0 && border_size.y > 0)
                 {
                     const s32 border_length = border.axis == AXIS_X ? border_size.x : border_size.y;
-                    const int touches_room = area_1.area_type == AREA_TYPE_ROOM || area_2.area_type == AREA_TYPE_ROOM;
+                    const int touches_room = (
+                        area_1.area_type == AREA_TYPE_ROOM ||
+                        area_2.area_type == AREA_TYPE_ROOM
+                    );
 
                     if (!touches_room || border_length >= ROOM_LINK_BORDER_MIN)
                     {
@@ -2047,7 +2240,10 @@ world_construct_doors(World *world)
         const s32 area_1_row = area_table_find_row(area, link->area_1_id[row]);
         const s32 area_2_row = area_table_find_row(area, link->area_2_id[row]);
 
-        if (area->area_type[area_1_row] != AREA_TYPE_ROOM && area->area_type[area_2_row] != AREA_TYPE_ROOM)
+        if (
+            area->area_type[area_1_row] != AREA_TYPE_ROOM &&
+            area->area_type[area_2_row] != AREA_TYPE_ROOM
+        )
         {
             continue;
         }
@@ -2096,18 +2292,31 @@ world_resolve_links(World *world)
 
     for (s32 row = link->row_count - 1; row >= 0; --row)
     {
-        const AreaRecord area_1 = area_table_get_record(&world->area, area_table_find_row(&world->area, link->area_1_id[row]));
-        const AreaRecord area_2 = area_table_get_record(&world->area, area_table_find_row(&world->area, link->area_2_id[row]));
+        const AreaRecord area_1 = area_table_get_record(
+            &world->area,
+            area_table_find_row(&world->area, link->area_1_id[row])
+        );
+        const AreaRecord area_2 = area_table_get_record(
+            &world->area,
+            area_table_find_row(&world->area, link->area_2_id[row])
+        );
         const Border border = world_calculate_border(&area_1, &area_2);
         const s32 axis = link->axis[row];
         const s32 middle = link->position[axis][row];
         const s32 border_min = axis == AXIS_X ? border.bounds.min.x : border.bounds.min.y;
         const s32 border_max = axis == AXIS_X ? border.bounds.max.x : border.bounds.max.y;
-        const int is_open = area_1.area_type != AREA_TYPE_ROOM && area_2.area_type != AREA_TYPE_ROOM;
+        const int is_open = (
+            area_1.area_type != AREA_TYPE_ROOM &&
+            area_2.area_type != AREA_TYPE_ROOM
+        );
         int is_walkable = world_link_is_walkable(world, row);
         s32 distance;
 
-        for (distance = 1; is_open && !is_walkable && distance < border_max - border_min; ++distance)
+        for (
+            distance = 1;
+            is_open && !is_walkable && distance < border_max - border_min;
+            ++distance
+        )
         {
             for (s32 side = -1; side <= 1 && !is_walkable; side += 2)
             {
@@ -2175,7 +2384,14 @@ world_calculate_temple_links(World *world)
                 s32 y;
                 u8 direction;
 
-                nation_get_temple_ladder(TERRITORY_TABLE[row].nation_type, level, index, &x, &y, &direction);
+                nation_get_temple_ladder(
+                    TERRITORY_TABLE[row].nation_type,
+                    level,
+                    index,
+                    &x,
+                    &y,
+                    &direction
+                );
 
                 world_add_vertical_link(world, x, y, ROOF_FLOOR_NUMBER + level, direction);
             }
@@ -2209,7 +2425,11 @@ world_calculate_direction_masks(World *world)
                         z + normal[AXIS_Z]
                     );
 
-                    if (!neighbor_is_valid || block_type[cell_index + DIRECTION_STRIDE[direction_index]] == BLOCK_TYPE_NONE)
+                    if (
+                        !neighbor_is_valid ||
+                        block_type[cell_index + DIRECTION_STRIDE[direction_index]] ==
+                            BLOCK_TYPE_NONE
+                    )
                     {
                         mask |= (u8)(1u << direction_index);
                     }
@@ -2289,7 +2509,11 @@ world_init(World *world)
 
     world_calculate_direction_masks(world);
 
-    LOG_INFO("WORLD INIT: %.1f MB of %.1f MB", (double)memory->used / (1024.0 * 1024.0), (double)memory->capacity / (1024.0 * 1024.0));
+    LOG_INFO(
+        "WORLD INIT: %.1f MB of %.1f MB",
+        (double)memory->used / (1024.0 * 1024.0),
+        (double)memory->capacity / (1024.0 * 1024.0)
+    );
 }
 
 // Documented in src/app/world.h.

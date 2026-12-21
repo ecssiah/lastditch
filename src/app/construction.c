@@ -213,8 +213,12 @@ structure_grid_add(StructureGridIndex *index,
                    const IBounds2 bounds,
                    const s32 floor_number)
 {
-    if (bounds.max.x - bounds.min.x > STRUCTURE_GRID_REACH || bounds.max.y - bounds.min.y > STRUCTURE_GRID_REACH ||
-        floor_number < 0 || floor_number >= FLOOR_COUNT)
+    if (
+        bounds.max.x - bounds.min.x > STRUCTURE_GRID_REACH ||
+        bounds.max.y - bounds.min.y > STRUCTURE_GRID_REACH ||
+        floor_number < 0 ||
+        floor_number >= FLOOR_COUNT
+    )
     {
         LOG_FATAL("Project %d does not fit the structure grid", (int)row);
     }
@@ -254,9 +258,17 @@ structure_grid_find(const StructureGridIndex *index,
     {
         for (s32 square_x = square_x_min; square_x <= square_x_max; ++square_x)
         {
-            const s32 square = square_x + square_y * STRUCTURE_GRID_SIDE + floor_number * STRUCTURE_GRID_SIDE * STRUCTURE_GRID_SIDE;
+            const s32 square = (
+                square_x +
+                square_y * STRUCTURE_GRID_SIDE +
+                floor_number * STRUCTURE_GRID_SIDE * STRUCTURE_GRID_SIDE
+            );
 
-            for (s32 row = index->first_row[square]; row != TABLE_ROW_NONE; row = index->next_row[row])
+            for (
+                s32 row = index->first_row[square];
+                row != TABLE_ROW_NONE;
+                row = index->next_row[row]
+            )
             {
                 table_require_room("structure grid search", count + 1, capacity);
 
@@ -435,7 +447,12 @@ static IBounds2
 construction_get_bounds(const StructureTable *table,
                         const s32 row)
 {
-    return ibounds2_make(table->top_min_x[row], table->top_min_y[row], table->top_max_x[row], table->top_max_y[row]);
+    return ibounds2_make(
+        table->top_min_x[row],
+        table->top_min_y[row],
+        table->top_max_x[row],
+        table->top_max_y[row]
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -451,7 +468,12 @@ static IBounds2
 construction_expand(const IBounds2 bounds,
                     const s32 margin)
 {
-    return ibounds2_make(bounds.min.x - margin, bounds.min.y - margin, bounds.max.x + margin, bounds.max.y + margin);
+    return ibounds2_make(
+        bounds.min.x - margin,
+        bounds.min.y - margin,
+        bounds.max.x + margin,
+        bounds.max.y + margin
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -518,10 +540,34 @@ construction_cell_is_reserved(const NationType nation,
     const IVec3 station = nation_get_plating_station_cell(nation);
     const IVec3 storage = nation_get_storage_cell(nation);
 
-    if (construction_contains(construction_expand(nation_get_temple_bounds(nation), CONSTRUCTION_GROUND_MARGIN), x, y) ||
-        construction_contains(construction_expand(nation_get_yard_bounds(nation), CONSTRUCTION_GROUND_MARGIN), x, y) ||
-        construction_contains(construction_expand(ibounds2_make(station.x, station.y, station.x + 1, station.y + 1), CONSTRUCTION_GROUND_MARGIN), x, y) ||
-        construction_contains(construction_expand(ibounds2_make(storage.x, storage.y, storage.x + 1, storage.y + 1), CONSTRUCTION_GROUND_MARGIN), x, y))
+    if (
+        construction_contains(
+            construction_expand(nation_get_temple_bounds(nation), CONSTRUCTION_GROUND_MARGIN),
+            x,
+            y
+        ) ||
+        construction_contains(
+            construction_expand(nation_get_yard_bounds(nation), CONSTRUCTION_GROUND_MARGIN),
+            x,
+            y
+        ) ||
+        construction_contains(
+            construction_expand(
+                ibounds2_make(station.x, station.y, station.x + 1, station.y + 1),
+                CONSTRUCTION_GROUND_MARGIN
+            ),
+            x,
+            y
+        ) ||
+        construction_contains(
+            construction_expand(
+                ibounds2_make(storage.x, storage.y, storage.x + 1, storage.y + 1),
+                CONSTRUCTION_GROUND_MARGIN
+            ),
+            x,
+            y
+        )
+    )
     {
         return true;
     }
@@ -530,7 +576,16 @@ construction_cell_is_reserved(const NationType nation,
     {
         const IVec3 cell = nation_get_totem_cell(nation, totem);
 
-        if (construction_contains(construction_expand(ibounds2_make(cell.x, cell.y, cell.x + 1, cell.y + 1), CONSTRUCTION_GROUND_MARGIN), x, y))
+        if (
+            construction_contains(
+                construction_expand(
+                    ibounds2_make(cell.x, cell.y, cell.x + 1, cell.y + 1),
+                    CONSTRUCTION_GROUND_MARGIN
+                ),
+                x,
+                y
+            )
+        )
         {
             return true;
         }
@@ -588,13 +643,23 @@ construction_find_structure(const Population *population,
 {
     const StructureTable *table = &population->structure;
     s32 rows[STRUCTURE_CAPACITY];
-    const s32 count = structure_grid_find(&population->structure_grid, floor_number, bounds, rows, STRUCTURE_CAPACITY);
+    const s32 count = structure_grid_find(
+        &population->structure_grid,
+        floor_number,
+        bounds,
+        rows,
+        STRUCTURE_CAPACITY
+    );
 
     for (s32 index = 0; index < count; ++index)
     {
         const s32 row = rows[index];
 
-        if (row != ignore_a && row != ignore_b && ibounds2_overlaps(construction_get_bounds(table, row), bounds))
+        if (
+            row != ignore_a &&
+            row != ignore_b &&
+            ibounds2_overlaps(construction_get_bounds(table, row), bounds)
+        )
         {
             return row;
         }
@@ -626,10 +691,19 @@ construction_cell_can_be_floored(const World *world,
                                  const s32 floor_number)
 {
     const StructureTable *table = &population->structure;
-    const s32 below = construction_find_structure(population, ibounds2_make(x, y, x + 1, y + 1), floor_number - 1, TABLE_ROW_NONE, TABLE_ROW_NONE);
+    const s32 below = construction_find_structure(
+        population,
+        ibounds2_make(x, y, x + 1, y + 1),
+        floor_number - 1,
+        TABLE_ROW_NONE,
+        TABLE_ROW_NONE
+    );
     const s32 area = world_find_area(world, x, y, floor_number);
 
-    if (below != TABLE_ROW_NONE && (table->kind[below] != (u8)STRUCTURE_KIND_ROOM || !table->is_complete[below]))
+    if (
+        below != TABLE_ROW_NONE &&
+        (table->kind[below] != (u8)STRUCTURE_KIND_ROOM || !table->is_complete[below])
+    )
     {
         return false;
     }
@@ -664,7 +738,13 @@ construction_crown_is_clear(const Population *population,
     // The gap is kept on every floor.
     for (s32 floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
     {
-        const s32 count = structure_grid_find(&population->structure_grid, floor_number, crown, rows, STRUCTURE_CAPACITY);
+        const s32 count = structure_grid_find(
+            &population->structure_grid,
+            floor_number,
+            crown,
+            rows,
+            STRUCTURE_CAPACITY
+        );
 
         for (s32 index = 0; index < count; ++index)
         {
@@ -708,14 +788,24 @@ construction_cell_is_landing(const World *world,
 
     // A ladder comes up in the area holding its top, as one of that area's links.
     s32 count = 0;
-    const s32 *rows = area_link_index_get_rows(&world->area_link_index, &world->area, link, area_row, &count);
+    const s32 *rows = area_link_index_get_rows(
+        &world->area_link_index,
+        &world->area,
+        link,
+        area_row,
+        &count
+    );
 
     for (s32 index = 0; index < count; ++index)
     {
         const s32 row = rows[index];
 
-        if (link->link_type[row] == LINK_TYPE_VERTICAL && link->position[AXIS_X][row] == x && link->position[AXIS_Y][row] == y &&
-            link->area_2_id[row] == world->area.area_id[area_row])
+        if (
+            link->link_type[row] == LINK_TYPE_VERTICAL &&
+            link->position[AXIS_X][row] == x &&
+            link->position[AXIS_Y][row] == y &&
+            link->area_2_id[row] == world->area.area_id[area_row]
+        )
         {
             return true;
         }
@@ -763,10 +853,19 @@ construction_count_reachable(const World *world,
     // A column counts as floor here when it can be stood on and, above the roof, lies in
     // an open area: a room's inside is reached through its doors, not across its roof.
     #define CONSTRUCTION_IS_FLOOR(cx, cy) \
-        (construction_contains(window, (cx), (cy)) && !construction_contains(blocked, (cx), (cy)) && \
-         world_is_standable(world, (cx), (cy), floor_number) && \
-         (is_roof || (world_find_area(world, (cx), (cy), floor_number) != TABLE_ROW_NONE && \
-                      world->area.area_type[world_find_area(world, (cx), (cy), floor_number)] == AREA_TYPE_FREE)))
+        ( \
+            construction_contains(window, (cx), (cy)) && \
+            !construction_contains(blocked, (cx), (cy)) && \
+            world_is_standable(world, (cx), (cy), floor_number) && \
+            ( \
+                is_roof || \
+                ( \
+                    world_find_area(world, (cx), (cy), floor_number) != TABLE_ROW_NONE && \
+                    world->area.area_type[world_find_area(world, (cx), (cy), floor_number)] == \
+                        AREA_TYPE_FREE \
+                ) \
+            ) \
+        )
 
     if (is_roof)
     {
@@ -783,12 +882,25 @@ construction_count_reachable(const World *world,
         // The ladders that come up in the window: links of the areas the window
         // overlaps, each coming up in the area holding its top.
         static s32 area_rows[AREA_CAPACITY];
-        const s32 area_count = area_floor_index_find_overlapping(&world->area_floor_index, &world->area, window, floor_number, area_rows, AREA_CAPACITY);
+        const s32 area_count = area_floor_index_find_overlapping(
+            &world->area_floor_index,
+            &world->area,
+            window,
+            floor_number,
+            area_rows,
+            AREA_CAPACITY
+        );
 
         for (s32 area_index = 0; area_index < area_count; ++area_index)
         {
             s32 link_count = 0;
-            const s32 *link_rows = area_link_index_get_rows(&world->area_link_index, &world->area, &world->link, area_rows[area_index], &link_count);
+            const s32 *link_rows = area_link_index_get_rows(
+                &world->area_link_index,
+                &world->area,
+                &world->link,
+                area_rows[area_index],
+                &link_count
+            );
 
             for (s32 link_index = 0; link_index < link_count; ++link_index)
             {
@@ -861,7 +973,12 @@ construction_keeps_floor_connected(const World *world,
 {
     const IBounds2 none = ibounds2_make(0, 0, 0, 0);
     const IBounds2 window = floor_number == ROOF_FLOOR_NUMBER
-        ? ibounds2_make(TOWER_BORDER, TOWER_BORDER, TOWER_BORDER + TOWER_SIZE, TOWER_BORDER + TOWER_SIZE)
+        ? ibounds2_make(
+              TOWER_BORDER,
+              TOWER_BORDER,
+              TOWER_BORDER + TOWER_SIZE,
+              TOWER_BORDER + TOWER_SIZE
+          )
         : ibounds2_make(
               s32_max(0, bounds.min.x - CONSTRUCTION_CONNECT_WINDOW),
               s32_max(0, bounds.min.y - CONSTRUCTION_CONNECT_WINDOW),
@@ -871,10 +988,20 @@ construction_keeps_floor_connected(const World *world,
 
     s32 inside = 0;
     s32 unused = 0;
-    const s32 before = construction_count_reachable(world, window, floor_number, none, bounds, &inside);
+    const s32 before = construction_count_reachable(
+        world,
+        window,
+        floor_number,
+        none,
+        bounds,
+        &inside
+    );
 
     // What was reachable inside the project's own bounds is lost to it; nothing else may be.
-    return construction_count_reachable(world, window, floor_number, bounds, none, &unused) == before - inside;
+    return (
+        construction_count_reachable(world, window, floor_number, bounds, none, &unused) ==
+        before - inside
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -955,8 +1082,20 @@ construction_door_opens_on_floor(const World *world,
             const s32 y = door->y + (door->axis == AXIS_Y ? width : 0) + step_y * depth;
             const s32 area = world_find_area(world, x, y, floor);
 
-            if (!world_is_standable(world, x, y, floor) || area == TABLE_ROW_NONE || area != beyond || world->area.area_type[area] != AREA_TYPE_FREE ||
-                construction_find_structure(population, ibounds2_make(x, y, x + 1, y + 1), floor, TABLE_ROW_NONE, TABLE_ROW_NONE) != TABLE_ROW_NONE)
+            if (
+                !world_is_standable(world, x, y, floor) ||
+                area == TABLE_ROW_NONE ||
+                area != beyond ||
+                world->area.area_type[area] != AREA_TYPE_FREE ||
+                construction_find_structure(
+                    population,
+                    ibounds2_make(x, y, x + 1, y + 1),
+                    floor,
+                    TABLE_ROW_NONE,
+                    TABLE_ROW_NONE
+                ) !=
+                TABLE_ROW_NONE
+            )
             {
                 return false;
             }
@@ -987,7 +1126,10 @@ construction_cell_is_door(const PlanLayout *layout,
 
         for (s32 width = 0; width < CONSTRUCTION_DOOR_WIDTH; ++width)
         {
-            if (door->x + (door->axis == AXIS_X ? width : 0) == x && door->y + (door->axis == AXIS_Y ? width : 0) == y)
+            if (
+                door->x + (door->axis == AXIS_X ? width : 0) == x &&
+                door->y + (door->axis == AXIS_Y ? width : 0) == y
+            )
             {
                 return true;
             }
@@ -1077,7 +1219,10 @@ construction_cells_avoid_crossings(const World *world,
     {
         for (s32 x = bounds.min.x; x < bounds.max.x; ++x)
         {
-            if (world_is_on_crossing(world, x, y, floor_number) || construction_cell_is_landing(world, x, y, floor_number))
+            if (
+                world_is_on_crossing(world, x, y, floor_number) ||
+                construction_cell_is_landing(world, x, y, floor_number)
+            )
             {
                 return false;
             }
@@ -1103,7 +1248,16 @@ construction_room_is_clear_above(const Population *population,
                                  const IBounds2 bounds,
                                  const s32 floor_number)
 {
-    return construction_find_structure(population, bounds, floor_number + 1, TABLE_ROW_NONE, TABLE_ROW_NONE) == TABLE_ROW_NONE;
+    return (
+        construction_find_structure(
+            population,
+            bounds,
+            floor_number + 1,
+            TABLE_ROW_NONE,
+            TABLE_ROW_NONE
+        ) ==
+        TABLE_ROW_NONE
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1130,17 +1284,32 @@ construction_wall_cell_is_plain(const Population *population,
     const StructureSliceTable *slice = &population->structure_slice;
     const s32 base_z = world_get_height(table->floor_number[room]);
 
-    for (s32 row = table->first_slice[room]; row < table->first_slice[room] + table->slice_count[room]; ++row)
+    for (
+        s32 row = table->first_slice[room];
+        row < table->first_slice[room] + table->slice_count[room];
+        ++row
+    )
     {
-        const s32 distance = s32_max(slice->x[row] - x, x - slice->x[row]) + s32_max(slice->y[row] - y, y - slice->y[row]);
+        const s32 distance = (
+            s32_max(slice->x[row] - x, x - slice->x[row]) +
+            s32_max(slice->y[row] - y, y - slice->y[row])
+        );
 
-        if (slice->kind[row] == SLICE_KIND_WALL && slice->window_part[row] != WINDOW_PART_NONE && distance <= 1)
+        if (
+            slice->kind[row] == SLICE_KIND_WALL &&
+            slice->window_part[row] != WINDOW_PART_NONE &&
+            distance <= 1
+        )
         {
             return false;
         }
     }
 
-    for (s32 row = table->first_slice[room]; row < table->first_slice[room] + table->slice_count[room]; ++row)
+    for (
+        s32 row = table->first_slice[room];
+        row < table->first_slice[room] + table->slice_count[room];
+        ++row
+    )
     {
         if (slice->kind[row] == SLICE_KIND_WALL && slice->x[row] == x && slice->y[row] == y)
         {
@@ -1178,8 +1347,16 @@ construction_try_ground_room(const World *world,
     const StructureTable *table = &population->structure;
     const IBounds2 p = construction_get_bounds(table, parent);
     const s32 side = random_uniform_s32(random, 0, PLAN_SIDE_COUNT - 1);
-    const s32 size_x = random_uniform_s32(random, CONSTRUCTION_ROOM_MIN, CONSTRUCTION_ROOM_MAX_SIZE);
-    const s32 size_y = random_uniform_s32(random, CONSTRUCTION_ROOM_MIN, CONSTRUCTION_ROOM_MAX_SIZE);
+    const s32 size_x = random_uniform_s32(
+        random,
+        CONSTRUCTION_ROOM_MIN,
+        CONSTRUCTION_ROOM_MAX_SIZE
+    );
+    const s32 size_y = random_uniform_s32(
+        random,
+        CONSTRUCTION_ROOM_MIN,
+        CONSTRUCTION_ROOM_MAX_SIZE
+    );
     const s32 floor = table->floor_number[parent];
     IBounds2 b;
 
@@ -1187,7 +1364,9 @@ construction_try_ground_room(const World *world,
     // short gap apart from it instead, a wing of the same building, facing it along a
     // stretch that a hallway can later join them across.
     const int is_wing = random_uniform_s32(random, 0, 99) < CONSTRUCTION_WING_PERCENT;
-    const s32 gap = is_wing ? random_uniform_s32(random, CONSTRUCTION_DOOR_DEPTH, CONSTRUCTION_WING_GAP_MAX) : 0;
+    const s32 gap = is_wing
+        ? random_uniform_s32(random, CONSTRUCTION_DOOR_DEPTH, CONSTRUCTION_WING_GAP_MAX)
+        : 0;
 
     // The new room slides along the side it is built on, keeping a stretch of shared wall
     // that a door and a cell of wall either side of it fit into, or that a hallway does.
@@ -1209,7 +1388,9 @@ construction_try_ground_room(const World *world,
     }
 
     const s32 shared_min = side < 2 ? s32_max(b.min.y, p.min.y) + 2 : s32_max(b.min.x, p.min.x) + 2;
-    const s32 shared_max = side < 2 ? s32_min(b.max.y, p.max.y) - 2 - CONSTRUCTION_DOOR_WIDTH : s32_min(b.max.x, p.max.x) - 2 - CONSTRUCTION_DOOR_WIDTH;
+    const s32 shared_max = side < 2
+        ? s32_min(b.max.y, p.max.y) - 2 - CONSTRUCTION_DOOR_WIDTH
+        : s32_min(b.max.x, p.max.x) - 2 - CONSTRUCTION_DOOR_WIDTH;
 
     if (shared_max < shared_min)
     {
@@ -1228,10 +1409,16 @@ construction_try_ground_room(const World *world,
     // The door out is on the side facing away from the parent.
     const s32 out_side = side ^ 1;
     const s32 out_min = side < 2 ? b.min.y + 2 : b.min.x + 2;
-    const s32 out_max = side < 2 ? b.max.y - 2 - CONSTRUCTION_DOOR_WIDTH : b.max.x - 2 - CONSTRUCTION_DOOR_WIDTH;
+    const s32 out_max = side < 2
+        ? b.max.y - 2 - CONSTRUCTION_DOOR_WIDTH
+        : b.max.x - 2 - CONSTRUCTION_DOOR_WIDTH;
 
     layout->door[0] = construction_make_door(b, side, random_uniform_s32(random, out_min, out_max));
-    layout->door[1] = construction_make_door(b, out_side, random_uniform_s32(random, shared_min, shared_max));
+    layout->door[1] = construction_make_door(
+        b,
+        out_side,
+        random_uniform_s32(random, shared_min, shared_max)
+    );
     layout->door_count = is_wing ? 1 : 2;
 
     if (is_wing)
@@ -1244,8 +1431,12 @@ construction_try_ground_room(const World *world,
 
     for (s32 width = 0; width < CONSTRUCTION_DOOR_WIDTH && !is_wing; ++width)
     {
-        const s32 x = inner->axis == AXIS_X ? inner->x + width : (side == 0 ? b.min.x - 1 : b.max.x);
-        const s32 y = inner->axis == AXIS_Y ? inner->y + width : (side == 2 ? b.min.y - 1 : b.max.y);
+        const s32 x = inner->axis == AXIS_X
+            ? inner->x + width
+            : (side == 0 ? b.min.x - 1 : b.max.x);
+        const s32 y = inner->axis == AXIS_Y
+            ? inner->y + width
+            : (side == 2 ? b.min.y - 1 : b.max.y);
 
         layout->opening[layout->opening_count++] = ivec2_make(x, y);
 
@@ -1261,14 +1452,22 @@ construction_try_ground_room(const World *world,
 
     construction_choose_ladder(layout, population);
 
-    return !construction_bounds_are_reserved(nation, b) &&
-        construction_find_structure(population, b, floor, TABLE_ROW_NONE, TABLE_ROW_NONE) == TABLE_ROW_NONE &&
+    return (
+        !construction_bounds_are_reserved(nation, b) &&
+        construction_find_structure(
+            population,
+            b,
+            floor,
+            TABLE_ROW_NONE,
+            TABLE_ROW_NONE
+        ) == TABLE_ROW_NONE &&
         construction_room_is_clear_above(population, b, floor) &&
         construction_crown_is_clear(population, b, layout->cluster, TABLE_ROW_NONE) &&
         construction_cells_are_clear(world, b, floor) &&
         construction_cells_avoid_crossings(world, b, floor) &&
         construction_door_opens_on_floor(world, population, &layout->door[0], floor) &&
-        construction_keeps_floor_connected(world, b, floor);
+        construction_keeps_floor_connected(world, b, floor)
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1290,15 +1489,34 @@ construction_try_new_building(const World *world,
                               PlanLayout *layout)
 {
     Random *random = &population->random;
-    const s32 size_x = random_uniform_s32(random, CONSTRUCTION_ROOM_MIN, CONSTRUCTION_ROOM_MAX_SIZE);
-    const s32 size_y = random_uniform_s32(random, CONSTRUCTION_ROOM_MIN, CONSTRUCTION_ROOM_MAX_SIZE);
-    const s32 depth = random_uniform_s32(random, CONSTRUCTION_DEPTH_MIN, TOWER_SIZE / 2 - CONSTRUCTION_EDGE_MARGIN - CONSTRUCTION_ROOM_MAX_SIZE);
+    const s32 size_x = random_uniform_s32(
+        random,
+        CONSTRUCTION_ROOM_MIN,
+        CONSTRUCTION_ROOM_MAX_SIZE
+    );
+    const s32 size_y = random_uniform_s32(
+        random,
+        CONSTRUCTION_ROOM_MIN,
+        CONSTRUCTION_ROOM_MAX_SIZE
+    );
+    const s32 depth = random_uniform_s32(
+        random,
+        CONSTRUCTION_DEPTH_MIN,
+        TOWER_SIZE / 2 - CONSTRUCTION_EDGE_MARGIN - CONSTRUCTION_ROOM_MAX_SIZE
+    );
     const s32 along = random_uniform_s32(random, -depth, depth);
     const IBounds2 cell = nation_get_layout_bounds(nation, depth, depth + 1, along, along + 1);
-    const IBounds2 b = ibounds2_make(cell.min.x, cell.min.y, cell.min.x + size_x, cell.min.y + size_y);
+    const IBounds2 b = ibounds2_make(
+        cell.min.x,
+        cell.min.y,
+        cell.min.x + size_x,
+        cell.min.y + size_y
+    );
     const s32 side = random_uniform_s32(random, 0, PLAN_SIDE_COUNT - 1);
     const s32 door_min = side < 2 ? b.min.y + 2 : b.min.x + 2;
-    const s32 door_max = side < 2 ? b.max.y - 2 - CONSTRUCTION_DOOR_WIDTH : b.max.x - 2 - CONSTRUCTION_DOOR_WIDTH;
+    const s32 door_max = side < 2
+        ? b.max.y - 2 - CONSTRUCTION_DOOR_WIDTH
+        : b.max.x - 2 - CONSTRUCTION_DOOR_WIDTH;
 
     memset(layout, 0, sizeof(*layout));
 
@@ -1308,19 +1526,32 @@ construction_try_new_building(const World *world,
     layout->cluster = TABLE_ROW_NONE;
     layout->parent = TABLE_ROW_NONE;
     layout->other = TABLE_ROW_NONE;
-    layout->door[0] = construction_make_door(b, side, random_uniform_s32(random, door_min, door_max));
+    layout->door[0] = construction_make_door(
+        b,
+        side,
+        random_uniform_s32(random, door_min, door_max)
+    );
     layout->door_count = 1;
 
     construction_choose_ladder(layout, population);
 
-    return !construction_bounds_are_reserved(nation, b) &&
-        construction_find_structure(population, b, ROOF_FLOOR_NUMBER, TABLE_ROW_NONE, TABLE_ROW_NONE) == TABLE_ROW_NONE &&
+    return (
+        !construction_bounds_are_reserved(nation, b) &&
+        construction_find_structure(
+            population,
+            b,
+            ROOF_FLOOR_NUMBER,
+            TABLE_ROW_NONE,
+            TABLE_ROW_NONE
+        ) ==
+        TABLE_ROW_NONE &&
         construction_room_is_clear_above(population, b, ROOF_FLOOR_NUMBER) &&
         construction_crown_is_clear(population, b, TABLE_ROW_NONE, TABLE_ROW_NONE) &&
         construction_cells_are_clear(world, b, ROOF_FLOOR_NUMBER) &&
         construction_cells_avoid_crossings(world, b, ROOF_FLOOR_NUMBER) &&
         construction_door_opens_on_floor(world, population, &layout->door[0], ROOF_FLOOR_NUMBER) &&
-        construction_keeps_floor_connected(world, b, ROOF_FLOOR_NUMBER);
+        construction_keeps_floor_connected(world, b, ROOF_FLOOR_NUMBER)
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1354,7 +1585,10 @@ construction_try_upper_room(const World *world,
     const s32 floor = table->floor_number[base] + 1;
     const s32 choice = random_uniform_s32(random, 0, 99);
     const s32 side = random_uniform_s32(random, 0, PLAN_SIDE_COUNT - 1);
-    const int is_patio = choice >= CONSTRUCTION_UPPER_SAME_PERCENT && choice < 100 - CONSTRUCTION_UPPER_EXTEND_PERCENT;
+    const int is_patio = (
+        choice >= CONSTRUCTION_UPPER_SAME_PERCENT &&
+        choice < 100 - CONSTRUCTION_UPPER_EXTEND_PERCENT
+    );
     const int is_extension = choice >= 100 - CONSTRUCTION_UPPER_EXTEND_PERCENT;
     const s32 shift = is_patio
         ? -random_uniform_s32(random, CONSTRUCTION_DOOR_DEPTH, CONSTRUCTION_PATIO_DEPTH_MAX)
@@ -1386,8 +1620,12 @@ construction_try_upper_room(const World *world,
 
     const IVec2 size = ibounds2_size(b);
 
-    if (size.x < CONSTRUCTION_ROOM_MIN || size.y < CONSTRUCTION_ROOM_MIN || size.x > CONSTRUCTION_ROOM_MAX_SIZE + CONSTRUCTION_OVERHANG ||
-        size.y > CONSTRUCTION_ROOM_MAX_SIZE + CONSTRUCTION_OVERHANG)
+    if (
+        size.x < CONSTRUCTION_ROOM_MIN ||
+        size.y < CONSTRUCTION_ROOM_MIN ||
+        size.x > CONSTRUCTION_ROOM_MAX_SIZE + CONSTRUCTION_OVERHANG ||
+        size.y > CONSTRUCTION_ROOM_MAX_SIZE + CONSTRUCTION_OVERHANG
+    )
     {
         return false;
     }
@@ -1396,7 +1634,12 @@ construction_try_upper_room(const World *world,
     // in its walls.
     const s32 landing_x = table->ladder_x[base];
     const s32 landing_y = table->ladder_y[base];
-    const int lands_inside = landing_x > b.min.x && landing_x < b.max.x - 1 && landing_y > b.min.y && landing_y < b.max.y - 1;
+    const int lands_inside = (
+        landing_x > b.min.x &&
+        landing_x < b.max.x - 1 &&
+        landing_y > b.min.y &&
+        landing_y < b.max.y - 1
+    );
 
     if (!lands_inside && construction_contains(b, landing_x, landing_y))
     {
@@ -1414,8 +1657,11 @@ construction_try_upper_room(const World *world,
                 continue;
             }
 
-            if (!construction_cell_can_be_floored(world, population, x, y, floor) ||
-                world_is_on_crossing(world, x, y, floor) || construction_cell_is_landing(world, x, y, floor))
+            if (
+                !construction_cell_can_be_floored(world, population, x, y, floor) ||
+                world_is_on_crossing(world, x, y, floor) ||
+                construction_cell_is_landing(world, x, y, floor)
+            )
             {
                 return false;
             }
@@ -1437,13 +1683,28 @@ construction_try_upper_room(const World *world,
     if (is_patio)
     {
         const s32 door_min = side < 2 ? b.min.y + 2 : b.min.x + 2;
-        const s32 door_max = side < 2 ? b.max.y - 2 - CONSTRUCTION_DOOR_WIDTH : b.max.x - 2 - CONSTRUCTION_DOOR_WIDTH;
-        const s32 door_first = door_max >= door_min ? random_uniform_s32(random, door_min, door_max) : door_min;
+        const s32 door_max = side < 2
+            ? b.max.y - 2 - CONSTRUCTION_DOOR_WIDTH
+            : b.max.x - 2 - CONSTRUCTION_DOOR_WIDTH;
+        const s32 door_first = door_max >= door_min
+            ? random_uniform_s32(random, door_min, door_max)
+            : door_min;
 
         for (s32 turn = 0; turn <= door_max - door_min && layout->door_count == 0; ++turn)
         {
-            layout->door[0] = construction_make_door(b, side, door_min + (door_first - door_min + turn) % (door_max - door_min + 1));
-            layout->door_count = construction_door_opens_on_floor(world, population, &layout->door[0], floor) ? 1 : 0;
+            layout->door[0] = construction_make_door(
+                b,
+                side,
+                door_min + (door_first - door_min + turn) % (door_max - door_min + 1)
+            );
+            layout->door_count = construction_door_opens_on_floor(
+                world,
+                population,
+                &layout->door[0],
+                floor
+            )
+                ? 1
+                : 0;
         }
 
         if (layout->door_count == 0)
@@ -1460,7 +1721,9 @@ construction_try_upper_room(const World *world,
     // comes up inside the new room against the same wall of it, clear of its door, so
     // that a building's ladders climb one shaft. A room's ladder always stands against
     // its west or east wall, a cell in, which tells which wall it is mounted on.
-    const u8 landing_direction = (u8)(landing_x == below.min.x + 1 ? DIRECTION_WEST : DIRECTION_EAST);
+    const u8 landing_direction = (
+        (u8)(landing_x == below.min.x + 1 ? DIRECTION_WEST : DIRECTION_EAST)
+    );
     const s32 mount_x = landing_direction == DIRECTION_WEST ? landing_x - 1 : landing_x + 1;
     const int continues = lands_inside &&
         mount_x == (landing_direction == DIRECTION_WEST ? b.min.x : b.max.x - 1) &&
@@ -1492,11 +1755,19 @@ construction_try_upper_room(const World *world,
         }
     }
 
-    return !construction_bounds_are_reserved(nation, b) &&
-        construction_find_structure(population, b, floor, TABLE_ROW_NONE, TABLE_ROW_NONE) == TABLE_ROW_NONE &&
+    return (
+        !construction_bounds_are_reserved(nation, b) &&
+        construction_find_structure(
+            population,
+            b,
+            floor,
+            TABLE_ROW_NONE,
+            TABLE_ROW_NONE
+        ) == TABLE_ROW_NONE &&
         construction_room_is_clear_above(population, b, floor) &&
         construction_crown_is_clear(population, b, layout->cluster, TABLE_ROW_NONE) &&
-        construction_cells_are_clear(world, b, floor);
+        construction_cells_are_clear(world, b, floor)
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1552,7 +1823,9 @@ construction_try_hallway(const World *world,
 
         const int side_runs_x = side < 2;
         const s32 side_outward = side == 0 || side == 2 ? 1 : -1;
-        const s32 side_face = side == 0 ? a.max.x : side == 1 ? a.min.x - 1 : side == 2 ? a.max.y : a.min.y - 1;
+        const s32 side_face = side == 0
+            ? a.max.x
+            : (side == 1 ? a.min.x - 1 : side == 2 ? a.max.y : a.min.y - 1);
 
         // The nearest finished room of the nation on the same floor whose wall faces this
         // side across the gap, along a stretch wide enough for the hallway. The hallway's
@@ -1562,20 +1835,36 @@ construction_try_hallway(const World *world,
         {
             const s32 row = near[index];
 
-            if (row == start || table->nation_type[row] != (u8)nation || table->kind[row] != (u8)STRUCTURE_KIND_ROOM ||
-                !table->is_complete[row])
+            if (
+                row == start ||
+                table->nation_type[row] != (u8)nation ||
+                table->kind[row] != (u8)STRUCTURE_KIND_ROOM ||
+                !table->is_complete[row]
+            )
             {
                 continue;
             }
 
             const IBounds2 r = construction_get_bounds(table, row);
-            const s32 r_face = side == 0 ? r.min.x : side == 1 ? r.max.x - 1 : side == 2 ? r.min.y : r.max.y - 1;
+            const s32 r_face = side == 0
+                ? r.min.x
+                : (side == 1 ? r.max.x - 1 : side == 2 ? r.min.y : r.max.y - 1);
             const s32 step = (r_face - side_face) * side_outward;
-            const s32 overlap_min = s32_max(side_runs_x ? a.min.y : a.min.x, side_runs_x ? r.min.y : r.min.x) + 1;
-            const s32 overlap_max = s32_min(side_runs_x ? a.max.y : a.max.x, side_runs_x ? r.max.y : r.max.x) - 1 - CONSTRUCTION_HALLWAY_WIDTH;
+            const s32 overlap_min = (
+                s32_max(side_runs_x ? a.min.y : a.min.x, side_runs_x ? r.min.y : r.min.x) + 1
+            );
+            const s32 overlap_max = (
+                s32_min(side_runs_x ? a.max.y : a.max.x, side_runs_x ? r.max.y : r.max.x) -
+                1 -
+                CONSTRUCTION_HALLWAY_WIDTH
+            );
 
-            if (step >= CONSTRUCTION_DOOR_DEPTH && step <= CONSTRUCTION_HALLWAY_MAX && overlap_max >= overlap_min &&
-                (target == TABLE_ROW_NONE || step < length))
+            if (
+                step >= CONSTRUCTION_DOOR_DEPTH &&
+                step <= CONSTRUCTION_HALLWAY_MAX &&
+                overlap_max >= overlap_min &&
+                (target == TABLE_ROW_NONE || step < length)
+            )
             {
                 target = row;
                 length = step;
@@ -1592,7 +1881,9 @@ construction_try_hallway(const World *world,
 
     const int runs_x = side < 2;
     const s32 outward = side == 0 || side == 2 ? 1 : -1;
-    const s32 face = side == 0 ? a.max.x : side == 1 ? a.min.x - 1 : side == 2 ? a.max.y : a.min.y - 1;
+    const s32 face = side == 0
+        ? a.max.x
+        : (side == 1 ? a.min.x - 1 : side == 2 ? a.max.y : a.min.y - 1);
     const IBounds2 r = construction_get_bounds(table, target);
 
     // The hallway's lane is the first, from a random one, along which both doorways cut
@@ -1608,7 +1899,11 @@ construction_try_hallway(const World *world,
 
         for (s32 end = 0; end < 2 && is_plain; ++end)
         {
-            const PlanDoor door = construction_make_door(end == 0 ? a : r, end == 0 ? side : side ^ 1, candidate + 1);
+            const PlanDoor door = construction_make_door(
+                end == 0 ? a : r,
+                end == 0 ? side : side ^ 1,
+                candidate + 1
+            );
             const s32 room = end == 0 ? start : target;
             const s32 inward = end == 0 ? -outward : outward;
 
@@ -1617,10 +1912,14 @@ construction_try_hallway(const World *world,
                 const s32 x = door.x + (door.axis == AXIS_X ? width : 0);
                 const s32 y = door.y + (door.axis == AXIS_Y ? width : 0);
 
-                is_plain =
-                    (x + (runs_x ? inward : 0) != table->ladder_x[room] || y + (runs_x ? 0 : inward) != table->ladder_y[room]) &&
+                is_plain = (
+                    (
+                        x + (runs_x ? inward : 0) != table->ladder_x[room] ||
+                        y + (runs_x ? 0 : inward) != table->ladder_y[room]
+                    ) &&
                     !world_is_on_crossing(world, x, y, floor) &&
-                    construction_wall_cell_is_plain(population, room, x, y);
+                    construction_wall_cell_is_plain(population, room, x, y)
+                );
             }
         }
 
@@ -1718,7 +2017,17 @@ construction_add_slice(Population *population,
                        const BlockType base_block,
                        const BlockType block_type)
 {
-    return structure_slice_table_insert(&population->structure_slice, structure, kind, cell, height, stand_floor, (u8)stage, base_block, block_type);
+    return structure_slice_table_insert(
+        &population->structure_slice,
+        structure,
+        kind,
+        cell,
+        height,
+        stand_floor,
+        (u8)stage,
+        base_block,
+        block_type
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1742,11 +2051,23 @@ construction_join_door(World *world,
     const StructureTable *table = &population->structure;
     const s32 index = row * STRUCTURE_DOOR_COUNT + door;
     const s32 own = area_table_find_row(&world->area, table->area_id[row]);
-    const s32 far = world_find_area(world, table->door_far_x[index], table->door_far_y[index], table->floor_number[row]);
+    const s32 far = world_find_area(
+        world,
+        table->door_far_x[index],
+        table->door_far_y[index],
+        table->floor_number[row]
+    );
 
     if (own != TABLE_ROW_NONE && far != TABLE_ROW_NONE && far != own)
     {
-        world_add_door_link(world, own, far, table->door_x[index], table->door_y[index], table->door_axis[index]);
+        world_add_door_link(
+            world,
+            own,
+            far,
+            table->door_x[index],
+            table->door_y[index],
+            table->door_axis[index]
+        );
     }
 }
 
@@ -1777,13 +2098,17 @@ construction_choose_windows(const World *world,
     const IBounds2 b = layout->bounds;
     const s32 floor = layout->floor_number;
     const s32 gap_z = world_get_height(floor) + 1 + CONSTRUCTION_WINDOW_SILL;
-    const s32 mount_x = layout->ladder_direction == DIRECTION_WEST ? layout->ladder_x - 1 : layout->ladder_x + 1;
+    const s32 mount_x = layout->ladder_direction == DIRECTION_WEST
+        ? layout->ladder_x - 1
+        : layout->ladder_x + 1;
     s32 count = 0;
 
     for (s32 side = 0; side < PLAN_SIDE_COUNT; ++side)
     {
         const int runs_y = side < 2;
-        const s32 wall = side == 0 ? b.max.x - 1 : side == 1 ? b.min.x : side == 2 ? b.max.y - 1 : b.min.y;
+        const s32 wall = side == 0
+            ? b.max.x - 1
+            : (side == 1 ? b.min.x : side == 2 ? b.max.y - 1 : b.min.y);
         const s32 outward = side == 0 || side == 2 ? 1 : -1;
         const s32 low = (runs_y ? b.min.y : b.min.x) + 2;
         const s32 high = (runs_y ? b.max.y : b.max.x) - 2 - CONSTRUCTION_WINDOW_WIDTH;
@@ -1815,7 +2140,13 @@ construction_choose_windows(const World *world,
                 {
                     fits = (x != insignia_x || y != insignia_y) &&
                         (x != mount_x || y != layout->ladder_y) &&
-                        construction_find_structure(population, ibounds2_make(out_x, out_y, out_x + 1, out_y + 1), floor, TABLE_ROW_NONE, TABLE_ROW_NONE) == TABLE_ROW_NONE;
+                        construction_find_structure(
+                            population,
+                            ibounds2_make(out_x, out_y, out_x + 1, out_y + 1),
+                            floor,
+                            TABLE_ROW_NONE,
+                            TABLE_ROW_NONE
+                        ) == TABLE_ROW_NONE;
                 }
 
                 for (s32 z = gap_z; fits && is_pane && z < gap_z + CONSTRUCTION_WINDOW_HEIGHT; ++z)
@@ -1828,7 +2159,9 @@ construction_choose_windows(const World *world,
             {
                 for (s32 offset = 0; offset < CONSTRUCTION_WINDOW_WIDTH; ++offset)
                 {
-                    window[count++] = runs_y ? ivec2_make(wall, along + offset) : ivec2_make(along + offset, wall);
+                    window[count++] = runs_y
+                        ? ivec2_make(wall, along + offset)
+                        : ivec2_make(along + offset, wall);
                 }
 
                 break;
@@ -1912,9 +2245,15 @@ construction_fill_covered_windows(Population *population,
         }
 
         const s32 infill = construction_add_slice(
-            population, row, SLICE_KIND_WALL,
+            population,
+            row,
+            SLICE_KIND_WALL,
             ivec3_make(x, y, slice->z_min[other] + CONSTRUCTION_WINDOW_SILL),
-            CONSTRUCTION_WINDOW_HEIGHT, floor, PLAN_STAGE_PREPARE, table->wall_block[owner], table->wall_block[owner]
+            CONSTRUCTION_WINDOW_HEIGHT,
+            floor,
+            PLAN_STAGE_PREPARE,
+            table->wall_block[owner],
+            table->wall_block[owner]
         );
 
         slice->window_part[infill] = (u8)WINDOW_PART_INFILL;
@@ -2000,9 +2339,15 @@ construction_start(World *world,
     }
     else
     {
-        table->wall_block[row] = (BlockType)(BLOCK_TYPE_METAL1 + random_uniform_s32(random, 0, PLAN_METAL_COUNT - 1));
-        table->base_block[row] = (BlockType)(BLOCK_TYPE_METAL1 + random_uniform_s32(random, 0, PLAN_METAL_COUNT - 1));
-        table->floor_block[row] = (BlockType)(BLOCK_TYPE_METAL1 + random_uniform_s32(random, 0, PLAN_METAL_COUNT - 1));
+        table->wall_block[row] = (
+            (BlockType)(BLOCK_TYPE_METAL1 + random_uniform_s32(random, 0, PLAN_METAL_COUNT - 1))
+        );
+        table->base_block[row] = (
+            (BlockType)(BLOCK_TYPE_METAL1 + random_uniform_s32(random, 0, PLAN_METAL_COUNT - 1))
+        );
+        table->floor_block[row] = (
+            (BlockType)(BLOCK_TYPE_METAL1 + random_uniform_s32(random, 0, PLAN_METAL_COUNT - 1))
+        );
     }
 
     const BlockType wall_block = table->wall_block[row];
@@ -2012,9 +2357,15 @@ construction_start(World *world,
     for (s32 cell = 0; cell < layout->opening_count; ++cell)
     {
         construction_add_slice(
-            population, row, SLICE_KIND_OPENING,
+            population,
+            row,
+            SLICE_KIND_OPENING,
             ivec3_make(layout->opening[cell].x, layout->opening[cell].y, base_z + 1),
-            CONSTRUCTION_DOOR_HEIGHT, floor, PLAN_STAGE_PREPARE, (BlockType)BLOCK_TYPE_NONE, (BlockType)BLOCK_TYPE_NONE
+            CONSTRUCTION_DOOR_HEIGHT,
+            floor,
+            PLAN_STAGE_PREPARE,
+            (BlockType)BLOCK_TYPE_NONE,
+            (BlockType)BLOCK_TYPE_NONE
         );
     }
 
@@ -2024,8 +2375,12 @@ construction_start(World *world,
     // stage of its own, so that every row is laid by an agent standing on the row before,
     // which can always be walked to.
     const IVec2 size = ibounds2_size(b);
-    const s32 length = layout->kind == STRUCTURE_KIND_HALLWAY ? (layout->axis == AXIS_X ? size.x : size.y) : 0;
-    const s32 walls_stage = layout->kind == STRUCTURE_KIND_HALLWAY ? PLAN_STAGE_WALLS + length : PLAN_STAGE_WALLS;
+    const s32 length = layout->kind == STRUCTURE_KIND_HALLWAY
+        ? (layout->axis == AXIS_X ? size.x : size.y)
+        : 0;
+    const s32 walls_stage = layout->kind == STRUCTURE_KIND_HALLWAY
+        ? PLAN_STAGE_WALLS + length
+        : PLAN_STAGE_WALLS;
 
     // Floor is laid wherever the project reaches out over nothing, except where a ladder
     // from the floor below comes up: that hole is the way up, and is left open.
@@ -2033,13 +2388,28 @@ construction_start(World *world,
     {
         for (s32 x = b.min.x; x < b.max.x; ++x)
         {
-            if (!world_is_solid(world, x, y, base_z) && !construction_cell_is_landing(world, x, y, floor))
+            if (
+                !world_is_solid(world, x, y, base_z) &&
+                !construction_cell_is_landing(world, x, y, floor)
+            )
             {
                 const s32 along = layout->axis == AXIS_X ? x - b.min.x : y - b.min.y;
                 const s32 distance = layout->starts_at_min ? along : length - 1 - along;
-                const s32 stage = layout->kind == STRUCTURE_KIND_HALLWAY ? PLAN_STAGE_WALLS + distance : PLAN_STAGE_PREPARE;
+                const s32 stage = layout->kind == STRUCTURE_KIND_HALLWAY
+                    ? PLAN_STAGE_WALLS + distance
+                    : PLAN_STAGE_PREPARE;
 
-                construction_add_slice(population, row, SLICE_KIND_FLOOR, ivec3_make(x, y, base_z), 1, floor, stage, floor_block, floor_block);
+                construction_add_slice(
+                    population,
+                    row,
+                    SLICE_KIND_FLOOR,
+                    ivec3_make(x, y, base_z),
+                    1,
+                    floor,
+                    stage,
+                    floor_block,
+                    floor_block
+                );
             }
         }
     }
@@ -2052,9 +2422,23 @@ construction_start(World *world,
         {
             for (s32 along = 0; along < length; ++along)
             {
-                const s32 x = layout->axis == AXIS_X ? b.min.x + along : (wall == 0 ? b.min.x : b.max.x - 1);
-                const s32 y = layout->axis == AXIS_X ? (wall == 0 ? b.min.y : b.max.y - 1) : b.min.y + along;
-                const s32 wall_row = construction_add_slice(population, row, SLICE_KIND_WALL, ivec3_make(x, y, base_z + 1), CONSTRUCTION_DOOR_HEIGHT + 1, floor, walls_stage, base_block, wall_block);
+                const s32 x = layout->axis == AXIS_X
+                    ? b.min.x + along
+                    : (wall == 0 ? b.min.x : b.max.x - 1);
+                const s32 y = layout->axis == AXIS_X
+                    ? (wall == 0 ? b.min.y : b.max.y - 1)
+                    : b.min.y + along;
+                const s32 wall_row = construction_add_slice(
+                    population,
+                    row,
+                    SLICE_KIND_WALL,
+                    ivec3_make(x, y, base_z + 1),
+                    CONSTRUCTION_DOOR_HEIGHT + 1,
+                    floor,
+                    walls_stage,
+                    base_block,
+                    wall_block
+                );
 
                 if (along == length / 2)
                 {
@@ -2070,7 +2454,17 @@ construction_start(World *world,
                 const s32 x = layout->axis == AXIS_X ? b.min.x + along : b.min.x + lane;
                 const s32 y = layout->axis == AXIS_X ? b.min.y + lane : b.min.y + along;
 
-                construction_add_slice(population, row, SLICE_KIND_WALL, ivec3_make(x, y, base_z + 1 + CONSTRUCTION_DOOR_HEIGHT), 1, floor, walls_stage + 1, wall_block, wall_block);
+                construction_add_slice(
+                    population,
+                    row,
+                    SLICE_KIND_WALL,
+                    ivec3_make(x, y, base_z + 1 + CONSTRUCTION_DOOR_HEIGHT),
+                    1,
+                    floor,
+                    walls_stage + 1,
+                    wall_block,
+                    wall_block
+                );
             }
         }
 
@@ -2085,7 +2479,14 @@ construction_start(World *world,
 
         if (from != TABLE_ROW_NONE)
         {
-            world_add_door_link(world, from, area, layout->door[0].link_x, layout->door[0].link_y, layout->door[0].axis);
+            world_add_door_link(
+                world,
+                from,
+                area,
+                layout->door[0].link_x,
+                layout->door[0].link_y,
+                layout->door[0].axis
+            );
         }
 
         return row;
@@ -2095,11 +2496,17 @@ construction_start(World *world,
     // do. The insignia goes a cell in from a corner of the first side with no door beside
     // it. Doors and doorways keep two cells from the corners, so no doorway later cut into
     // the wall, for a room built on to this one or a hallway, ever takes it.
-    const int shows_insignia = same == TABLE_ROW_NONE || random_uniform_s32(random, 0, 99) < CONSTRUCTION_INSIGNIA_PERCENT;
+    const int shows_insignia = (
+        same == TABLE_ROW_NONE || random_uniform_s32(random, 0, 99) < CONSTRUCTION_INSIGNIA_PERCENT
+    );
     s32 insignia_x = TABLE_ROW_NONE;
     s32 insignia_y = TABLE_ROW_NONE;
 
-    for (s32 side = 0; side < PLAN_SIDE_COUNT && shows_insignia && insignia_x == TABLE_ROW_NONE; ++side)
+    for (
+        s32 side = 0;
+        side < PLAN_SIDE_COUNT && shows_insignia && insignia_x == TABLE_ROW_NONE;
+        ++side
+    )
     {
         const s32 x = side == 0 ? b.max.x - 1 : side == 1 ? b.min.x : b.min.x + 1;
         const s32 y = side == 2 ? b.max.y - 1 : side == 3 ? b.min.y : b.min.y + 1;
@@ -2114,7 +2521,14 @@ construction_start(World *world,
     }
 
     IVec2 window[PLAN_SIDE_COUNT * CONSTRUCTION_WINDOW_WIDTH];
-    const s32 window_count = construction_choose_windows(world, population, layout, insignia_x, insignia_y, window);
+    const s32 window_count = construction_choose_windows(
+        world,
+        population,
+        layout,
+        insignia_x,
+        insignia_y,
+        window
+    );
 
     for (s32 y = b.min.y; y < b.max.y; ++y)
     {
@@ -2134,8 +2548,19 @@ construction_start(World *world,
                     CONSTRUCTION_WINDOW_SILL, floor, PLAN_STAGE_WALLS, base_block, wall_block
                 );
                 const s32 head = construction_add_slice(
-                    population, row, SLICE_KIND_WALL, ivec3_make(x, y, base_z + 1 + CONSTRUCTION_WINDOW_SILL + CONSTRUCTION_WINDOW_HEIGHT),
-                    FLOOR_HEIGHT - CONSTRUCTION_WINDOW_SILL - CONSTRUCTION_WINDOW_HEIGHT, floor, PLAN_STAGE_WALLS, wall_block, wall_block
+                    population,
+                    row,
+                    SLICE_KIND_WALL,
+                    ivec3_make(
+                        x,
+                        y,
+                        base_z + 1 + CONSTRUCTION_WINDOW_SILL + CONSTRUCTION_WINDOW_HEIGHT
+                    ),
+                    FLOOR_HEIGHT - CONSTRUCTION_WINDOW_SILL - CONSTRUCTION_WINDOW_HEIGHT,
+                    floor,
+                    PLAN_STAGE_WALLS,
+                    wall_block,
+                    wall_block
                 );
 
                 slice->window_part[sill] = (u8)WINDOW_PART_SILL;
@@ -2161,14 +2586,22 @@ construction_start(World *world,
 
             // Every corner of a room is the tribe's corner post, from its floor to the floor
             // above, never through either.
-            slice->is_post[wall_row] = (x == b.min.x || x == b.max.x - 1) && (y == b.min.y || y == b.max.y - 1);
+            slice->is_post[wall_row] = (
+                (x == b.min.x || x == b.max.x - 1) && (y == b.min.y || y == b.max.y - 1)
+            );
         }
     }
 
     const s32 ladder = construction_add_slice(
-        population, row, SLICE_KIND_LADDER,
+        population,
+        row,
+        SLICE_KIND_LADDER,
         ivec3_make(layout->ladder_x, layout->ladder_y, base_z + 1),
-        FLOOR_SIZE_Z + WALK_CLEARANCE_Z, floor, PLAN_STAGE_LADDER, (BlockType)BLOCK_TYPE_NONE, (BlockType)BLOCK_TYPE_NONE
+        FLOOR_SIZE_Z + WALK_CLEARANCE_Z,
+        floor,
+        PLAN_STAGE_LADDER,
+        (BlockType)BLOCK_TYPE_NONE,
+        (BlockType)BLOCK_TYPE_NONE
     );
 
     slice->ladder_direction[ladder] = layout->ladder_direction;
@@ -2179,7 +2612,17 @@ construction_start(World *world,
         {
             if (x != layout->ladder_x || y != layout->ladder_y)
             {
-                construction_add_slice(population, row, SLICE_KIND_FLOOR, ivec3_make(x, y, world_get_height(floor + 1)), 1, floor + 1, PLAN_STAGE_ROOF, floor_block, floor_block);
+                construction_add_slice(
+                    population,
+                    row,
+                    SLICE_KIND_FLOOR,
+                    ivec3_make(x, y, world_get_height(floor + 1)),
+                    1,
+                    floor + 1,
+                    PLAN_STAGE_ROOF,
+                    floor_block,
+                    floor_block
+                );
             }
         }
     }
@@ -2220,7 +2663,10 @@ construction_count_rooms(const Population *population,
 
     for (s32 row = 0; row < table->row_count; ++row)
     {
-        count += table->nation_type[row] == (u8)nation && table->kind[row] == (u8)STRUCTURE_KIND_ROOM;
+        count += (
+            table->nation_type[row] == (u8)nation &&
+            table->kind[row] == (u8)STRUCTURE_KIND_ROOM
+        );
     }
 
     return count;
@@ -2325,7 +2771,11 @@ construction_list_anchors(const Population *population,
         {
             const s32 row = pass == 0 ? seen[index] : index;
 
-            if (table->nation_type[row] != (u8)nation || table->kind[row] != (u8)STRUCTURE_KIND_ROOM || !table->is_complete[row])
+            if (
+                table->nation_type[row] != (u8)nation ||
+                table->kind[row] != (u8)STRUCTURE_KIND_ROOM ||
+                !table->is_complete[row]
+            )
             {
                 continue;
             }
@@ -2377,11 +2827,21 @@ construction_try_growth(const World *world,
     // A hallway is looked for from every room in sight, from a random one on.
     if (growth == PLAN_GROWTH_HALLWAY)
     {
-        const s32 first = anchor_count > 0 ? random_uniform_s32(&population->random, 0, anchor_count - 1) : 0;
+        const s32 first = anchor_count > 0
+            ? random_uniform_s32(&population->random, 0, anchor_count - 1)
+            : 0;
 
         for (s32 turn = 0; turn < anchor_count; ++turn)
         {
-            if (construction_try_hallway(world, population, nation, anchor[(first + turn) % anchor_count], layout))
+            if (
+                construction_try_hallway(
+                    world,
+                    population,
+                    nation,
+                    anchor[(first + turn) % anchor_count],
+                    layout
+                )
+            )
             {
                 return true;
             }
@@ -2409,9 +2869,21 @@ construction_try_growth(const World *world,
 
         const s32 from = anchor[random_uniform_s32(&population->random, 0, anchor_count - 1)];
 
-        if ((growth == PLAN_GROWTH_GROUND_ROOM && table->floor_number[from] == ROOF_FLOOR_NUMBER && construction_try_ground_room(world, population, nation, from, layout)) ||
-            (growth == PLAN_GROWTH_UPPER_ROOM && construction_try_upper_room(world, population, nation, from, layout)) ||
-            (growth == PLAN_GROWTH_HALLWAY && construction_try_hallway(world, population, nation, from, layout)))
+        if (
+            (
+                growth == PLAN_GROWTH_GROUND_ROOM &&
+                table->floor_number[from] == ROOF_FLOOR_NUMBER &&
+                construction_try_ground_room(world, population, nation, from, layout)
+            ) ||
+            (
+                growth == PLAN_GROWTH_UPPER_ROOM &&
+                construction_try_upper_room(world, population, nation, from, layout)
+            ) ||
+            (
+                growth == PLAN_GROWTH_HALLWAY &&
+                construction_try_hallway(world, population, nation, from, layout)
+            )
+        )
         {
             return true;
         }
@@ -2440,9 +2912,14 @@ construction_find_lone_wing(const Population *population,
     {
         // A wing is a room on the roof that was built on to nothing, in a building that
         // another room founded.
-        if (table->nation_type[row] != (u8)nation || table->kind[row] != (u8)STRUCTURE_KIND_ROOM || !table->is_complete[row] ||
-            table->floor_number[row] != ROOF_FLOOR_NUMBER || table->parent[row] != TABLE_ROW_NONE ||
-            table->cluster[row] == table->structure_id[row])
+        if (
+            table->nation_type[row] != (u8)nation ||
+            table->kind[row] != (u8)STRUCTURE_KIND_ROOM ||
+            !table->is_complete[row] ||
+            table->floor_number[row] != ROOF_FLOOR_NUMBER ||
+            table->parent[row] != TABLE_ROW_NONE ||
+            table->cluster[row] == table->structure_id[row]
+        )
         {
             continue;
         }
@@ -2451,7 +2928,10 @@ construction_find_lone_wing(const Population *population,
 
         for (s32 other = 0; other < table->row_count && !is_joined; ++other)
         {
-            is_joined = table->kind[other] == (u8)STRUCTURE_KIND_HALLWAY && (table->parent[other] == row || table->other[other] == row);
+            is_joined = (
+                table->kind[other] == (u8)STRUCTURE_KIND_HALLWAY &&
+                (table->parent[other] == row || table->other[other] == row)
+            );
         }
 
         if (!is_joined)
@@ -2512,7 +2992,9 @@ construction_get_carried_plating(const Population *population,
 
     const s32 index = inventory_table_find_type(inventory, inventory_row, ITEM_TYPE_PLATING);
 
-    return index == TABLE_ROW_NONE ? 0 : inventory->item[inventory_row * INVENTORY_CAPACITY + index].quantity;
+    return index == TABLE_ROW_NONE
+        ? 0
+        : inventory->item[inventory_row * INVENTORY_CAPACITY + index].quantity;
 }
 
 // Documented in src/app/construction.h.
@@ -2532,7 +3014,9 @@ construction_return_load(Population *population,
 
     if (index != TABLE_ROW_NONE)
     {
-        population->nation_plating[population->actor.nation_type[actor_row]] += inventory->item[inventory_row * INVENTORY_CAPACITY + index].quantity;
+        population->nation_plating[population->actor.nation_type[actor_row]] += (
+            inventory->item[inventory_row * INVENTORY_CAPACITY + index].quantity
+        );
 
         inventory_table_remove(inventory, inventory_row, index);
     }
@@ -2544,7 +3028,10 @@ construction_nation_has_work(const Population *population,
                              const NationType nation)
 {
     return construction_find_unfinished(population, nation) != TABLE_ROW_NONE ||
-        (population->nation_construction_wait[nation] <= 0 && construction_may_start(population, nation));
+        (population->nation_construction_wait[nation] <= 0 && construction_may_start(
+            population,
+            nation
+        ));
 }
 
 // Documented in src/app/construction.h.
@@ -2601,9 +3088,17 @@ construction_try_finish_station(World *world,
 {
     const IVec3 cell = nation_get_plating_station_cell(nation);
 
-    if (population->nation_station_parts[nation] >= PLATING_STATION_PARTS &&
+    if (
+        population->nation_station_parts[nation] >= PLATING_STATION_PARTS &&
         !world_is_solid(world, cell.x, cell.y, cell.z) &&
-        !held_block_cell_is_occupied(&population->actor, &population->actor_grid, cell.x, cell.y, cell.z))
+        !held_block_cell_is_occupied(
+            &population->actor,
+            &population->actor_grid,
+            cell.x,
+            cell.y,
+            cell.z
+        )
+    )
     {
         world_edit_block(world, cell.x, cell.y, cell.z, (BlockType)BLOCK_TYPE_PLATING_STATION);
 
@@ -2653,7 +3148,13 @@ construction_slice_is_chosen(const Population *population,
         {
             const s32 offset = other * TASK_CAPACITY + index;
 
-            if ((tasks->type[offset] == TASK_TYPE_BUILD_SLICE || tasks->type[offset] == TASK_TYPE_FORM_SLICE) && tasks->x[offset] == slice)
+            if (
+                (
+                    tasks->type[offset] == TASK_TYPE_BUILD_SLICE ||
+                    tasks->type[offset] == TASK_TYPE_FORM_SLICE
+                ) &&
+                tasks->x[offset] == slice
+            )
             {
                 return true;
             }
@@ -2723,8 +3224,15 @@ construction_column_is_needed(const Population *population,
 
     for (s32 row = first; row < first + count; ++row)
     {
-        if (!slice->is_built[row] && slice->stage[row] == stage && slice->kind[row] == SLICE_KIND_WALL && slice->x[row] == x && slice->y[row] == y &&
-            slice->stand_floor[row] == floor && slice->z_min[row] < feet + WALK_CLEARANCE_Z)
+        if (
+            !slice->is_built[row] &&
+            slice->stage[row] == stage &&
+            slice->kind[row] == SLICE_KIND_WALL &&
+            slice->x[row] == x &&
+            slice->y[row] == y &&
+            slice->stand_floor[row] == floor &&
+            slice->z_min[row] < feet + WALK_CLEARANCE_Z
+        )
         {
             return true;
         }
@@ -2755,8 +3263,12 @@ construction_hallway_reaches(const World *world,
                              const s32 x,
                              const s32 y)
 {
-    static u8 seen[CONSTRUCTION_HALLWAY_MAX + CONSTRUCTION_HALLWAY_WIDTH][CONSTRUCTION_HALLWAY_MAX + CONSTRUCTION_HALLWAY_WIDTH];
-    static s32 queue[(CONSTRUCTION_HALLWAY_MAX + CONSTRUCTION_HALLWAY_WIDTH) * (CONSTRUCTION_HALLWAY_MAX + CONSTRUCTION_HALLWAY_WIDTH)];
+    static u8 seen[CONSTRUCTION_HALLWAY_MAX + CONSTRUCTION_HALLWAY_WIDTH]
+                  [CONSTRUCTION_HALLWAY_MAX + CONSTRUCTION_HALLWAY_WIDTH];
+    static s32 queue[
+        (CONSTRUCTION_HALLWAY_MAX + CONSTRUCTION_HALLWAY_WIDTH) *
+        (CONSTRUCTION_HALLWAY_MAX + CONSTRUCTION_HALLWAY_WIDTH)
+    ];
     const StructureTable *table = &population->structure;
     const IBounds2 b = construction_get_bounds(table, structure);
     const IVec2 size = ibounds2_size(b);
@@ -2854,7 +3366,10 @@ construction_find_stand(const World *world,
     // door, which a gap would keep apart from it. The floor of a room or a hallway reaches
     // out over the air from the floor it starts from.
     const s32 found_area = is_floor ? world_find_area(world, x, y, floor) : (s32)TABLE_ROW_NONE;
-    const s32 floor_area = found_area != TABLE_ROW_NONE && world->area.area_type[found_area] == AREA_TYPE_FREE ? found_area : (s32)TABLE_ROW_NONE;
+    const s32 floor_area = found_area != TABLE_ROW_NONE &&
+    world->area.area_type[found_area] == AREA_TYPE_FREE
+        ? found_area
+        : (s32)TABLE_ROW_NONE;
 
     for (s32 reach = 1; reach <= reach_max; ++reach)
     {
@@ -2871,15 +3386,38 @@ construction_find_stand(const World *world,
                 // with no way on to it. A block of floor is laid from next to it, or reached
                 // across a block already laid, in a straight line, so that a walkway can be
                 // laid out over the air from where an agent can stand.
-                if (s32_max(far_x, far_y) != reach || (is_floor && far_x + far_y != reach) || (is_floor && far_x != 0 && far_y != 0) ||
-                    (is_floor && reach == 2 && !world_is_solid(world, (x + cell_x) / 2, (y + cell_y) / 2, table->z_min[slice])) ||
+                if (
+                    s32_max(far_x, far_y) != reach ||
+                    (is_floor && far_x + far_y != reach) ||
+                    (is_floor && far_x != 0 && far_y != 0) ||
+                    (
+                        is_floor &&
+                        reach == 2 &&
+                        !world_is_solid(
+                            world,
+                            (x + cell_x) / 2,
+                            (y + cell_y) / 2,
+                            table->z_min[slice]
+                        )
+                    ) ||
                     !world_is_standable(world, cell_x, cell_y, floor) ||
                     world_find_area(world, cell_x, cell_y, floor) == TABLE_ROW_NONE ||
-                    (floor_area != TABLE_ROW_NONE && world_find_area(world, cell_x, cell_y, floor) != floor_area) ||
-                    (population->structure.kind[structure] == (u8)STRUCTURE_KIND_HALLWAY && !population->structure.is_joined[structure] &&
-                     construction_contains(construction_get_bounds(&population->structure, structure), cell_x, cell_y) &&
-                     !construction_hallway_reaches(world, population, structure, cell_x, cell_y)) ||
-                    construction_column_is_needed(population, structure, cell_x, cell_y, floor))
+                    (
+                        floor_area != TABLE_ROW_NONE &&
+                        world_find_area(world, cell_x, cell_y, floor) != floor_area
+                    ) ||
+                    (
+                        population->structure.kind[structure] == (u8)STRUCTURE_KIND_HALLWAY &&
+                        !population->structure.is_joined[structure] &&
+                        construction_contains(
+                            construction_get_bounds(&population->structure, structure),
+                            cell_x,
+                            cell_y
+                        ) &&
+                        !construction_hallway_reaches(world, population, structure, cell_x, cell_y)
+                    ) ||
+                    construction_column_is_needed(population, structure, cell_x, cell_y, floor)
+                )
                 {
                     continue;
                 }
@@ -2945,7 +3483,11 @@ construction_choose_slice(const World *world,
 
     for (s32 slice_row = first; slice_row < first + count; ++slice_row)
     {
-        if (slice->stage[slice_row] != stage || slice->is_built[slice_row] || construction_slice_parts(population, slice_row) > parts_max)
+        if (
+            slice->stage[slice_row] != stage ||
+            slice->is_built[slice_row] ||
+            construction_slice_parts(population, slice_row) > parts_max
+        )
         {
             continue;
         }
@@ -3005,7 +3547,10 @@ construction_get_building(World *world,
         return unfinished;
     }
 
-    if (population->nation_construction_wait[nation] > 0 || !construction_may_start(population, nation))
+    if (
+        population->nation_construction_wait[nation] > 0 ||
+        !construction_may_start(population, nation)
+    )
     {
         return TABLE_ROW_NONE;
     }
@@ -3040,7 +3585,10 @@ construction_get_building(World *world,
     // A wing standing apart is soon joined to its building by a hallway.
     const s32 wing = construction_find_lone_wing(population, nation);
 
-    if (wing != TABLE_ROW_NONE && random_uniform_s32(&population->random, 0, 99) < CONSTRUCTION_WING_JOIN_PERCENT)
+    if (
+        wing != TABLE_ROW_NONE &&
+        random_uniform_s32(&population->random, 0, 99) < CONSTRUCTION_WING_JOIN_PERCENT
+    )
     {
         for (s32 turn = 0; turn < PLAN_SIDE_COUNT; ++turn)
         {
@@ -3061,14 +3609,29 @@ construction_get_building(World *world,
         // when what stands will take nothing more.
         for (s32 turn = 0; turn < PLAN_GROWTH_COUNT + 1; ++turn)
         {
-            const PlanGrowth growth = turn == 0 ? (PlanGrowth)first : turn == PLAN_GROWTH_COUNT ? PLAN_GROWTH_NEW_BUILDING : (PlanGrowth)(turn - 1);
+            const PlanGrowth growth = turn == 0
+                ? (PlanGrowth)first
+                : (turn == PLAN_GROWTH_COUNT ? PLAN_GROWTH_NEW_BUILDING : (PlanGrowth)(turn - 1));
 
-            if ((turn > 0 && growth == (PlanGrowth)first) || (turn > 0 && turn < PLAN_GROWTH_COUNT && growth == PLAN_GROWTH_NEW_BUILDING))
+            if (
+                (turn > 0 && growth == (PlanGrowth)first) ||
+                (turn > 0 && turn < PLAN_GROWTH_COUNT && growth == PLAN_GROWTH_NEW_BUILDING)
+            )
             {
                 continue;
             }
 
-            if (construction_try_growth(world, population, nation, growth, anchor, anchor_count, &layout))
+            if (
+                construction_try_growth(
+                    world,
+                    population,
+                    nation,
+                    growth,
+                    anchor,
+                    anchor_count,
+                    &layout
+                )
+            )
             {
                 return construction_start(world, population, nation, &layout);
             }
@@ -3107,7 +3670,9 @@ construction_count_fetchers(const Population *population,
 
         for (s32 index = 0; index < tasks->task_count[other]; ++index)
         {
-            is_fetching = is_fetching || tasks->type[other * TASK_CAPACITY + index] == TASK_TYPE_TAKE_BLOCK;
+            is_fetching = (
+                is_fetching || tasks->type[other * TASK_CAPACITY + index] == TASK_TYPE_TAKE_BLOCK
+            );
         }
 
         count += other != row && actor->nation_type[actor_row] == (u8)nation && is_fetching;
@@ -3129,7 +3694,15 @@ static void
 construction_append_pause(Population *population,
                           const s32 row)
 {
-    task_table_append(&population->tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, CONSTRUCTION_IDLE_STEPS);
+    task_table_append(
+        &population->tasks,
+        row,
+        TASK_TYPE_PAUSE,
+        0,
+        0,
+        ROOF_FLOOR_NUMBER,
+        CONSTRUCTION_IDLE_STEPS
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -3205,19 +3778,43 @@ construction_append_fetch(const World *world,
     s32 x;
     s32 y;
 
-    if (!trade_find_platform_stock(world, nation, &x, &y) && !construction_find_cheapest_pile(world, nation, &x, &y))
+    if (
+        !trade_find_platform_stock(world, nation, &x, &y) &&
+        !construction_find_cheapest_pile(world, nation, &x, &y)
+    )
     {
         // The floor just below the roof holds the basic server blocks, and is the nearest.
         const s32 floor_number = ROOF_FLOOR_NUMBER - 1;
 
         if (world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row])) != floor_number)
         {
-            const IVec2 rim = world_get_elevator_rim(world_find_nearest_elevator_access(actor->position[AXIS_X][actor_row], actor->position[AXIS_Y][actor_row]));
+            const IVec2 rim = world_get_elevator_rim(
+                world_find_nearest_elevator_access(
+                    actor->position[AXIS_X][actor_row],
+                    actor->position[AXIS_Y][actor_row]
+                )
+            );
 
-            task_table_append(&population->tasks, row, TASK_TYPE_WALK, rim.x, rim.y, floor_number, 0);
+            task_table_append(
+                &population->tasks,
+                row,
+                TASK_TYPE_WALK,
+                rim.x,
+                rim.y,
+                floor_number,
+                0
+            );
         }
 
-        task_table_append(&population->tasks, row, TASK_TYPE_SEARCH_RESOURCE, 0, 0, floor_number, 0);
+        task_table_append(
+            &population->tasks,
+            row,
+            TASK_TYPE_SEARCH_RESOURCE,
+            0,
+            0,
+            floor_number,
+            0
+        );
 
         return;
     }
@@ -3231,13 +3828,32 @@ construction_append_fetch(const World *world,
     s32 beside_x;
     s32 beside_y;
 
-    if (!scavenge_find_beside(world, actor, actor_row, x, y, ROOF_FLOOR_NUMBER, &beside_x, &beside_y))
+    if (
+        !scavenge_find_beside(
+            world,
+            actor,
+            actor_row,
+            x,
+            y,
+            ROOF_FLOOR_NUMBER,
+            &beside_x,
+            &beside_y
+        )
+    )
     {
         construction_append_pause(population, row);
         return;
     }
 
-    task_table_append(&population->tasks, row, TASK_TYPE_WALK, beside_x, beside_y, ROOF_FLOOR_NUMBER, 0);
+    task_table_append(
+        &population->tasks,
+        row,
+        TASK_TYPE_WALK,
+        beside_x,
+        beside_y,
+        ROOF_FLOOR_NUMBER,
+        0
+    );
     task_table_append(&population->tasks, row, TASK_TYPE_TAKE_BLOCK, x, y, ROOF_FLOOR_NUMBER, 0);
 }
 
@@ -3266,13 +3882,32 @@ construction_append_station_task(const World *world,
     s32 beside_x;
     s32 beside_y;
 
-    if (!scavenge_find_beside(world, actor, actor_row, cell.x, cell.y, ROOF_FLOOR_NUMBER, &beside_x, &beside_y))
+    if (
+        !scavenge_find_beside(
+            world,
+            actor,
+            actor_row,
+            cell.x,
+            cell.y,
+            ROOF_FLOOR_NUMBER,
+            &beside_x,
+            &beside_y
+        )
+    )
     {
         construction_append_pause(population, row);
         return;
     }
 
-    task_table_append(&population->tasks, row, TASK_TYPE_WALK, beside_x, beside_y, ROOF_FLOOR_NUMBER, 0);
+    task_table_append(
+        &population->tasks,
+        row,
+        TASK_TYPE_WALK,
+        beside_x,
+        beside_y,
+        ROOF_FLOOR_NUMBER,
+        0
+    );
     task_table_append(&population->tasks, row, type, 0, 0, ROOF_FLOOR_NUMBER, 0);
 }
 
@@ -3293,16 +3928,28 @@ construction_plan(World *world,
 
     if (held_block != BLOCK_TYPE_NONE)
     {
-        if (block_get_components(held_block) > 0 && construction_nation_has_work(population, nation))
+        if (
+            block_get_components(held_block) > 0 &&
+            construction_nation_has_work(population, nation)
+        )
         {
             // The station has all its parts and only waits for someone to move off its cell.
-            if (!station_stands && population->nation_station_parts[nation] >= PLATING_STATION_PARTS)
+            if (
+                !station_stands &&
+                population->nation_station_parts[nation] >= PLATING_STATION_PARTS
+            )
             {
                 construction_append_pause(population, row);
             }
             else
             {
-                construction_append_station_task(world, population, row, actor_row, station_stands ? TASK_TYPE_RECOVER_PLATING : TASK_TYPE_RAISE_STATION);
+                construction_append_station_task(
+                    world,
+                    population,
+                    row,
+                    actor_row,
+                    station_stands ? TASK_TYPE_RECOVER_PLATING : TASK_TYPE_RAISE_STATION
+                );
             }
         }
         else if (!scavenge_append_stash_tasks(world, population, row, actor_row))
@@ -3330,12 +3977,24 @@ construction_plan(World *world,
 
     if (carried > 0)
     {
-        const s32 building = station_stands ? construction_get_building(world, population, nation, actor_row) : (s32)TABLE_ROW_NONE;
-        const s32 next = building == TABLE_ROW_NONE ? (s32)TABLE_ROW_NONE : construction_choose_slice(world, population, row, actor_row, building, carried);
+        const s32 building = station_stands
+            ? construction_get_building(world, population, nation, actor_row)
+            : (s32)TABLE_ROW_NONE;
+        const s32 next = building == TABLE_ROW_NONE
+            ? (s32)TABLE_ROW_NONE
+            : construction_choose_slice(world, population, row, actor_row, building, carried);
 
         if (next != TABLE_ROW_NONE)
         {
-            task_table_append(&population->tasks, row, TASK_TYPE_BUILD_SLICE, next, 0, ROOF_FLOOR_NUMBER, 0);
+            task_table_append(
+                &population->tasks,
+                row,
+                TASK_TYPE_BUILD_SLICE,
+                next,
+                0,
+                ROOF_FLOOR_NUMBER,
+                0
+            );
             return true;
         }
 
@@ -3371,7 +4030,9 @@ construction_plan(World *world,
     const s32 structure = construction_get_building(world, population, nation, actor_row);
 
     // The parts of a whole slice first: a slice is never begun without them.
-    const s32 slice = structure == TABLE_ROW_NONE ? (s32)TABLE_ROW_NONE : construction_choose_slice(world, population, row, actor_row, structure, PLAN_PARTS_ANY);
+    const s32 slice = structure == TABLE_ROW_NONE
+        ? (s32)TABLE_ROW_NONE
+        : construction_choose_slice(world, population, row, actor_row, structure, PLAN_PARTS_ANY);
 
     if (slice == TABLE_ROW_NONE)
     {
@@ -3382,7 +4043,15 @@ construction_plan(World *world,
     // A doorway takes nothing from the station: the agent goes straight to it.
     if (construction_slice_parts(population, slice) == 0)
     {
-        task_table_append(&population->tasks, row, TASK_TYPE_BUILD_SLICE, slice, 0, ROOF_FLOOR_NUMBER, 0);
+        task_table_append(
+            &population->tasks,
+            row,
+            TASK_TYPE_BUILD_SLICE,
+            slice,
+            0,
+            ROOF_FLOOR_NUMBER,
+            0
+        );
         return true;
     }
 
@@ -3395,7 +4064,10 @@ construction_plan(World *world,
     construction_append_station_task(world, population, row, actor_row, TASK_TYPE_FORM_SLICE);
 
     // The slice is the agent's from here on, so that no two take the same one.
-    if (population->tasks.type[row * TASK_CAPACITY + population->tasks.task_count[row] - 1] == TASK_TYPE_FORM_SLICE)
+    if (
+        population->tasks.type[row * TASK_CAPACITY + population->tasks.task_count[row] - 1] ==
+        TASK_TYPE_FORM_SLICE
+    )
     {
         population->tasks.x[row * TASK_CAPACITY + population->tasks.task_count[row] - 1] = slice;
     }
@@ -3523,7 +4195,13 @@ construction_update_form(World *world,
     // A block of floor is soon laid, so the agent takes enough for the blocks around it
     // too, as much as the nation has.
     const s32 taken = population->structure_slice.kind[slice] == SLICE_KIND_FLOOR
-        ? s32_max(parts, s32_min(population->nation_plating[nation], CONSTRUCTION_FLOOR_BATCH * PLATING_PER_BLOCK))
+        ? s32_max(
+              parts,
+              s32_min(
+                  population->nation_plating[nation],
+                  CONSTRUCTION_FLOOR_BATCH * PLATING_PER_BLOCK
+              )
+          )
         : parts;
 
     // Someone else used the plating on the way here: there is no starting without it.
@@ -3541,7 +4219,13 @@ construction_update_form(World *world,
 
     plating.quantity = taken;
 
-    if (!inventory_table_add(&population->inventory, inventory_table_find_row(&population->inventory, tasks->actor_id[row]), plating))
+    if (
+        !inventory_table_add(
+            &population->inventory,
+            inventory_table_find_row(&population->inventory, tasks->actor_id[row]),
+            plating
+        )
+    )
     {
         return TASK_STATUS_DONE;
     }
@@ -3583,12 +4267,23 @@ construction_finish_slice(World *world,
 
     if (table->kind[slice] == SLICE_KIND_LADDER)
     {
-        world_add_floor_above(world, bounds, table->x[slice], table->y[slice], table->stand_floor[slice], table->ladder_direction[slice]);
+        world_add_floor_above(
+            world,
+            bounds,
+            table->x[slice],
+            table->y[slice],
+            table->stand_floor[slice],
+            table->ladder_direction[slice]
+        );
     }
 
     const s32 stage = construction_find_current_stage(population, structure);
 
-    if (structures->kind[structure] == (u8)STRUCTURE_KIND_HALLWAY && stage == TABLE_ROW_NONE && !structures->is_joined[structure])
+    if (
+        structures->kind[structure] == (u8)STRUCTURE_KIND_HALLWAY &&
+        stage == TABLE_ROW_NONE &&
+        !structures->is_joined[structure]
+    )
     {
         const s32 other = structures->other[structure];
         const s32 own_cluster = structures->cluster[structure];
@@ -3600,7 +4295,14 @@ construction_finish_slice(World *world,
 
         if (own != TABLE_ROW_NONE && reached != TABLE_ROW_NONE)
         {
-            world_add_door_link(world, own, reached, structures->door_x[index], structures->door_y[index], structures->door_axis[index]);
+            world_add_door_link(
+                world,
+                own,
+                reached,
+                structures->door_x[index],
+                structures->door_y[index],
+                structures->door_axis[index]
+            );
         }
 
         structures->is_joined[structure] = 1;
@@ -3623,7 +4325,12 @@ construction_finish_slice(World *world,
         // route is planned across it before it can be walked.
         if (structures->kind[structure] == (u8)STRUCTURE_KIND_ROOM)
         {
-            const s32 roof = world_find_area(world, structures->ladder_x[structure], structures->ladder_y[structure], structures->floor_number[structure] + 1);
+            const s32 roof = world_find_area(
+                world,
+                structures->ladder_x[structure],
+                structures->ladder_y[structure],
+                structures->floor_number[structure] + 1
+            );
 
             if (roof != TABLE_ROW_NONE)
             {
@@ -3688,14 +4395,24 @@ construction_block_would_box_in(const World *world,
     const s32 floor = world_get_floor(z);
 
     // Above an actor's head the block changes nothing about where it can walk.
-    if (z >= world_get_height(floor) + 1 + WALK_CLEARANCE_Z || !world_is_standable(world, x, y, floor))
+    if (
+        z >= world_get_height(floor) + 1 + WALK_CLEARANCE_Z ||
+        !world_is_standable(world, x, y, floor)
+    )
     {
         return false;
     }
 
     s32 near[ACTOR_CAPACITY];
     const s32 near_count = actor_grid_find(
-        &population->actor_grid, floor, (f32)(x - 1), (f32)(y - 1), (f32)(x + 2), (f32)(y + 2), near, ACTOR_CAPACITY
+        &population->actor_grid,
+        floor,
+        (f32)(x - 1),
+        (f32)(y - 1),
+        (f32)(x + 2),
+        (f32)(y + 2),
+        near,
+        ACTOR_CAPACITY
     );
 
     for (s32 index = 0; index < near_count; ++index)
@@ -3705,8 +4422,11 @@ construction_block_would_box_in(const World *world,
         const s32 actor_y = (s32)f32_floor(actor->position[AXIS_Y][row]);
 
         // The dead need no way out.
-        if (actor->condition[row] != ACTOR_CONDITION_ALIVE || world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) != floor ||
-            s32_max(actor_x - x, x - actor_x) + s32_max(actor_y - y, y - actor_y) != 1)
+        if (
+            actor->condition[row] != ACTOR_CONDITION_ALIVE ||
+            world_get_floor((s32)f32_floor(actor->position[AXIS_Z][row])) != floor ||
+            s32_max(actor_x - x, x - actor_x) + s32_max(actor_y - y, y - actor_y) != 1
+        )
         {
             continue;
         }
@@ -3719,7 +4439,9 @@ construction_block_would_box_in(const World *world,
             const s32 next_x = actor_x + DIRECTION_NORMAL[direction][AXIS_X];
             const s32 next_y = actor_y + DIRECTION_NORMAL[direction][AXIS_Y];
 
-            has_exit = (next_x != x || next_y != y) && world_is_standable(world, next_x, next_y, floor);
+            has_exit = (
+                (next_x != x || next_y != y) && world_is_standable(world, next_x, next_y, floor)
+            );
         }
 
         if (!has_exit)
@@ -3760,7 +4482,15 @@ construction_update_build(World *world,
 
         tasks->phase[offset] = 1;
 
-        task_table_push_front(tasks, row, TASK_TYPE_WALK, stand_x, stand_y, table->stand_floor[slice], 0);
+        task_table_push_front(
+            tasks,
+            row,
+            TASK_TYPE_WALK,
+            stand_x,
+            stand_y,
+            table->stand_floor[slice],
+            0
+        );
 
         return TASK_STATUS_RUNNING;
     }
@@ -3782,7 +4512,10 @@ construction_update_build(World *world,
         // Someone is standing in the cell, or would be shut in by the block, which is only for
         // a moment: wait for them. Until the first block is down there is still time to
         // choose another slice.
-        if (held_block_cell_is_occupied(actor, &population->actor_grid, x, y, z) || construction_block_would_box_in(world, population, x, y, z))
+        if (
+            held_block_cell_is_occupied(actor, &population->actor_grid, x, y, z) ||
+            construction_block_would_box_in(world, population, x, y, z)
+        )
         {
             if (tasks->counter[offset] == 0 && ++tasks->y[offset] > CONSTRUCTION_WAIT_MAX)
             {
@@ -3791,7 +4524,15 @@ construction_update_build(World *world,
                 return TASK_STATUS_DONE;
             }
 
-            task_table_push_front(tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, CONSTRUCTION_WAIT_STEPS);
+            task_table_push_front(
+                tasks,
+                row,
+                TASK_TYPE_PAUSE,
+                0,
+                0,
+                ROOF_FLOOR_NUMBER,
+                CONSTRUCTION_WAIT_STEPS
+            );
 
             return TASK_STATUS_RUNNING;
         }
@@ -3826,7 +4567,15 @@ construction_update_build(World *world,
         return TASK_STATUS_DONE;
     }
 
-    task_table_push_front(tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, CONSTRUCTION_SET_STEPS);
+    task_table_push_front(
+        tasks,
+        row,
+        TASK_TYPE_PAUSE,
+        0,
+        0,
+        ROOF_FLOOR_NUMBER,
+        CONSTRUCTION_SET_STEPS
+    );
 
     return TASK_STATUS_RUNNING;
 }

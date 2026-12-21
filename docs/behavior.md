@@ -1,13 +1,13 @@
-#+title: Agent behavior and the Rule system
+# Agent behavior and the Rule system
 
-* Status
+## Status
 
 Design only. Nothing here is built. This file is where the design decisions about agent
 behavior are made and kept. Each decision is marked Decided, Recommended (my proposal,
 waiting for a yes or no) or Open. When something is built, its description moves into
 docs/data_model.md and the README, and this file keeps the reasoning.
 
-* Goals
+## Goals
 
 - Agents act from their own traits, seen against the Rules of their tribe and their own
   perception of the environment. Two agents under the same Rules, in the same place, may
@@ -26,7 +26,7 @@ docs/data_model.md and the README, and this file keeps the reasoning.
 - We can observe it ourselves: a headless run must show why a tribe behaves as it does, in
   figures.
 
-* Where we start
+## Where we start
 
 survival_choose_activity in src/app/survival.c is a fixed priority ladder. An agent rests if
 tired or hungry, trades if economic and the store is short, scavenges if wealth is below the
@@ -49,7 +49,7 @@ What this design replaces:
 - A Rule is a hand-written column. Each new rule means a new lever and new code in
   survival.c, and levers cannot combine in ways we did not plan.
 
-* The shape of the system
+## The shape of the system
 
 One pipeline runs when an agent decides:
 - Traits, needs and body, beliefs from perception, and the Rules the agent knows are the
@@ -70,15 +70,15 @@ Five parts, each a table or a function with one job:
   and the agent picks.
 - Consequence: what the choice does, who sees it, and how that feeds back.
 
-* Part 1: Traits
+## Part 1: Traits
 
-** What a trait is
+### What a trait is
 
 A trait is a bounded number, read by considerations as a weight. A trait never tests
 anything by itself and never appears in survival.c as an if on its value. It appears only
 in the trait weight table (Part 4), which is data.
 
-** Options for storing traits
+### Options for storing traits
 
 - A handful of named columns on the actor table, one u8 each. Simple, fast and easy to read
   in a debugger. But every new trait touches actor_table_init, insert and delete_row, the
@@ -93,7 +93,7 @@ in the trait weight table (Part 4), which is data.
 Recommended: the TraitTable. Values run 0 to 255 with 128 neutral. Every agent gets a row
 on insert, as the existing rule for tables keyed by actor_id says.
 
-** Which traits
+### Which traits
 
 Each trait is chosen because some consideration will read it. A trait nothing reads is cost
 without behavior, so the list is short and grows only with a consideration that needs it.
@@ -120,7 +120,7 @@ giving a value from -1 to 1). Today an actor's ethnicity is simply its nation, s
 as a copy of nation_type. Keeping it a separate column lets a later feature (captives,
 immigrants, mixed tribes) make the two differ without a rewrite.
 
-** Where traits come from, and whether they move
+### Where traits come from, and whether they move
 
 - Fixed at creation, drawn from an actor-keyed stream as GENDER_SEED does. Deterministic,
   stable and easy to test. Agents cannot grow.
@@ -137,18 +137,18 @@ once). Design the table so experience drift can be added as one function with a 
 per trait, and heredity after that. A new TRAIT_SEED, drawn per actor with
 population_seed_stream, means one actor's traits never shift anyone else's.
 
-* Part 2: Perception
+## Part 2: Perception
 
 This part has the most at stake, because it decides what the judge may ever be told.
 
-** The problem
+### The problem
 
 Agents today decide from exact tribe-wide figures. Replacing them with per-agent
 observation costs memory and complexity. Keeping them breaks the no-god-view goal the
 moment a report system exists, because the agents' report would be the nation's books under
 another name.
 
-** Options
+### Options
 
 - Keep the omniscient aggregates for the agents and filter only what the judge sees.
   Cheapest, but agents are omniscient: no ignorance, no rumor, no scouts, and reports stay
@@ -170,7 +170,7 @@ facts are copied. Staleness comes free, since an observation has a step and conf
 decays with age. Starting with the board alone is acceptable if the hybrid is too much for
 the first cut, because the private layer only adds underneath it with the same row shape.
 
-** What an observation is
+### What an observation is
 
 A row of fixed shape, so any system can emit one without new tables. Its columns are the
 observer (an actor key), a kind, a subject (the actor, nation or place seen, by kind), a
@@ -193,7 +193,7 @@ Strength estimates of opposing tribes and raiders must be estimates, from what i
 (armed or not, shield bar, how many seen), with an error that shrinks with the observer's
 experience. They are never the true level.
 
-** Events, not polling
+### Events, not polling
 
 Observations are produced as events by the system where the thing happens. Combat emits a
 fight seen, the death of an agent emits a death seen, worship emits a worship seen. They are
@@ -201,7 +201,7 @@ delivered to observers found with the near searches (actor_grid_find, structure_
 This respects the search-near rule and costs nothing for things nobody sees. A system that
 does not emit an event is invisible, which is the right default.
 
-** The environment term
+### The environment term
 
 Considerations (Part 4) never read the world. They read the agent's beliefs, the folded
 view of its observations. A belief read returns a value and a confidence. If there is no
@@ -209,14 +209,14 @@ observation the belief is unknown, and a trait decides what that is worth: Cauti
 unknown into danger, Courage and Greed turn it into opportunity. This is where complex
 behavior from individual traits first shows up, at no extra cost.
 
-** Needs and the body
+### Needs and the body
 
 An agent's own hunger, thirst, rest and wounds are not perception. They are felt and read
 exactly from the need table and the actor, and they stay as hard gates (Part 4).
 
-* Part 3: The Rule system
+## Part 3: The Rule system
 
-** What we need from it
+### What we need from it
 
 - New Rules from existing parts, without new decision code.
 - Rules that combine without a combinatorial explosion of special cases.
@@ -225,7 +225,7 @@ exactly from the need table and the actor, and they stay as hard gates (Part 4).
 - Rules that carry enforcement, because whether anyone is watching is half of why agents
   obey.
 
-** Options for representing a Rule
+### Options for representing a Rule
 
 - One lever column per Rule, as FocusRecord is today. Trivial and fast, but it does not
   scale. Each Rule is new code in survival.c, Rules cannot be composed, and there is no
@@ -243,7 +243,7 @@ exactly from the need table and the actor, and they stay as hard gates (Part 4).
 
 Recommended: rows of composable cells.
 
-** The cell vocabulary
+### The cell vocabulary
 
 A Rule is one row of a per-nation RuleTable with a fixed capacity, made of these cells. Each
 is a small enum or number, and each has one meaning wherever it appears.
@@ -281,7 +281,7 @@ A Rule has exactly three kinds of effect, so every Rule has the same small set o
 No Rule can set an agent's activity directly. That is what keeps the rule that Rules never
 give orders.
 
-** Combining Rules
+### Combining Rules
 
 Rules add. Each applicable cell contributes a signed number to an option's score, and the
 sum is what the agent weighs. Addition is commutative, so the result does not depend on the
@@ -290,7 +290,7 @@ traits, which is the point: when two Rules pull in opposite directions, Loyalty 
 Conscientiousness decide which wins for this agent. Rows are still evaluated in ascending
 row order, so that floating-point sums stay bit-identical across builds.
 
-** How an agent knows a Rule
+### How an agent knows a Rule
 
 A Rule row exists in the nation's table, but whether an agent acts on it depends on three
 agent-side numbers, held in a per-agent RuleKnowledgeTable.
@@ -305,7 +305,7 @@ agent-side numbers, held in a per-agent RuleKnowledgeTable.
   sanctions handed out, or it saw the same act go unpunished. This is emergent norm erosion.
   A Rule nobody enforces fades without anyone writing that.
 
-** How a Rule is set
+### How a Rule is set
 
 The Rule page now sets one Rule. A new Rule is a catalog entry the player selects and tunes
 (a stance, a scope, a magnitude) through the same function an AI judge calls, following the
@@ -315,9 +315,9 @@ tribe. Open: how many Rules can be active at once (a legislative capacity is a n
 limit, in the spirit of nation_structure_limit), and whether the player composes cells
 freely or only chooses from a catalog. Recommended: catalog first, free composition later.
 
-* Part 4: Deliberation
+## Part 4: Deliberation
 
-** Options for deciding
+### Options for deciding
 
 - A priority ladder, as today. Predictable and easy to debug, but all agents are alike and
   every new concern is a new rung and a new interaction.
@@ -335,7 +335,7 @@ freely or only chooses from a catalog. Recommended: catalog first, free composit
 Recommended: utility scoring. It is the only one in which Rules and traits meet through
 numbers instead of code paths, which is what lets us extend without redoing the work.
 
-** The scoring
+### The scoring
 
 For each option, the agent computes a score. To begin with the options are the five
 ActivityType values, plus a few stance options such as shirk. The score is the sum of two
@@ -368,7 +368,7 @@ Terms:
   score ranks only the options the body allows. This also keeps survival from ever being a
   Rule problem.
 
-** Choosing
+### Choosing
 
 Take the highest score with a small deterministic per-agent perturbation, from a stream
 seeded by the actor key and a decision counter (a new DECISION_SEED, through
@@ -381,14 +381,14 @@ Hysteresis: an agent keeps its current option unless another beats it by a margi
 pattern is_resting already uses for rest, so scores near a tie do not make it flip on each
 decision.
 
-** Cadence and cost
+### Cadence and cost
 
 Decisions run when the agent's task list is empty or when interrupted, as now, staggered by
 actor key through population_is_deciding. With five options, about ten considerations and a
 handful of Rules, a decision is a few hundred multiplies. At hundreds of agents this is a
 rounding error beside navigation.
 
-** Explaining a decision
+### Explaining a decision
 
 The agent stores, per decision, the top contributing term (a consideration or a Rule) in a
 derived column. This does three jobs. The headless report can say why tribes behave as they
@@ -397,7 +397,7 @@ do. Debug mode can show it. And the agent can say it truthfully when the player 
 of information the judge will have. It is never shown except when the agent is the one
 speaking.
 
-* Part 5: Consequences and feedback
+## Part 5: Consequences and feedback
 
 A choice has outcomes, and outcomes close the loop:
 - Seen or unseen. Acts emit observation events (Part 2). Enforcement is not a dice roll but
@@ -416,7 +416,7 @@ A choice has outcomes, and outcomes close the loop:
   ordinary scores, unlocked by condition cells, which is why the system should be able to
   express them from the first day.
 
-* Information the judge sees
+## Information the judge sees
 
 The rule that holds this together: the judge's screens read observations, never tables of
 truth.
@@ -428,7 +428,7 @@ truth.
   age in place. They are never refreshed from the truth.
 - The headless report may keep showing truth. It is for us, and CLAUDE.md already allows it.
 
-* Cost, memory and determinism
+## Cost, memory and determinism
 
 - Fixed capacity everywhere. The TraitTable holds a fixed number of bytes per agent. The
   ObservationTable is a ring of a fixed number of rows per agent. The tribal board has a
@@ -444,7 +444,7 @@ truth.
   shifts no existing draw.
 - Search near. Observation delivery and sharing use actor_grid_find, with no scan.
 
-* A worked example
+## A worked example
 
 Rule A is no scavenging below floor 10, a Limit plus a Weight. Its subject is scavenging at
 floors below 10, its scope is everyone, its stance is -0.8, its magnitude 1.0, and
@@ -465,7 +465,7 @@ same cells with a different subject, and not one new consideration. A Rule that 
 a new part shows the cost: a Rule about which floor to build on needs a subject for places
 and a consideration for site value, which is exactly the right place to add them.
 
-* Migration
+## Migration
 
 Each step must leave the game working and the numbers explainable, in the order CLAUDE.md
 prescribes: make check, then headless runs before and after.
@@ -494,9 +494,9 @@ prescribes: make check, then headless runs before and after.
 Steps 1 to 3 change no play and give a safe base. Step 4 is the first large change. Steps 5
 and 6 are where the design pays off.
 
-* Decisions and open questions
+## Decisions and open questions
 
-** Recommended, for a yes or no
+### Recommended, for a yes or no
 
 - Utility scoring with shared considerations and a trait weight table (Part 4).
 - Rules as rows of composable cells with three kinds of effect only: weight, limit and
@@ -510,7 +510,7 @@ and 6 are where the design pays off.
 - Hard survival gates outside the scores.
 - Migration in the order above, with the behavior-preserving steps first.
 
-** Open
+### Open
 
 - Trait list. Are the nine in Part 1 right, too many, or missing any (Honesty, Curiosity,
   Compassion, Pride)? Each needs a consumer, so name what it should change.

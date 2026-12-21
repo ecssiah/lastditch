@@ -117,10 +117,13 @@ snapshot_write_arena(SDL_IOStream *stream,
             literal_end += run;
         }
 
-        if (!snapshot_write_u64(stream, (u64)repeat_count) ||
+        if (
+            !snapshot_write_u64(stream, (u64)repeat_count) ||
             !SDL_WriteU8(stream, repeat_count > 0 ? bytes[at] : 0) ||
             !snapshot_write_u64(stream, (u64)(literal_end - literal_start)) ||
-            SDL_WriteIO(stream, bytes + literal_start, literal_end - literal_start) != literal_end - literal_start)
+            SDL_WriteIO(stream, bytes + literal_start, literal_end - literal_start) !=
+                literal_end - literal_start
+        )
         {
             return false;
         }
@@ -205,15 +208,24 @@ snapshot_read(SDL_IOStream *stream,
     u8 chunk[SNAPSHOT_CHUNK_BYTES];
     u8 *target = (u8 *)database;
 
-    if (!snapshot_read_u64(stream, &saved_size) || !snapshot_read_u64(stream, &saved_base) || !snapshot_read_u64(stream, &saved_used) ||
-        saved_size != (u64)size || saved_used != (u64)arena->used)
+    if (
+        !snapshot_read_u64(stream, &saved_size) ||
+        !snapshot_read_u64(stream, &saved_base) ||
+        !snapshot_read_u64(stream, &saved_used) ||
+        saved_size != (u64)size ||
+        saved_used != (u64)arena->used
+    )
     {
         return false;
     }
 
     for (size_t offset = 0; offset < size; offset += SNAPSHOT_CHUNK_BYTES)
     {
-        const size_t length = size - offset < SNAPSHOT_CHUNK_BYTES ? size - offset : SNAPSHOT_CHUNK_BYTES;
+        const size_t length = (
+            size - offset < SNAPSHOT_CHUNK_BYTES
+                ? size - offset
+                : SNAPSHOT_CHUNK_BYTES
+        );
 
         if (SDL_ReadIO(stream, chunk, length) != length)
         {
@@ -231,8 +243,12 @@ snapshot_read(SDL_IOStream *stream,
             memcpy(&fresh, target + offset + at, sizeof(fresh));
             memcpy(&saved, chunk + at, sizeof(saved));
 
-            const int is_pointer = fresh >= fresh_base && fresh <= fresh_end && saved >= (uintptr_t)saved_base &&
-                fresh - fresh_base == saved - (uintptr_t)saved_base;
+            const int is_pointer = (
+                fresh >= fresh_base &&
+                fresh <= fresh_end &&
+                saved >= (uintptr_t)saved_base &&
+                fresh - fresh_base == saved - (uintptr_t)saved_base
+            );
 
             if (!is_pointer)
             {

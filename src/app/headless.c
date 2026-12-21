@@ -129,7 +129,12 @@ headless_parse_options(HeadlessOptions *options,
         {
             if (!headless_read_count(argc, argv, &index, &value))
             {
-                SDL_snprintf(error, error_capacity, "%s needs a whole number of 1 or more", argument);
+                SDL_snprintf(
+                    error,
+                    error_capacity,
+                    "%s needs a whole number of 1 or more",
+                    argument
+                );
                 return false;
             }
 
@@ -165,7 +170,11 @@ headless_parse_options(HeadlessOptions *options,
 
             if (nation == TABLE_ROW_NONE)
             {
-                SDL_snprintf(error, error_capacity, "--nation takes bear, eagle, lion, wolf or none");
+                SDL_snprintf(
+                    error,
+                    error_capacity,
+                    "--nation takes bear, eagle, lion, wolf or none"
+                );
                 return false;
             }
 
@@ -200,7 +209,11 @@ headless_write_usage(FILE *stream)
             "                   judge ruling for itself (default none)\n"
             "  --no-raiders     keep the raiders out of the tower\n"
             "With no length given it runs %d days.\n",
-            CALENDAR_DAYS_PER_MONTH, CALENDAR_DAYS_PER_YEAR, HEADLESS_DEFAULT_REPORT_DAYS, HEADLESS_DEFAULT_DAYS);
+            CALENDAR_DAYS_PER_MONTH,
+            CALENDAR_DAYS_PER_YEAR,
+            HEADLESS_DEFAULT_REPORT_DAYS,
+            HEADLESS_DEFAULT_DAYS
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -231,7 +244,10 @@ headless_count(const Population *population,
         {
             ++count->raider_count;
         }
-        else if (actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->nation_type[row] < NATION_TYPE_COUNT)
+        else if (
+            actor->actor_type[row] == ACTOR_TYPE_AGENT &&
+            actor->nation_type[row] < NATION_TYPE_COUNT
+        )
         {
             ++count->agent_count[actor->nation_type[row]];
             count->child_count[actor->nation_type[row]] += actor->is_child[row] != 0;
@@ -270,7 +286,10 @@ headless_tally_step(const Population *population,
 
     for (s32 row = 0; row < actor->row_count; ++row)
     {
-        const int is_agent = actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->nation_type[row] < NATION_TYPE_COUNT;
+        const int is_agent = (
+            actor->actor_type[row] == ACTOR_TYPE_AGENT &&
+            actor->nation_type[row] < NATION_TYPE_COUNT
+        );
 
         // Deaths are stamped by the fighting, which runs after the clock in the step.
         if (actor->condition[row] == ACTOR_CONDITION_DEAD && actor->death_seconds[row] > since)
@@ -287,7 +306,11 @@ headless_tally_step(const Population *population,
             }
         }
 
-        if (is_agent && actor->mother_id[row] != TABLE_KEY_NONE && actor->actor_id[row] > newest_before)
+        if (
+            is_agent &&
+            actor->mother_id[row] != TABLE_KEY_NONE &&
+            actor->actor_id[row] > newest_before
+        )
         {
             ++stretch->nation[actor->nation_type[row]].born_count;
             ++total->nation[actor->nation_type[row]].born_count;
@@ -320,7 +343,12 @@ headless_close_stretch(const HeadlessCount *start,
 
         tally->agent_count = end->agent_count[nation];
         tally->child_count = end->child_count[nation];
-        tally->old_age_count = start->agent_count[nation] + tally->born_count - tally->killed_count - end->agent_count[nation];
+        tally->old_age_count = (
+            start->agent_count[nation] +
+            tally->born_count -
+            tally->killed_count -
+            end->agent_count[nation]
+        );
     }
 
     report->raider_count = end->raider_count;
@@ -366,21 +394,49 @@ headless_write_report(FILE *stream,
     calendar_format_day(clock_get_date(&world->clock), date, sizeof(date));
 
     fprintf(stream, "\n%s: %s (day %d of %d)\n", heading, date, (int)day, (int)day_count);
-    fprintf(stream, "  %-6s %-10s %6s %8s %5s %6s %7s %9s %8s %7s %8s\n",
-            "Tribe", "Focus", "Agents", "Children", "Born", "Killed", "Old age", "Stability", "Devotion", "Credit", "Projects");
+    fprintf(
+        stream,
+        "  %-6s %-10s %6s %8s %5s %6s %7s %9s %8s %7s %8s\n",
+        "Tribe",
+        "Focus",
+        "Agents",
+        "Children",
+        "Born",
+        "Killed",
+        "Old age",
+        "Stability",
+        "Devotion",
+        "Credit",
+        "Projects"
+    );
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         const HeadlessNationTally *tally = &report->nation[nation];
 
-        fprintf(stream, "  %-6s %-10s %6d %8d %5d %6d %7d %9.2f %8.2f %7d %8d\n",
-                NATION_TYPE_NAME[nation], FOCUS_TABLE[population->nation_focus[nation]].name,
-                (int)tally->agent_count, (int)tally->child_count, (int)tally->born_count, (int)tally->killed_count,
-                (int)tally->old_age_count, (double)population->nation_stability[nation], (double)population->nation_devotion[nation],
-                (int)population->nation_components[nation], (int)projects[nation]);
+        fprintf(
+            stream,
+            "  %-6s %-10s %6d %8d %5d %6d %7d %9.2f %8.2f %7d %8d\n",
+            NATION_TYPE_NAME[nation],
+            FOCUS_TABLE[population->nation_focus[nation]].name,
+            (int)tally->agent_count,
+            (int)tally->child_count,
+            (int)tally->born_count,
+            (int)tally->killed_count,
+            (int)tally->old_age_count,
+            (double)population->nation_stability[nation],
+            (double)population->nation_devotion[nation],
+            (int)population->nation_components[nation],
+            (int)projects[nation]
+        );
     }
 
-    fprintf(stream, "  Raiders: %d in the tower, %d killed\n", (int)report->raider_count, (int)report->raider_killed_count);
+    fprintf(
+        stream,
+        "  Raiders: %d in the tower, %d killed\n",
+        (int)report->raider_count,
+        (int)report->raider_killed_count
+    );
     fflush(stream);
 }
 
@@ -426,9 +482,15 @@ headless_run(const HeadlessOptions *options,
 
     if (stream != NULL)
     {
-        fprintf(stream, "Headless run: %d days, the player's tribe %s, raiders %s\n", (int)options->days,
-                options->player_nation == NATION_TYPE_NONE ? "none" : NATION_TYPE_NAME[options->player_nation],
-                options->raiders_are_enabled ? "in" : "kept out");
+        fprintf(
+            stream,
+            "Headless run: %d days, the player's tribe %s, raiders %s\n",
+            (int)options->days,
+            options->player_nation == NATION_TYPE_NONE
+            ? "none"
+            : NATION_TYPE_NAME[options->player_nation],
+            options->raiders_are_enabled ? "in" : "kept out"
+        );
     }
 
     for (u64 step = 1; step <= step_count; ++step)
@@ -446,7 +508,15 @@ headless_run(const HeadlessOptions *options,
 
             if (stream != NULL)
             {
-                headless_write_report(stream, "Report", world, population, &stretch, (s32)(step / DAY_STEPS), options->days);
+                headless_write_report(
+                    stream,
+                    "Report",
+                    world,
+                    population,
+                    &stretch,
+                    (s32)(step / DAY_STEPS),
+                    options->days
+                );
             }
 
             SDL_memset(&stretch, 0, sizeof(stretch));
@@ -457,13 +527,30 @@ headless_run(const HeadlessOptions *options,
     headless_count(population, &now);
     headless_close_stretch(&run_start, &now, &total);
     total.step_count = step_count;
-    total.real_seconds = (f64)(SDL_GetPerformanceCounter() - started) / (f64)SDL_GetPerformanceFrequency();
+    total.real_seconds = (
+        (f64)(SDL_GetPerformanceCounter() - started) / (f64)SDL_GetPerformanceFrequency()
+    );
 
     if (stream != NULL)
     {
-        headless_write_report(stream, "Whole run", world, population, &total, options->days, options->days);
-        fprintf(stream, "  Ran %llu steps in %.1f real seconds, %.0fx real time\n", (unsigned long long)total.step_count,
-                total.real_seconds, total.real_seconds > 0.0 ? (f64)step_count / (f64)SIMULATION_STEPS_PER_SECOND / total.real_seconds : 0.0);
+        headless_write_report(
+            stream,
+            "Whole run",
+            world,
+            population,
+            &total,
+            options->days,
+            options->days
+        );
+        fprintf(
+            stream,
+            "  Ran %llu steps in %.1f real seconds, %.0fx real time\n",
+            (unsigned long long)total.step_count,
+            total.real_seconds,
+            total.real_seconds > 0.0
+            ? (f64)step_count / (f64)SIMULATION_STEPS_PER_SECOND / total.real_seconds
+            : 0.0
+        );
         fflush(stream);
     }
 

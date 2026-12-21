@@ -484,7 +484,11 @@ screen_draw_text_panel(Screen *screen,
             screen,
             line[row],
             panel_x + SCREEN_TEXT_PANEL_PADDING,
-            panel_y + SCREEN_TEXT_PANEL_PADDING + (f32)row * (line_height + SCREEN_TEXT_PANEL_LINE_GAP)
+            (
+                panel_y +
+                SCREEN_TEXT_PANEL_PADDING +
+                (f32)row * (line_height + SCREEN_TEXT_PANEL_LINE_GAP)
+            )
         );
     }
 }
@@ -527,11 +531,24 @@ screen_draw_judge_page(Screen *screen,
         // A shield shows the charge it has left, as its wearer can feel.
         if (worn != NULL && worn->type == ITEM_TYPE_SHIELD)
         {
-            SDL_snprintf(text, sizeof(text), "%s: %s (%i%%)", EQUIPMENT_SLOT_NAME[index], worn->name, (int)(worn->amount * 100.0f + 0.5f));
+            SDL_snprintf(
+                text,
+                sizeof(text),
+                "%s: %s (%i%%)",
+                EQUIPMENT_SLOT_NAME[index],
+                worn->name,
+                (int)(worn->amount * 100.0f + 0.5f)
+            );
         }
         else
         {
-            SDL_snprintf(text, sizeof(text), "%s: %s", EQUIPMENT_SLOT_NAME[index], worn != NULL ? worn->name : "Empty");
+            SDL_snprintf(
+                text,
+                sizeof(text),
+                "%s: %s",
+                EQUIPMENT_SLOT_NAME[index],
+                worn != NULL ? worn->name : "Empty"
+            );
         }
 
         screen_draw_text(screen, text, x + SCREEN_MENU_JUDGE_INDENT, y);
@@ -540,7 +557,13 @@ screen_draw_judge_page(Screen *screen,
 
     y += SCREEN_MENU_JUDGE_SECTION_GAP;
 
-    SDL_snprintf(text, sizeof(text), "Inventory (%i/%i)", (int)inventory->item_count[inventory_row], INVENTORY_CAPACITY);
+    SDL_snprintf(
+        text,
+        sizeof(text),
+        "Inventory (%i/%i)",
+        (int)inventory->item_count[inventory_row],
+        INVENTORY_CAPACITY
+    );
 
     screen_draw_text(screen, text, x, y);
     y += SCREEN_MENU_JUDGE_LINE;
@@ -554,8 +577,14 @@ screen_draw_judge_page(Screen *screen,
             if (item->quantity > 1)
             {
                 SDL_snprintf(
-                    text, sizeof(text), "%i: %s x%i, amount %.2f, quality %.2f",
-                    (int)index + 1, item->name, (int)item->quantity, (double)item->amount, (double)item->quality
+                    text,
+                    sizeof(text),
+                    "%i: %s x%i, amount %.2f, quality %.2f",
+                    (int)index + 1,
+                    item->name,
+                    (int)item->quantity,
+                    (double)item->amount,
+                    (double)item->quality
                 );
             }
             else
@@ -601,7 +630,12 @@ screen_draw_pair_label(Screen *screen,
         {
             const MenuRect rect = menu_get_button_rect(row, width, height);
 
-            screen_draw_text(screen, text, rect.x + rect.width + SCREEN_MENU_PAIR_LABEL_GAP, rect.y + SCREEN_MENU_TEXT_INSET);
+            screen_draw_text(
+                screen,
+                text,
+                rect.x + rect.width + SCREEN_MENU_PAIR_LABEL_GAP,
+                rect.y + SCREEN_MENU_TEXT_INSET
+            );
         }
     }
 }
@@ -631,7 +665,12 @@ screen_draw_time_page(Screen *screen,
     {
         calendar_format(clock_get_date(screen->clock), date, sizeof(date));
         SDL_snprintf(text, sizeof(text), "Now: %s", date);
-        screen_draw_text(screen, text, layout->page.x + SCREEN_MENU_PADDING, layout->page.y + SCREEN_MENU_PADDING);
+        screen_draw_text(
+            screen,
+            text,
+            layout->page.x + SCREEN_MENU_PADDING,
+            layout->page.y + SCREEN_MENU_PADDING
+        );
     }
 
     if (screen->fast_forward == NULL)
@@ -644,9 +683,21 @@ screen_draw_time_page(Screen *screen,
     SDL_snprintf(text, sizeof(text), "Year %d", (int)target.year);
     screen_draw_pair_label(screen, MENU_ACTION_TARGET_YEAR_LATER, text, width, height);
 
-    screen_draw_pair_label(screen, MENU_ACTION_TARGET_MONTH_LATER, CALENDAR_MONTH_NAME[target.month], width, height);
+    screen_draw_pair_label(
+        screen,
+        MENU_ACTION_TARGET_MONTH_LATER,
+        CALENDAR_MONTH_NAME[target.month],
+        width,
+        height
+    );
 
-    SDL_snprintf(text, sizeof(text), "Day %d of %d", (int)target.day + 1, (int)calendar_get_month_days(target.year, target.month));
+    SDL_snprintf(
+        text,
+        sizeof(text),
+        "Day %d of %d",
+        (int)target.day + 1,
+        (int)calendar_get_month_days(target.year, target.month)
+    );
     screen_draw_pair_label(screen, MENU_ACTION_TARGET_DAY_LATER, text, width, height);
 
     SDL_snprintf(text, sizeof(text), "%02d:00", (int)target.hour);
@@ -676,7 +727,9 @@ screen_draw_sign(Screen *screen,
         return false;
     }
 
-    const f32 length = SCREEN_MENU_SIGN_LENGTH * (rect.width < rect.height ? rect.width : rect.height);
+    const f32 length = (
+        SCREEN_MENU_SIGN_LENGTH * (rect.width < rect.height ? rect.width : rect.height)
+    );
     const f32 center_x = rect.x + 0.5f * rect.width;
     const f32 center_y = rect.y + 0.5f * rect.height;
 
@@ -726,9 +779,23 @@ screen_draw_menu(Screen *screen,
 {
     const MenuLayout layout = menu_get_layout(width, height);
 
-    screen_draw_panel(screen, layout.frame.x, layout.frame.y, layout.frame.width, layout.frame.height, SCREEN_COLOR_MENU_FRAME);
+    screen_draw_panel(
+        screen,
+        layout.frame.x,
+        layout.frame.y,
+        layout.frame.width,
+        layout.frame.height,
+        SCREEN_COLOR_MENU_FRAME
+    );
     s32 page;
-    screen_draw_panel(screen, layout.page.x, layout.page.y, layout.page.width, layout.page.height, SCREEN_COLOR_MENU_PAGE);
+    screen_draw_panel(
+        screen,
+        layout.page.x,
+        layout.page.y,
+        layout.page.width,
+        layout.page.height,
+        SCREEN_COLOR_MENU_PAGE
+    );
 
     for (page = 0; page < MENU_PAGE_COUNT; ++page)
     {
@@ -743,10 +810,17 @@ screen_draw_menu(Screen *screen,
             tab.y,
             tab.width - 2.0f * SCREEN_MENU_TAB_GAP,
             tab.height - (is_current ? 0.0f : SCREEN_MENU_TAB_GAP),
-            is_current ? SCREEN_COLOR_MENU_PAGE : (is_hover ? SCREEN_COLOR_MENU_TAB_HOVER : SCREEN_COLOR_MENU_TAB)
+            is_current
+                ? SCREEN_COLOR_MENU_PAGE
+                : (is_hover ? SCREEN_COLOR_MENU_TAB_HOVER : SCREEN_COLOR_MENU_TAB)
         );
 
-        screen_draw_text(screen, MENU_PAGE_TABLE[page].tab_text, tab_x + SCREEN_MENU_PADDING, layout.tabs.y + SCREEN_MENU_TEXT_INSET);
+        screen_draw_text(
+            screen,
+            MENU_PAGE_TABLE[page].tab_text,
+            tab_x + SCREEN_MENU_PADDING,
+            layout.tabs.y + SCREEN_MENU_TEXT_INSET
+        );
     }
 
     if (menu->page == MENU_PAGE_JUDGE)
@@ -768,7 +842,13 @@ screen_draw_menu(Screen *screen,
 
             if (target != DESIGN_TARGET_COUNT)
             {
-                screen_draw_pair_label(screen, action, DESIGN_TARGET_TABLE[target].purpose, width, height);
+                screen_draw_pair_label(
+                    screen,
+                    action,
+                    DESIGN_TARGET_TABLE[target].purpose,
+                    width,
+                    height
+                );
             }
         }
     }
@@ -782,25 +862,43 @@ screen_draw_menu(Screen *screen,
             const FocusType focus = menu_get_focus(MENU_BUTTON_TABLE[button].action);
 
             // The focus the judge's nation has stays lit, as a pressed button.
-            const int is_current_focus = focus != FOCUS_COUNT && population->judge_id != TABLE_KEY_NONE &&
-                population->nation_focus[rule_get_judge_nation(population)] == (u8)focus;
+            const int is_current_focus = (
+                focus != FOCUS_COUNT &&
+                population->judge_id != TABLE_KEY_NONE &&
+                population->nation_focus[rule_get_judge_nation(population)] == (u8)focus
+            );
             const int is_pressed = (is_hover && menu->pressed_button == button) || is_current_focus;
 
             // The name of the rule stands to the left of its first button.
             if (focus == FOCUS_EXPANSION)
             {
-                screen_draw_text(screen, "Set Focus", rect.x - MENU_RULE_NAME_WIDTH, rect.y + SCREEN_MENU_TEXT_INSET);
+                screen_draw_text(
+                    screen,
+                    "Set Focus",
+                    rect.x - MENU_RULE_NAME_WIDTH,
+                    rect.y + SCREEN_MENU_TEXT_INSET
+                );
             }
 
             screen_draw_panel(
                 screen,
-                rect.x, rect.y, rect.width, rect.height,
-                is_pressed ? SCREEN_COLOR_MENU_BUTTON_PRESSED : (is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON)
+                rect.x,
+                rect.y,
+                rect.width,
+                rect.height,
+                is_pressed
+                    ? SCREEN_COLOR_MENU_BUTTON_PRESSED
+                    : (is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON)
             );
 
             if (!screen_draw_sign(screen, MENU_BUTTON_TABLE[button].text, rect))
             {
-                screen_draw_text(screen, MENU_BUTTON_TABLE[button].text, rect.x + SCREEN_MENU_PADDING, rect.y + SCREEN_MENU_TEXT_INSET);
+                screen_draw_text(
+                    screen,
+                    MENU_BUTTON_TABLE[button].text,
+                    rect.x + SCREEN_MENU_PADDING,
+                    rect.y + SCREEN_MENU_TEXT_INSET
+                );
             }
         }
     }
@@ -937,7 +1035,11 @@ screen_draw_title(Screen *screen,
     heading.height = SCREEN_TITLE_HEADING_HEIGHT;
 
     screen_draw_panel(screen, frame.x, frame.y, frame.width, frame.height, SCREEN_COLOR_MENU_FRAME);
-    screen_draw_centered_text(screen, title->view == TITLE_VIEW_MAIN ? "Last Ditch" : "Load Game", heading);
+    screen_draw_centered_text(
+        screen,
+        title->view == TITLE_VIEW_MAIN ? "Last Ditch" : "Load Game",
+        heading
+    );
 
     for (s32 element = 0; element < TITLE_ELEMENT_COUNT; ++element)
     {
@@ -951,8 +1053,15 @@ screen_draw_title(Screen *screen,
         const MenuRect rect = title_get_element_rect(element, width, height);
         const int is_hover = title->hover_element == element;
         const int is_pressed = is_hover && title->pressed_element == element;
-        const Color color = !title_element_is_enabled(title, element) ? SCREEN_COLOR_MENU_TAB :
-            is_pressed ? SCREEN_COLOR_MENU_BUTTON_PRESSED : is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON;
+        const Color color = (
+            !title_element_is_enabled(title, element)
+                ? SCREEN_COLOR_MENU_TAB
+                : is_pressed
+                    ? SCREEN_COLOR_MENU_BUTTON_PRESSED
+                    : is_hover
+                        ? SCREEN_COLOR_MENU_BUTTON_HOVER
+                        : SCREEN_COLOR_MENU_BUTTON
+        );
 
         if (record->kind == TITLE_ELEMENT_CAPTION)
         {
@@ -979,7 +1088,14 @@ screen_draw_title(Screen *screen,
             const f32 x = rect.x + (rect.width - size) / 2.0f;
             const int is_chosen = (s32)title->tribe == record->index;
 
-            screen_draw_panel(screen, x, rect.y, size, size, is_chosen ? SCREEN_COLOR_EDITOR_HIGHLIGHT : color);
+            screen_draw_panel(
+                screen,
+                x,
+                rect.y,
+                size,
+                size,
+                is_chosen ? SCREEN_COLOR_EDITOR_HIGHLIGHT : color
+            );
             screen_draw_symbol(
                 screen, x + SCREEN_TITLE_SYMBOL_BORDER, rect.y + SCREEN_TITLE_SYMBOL_BORDER,
                 size - 2.0f * SCREEN_TITLE_SYMBOL_BORDER, (NationType)record->index
@@ -997,7 +1113,12 @@ screen_draw_title(Screen *screen,
             screen_format_tribe(tribe, sizeof(tribe), (NationType)saves->nation[record->index]);
             SDL_snprintf(text, sizeof(text), "%s    %s", tribe, saves->date[record->index]);
             screen_fit_text(screen, text, rect.width - 2.0f * SCREEN_TEXT_PANEL_PADDING, false);
-            screen_draw_text(screen, text, rect.x + SCREEN_TEXT_PANEL_PADDING, rect.y + SCREEN_TITLE_SAVE_TEXT_INSET);
+            screen_draw_text(
+                screen,
+                text,
+                rect.x + SCREEN_TEXT_PANEL_PADDING,
+                rect.y + SCREEN_TITLE_SAVE_TEXT_INSET
+            );
 
             continue;
         }
@@ -1006,11 +1127,19 @@ screen_draw_title(Screen *screen,
     }
 
     // An empty list says so where its first game would be.
-    for (s32 element = 0; element < TITLE_ELEMENT_COUNT && title->view == TITLE_VIEW_LOAD && save_count == 0; ++element)
+    for (
+        s32 element = 0;
+        element < TITLE_ELEMENT_COUNT && title->view == TITLE_VIEW_LOAD && save_count == 0;
+        ++element
+    )
     {
         if (TITLE_ELEMENT_TABLE[element].kind == TITLE_ELEMENT_SAVE)
         {
-            screen_draw_centered_text(screen, "No saved games", title_get_element_rect(element, width, height));
+            screen_draw_centered_text(
+                screen,
+                "No saved games",
+                title_get_element_rect(element, width, height)
+            );
             break;
         }
     }
@@ -1044,17 +1173,47 @@ screen_draw_editor(Screen *screen,
     const int is_voxel = target->kind == DESIGN_KIND_VOXEL;
     char text[SCREEN_LABEL_TEXT_CAPACITY];
 
-    screen_draw_panel(screen, layout.header.x, layout.header.y, layout.header.width, layout.header.height, SCREEN_COLOR_MENU_FRAME);
-    screen_draw_panel(screen, layout.side.x, layout.side.y, layout.side.width, layout.side.height, SCREEN_COLOR_MENU_PAGE);
-    screen_draw_panel(screen, layout.footer.x, layout.footer.y, layout.footer.width, layout.footer.height, SCREEN_COLOR_MENU_FRAME);
+    screen_draw_panel(
+        screen,
+        layout.header.x,
+        layout.header.y,
+        layout.header.width,
+        layout.header.height,
+        SCREEN_COLOR_MENU_FRAME
+    );
+    screen_draw_panel(
+        screen,
+        layout.side.x,
+        layout.side.y,
+        layout.side.width,
+        layout.side.height,
+        SCREEN_COLOR_MENU_PAGE
+    );
+    screen_draw_panel(
+        screen,
+        layout.footer.x,
+        layout.footer.y,
+        layout.footer.width,
+        layout.footer.height,
+        SCREEN_COLOR_MENU_FRAME
+    );
 
     if (!is_voxel)
     {
-        screen_draw_panel(screen, layout.work.x, layout.work.y, layout.work.width, layout.work.height, SCREEN_COLOR_MENU_TAB);
         screen_draw_panel(
             screen,
-            layout.canvas.x - SCREEN_EDITOR_RING, layout.canvas.y - SCREEN_EDITOR_RING,
-            layout.canvas.width + 2.0f * SCREEN_EDITOR_RING, layout.canvas.height + 2.0f * SCREEN_EDITOR_RING,
+            layout.work.x,
+            layout.work.y,
+            layout.work.width,
+            layout.work.height,
+            SCREEN_COLOR_MENU_TAB
+        );
+        screen_draw_panel(
+            screen,
+            layout.canvas.x - SCREEN_EDITOR_RING,
+            layout.canvas.y - SCREEN_EDITOR_RING,
+            layout.canvas.width + 2.0f * SCREEN_EDITOR_RING,
+            layout.canvas.height + 2.0f * SCREEN_EDITOR_RING,
             SCREEN_COLOR_EDITOR_HIGHLIGHT
         );
     }
@@ -1071,15 +1230,33 @@ screen_draw_editor(Screen *screen,
             target->name, nation_name, editor->is_modified ? "  (not saved)" : ""
         );
 
-        screen_draw_text(screen, text, layout.header.x + SCREEN_EDITOR_PADDING, layout.header.y + SCREEN_EDITOR_PADDING);
-        screen_draw_text(screen, target->purpose, layout.header.x + SCREEN_EDITOR_PADDING, layout.header.y + SCREEN_EDITOR_PADDING + SCREEN_EDITOR_LINE);
+        screen_draw_text(
+            screen,
+            text,
+            layout.header.x + SCREEN_EDITOR_PADDING,
+            layout.header.y + SCREEN_EDITOR_PADDING
+        );
+        screen_draw_text(
+            screen,
+            target->purpose,
+            layout.header.x + SCREEN_EDITOR_PADDING,
+            layout.header.y + SCREEN_EDITOR_PADDING + SCREEN_EDITOR_LINE
+        );
     }
 
     // The color in hand and the palette, with a ring around the swatch in hand.
-    screen_draw_text(screen, "Color", layout.side.x + SCREEN_EDITOR_PADDING, layout.side.y + SCREEN_EDITOR_PADDING - 4.0f);
+    screen_draw_text(
+        screen,
+        "Color",
+        layout.side.x + SCREEN_EDITOR_PADDING,
+        layout.side.y + SCREEN_EDITOR_PADDING - 4.0f
+    );
     screen_draw_panel(
         screen,
-        layout.current_color.x, layout.current_color.y, layout.current_color.width, layout.current_color.height,
+        layout.current_color.x,
+        layout.current_color.y,
+        layout.current_color.width,
+        layout.current_color.height,
         screen_color_from_bytes(editor->color)
     );
 
@@ -1097,7 +1274,14 @@ screen_draw_editor(Screen *screen,
             );
         }
 
-        screen_draw_panel(screen, rect.x, rect.y, rect.width, rect.height, screen_color_from_bytes(editor->palette[swatch]));
+        screen_draw_panel(
+            screen,
+            rect.x,
+            rect.y,
+            rect.width,
+            rect.height,
+            screen_color_from_bytes(editor->palette[swatch])
+        );
     }
 
     // The color picker: a square of the shades of the hue in hand, in bands across
@@ -1107,20 +1291,49 @@ screen_draw_editor(Screen *screen,
         const Color white = SCREEN_COLOR_EDITOR_HIGHLIGHT;
         const f32 marker = 2.0f * SCREEN_EDITOR_RING;
 
-        screen_draw_panel(screen, layout.picker.x, layout.picker.y, layout.picker.width, layout.picker.height, SCREEN_COLOR_MENU_PAGE);
-        screen_draw_text(screen, "Mix", layout.picker.x + SCREEN_EDITOR_PADDING, layout.picker.y + SCREEN_EDITOR_PADDING - 4.0f);
+        screen_draw_panel(
+            screen,
+            layout.picker.x,
+            layout.picker.y,
+            layout.picker.width,
+            layout.picker.height,
+            SCREEN_COLOR_MENU_PAGE
+        );
+        screen_draw_text(
+            screen,
+            "Mix",
+            layout.picker.x + SCREEN_EDITOR_PADDING,
+            layout.picker.y + SCREEN_EDITOR_PADDING - 4.0f
+        );
 
         for (s32 band = 0; band < EDITOR_SHADE_BAND_COUNT; ++band)
         {
             u8 left[3];
             u8 right[3];
             const f32 band_width = layout.shade.width / (f32)EDITOR_SHADE_BAND_COUNT;
-            const MenuRect rect = { layout.shade.x + (f32)band * band_width, layout.shade.y, band_width, layout.shade.height };
+            const MenuRect rect =
+            {
+                layout.shade.x + (f32)band * band_width,
+                layout.shade.y,
+                band_width,
+                layout.shade.height
+            };
 
             editor_hsv_to_rgb(editor->hue, (f32)band / (f32)EDITOR_SHADE_BAND_COUNT, 1.0f, left);
-            editor_hsv_to_rgb(editor->hue, (f32)(band + 1) / (f32)EDITOR_SHADE_BAND_COUNT, 1.0f, right);
+            editor_hsv_to_rgb(
+                editor->hue,
+                (f32)(band + 1) / (f32)EDITOR_SHADE_BAND_COUNT,
+                1.0f,
+                right
+            );
 
-            const Color corner[SCREEN_PANEL_CORNER_COUNT] = { screen_color_from_bytes(left), screen_color_from_bytes(right), black, black };
+            const Color corner[SCREEN_PANEL_CORNER_COUNT] =
+            {
+                screen_color_from_bytes(left),
+                screen_color_from_bytes(right),
+                black,
+                black
+            };
 
             screen_draw_gradient_panel(screen, rect, corner);
         }
@@ -1130,14 +1343,23 @@ screen_draw_editor(Screen *screen,
             u8 left[3];
             u8 right[3];
             const f32 band_width = layout.hue.width / (f32)EDITOR_HUE_BAND_COUNT;
-            const MenuRect rect = { layout.hue.x + (f32)band * band_width, layout.hue.y, band_width, layout.hue.height };
+            const MenuRect rect =
+            {
+                layout.hue.x + (f32)band * band_width,
+                layout.hue.y,
+                band_width,
+                layout.hue.height
+            };
 
             editor_hsv_to_rgb((f32)band / (f32)EDITOR_HUE_BAND_COUNT, 1.0f, 1.0f, left);
             editor_hsv_to_rgb((f32)(band + 1) / (f32)EDITOR_HUE_BAND_COUNT, 1.0f, 1.0f, right);
 
             const Color corner[SCREEN_PANEL_CORNER_COUNT] =
             {
-                screen_color_from_bytes(left), screen_color_from_bytes(right), screen_color_from_bytes(right), screen_color_from_bytes(left)
+                screen_color_from_bytes(left),
+                screen_color_from_bytes(right),
+                screen_color_from_bytes(right),
+                screen_color_from_bytes(left)
             };
 
             screen_draw_gradient_panel(screen, rect, corner);
@@ -1149,13 +1371,46 @@ screen_draw_editor(Screen *screen,
             const f32 shade_y = layout.shade.y + (1.0f - editor->value) * layout.shade.height;
             const f32 hue_x = layout.hue.x + editor->hue * layout.hue.width;
 
-            screen_draw_panel(screen, shade_x - 2.0f * marker, shade_y - 2.0f * marker, 4.0f * marker, 4.0f * marker, white);
-            screen_draw_panel(screen, shade_x - marker, shade_y - marker, 2.0f * marker, 2.0f * marker, screen_color_from_bytes(editor->color));
-            screen_draw_panel(screen, hue_x - SCREEN_EDITOR_RING / 2.0f, layout.hue.y - SCREEN_EDITOR_RING, SCREEN_EDITOR_RING, layout.hue.height + 2.0f * SCREEN_EDITOR_RING, white);
+            screen_draw_panel(
+                screen,
+                shade_x - 2.0f * marker,
+                shade_y - 2.0f * marker,
+                4.0f * marker,
+                4.0f * marker,
+                white
+            );
+            screen_draw_panel(
+                screen,
+                shade_x - marker,
+                shade_y - marker,
+                2.0f * marker,
+                2.0f * marker,
+                screen_color_from_bytes(editor->color)
+            );
+            screen_draw_panel(
+                screen,
+                hue_x - SCREEN_EDITOR_RING / 2.0f,
+                layout.hue.y - SCREEN_EDITOR_RING,
+                SCREEN_EDITOR_RING,
+                layout.hue.height + 2.0f * SCREEN_EDITOR_RING,
+                white
+            );
         }
 
-        SDL_snprintf(text, sizeof(text), "#%02X%02X%02X", (unsigned int)editor->color[0], (unsigned int)editor->color[1], (unsigned int)editor->color[2]);
-        screen_draw_text(screen, text, layout.hue.x, layout.hue.y + layout.hue.height + SCREEN_EDITOR_PADDING - 4.0f);
+        SDL_snprintf(
+            text,
+            sizeof(text),
+            "#%02X%02X%02X",
+            (unsigned int)editor->color[0],
+            (unsigned int)editor->color[1],
+            (unsigned int)editor->color[2]
+        );
+        screen_draw_text(
+            screen,
+            text,
+            layout.hue.x,
+            layout.hue.y + layout.hue.height + SCREEN_EDITOR_PADDING - 4.0f
+        );
     }
 
     // The buttons: the tool in hand looks pressed.
@@ -1182,8 +1437,13 @@ screen_draw_editor(Screen *screen,
 
         screen_draw_panel(
             screen,
-            rect.x, rect.y, rect.width, rect.height,
-            is_pressed ? SCREEN_COLOR_MENU_BUTTON_PRESSED : (is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON)
+            rect.x,
+            rect.y,
+            rect.width,
+            rect.height,
+            is_pressed
+                ? SCREEN_COLOR_MENU_BUTTON_PRESSED
+                : (is_hover ? SCREEN_COLOR_MENU_BUTTON_HOVER : SCREEN_COLOR_MENU_BUTTON)
         );
 
         screen_draw_centered_text(screen, EDITOR_BUTTON_TABLE[button].text, rect);
@@ -1196,7 +1456,10 @@ screen_draw_editor(Screen *screen,
 
         for (s32 button = 0; button < EDITOR_BUTTON_COUNT; ++button)
         {
-            if (EDITOR_BUTTON_TABLE[button].place == EDITOR_BUTTON_PLACE_TOOL && editor_button_is_shown(editor, button))
+            if (
+                EDITOR_BUTTON_TABLE[button].place == EDITOR_BUTTON_PLACE_TOOL &&
+                editor_button_is_shown(editor, button)
+            )
             {
                 last_tool_row = button;
             }
@@ -1210,13 +1473,25 @@ screen_draw_editor(Screen *screen,
 
     // The footer: what the pointer is on.
     {
-        const MenuRect info = { layout.footer.x + SCREEN_EDITOR_PADDING, layout.footer.y, 0.0f, layout.footer.height };
+        const MenuRect info =
+        {
+            layout.footer.x + SCREEN_EDITOR_PADDING,
+            layout.footer.y,
+            0.0f,
+            layout.footer.height
+        };
         f32 text_width = 0.0f;
         f32 text_height = 0.0f;
 
         if (!is_voxel && editor->has_hover)
         {
-            SDL_snprintf(text, sizeof(text), "Pixel %d, %d", (int)editor->hover[AXIS_X], (int)editor->hover[AXIS_Y]);
+            SDL_snprintf(
+                text,
+                sizeof(text),
+                "Pixel %d, %d",
+                (int)editor->hover[AXIS_X],
+                (int)editor->hover[AXIS_Y]
+            );
         }
         else
         {
@@ -1226,7 +1501,12 @@ screen_draw_editor(Screen *screen,
         if (text[0] != '\0')
         {
             screen_measure_text(screen, text, &text_width, &text_height);
-            screen_draw_text(screen, text, info.x, info.y + f32_max(0.0f, (info.height - text_height) / 2.0f));
+            screen_draw_text(
+                screen,
+                text,
+                info.x,
+                info.y + f32_max(0.0f, (info.height - text_height) / 2.0f)
+            );
         }
     }
 }
@@ -1296,7 +1576,17 @@ screen_draw_dialog(Screen *screen,
     SDL_strlcpy(line[0], dialog->speaker, SCREEN_LABEL_TEXT_CAPACITY);
     SDL_strlcpy(line[1], dialog->text, SCREEN_LABEL_TEXT_CAPACITY);
 
-    screen_draw_text_panel(screen, line, 2, keeps_end, -1.0f, height * SCREEN_DIALOG_TOP, SCREEN_DIALOG_WIDTH_MIN, width, height);
+    screen_draw_text_panel(
+        screen,
+        line,
+        2,
+        keeps_end,
+        -1.0f,
+        height * SCREEN_DIALOG_TOP,
+        SCREEN_DIALOG_WIDTH_MIN,
+        width,
+        height
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -1335,7 +1625,11 @@ screen_draw_debug_command_line(Screen *screen,
     }
     else
     {
-        SDL_strlcpy(line[line_count], "Enter  type a debug command     ~  leave debug mode", SCREEN_LABEL_TEXT_CAPACITY);
+        SDL_strlcpy(
+            line[line_count],
+            "Enter  type a debug command     ~  leave debug mode",
+            SCREEN_LABEL_TEXT_CAPACITY
+        );
     }
 
     ++line_count;
@@ -1362,7 +1656,10 @@ screen_update_fast_forward(Screen *screen,
     fast_forward_format_status(fast_forward, clock, line);
 
     const f32 x = f32_max(SCREEN_MENU_PADDING, (width - SCREEN_FAST_FORWARD_WIDTH) / 2.0f);
-    const f32 block_height = SCREEN_FAST_FORWARD_DATE_LINE + (f32)(FAST_FORWARD_STATUS_LINE_COUNT - 1) * SCREEN_FAST_FORWARD_LINE;
+    const f32 block_height = (
+        SCREEN_FAST_FORWARD_DATE_LINE +
+        (f32)(FAST_FORWARD_STATUS_LINE_COUNT - 1) * SCREEN_FAST_FORWARD_LINE
+    );
     const f32 top = (height - block_height) / 2.0f;
 
     // The date now leads, large, and the rest of the run stands below it.
@@ -1370,7 +1667,12 @@ screen_update_fast_forward(Screen *screen,
 
     for (s32 row = 1; row < FAST_FORWARD_STATUS_LINE_COUNT; ++row)
     {
-        screen_draw_text(screen, line[row], x, top + SCREEN_FAST_FORWARD_DATE_LINE + (f32)(row - 1) * SCREEN_FAST_FORWARD_LINE);
+        screen_draw_text(
+            screen,
+            line[row],
+            x,
+            top + SCREEN_FAST_FORWARD_DATE_LINE + (f32)(row - 1) * SCREEN_FAST_FORWARD_LINE
+        );
     }
 }
 
@@ -1400,8 +1702,20 @@ screen_draw_crosshair(Screen *screen,
     // Left, right, up and down: the near end of each arm, as offsets from the middle.
     const f32 arm_x[4] = { -reach, SCREEN_CROSSHAIR_GAP, -half, -half };
     const f32 arm_y[4] = { -half, -half, -reach, SCREEN_CROSSHAIR_GAP };
-    const f32 arm_width[4] = { SCREEN_CROSSHAIR_ARM, SCREEN_CROSSHAIR_ARM, SCREEN_CROSSHAIR_THICKNESS, SCREEN_CROSSHAIR_THICKNESS };
-    const f32 arm_height[4] = { SCREEN_CROSSHAIR_THICKNESS, SCREEN_CROSSHAIR_THICKNESS, SCREEN_CROSSHAIR_ARM, SCREEN_CROSSHAIR_ARM };
+    const f32 arm_width[4] =
+    {
+        SCREEN_CROSSHAIR_ARM,
+        SCREEN_CROSSHAIR_ARM,
+        SCREEN_CROSSHAIR_THICKNESS,
+        SCREEN_CROSSHAIR_THICKNESS
+    };
+    const f32 arm_height[4] =
+    {
+        SCREEN_CROSSHAIR_THICKNESS,
+        SCREEN_CROSSHAIR_THICKNESS,
+        SCREEN_CROSSHAIR_ARM,
+        SCREEN_CROSSHAIR_ARM
+    };
 
     for (s32 pass = 0; pass < 2; ++pass)
     {
@@ -1466,7 +1780,12 @@ screen_update(Screen *screen,
 
     // The menu leaves too little room below it, so the command line waits for it
     // to close; a command being typed keeps it open.
-    if (debug != NULL && DEBUG_TOOLS_ENABLED && debug->is_visible && ((!menu->is_open && !is_editing) || debug->is_typing))
+    if (
+        debug != NULL &&
+        DEBUG_TOOLS_ENABLED &&
+        debug->is_visible &&
+        ((!menu->is_open && !is_editing) || debug->is_typing)
+    )
     {
         screen_draw_debug_command_line(screen, debug, width, height);
     }

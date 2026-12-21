@@ -165,7 +165,11 @@ physics_get_capsule_contact(const ActorTable *actor,
     // points of the two are found one axis at a time.
     const f32 dx = x - f32_clamp(x, cell_x, cell_x + 1.0f);
     const f32 dy = y - f32_clamp(y, cell_y, cell_y + 1.0f);
-    const f32 dz = low > cell_z + 1.0f ? low - (cell_z + 1.0f) : high < cell_z ? high - cell_z : 0.0f;
+    const f32 dz = low > cell_z + 1.0f
+        ? low - (cell_z + 1.0f)
+        : high < cell_z
+            ? high - cell_z
+            : 0.0f;
     const f32 distance_squared = dx * dx + dy * dy + dz * dz;
 
     if (distance_squared >= radius * radius)
@@ -202,7 +206,10 @@ physics_get_capsule_contact(const ActorTable *actor,
 
     const f32 sign = best % 2 == 0 ? 1.0f : -1.0f;
 
-    *normal = vec3_make(best / 2 == AXIS_X ? sign : 0.0f, best / 2 == AXIS_Y ? sign : 0.0f, best / 2 == AXIS_Z ? sign : 0.0f);
+    *normal = vec3_make(
+        best / 2 == AXIS_X ? sign : 0.0f,
+        best / 2 == AXIS_Y ? sign : 0.0f,
+        best / 2 == AXIS_Z ? sign : 0.0f);
     *depth = way_out[best];
 
     return true;
@@ -245,18 +252,26 @@ physics_push_capsule(const World *world,
         {
             for (cell[AXIS_Y] = cell_min[AXIS_Y]; cell[AXIS_Y] <= cell_max[AXIS_Y]; ++cell[AXIS_Y])
             {
-                for (cell[AXIS_X] = cell_min[AXIS_X]; cell[AXIS_X] <= cell_max[AXIS_X]; ++cell[AXIS_X])
+                for (
+                    cell[AXIS_X] = cell_min[AXIS_X];
+                    cell[AXIS_X] <= cell_max[AXIS_X];
+                    ++cell[AXIS_X])
                 {
                     Vec3 normal;
                     f32 depth;
 
                     if (!world_cell_coordinate_is_valid(cell[AXIS_X], cell[AXIS_Y], cell[AXIS_Z]) ||
-                        world_get_block_type(world, cell[AXIS_X], cell[AXIS_Y], cell[AXIS_Z]) == BLOCK_TYPE_NONE)
+                        world_get_block_type(
+                            world,
+                            cell[AXIS_X],
+                            cell[AXIS_Y],
+                            cell[AXIS_Z]) == BLOCK_TYPE_NONE)
                     {
                         continue;
                     }
 
-                    if (physics_get_capsule_contact(actor, row, cell, &normal, &depth) && depth > deepest)
+                    if (physics_get_capsule_contact(actor, row, cell, &normal, &depth) &&
+                        depth > deepest)
                     {
                         deepest = depth;
                         deepest_normal = normal;
@@ -270,7 +285,10 @@ physics_push_capsule(const World *world,
             return;
         }
 
-        const Vec3 velocity = vec3_make(actor->velocity[AXIS_X][row], actor->velocity[AXIS_Y][row], actor->velocity[AXIS_Z][row]);
+        const Vec3 velocity = vec3_make(
+            actor->velocity[AXIS_X][row],
+            actor->velocity[AXIS_Y][row],
+            actor->velocity[AXIS_Z][row]);
         const f32 into = vec3_dot(velocity, deepest_normal);
 
         actor->position[AXIS_X][row] += deepest_normal.x * deepest;
@@ -363,7 +381,8 @@ physics_column_is_blocked(const World *world,
 
     for (s32 z = low; z <= high; ++z)
     {
-        if (world_cell_coordinate_is_valid(x, y, z) && world_get_block_type(world, x, y, z) != BLOCK_TYPE_NONE)
+        if (world_cell_coordinate_is_valid(x, y, z) &&
+            world_get_block_type(world, x, y, z) != BLOCK_TYPE_NONE)
         {
             return true;
         }
@@ -389,7 +408,10 @@ physics_cell_is_solid(const World *world,
                       const s32 y,
                       const s32 z)
 {
-    return world_cell_coordinate_is_valid(x, y, z) && world_get_block_type(world, x, y, z) != BLOCK_TYPE_NONE;
+    return (
+        world_cell_coordinate_is_valid(x, y, z) &&
+        world_get_block_type(world, x, y, z) != BLOCK_TYPE_NONE
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -428,8 +450,11 @@ physics_is_standing(const World *world,
                     const ActorTable *actor,
                     const s32 row)
 {
-    if (!actor->is_grounded[row] || actor->climb_direction[row] != 0.0f || actor->velocity[AXIS_X][row] != 0.0f ||
-        actor->velocity[AXIS_Y][row] != 0.0f || actor->velocity[AXIS_Z][row] != 0.0f)
+    if (!actor->is_grounded[row] ||
+        actor->climb_direction[row] != 0.0f ||
+        actor->velocity[AXIS_X][row] != 0.0f ||
+        actor->velocity[AXIS_Y][row] != 0.0f ||
+        actor->velocity[AXIS_Z][row] != 0.0f)
     {
         return false;
     }
@@ -437,8 +462,14 @@ physics_is_standing(const World *world,
     const f32 radius_z = actor->collider_radius[AXIS_Z][row];
     const f32 level = f32_floor(actor->position[AXIS_Z][row] - radius_z);
 
-    return actor->position[AXIS_Z][row] == level + radius_z &&
-        physics_cell_is_solid(world, (s32)f32_floor(actor->position[AXIS_X][row]), (s32)f32_floor(actor->position[AXIS_Y][row]), (s32)level - 1);
+    return (
+        actor->position[AXIS_Z][row] == level + radius_z &&
+        physics_cell_is_solid(
+            world,
+            (s32)f32_floor(actor->position[AXIS_X][row]),
+            (s32)f32_floor(actor->position[AXIS_Y][row]),
+            (s32)level - 1)
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -506,7 +537,10 @@ physics_move_on_grid(const World *world,
     actor->is_grounded[row] = 0;
     actor->velocity[AXIS_Z][row] = ladder_row != TABLE_ROW_NONE
         ? physics_get_ladder_velocity(world, actor, row, ladder_row)
-        : f32_clamp(actor->velocity[AXIS_Z][row] + physics_get_gravity_step(actor->velocity[AXIS_Z][row]), -MAX_VELOCITY, MAX_VELOCITY);
+        : f32_clamp(
+            actor->velocity[AXIS_Z][row] + physics_get_gravity_step(actor->velocity[AXIS_Z][row]),
+            -MAX_VELOCITY,
+            MAX_VELOCITY);
 
     const f32 move_x = actor->velocity[AXIS_X][row] * FIXED_FRAME_TIME_32;
     const f32 move_y = actor->velocity[AXIS_Y][row] * FIXED_FRAME_TIME_32;
@@ -521,7 +555,12 @@ physics_move_on_grid(const World *world,
         const f32 next_x = actor->position[AXIS_X][row] + actor->velocity[AXIS_X][row] * share;
         const f32 next_y = actor->position[AXIS_Y][row] + actor->velocity[AXIS_Y][row] * share;
 
-        if (physics_column_is_blocked(world, (s32)f32_floor(next_x), (s32)f32_floor(next_y), z - radius_z, z + radius_z))
+        if (physics_column_is_blocked(
+                world,
+                (s32)f32_floor(next_x),
+                (s32)f32_floor(next_y),
+                z - radius_z,
+                z + radius_z))
         {
             actor->velocity[AXIS_X][row] = 0.0f;
             actor->velocity[AXIS_Y][row] = 0.0f;
@@ -546,7 +585,11 @@ physics_move_on_grid(const World *world,
 
                 if ((ladder_row = physics_find_ladder(world, actor, row)) != TABLE_ROW_NONE)
                 {
-                    actor->velocity[AXIS_Z][row] = physics_get_ladder_velocity(world, actor, row, ladder_row);
+                    actor->velocity[AXIS_Z][row] = physics_get_ladder_velocity(
+                        world,
+                        actor,
+                        row,
+                        ladder_row);
                 }
             }
         }
@@ -561,7 +604,10 @@ physics_move_on_grid(const World *world,
         if (rise < 0.0f)
         {
             // The highest block top it passes on the way down holds it.
-            for (s32 level = (s32)f32_floor(feet); (f32)level >= feet + rise && !is_stopped; --level)
+            for (
+                s32 level = (s32)f32_floor(feet);
+                (f32)level >= feet + rise && !is_stopped;
+                --level)
             {
                 if (physics_cell_is_solid(world, x, y, level - 1))
                 {
@@ -616,7 +662,10 @@ physics_update_actor(const World *world,
     actor->is_grounded[row] = 0;
     actor->velocity[AXIS_Z][row] = ladder_row != TABLE_ROW_NONE
         ? physics_get_ladder_velocity(world, actor, row, ladder_row)
-        : f32_clamp(actor->velocity[AXIS_Z][row] + physics_get_gravity_step(actor->velocity[AXIS_Z][row]), -MAX_VELOCITY, MAX_VELOCITY);
+        : f32_clamp(
+            actor->velocity[AXIS_Z][row] + physics_get_gravity_step(actor->velocity[AXIS_Z][row]),
+            -MAX_VELOCITY,
+            MAX_VELOCITY);
 
     if (actor->collision_enabled[row])
     {
@@ -626,7 +675,8 @@ physics_update_actor(const World *world,
     {
         for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
         {
-            actor->position[axis][row] = actor->position[axis][row] + FIXED_FRAME_TIME_32 * actor->velocity[axis][row];
+            actor->position[axis][row] =
+                actor->position[axis][row] + FIXED_FRAME_TIME_32 * actor->velocity[axis][row];
         }
     }
 

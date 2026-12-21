@@ -104,8 +104,8 @@ typedef enum EquipmentSlot
 
 // ----------------------------------------------------------------------------
 // Record:  Item
-// Purpose: One item or stack of like items, wherever it is. This is a fat struct: every item has every
-//          stat, whatever its type, and a stat that means nothing to a type
+// Purpose: One item or stack of like items, wherever it is. This is a fat struct: every item has
+//          every stat, whatever its type, and a stat that means nothing to a type
 //          stays zero. A new characteristic is a new member here, with no
 //          per-type variants, so an item moves between tables by plain copy.
 // ----------------------------------------------------------------------------

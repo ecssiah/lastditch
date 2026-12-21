@@ -250,7 +250,14 @@ log_format_path(char *path,
     }
     else
     {
-        length = SDL_snprintf(path, LOG_PATH_CAPACITY, "%s%s_%u.log", directory, prefix, (unsigned int)sequence);
+        length = SDL_snprintf(
+            path,
+            LOG_PATH_CAPACITY,
+            "%s%s_%u.log",
+            directory,
+            prefix,
+            (unsigned int)sequence
+        );
     }
 
     if (length < 0 || length >= LOG_PATH_CAPACITY)
@@ -294,7 +301,11 @@ log_init(void)
 
     char repository_root[LOG_PATH_CAPACITY];
     int root_is_working_directory;
-    log_find_repository_root(repository_root, sizeof(repository_root) - 8, &root_is_working_directory);
+    log_find_repository_root(
+        repository_root,
+        sizeof(repository_root) - 8,
+        &root_is_working_directory
+    );
 
     if (repository_root[0] != '\0')
     {
@@ -365,7 +376,11 @@ log_write(const LogLevel level,
     const char *level_string = log_level_to_string(level);
 
     FILE *stream_array[3];
-    stream_array[0] = level < log_state.console_level ? NULL : level >= LOG_LEVEL_WARN ? stderr : stdout;
+    stream_array[0] = (
+        level < log_state.console_level
+            ? NULL
+            : (level >= LOG_LEVEL_WARN ? stderr : stdout)
+    );
     stream_array[1] = log_state.file;
     stream_array[2] = log_state.repository_file;
 

@@ -245,12 +245,23 @@ control_sync_to_actor(Control *control,
                       const f32 blend)
 {
     const Vec3 eye_offset = vec3_make(0.0f, 0.0f, CONTROL_EYE_HEIGHT);
-    const Vec3 previous = vec3_make(actor->previous_position[AXIS_X][row], actor->previous_position[AXIS_Y][row], actor->previous_position[AXIS_Z][row]);
+    const Vec3 previous = vec3_make(
+        actor->previous_position[AXIS_X][row],
+        actor->previous_position[AXIS_Y][row],
+        actor->previous_position[AXIS_Z][row]
+    );
 
-    control->position = vec3_add(vec3_lerp(previous, actor_table_get_position(actor, row), f32_clamp(blend, 0.0f, 1.0f)), eye_offset);
+    control->position = vec3_add(
+        vec3_lerp(previous, actor_table_get_position(actor, row), f32_clamp(blend, 0.0f, 1.0f)),
+        eye_offset
+    );
     control->rotation = actor_table_get_rotation_target(actor, row);
     // The view turns with the pointer every frame, not with the simulation's steps.
-    control->orientation = quaternion_from_euler_degrees(control->rotation.x, control->rotation.y, control->rotation.z);
+    control->orientation = quaternion_from_euler_degrees(
+        control->rotation.x,
+        control->rotation.y,
+        control->rotation.z
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -304,7 +315,9 @@ control_view_overview(Control *control,
 {
     const f32 angle = (f32)SDL_fmod(seconds * (f64)CONTROL_OVERVIEW_TURN_SPEED, 360.0);
     const SinCos around = f32_sin_cos(f32_to_radians(angle));
-    const f32 pitch = -f32_to_degrees(f32_atan2(CONTROL_OVERVIEW_HEIGHT, CONTROL_OVERVIEW_DISTANCE));
+    const f32 pitch = -f32_to_degrees(
+        f32_atan2(CONTROL_OVERVIEW_HEIGHT, CONTROL_OVERVIEW_DISTANCE)
+    );
 
     control->actor_id = TABLE_KEY_NONE;
     control->position = vec3_make(
@@ -314,7 +327,11 @@ control_view_overview(Control *control,
     );
     // It looks back across the roof at its middle.
     control->rotation = vec3_make(pitch, 0.0f, angle + 180.0f);
-    control->orientation = quaternion_from_euler_degrees(control->rotation.x, control->rotation.y, control->rotation.z);
+    control->orientation = quaternion_from_euler_degrees(
+        control->rotation.x,
+        control->rotation.y,
+        control->rotation.z
+    );
 
     control->projection_matrix = mat4_projection(
         f32_to_radians(CONTROL_FIELD_OF_VIEW),
