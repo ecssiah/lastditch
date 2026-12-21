@@ -515,7 +515,7 @@ test_presentation_menu(void)
             TEST_CHECK_S32(
                 screen.label.row_count,
                 MENU_PAGE_COUNT + text_count +
-                (page == MENU_PAGE_RULE ? 1 + SPECIALIZATION_COUNT + 4 : 0) +
+                (page == MENU_PAGE_RULE ? 1 : 0) +
                 (page == MENU_PAGE_JUDGE ? 2 + EQUIPMENT_SLOT_COUNT + INVENTORY_CAPACITY : 0) +
                 (page == MENU_PAGE_DESIGN ? DESIGN_TARGET_COUNT : 0)
             );
@@ -628,16 +628,37 @@ test_presentation_menu(void)
     TEST_CHECK(menu.is_open);
     TEST_CHECK_S32(menu.page, MENU_PAGE_COUNT - 1);
 
-    // The Rule page sets the split of the judge's agents, a pair of buttons to a
-    // calling, one calling under another. It gives no rule that tells agents what to do.
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[3].page, MENU_PAGE_RULE);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[3].action, MENU_ACTION_MILITARY_FEWER);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[4].page, MENU_PAGE_RULE);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[4].action, MENU_ACTION_MILITARY_MORE);
-    TEST_CHECK_F32(menu_get_button_rect(4, width, height).y, menu_get_button_rect(3, width, height).y, 0.0f);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[5].page, MENU_PAGE_RULE);
-    TEST_CHECK_S32(MENU_BUTTON_TABLE[5].action, MENU_ACTION_RELIGIOUS_FEWER);
-    TEST_CHECK(menu_get_button_rect(5, width, height).y > menu_get_button_rect(3, width, height).y);
+    // The Rule page has one rule, the focus: its three buttons stand side by side on
+    // the first row, to the right of the rule's name, and nothing else is set there.
+    {
+        s32 rule_button_count = 0;
+        MenuRect first;
+        MenuRect second;
+        MenuRect third;
+
+        for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
+        {
+            rule_button_count += MENU_BUTTON_TABLE[button].page == MENU_PAGE_RULE;
+        }
+
+        TEST_CHECK_S32(rule_button_count, FOCUS_COUNT);
+        TEST_CHECK_S32(MENU_BUTTON_TABLE[3].page, MENU_PAGE_RULE);
+        TEST_CHECK_S32(MENU_BUTTON_TABLE[3].action, MENU_ACTION_FOCUS_EXPANSION);
+        TEST_CHECK_S32(MENU_BUTTON_TABLE[4].action, MENU_ACTION_FOCUS_DEVOTION);
+        TEST_CHECK_S32(MENU_BUTTON_TABLE[5].action, MENU_ACTION_FOCUS_STABILITY);
+
+        first = menu_get_button_rect(3, width, height);
+        second = menu_get_button_rect(4, width, height);
+        third = menu_get_button_rect(5, width, height);
+
+        TEST_CHECK_F32(second.y, first.y, 0.0f);
+        TEST_CHECK_F32(third.y, first.y, 0.0f);
+        TEST_CHECK(second.x >= first.x + first.width);
+        TEST_CHECK(third.x >= second.x + second.width);
+
+        // The rule's name has room to the left of its first button.
+        TEST_CHECK(first.x - MENU_RULE_NAME_WIDTH >= menu_get_layout(width, height).page.x);
+    }
 
     TEST_TALLY_BEGIN();
     // A pair of buttons shares a row, side by side, and no two buttons overlap.
@@ -671,22 +692,29 @@ test_presentation_menu(void)
     }
     TEST_TALLY_END();
 
-    // The Rule page reports the split of the judge's agents, and no rule they are under.
+    // The Rule page names its rule and reports nothing of the tribe: no split of its
+    // agents, stores, credit or ship. The judge learns those by watching.
     menu.page = MENU_PAGE_RULE;
     screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
     {
-        int has_split = false;
+        static const char *const FORBIDDEN[] = { "Military", "Religious", "Economic", "Unassigned", "Store", "Components", "Ship" };
+        int has_rule_name = false;
 
         TEST_TALLY_BEGIN();
         for (s32 row = 0; row < screen.label.row_count; ++row)
         {
-            has_split = has_split || strncmp(screen.label.text[row], "Military: ", 10) == 0;
+            for (s32 word = 0; word < (s32)(sizeof(FORBIDDEN) / sizeof(FORBIDDEN[0])); ++word)
+            {
+                TEST_CHECK(strncmp(screen.label.text[row], FORBIDDEN[word], strlen(FORBIDDEN[word])) != 0);
+            }
+
+            has_rule_name = has_rule_name || strcmp(screen.label.text[row], "Set Focus") == 0;
             TEST_CHECK(strncmp(screen.label.text[row], "Current rule", 12) != 0);
         }
         TEST_TALLY_END();
 
-        TEST_CHECK(has_split);
+        TEST_CHECK(has_rule_name);
     }
 
     // Messages sit at the bottom right whatever else is on screen, newest lowest, after

@@ -35,21 +35,12 @@
 #define SCREEN_MENU_JUDGE_SECTION_GAP 20.0f
 // Distance of a section's lines from the left edge of its heading.
 #define SCREEN_MENU_JUDGE_INDENT 20.0f
-// Distance of the Rule page's status from the left edge of the page.
-#define SCREEN_MENU_STATUS_X 336.0f
-// Distance of the Rule page's status from the top edge of the page: below its four
-// rows of paired buttons.
-#define SCREEN_MENU_STATUS_TOP 380.0f
 // Distance of a button pair's label from the pair's right edge.
 #define SCREEN_MENU_PAIR_LABEL_GAP 16.0f
-// Distance of a section's heading above the first button of the section.
-#define SCREEN_MENU_SECTION_LABEL_GAP 40.0f
 // Length of each bar of the sign on a + or - button, as a share of the button's edge.
 #define SCREEN_MENU_SIGN_LENGTH 0.5f
 // Thickness of each bar of the sign on a + or - button, in pixels.
 #define SCREEN_MENU_SIGN_THICKNESS 6.0f
-// Distance between the lines of the Rule page's status.
-#define SCREEN_MENU_STATUS_LINE 24.0f
 
 // ----------------------------------------------------------------------------
 // Constants: fast forward screen
@@ -616,94 +607,6 @@ screen_draw_pair_label(Screen *screen,
 }
 
 // ----------------------------------------------------------------------------
-// Function: screen_draw_rule_status
-// Purpose:  Adds what a judge knows of its own nation in order to rule: the split of
-//           its agents beside the buttons that change them, and its nation's stores
-//           and ship. Nothing here is
-//           about another nation, and how its agents are doing is for them to say
-//           (app/interact.h).
-// Params:   screen     - screen state
-//           layout     - where the page lies
-//           population - source of the figures
-//           width      - width of the screen, in pixels
-//           height     - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    the judge's nation's population.nation_* columns and ship,
-//           actor.specialization
-// Writes:   screen.label
-// ----------------------------------------------------------------------------
-static void
-screen_draw_rule_status(Screen *screen,
-                        const MenuLayout *layout,
-                        const Population *population,
-                        const f32 width,
-                        const f32 height)
-{
-    static const MenuAction specialization_action[SPECIALIZATION_COUNT] =
-    {
-        MENU_ACTION_MILITARY_MORE,
-        MENU_ACTION_RELIGIOUS_MORE,
-        MENU_ACTION_ECONOMIC_MORE
-    };
-
-    const NationType nation = rule_get_judge_nation(population);
-    const ShipTable *ship = &population->ship;
-    const f32 x = layout->page.x + SCREEN_MENU_STATUS_X;
-    f32 y = layout->page.y + SCREEN_MENU_STATUS_TOP;
-
-    char text[SCREEN_LABEL_TEXT_CAPACITY];
-
-    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
-    {
-        SDL_snprintf(
-            text, sizeof(text), "%s: %d",
-            SPECIALIZATION_NAME[kind], (int)rule_count_specialization(population, nation, (SpecializationType)kind)
-        );
-        screen_draw_pair_label(screen, specialization_action[kind], text, width, height);
-    }
-
-    SDL_snprintf(text, sizeof(text), "Unassigned: %d", (int)rule_count_specialization(population, nation, SPECIALIZATION_NONE));
-    screen_draw_text(screen, text, x, y);
-    y += SCREEN_MENU_STATUS_LINE;
-
-    SDL_snprintf(
-        text, sizeof(text), "Store: %d rations, %d water",
-        (int)population->nation_rations[nation], (int)population->nation_water[nation]
-    );
-    screen_draw_text(screen, text, x, y);
-    y += SCREEN_MENU_STATUS_LINE;
-
-    SDL_snprintf(
-        text, sizeof(text), "Components: %d credit, %d in piles",
-        (int)population->nation_components[nation], (int)population->nation_pile_value[nation]
-    );
-    screen_draw_text(screen, text, x, y);
-    y += SCREEN_MENU_STATUS_LINE;
-
-    if (ship->row_count > 0)
-    {
-        const s32 until_open = trade_steps_until_open(population, nation);
-
-        if (until_open == 0)
-        {
-            SDL_snprintf(
-                text, sizeof(text), "Ship: open, %d rations, %d water",
-                (int)ship->ration_stock[nation], (int)ship->water_stock[nation]
-            );
-        }
-        else
-        {
-            SDL_snprintf(
-                text, sizeof(text), "Ship: %s, opens in %ds",
-                SHIP_PHASE_NAME[ship->phase[nation]], (int)((f64)until_open * FIXED_FRAME_TIME_64)
-            );
-        }
-
-        screen_draw_text(screen, text, x, y);
-    }
-}
-
-// ----------------------------------------------------------------------------
 // Function: screen_draw_time_page
 // Purpose:  Adds the Time page: the date now, and each field of the fast forward
 //           target beside the buttons that move it.
@@ -851,11 +754,6 @@ screen_draw_menu(Screen *screen,
         screen_draw_judge_page(screen, &layout, population);
     }
 
-    if (menu->page == MENU_PAGE_RULE)
-    {
-        screen_draw_rule_status(screen, &layout, population, width, height);
-    }
-
     if (menu->page == MENU_PAGE_TIME)
     {
         screen_draw_time_page(screen, &layout, width, height);
@@ -888,10 +786,10 @@ screen_draw_menu(Screen *screen,
                 population->nation_focus[rule_get_judge_nation(population)] == (u8)focus;
             const int is_pressed = (is_hover && menu->pressed_button == button) || is_current_focus;
 
-            // The heading of the focus buttons stands above the first of them.
+            // The name of the rule stands to the left of its first button.
             if (focus == FOCUS_EXPANSION)
             {
-                screen_draw_text(screen, "Focus", rect.x, rect.y - SCREEN_MENU_SECTION_LABEL_GAP);
+                screen_draw_text(screen, "Set Focus", rect.x - MENU_RULE_NAME_WIDTH, rect.y + SCREEN_MENU_TEXT_INSET);
             }
 
             screen_draw_panel(

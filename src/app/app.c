@@ -532,30 +532,6 @@ app_update(App *app)
             title_show_saves(&app->title, app->saves.row_count, true);
             break;
 
-        case MENU_ACTION_MILITARY_FEWER:
-            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_MILITARY);
-            break;
-
-        case MENU_ACTION_RELIGIOUS_FEWER:
-            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_RELIGIOUS);
-            break;
-
-        case MENU_ACTION_ECONOMIC_FEWER:
-            rule_remove_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_ECONOMIC);
-            break;
-
-        case MENU_ACTION_MILITARY_MORE:
-            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_MILITARY);
-            break;
-
-        case MENU_ACTION_RELIGIOUS_MORE:
-            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_RELIGIOUS);
-            break;
-
-        case MENU_ACTION_ECONOMIC_MORE:
-            rule_add_specialization(&app->world, &app->population, rule_get_judge_nation(&app->population), SPECIALIZATION_ECONOMIC);
-            break;
-
         case MENU_ACTION_FOCUS_EXPANSION:
         case MENU_ACTION_FOCUS_DEVOTION:
         case MENU_ACTION_FOCUS_STABILITY:

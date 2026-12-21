@@ -67,8 +67,9 @@ Devotion grows with worship and fades without it. A tribe in unrest builds nothi
 agents rest until they are fully rested. You learn how your people feel from them: talk to
 an agent who is well, and it tells you if your people grow restless or your faith is
 fading. The other judges rule by a focus of their own: the Eagle starts with Expansion, the
-Lion with Devotion, and the Wolf and Bear with Stability. A judge ruling by itself also
-moves its split of callings, one agent at a time, toward what its focus calls for. Each
+Lion with Devotion, and the Wolf and Bear with Stability. Every tribe's agents, yours
+too, spread themselves across the callings, one agent at a time, as the tribe's focus calls
+for. Each
 judge also has its own nerve about how far down the tower its agents may go to scavenge:
 the Eagle, bold, as far as floor 8; the Lion and the Wolf floor 10; the cautious Bear floor
 13. As the player you send yours down to floor 11. For now every one of these lies among
@@ -81,10 +82,10 @@ blocks on its platform, so it can trade with its first ship, and a full row of s
 block piles in the yard behind its temple, so it can raise its plating station and
 its first buildings straight away.
 
-Beside the Focus, the Rule page sets how many of your agents are Military, Religious and
-Economic, and shows your tribe's store, its credit and blocks, and its ship.
-Economic agents deal with the trader, and Military agents carry firearms (see
-[Raiders](#raiders)).
+The Rule page has one rule, **Set Focus**, with a button for each focus to the right of its
+name, and shows nothing else: how your people are spread across callings, what is in the
+store and how the ship stands are things to learn by watching them. Economic agents deal
+with the trader, and Military agents carry firearms (see [Raiders](#raiders)).
 
 ## Raiders
 

@@ -1222,7 +1222,7 @@ test_ruling_survival_choice(void)
 // ----------------------------------------------------------------------------
 // Function: test_ruling_focus
 // Purpose:  Checks the focus: giving one sets its levers and shocks stability, giving
-//           the same again does nothing; a judge ruling by itself brings its split of
+//           the same again does nothing; every tribe, the player's too, brings its split of
 //           callings round to its focus's one agent at a time; and each focus moves
 //           stability and devotion its own way.
 // Params:   none
@@ -1267,6 +1267,24 @@ test_ruling_focus(void)
     for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
     {
         TEST_CHECK_S32(rule_count_specialization(&population, nation, (SpecializationType)kind), FOCUS_TABLE[FOCUS_EXPANSION].specialization_count[kind]);
+    }
+    TEST_TALLY_END();
+
+    // The player's tribe spreads itself the same way: no one sets the split but the
+    // focus, so after a change of focus the looks bring it to the new split.
+    rule_set_focus(&population, NATION_TYPE_LION, FOCUS_EXPANSION);
+
+    TEST_TALLY_BEGIN();
+    for (s32 look = 0; look < 4 * INITIAL_POPULATION_SIZE; ++look)
+    {
+        judge_update(world, &population, JUDGE_DECISION_STEPS);
+    }
+    TEST_TALLY_END();
+
+    TEST_TALLY_BEGIN();
+    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+    {
+        TEST_CHECK_S32(rule_count_specialization(&population, NATION_TYPE_LION, (SpecializationType)kind), FOCUS_TABLE[FOCUS_EXPANSION].specialization_count[kind]);
     }
     TEST_TALLY_END();
 

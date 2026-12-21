@@ -117,9 +117,8 @@ judge_update(World *world,
 
         judge_move_measures(population, nation, minutes, worshippers[nation], agents > 0 ? wellbeing[nation] / (f32)agents : 0.0f);
 
-        if (population->nation_judge_is_ai[nation])
-        {
-            rule_follow_focus(world, population, nation);
-        }
+        // Every tribe's agents spread themselves across the callings as the focus
+        // aims for, the player's too: the focus is the only rule the judge sets.
+        rule_follow_focus(world, population, nation);
     }
 }

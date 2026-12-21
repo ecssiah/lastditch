@@ -306,7 +306,7 @@ shows the view from above the tower.
 | `DEBUG_FLOOR_TABLE` | floor | floors shown by the debug overlay | `src/app/debug.c` |
 | `DEBUG_OPTION_TABLE` | `DebugOption` | name the command line knows each debug option by, and whether it is on at the start | `src/app/debug.c` |
 | `MENU_PAGE_TABLE` | `MenuPageType` | name, tab text and button of each page of the primary menu | `src/app/menu.c` |
-| `MENU_BUTTON_TABLE` | row | page, column, slot, text and action of each menu button | `src/app/menu.c` |
+| `MENU_BUTTON_TABLE` | row | page, column, slot (a whole row, half of a pair, or one of the three buttons of a rule beside its name), text and action of each menu button | `src/app/menu.c` |
 | `ACTIVITY_TABLE` | `ActivityType` | name of each activity an agent sets itself to, and what it does to rest | `src/app/survival.c` |
 | `FOCUS_TABLE` | `FocusType` | name of each focus, the levers it sets for a nation's agents, what it does to stability and devotion, and the split of callings a judge aims for under it | `src/app/rule.c` |
 | `SERVER_BLOCK_TABLE` | block type | gathering cost and components of each server block | `src/app/block.c` |
@@ -754,10 +754,10 @@ walking, climbing and gathering.
 A judge also sets the split of its agents' callings. Each agent has an
 `ActorTable.specialization`: military, religious or economic, or none until its judge gives
 it one; children have none until they grow up. Each nation starts with the split its first
-focus aims for (`specialization_count`), and a judge ruling by itself keeps stepping toward
-the split of its focus. The player changes theirs from the Rule page through
-`rule_add_specialization` and `rule_remove_specialization`, moving one agent at a time
-through unassigned. Military agents are issued a firearm and fight, religious agents
+focus aims for (`specialization_count`), and every nation, the player's too, keeps stepping
+toward the split of its focus: the player sets no split, only the focus, from the Rule
+page. The split moves through `rule_add_specialization` and `rule_remove_specialization`,
+one agent at a time through unassigned. Military agents are issued a firearm and fight, religious agents
 worship when their tribe's devotion is short of its aim, and only economic agents trade.
 An agent leaving the trader's line because its calling changed is interrupted and decides
 again.
@@ -787,9 +787,8 @@ actors. Nothing strikes it in a fight, as nothing strikes a judge.
 `judge_update` runs on the first step and every `JUDGE_DECISION_STEPS` after, for every
 nation: it refreshes the figures its agents decide from and moves its stability and
 devotion. `nation_judge_is_ai` is set for every nation until the player chooses a tribe,
-and for all but the player's after; each judge it marks takes a step each look toward the
-split of callings its focus aims for, through `rule_follow_focus`, which goes through the
-same calls the menu makes. `JUDGE_TEMPERAMENT_TABLE` sets the lowest floor and the first
+and for all but the player's after. Every nation, the player's included, takes a step each
+look toward the split of callings its focus aims for, through `rule_follow_focus`. `JUDGE_TEMPERAMENT_TABLE` sets the lowest floor and the first
 focus of each nation; its split of callings starts as that focus aims for.
 
 ### Messages
