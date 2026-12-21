@@ -17,16 +17,9 @@
 
 #include "asset_data.h"
 
-// ----------------------------------------------------------------------------
-// Reference: HEAD_WEARER, BODY_WEARER
-// Purpose:   The actor about a slot, whose faces the items worn there hide: seen
-//            from the head slot, a body 36 pixels across up to 9, 30 across up to
-//            15 and 22 across up to 21; and about the hand and waist slots, a body
-//            36 pixels across.
-// Key:       row number
-// Order:     none
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// The actor about a slot, whose faces the items worn there hide: seen from the head slot, a body 36
+// pixels across up to 9, 30 across up to 15 and 22 across up to 21; and about the hand and waist
+// slots, a body 36 pixels across.
 static const BoxRecord HEAD_WEARER[] =
 {
     BOX(-18, 18, -18, 18, -200, 9, BOX_MATERIAL_NONE),
@@ -38,19 +31,13 @@ static const BoxRecord BODY_WEARER[] =
     BOX(-18, 18, -18, 18, -100, 100, BOX_MATERIAL_NONE),
 };
 
-// ----------------------------------------------------------------------------
-// Constants: shared colors
-// Purpose:   Colors more than one model is made of.
-// ----------------------------------------------------------------------------
+// Colors more than one model is made of.
 // Gold, of the crown and of the merchant's button.
 #define GOLD_RED 198
 #define GOLD_GREEN 156
 #define GOLD_BLUE 54
 
-// ----------------------------------------------------------------------------
-// Enum:    MilitaryCapMaterial
-// Purpose: Keys of MILITARY_CAP_MATERIALS.
-// ----------------------------------------------------------------------------
+// Keys of MILITARY_CAP_MATERIALS.
 typedef enum MilitaryCapMaterial
 {
     // The stiff band.
@@ -63,13 +50,7 @@ typedef enum MilitaryCapMaterial
     MILITARY_CAP_BADGE
 } MilitaryCapMaterial;
 
-// ----------------------------------------------------------------------------
-// Reference: MILITARY_CAP_MATERIALS, MILITARY_CAP_BOXES
-// Purpose:   A flat-topped cap with a stiff band and a short peak in front.
-// Key:       MilitaryCapMaterial; row number
-// Order:     the colors of the design; none
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// A flat-topped cap with a stiff band and a short peak in front.
 static const MaterialRecord MILITARY_CAP_MATERIALS[] =
 {
     MATERIAL("band", 60, 66, 40),
@@ -85,10 +66,7 @@ static const BoxRecord MILITARY_CAP_BOXES[] =
     BOX(19, 20, -3, 3, 9, 15, MILITARY_CAP_BADGE),
 };
 
-// ----------------------------------------------------------------------------
-// Enum:    MerchantCapMaterial
-// Purpose: Keys of MERCHANT_CAP_MATERIALS.
-// ----------------------------------------------------------------------------
+// Keys of MERCHANT_CAP_MATERIALS.
 typedef enum MerchantCapMaterial
 {
     // The fur band.
@@ -101,14 +79,7 @@ typedef enum MerchantCapMaterial
     MERCHANT_CAP_BUTTON
 } MerchantCapMaterial;
 
-// ----------------------------------------------------------------------------
-// Reference: MERCHANT_CAP_MATERIALS, MERCHANT_CAP_BOXES
-// Purpose:   A soft cap: a fur band, a full crown that spills over it, a smaller
-//            top and a button.
-// Key:       MerchantCapMaterial; row number
-// Order:     the colors of the design; none
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// A soft cap: a fur band, a full crown that spills over it, a smaller top and a button.
 static const MaterialRecord MERCHANT_CAP_MATERIALS[] =
 {
     MATERIAL("fur", 96, 68, 42),
@@ -124,10 +95,7 @@ static const BoxRecord MERCHANT_CAP_BOXES[] =
     BOX_SQUARE(3, 22, 24, MERCHANT_CAP_BUTTON),
 };
 
-// ----------------------------------------------------------------------------
-// Enum:    HeadWrapMaterial
-// Purpose: Keys of HEAD_WRAP_MATERIALS.
-// ----------------------------------------------------------------------------
+// Keys of HEAD_WRAP_MATERIALS.
 typedef enum HeadWrapMaterial
 {
     // The lighter turns of cloth.
@@ -138,14 +106,7 @@ typedef enum HeadWrapMaterial
     HEAD_WRAP_PIN
 } HeadWrapMaterial;
 
-// ----------------------------------------------------------------------------
-// Reference: HEAD_WRAP_MATERIALS, HEAD_WRAP_BOXES
-// Purpose:   Turns of cloth, alternating in shade, narrowing to a knot, with a
-//            pin in front.
-// Key:       HeadWrapMaterial; row number
-// Order:     the colors of the design; none
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// Turns of cloth, alternating in shade, narrowing to a knot, with a pin in front.
 static const MaterialRecord HEAD_WRAP_MATERIALS[] =
 {
     MATERIAL("linen", 216, 206, 180),
@@ -162,10 +123,7 @@ static const BoxRecord HEAD_WRAP_BOXES[] =
     BOX(20, 21, -2, 2, 6, 9, HEAD_WRAP_PIN),
 };
 
-// ----------------------------------------------------------------------------
-// Enum:    JudgeCrownMaterial
-// Purpose: Keys of JUDGE_CROWN_MATERIALS.
-// ----------------------------------------------------------------------------
+// Keys of JUDGE_CROWN_MATERIALS.
 typedef enum JudgeCrownMaterial
 {
     // The band and its points.
@@ -174,16 +132,9 @@ typedef enum JudgeCrownMaterial
     JUDGE_CROWN_GEM
 } JudgeCrownMaterial;
 
-// ----------------------------------------------------------------------------
-// Reference: JUDGE_CROWN_MATERIALS, JUDGE_CROWN_BOXES
-// Purpose:   A band about the brow, two pixels thick, hugging the head; points,
-//            a broad one in front, one in the middle of each other side and a
-//            small post at each corner; and a stone of the nation's color on the
-//            front of the band.
-// Key:       JudgeCrownMaterial; row number
-// Order:     the colors of the design; none
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// A band about the brow, two pixels thick, hugging the head; points, a broad one in front, one in
+// the middle of each other side and a small post at each corner; and a stone of the nation's color
+// on the front of the band.
 static const MaterialRecord JUDGE_CROWN_MATERIALS[] =
 {
     MATERIAL("gold", GOLD_RED, GOLD_GREEN, GOLD_BLUE),
@@ -206,10 +157,7 @@ static const BoxRecord JUDGE_CROWN_BOXES[] =
     BOX(20, 21, -2, 2, 1, 5, JUDGE_CROWN_GEM),
 };
 
-// ----------------------------------------------------------------------------
-// Enum:    FirearmMaterial
-// Purpose: Keys of FIREARM_MATERIALS.
-// ----------------------------------------------------------------------------
+// Keys of FIREARM_MATERIALS.
 typedef enum FirearmMaterial
 {
     // The grip, in the hand slot.
@@ -224,14 +172,8 @@ typedef enum FirearmMaterial
     FIREARM_STOCK
 } FirearmMaterial;
 
-// ----------------------------------------------------------------------------
-// Reference: FIREARM_MATERIALS, FIREARM_BOXES
-// Purpose:   A short rifle held at the right side, its grip in the hand slot: a
-//            stock and receiver, a barrel reaching forward and a sight on top.
-// Key:       FirearmMaterial; row number
-// Order:     none
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// A short rifle held at the right side, its grip in the hand slot: a stock and receiver, a barrel
+// reaching forward and a sight on top.
 static const MaterialRecord FIREARM_MATERIALS[] =
 {
     MATERIAL("grip", 58, 46, 36),
@@ -249,10 +191,7 @@ static const BoxRecord FIREARM_BOXES[] =
     BOX(-12, -6, -24, -20, 4, 9, FIREARM_STOCK),
 };
 
-// ----------------------------------------------------------------------------
-// Enum:    ShieldMaterial
-// Purpose: Keys of SHIELD_MATERIALS.
-// ----------------------------------------------------------------------------
+// Keys of SHIELD_MATERIALS.
 typedef enum ShieldMaterial
 {
     // The belt.
@@ -263,14 +202,8 @@ typedef enum ShieldMaterial
     SHIELD_LENS
 } ShieldMaterial;
 
-// ----------------------------------------------------------------------------
-// Reference: SHIELD_MATERIALS, SHIELD_BOXES
-// Purpose:   A belt about the waist, a little proud of the body, with the emitter
-//            in front: a housing and its glowing lens.
-// Key:       ShieldMaterial; row number
-// Order:     none
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// A belt about the waist, a little proud of the body, with the emitter in front: a housing and its
+// glowing lens.
 static const MaterialRecord SHIELD_MATERIALS[] =
 {
     MATERIAL("belt", 52, 50, 46),
@@ -287,10 +220,7 @@ static const BoxRecord SHIELD_BOXES[] =
     BOX(23, 24, -3, 3, 1, 5, SHIELD_LENS),
 };
 
-// ----------------------------------------------------------------------------
-// Enum:    ShipMaterial
-// Purpose: Keys of SHIP_MATERIALS.
-// ----------------------------------------------------------------------------
+// Keys of SHIP_MATERIALS.
 typedef enum ShipMaterial
 {
     // Hull plating.
@@ -315,18 +245,10 @@ typedef enum ShipMaterial
     SHIP_METAL
 } ShipMaterial;
 
-// ----------------------------------------------------------------------------
-// Reference: SHIP_MATERIALS, SHIP_BOXES
-// Purpose:   The trading ship that docks beside each nation's platform, long along
-//            Y, its nose at +Y, the way it flies, with its doorway in the side at
-//            -X, which faces the platform: a hold two cells wide and two high,
-//            x -4 to 2, y -1 to 1, z 1 to 3, opens on to a deck one cell above its
-//            bottom, the top of the lower hull, down the middle of which its trader
-//            walks out.
-// Key:       ShipMaterial; row number
-// Order:     none
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// The trading ship that docks beside each nation's platform, long along Y, its nose at +Y, the way
+// it flies, with its doorway in the side at -X, which faces the platform: a hold two cells wide and
+// two high, x -4 to 2, y -1 to 1, z 1 to 3, opens on to a deck one cell above its bottom, the top
+// of the lower hull, down the middle of which its trader walks out.
 static const MaterialRecord SHIP_MATERIALS[] =
 {
     MATERIAL_PLATES("hull", 146, 154, 166, 152, 40),
@@ -386,10 +308,7 @@ static const BoxRecord SHIP_BOXES[] =
     BOX_IN_CELLS(-3.5625, -3.5, -0.25, 0.25, 3.125, 3.25, SHIP_LAMP),
 };
 
-// ----------------------------------------------------------------------------
-// Enum:    HoverbikeMaterial
-// Purpose: Keys of HOVERBIKE_MATERIALS.
-// ----------------------------------------------------------------------------
+// Keys of HOVERBIKE_MATERIALS.
 typedef enum HoverbikeMaterial
 {
     // Hull plating.
@@ -406,25 +325,15 @@ typedef enum HoverbikeMaterial
     HOVERBIKE_STRIPE
 } HoverbikeMaterial;
 
-// ----------------------------------------------------------------------------
-// Reference: HOVERBIKE_MATERIALS, HOVERBIKE_BOXES
-// Purpose:   The hoverbike each raider rides to and from a breach in the outer
-//            walls, facing +X: its raider rides standing in the cabin in its middle,
-//            as the trader rides the ship's hold, and steps out through a hatch in
-//            its left side, at +Y, which it brings alongside the breach. The lower
-//            hull, on a skirt of hover plates, has its top for the deck, half a cell
-//            above the bottom. The cabin over it, x -0.875 to 0.875, y -0.625 to
-//            0.625, z 0.5 to 2.75, is open through the hatch, x -0.625 to 0.625 up to
-//            z 2.5, and a window in the right side. The nose is ahead of the cabin,
-//            the engine block behind it, with a pair of engine pods at the back and a
-//            fin over the tail, so that nothing stands out from the hatch's side.
-// Key:       HoverbikeMaterial; row number
-// Order:     none
-// Lifetime:  compiled in; read-only
-// Notes:     Keep the deck, the cabin and the reach of the left side in step with
-//            HOVERBIKE_DECK_HEIGHT, HOVERBIKE_CABIN_OFFSET and HOVERBIKE_STANDOFF
-//            in src/app/constants.h.
-// ----------------------------------------------------------------------------
+// The hoverbike each raider rides to and from a breach in the outer walls, facing +X: its raider
+// rides standing in the cabin in its middle, as the trader rides the ship's hold, and steps out
+// through a hatch in its left side, at +Y, which it brings alongside the breach. The lower hull, on
+// a skirt of hover plates, has its top for the deck, half a cell above the bottom. The cabin over
+// it, x -0.875 to 0.875, y -0.625 to 0.625, z 0.5 to 2.75, is open through the hatch, x -0.625 to
+// 0.625 up to z 2.5, and a window in the right side. The nose is ahead of the cabin, the engine
+// block behind it, with a pair of engine pods at the back and a fin over the tail, so that nothing
+// stands out from the hatch's side. Keep the deck, the cabin and the reach of the left side in step
+// with HOVERBIKE_DECK_HEIGHT, HOVERBIKE_CABIN_OFFSET and HOVERBIKE_STANDOFF in src/app/constants.h.
 static const MaterialRecord HOVERBIKE_MATERIALS[] =
 {
     MATERIAL_PLATES("body", 150, 70, 46, 48, 20),
@@ -476,26 +385,13 @@ static const BoxRecord HOVERBIKE_BOXES[] =
     BOX_IN_CELLS(0.75, 2.0, 1.0, 1.0625, 2.5625, 2.6875, HOVERBIKE_STRIPE),
 };
 
-// ----------------------------------------------------------------------------
-// Macro:   TABLE_OF
-// Purpose: Writes an array and its number of rows, as a BoxModelRecord takes them.
-// ----------------------------------------------------------------------------
+// Writes an array and its number of rows, as a BoxModelRecord takes them.
 #define TABLE_OF(array) (array), ARRAY_COUNT(array)
 
-// ----------------------------------------------------------------------------
-// Constants: craft tiles
-// Purpose:   How the craft's faces are cut.
-// ----------------------------------------------------------------------------
-// Reference: ACTOR_MALE_LAYERS, ACTOR_FEMALE_LAYERS
-// Purpose:   The bodies of men and women, from the feet up, in pixels. Both keep the
-//            simple rounded block of the actors, its head, its height and its
-//            rounded top, so that what is worn on the head fits either: a man is
-//            broad at the shoulders, and a woman slimmer throughout, with a slight
-//            line at the hips.
-// Key:       row number
-// Order:     from the feet up
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// The bodies of men and women, from the feet up, in pixels. Both keep the simple rounded block of
+// the actors, its head, its height and its rounded top, so that what is worn on the head fits
+// either: a man is broad at the shoulders, and a woman slimmer throughout, with a slight line at
+// the hips. Rows run from the feet up.
 static const ActorLayerRecord ACTOR_MALE_LAYERS[] =
 {
     // half depth, half width, bottom, top
@@ -531,16 +427,9 @@ static const ActorLayerRecord ACTOR_FEMALE_LAYERS[] =
     ACTOR_LAYER(11, 11, 52, 58),
 };
 
-// ----------------------------------------------------------------------------
-// Reference: ACTOR_BOY_LAYERS, ACTOR_GIRL_LAYERS
-// Purpose:   The bodies of boys and girls, from the feet up, in pixels: smaller than
-//            a grown body, 76 pixels tall against 116, with a head large for the
-//            body. A boy is broad at the shoulders as a man is, a girl slim as a
-//            woman is.
-// Key:       row number
-// Order:     from the feet up
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// The bodies of boys and girls, from the feet up, in pixels: smaller than a grown body, 76 pixels
+// tall against 116, with a head large for the body. A boy is broad at the shoulders as a man is, a
+// girl slim as a woman is. Rows run from the feet up.
 static const ActorLayerRecord ACTOR_BOY_LAYERS[] =
 {
     ACTOR_LAYER(7, 7, -38, -34),
@@ -569,7 +458,8 @@ static const ActorLayerRecord ACTOR_GIRL_LAYERS[] =
     ACTOR_LAYER(8, 8, 33, 38),
 };
 
-// Documented in tools/asset_data.h.
+// The actors' bodies: men's, women's, boys' and girls'. Each row's name is unique, and is the
+// suffix of the actor model and textures of ACTOR_BODY_FILE_NAME.
 const ActorBodyRecord ACTOR_BODY_TABLE[] =
 {
     // name, layers, height of the bottom of the eyes: low enough on the head to sit
@@ -580,10 +470,12 @@ const ActorBodyRecord ACTOR_BODY_TABLE[] =
     { "girl", ACTOR_GIRL_LAYERS, ARRAY_COUNT(ACTOR_GIRL_LAYERS), 12 },
 };
 
-// Documented in tools/asset_data.h.
+// Number of rows of ACTOR_BODY_TABLE.
 const s32 ACTOR_BODY_TABLE_COUNT = ARRAY_COUNT(ACTOR_BODY_TABLE);
 
-// Documented in tools/asset_data.h.
+// The look of each tribe's people, painted on every body: a texture
+// textures/actor/<look>_<body>.png for each. The raiders' look is recolored from the Wolf's
+// (RECOLOR_TABLE). Each row's name is unique.
 const ActorLookRecord ACTOR_LOOK_TABLE[] =
 {
     // name, color of the sides facing along X
@@ -593,14 +485,14 @@ const ActorLookRecord ACTOR_LOOK_TABLE[] =
     { "agent_wolf", { 126, 96, 100 } },
 };
 
-// Documented in tools/asset_data.h.
+// Number of rows of ACTOR_LOOK_TABLE.
 const s32 ACTOR_LOOK_TABLE_COUNT = ARRAY_COUNT(ACTOR_LOOK_TABLE);
 
-// ----------------------------------------------------------------------------
 // Longest side of a piece of a craft's face, in pixels: four cells.
 #define CRAFT_TILE_SIZE 256
 
-// Documented in tools/asset_data.h.
+// Every model built from boxes: the items worn on the head, the items of the fighting and the
+// craft that fly to the tower. Each row's name is unique.
 const BoxModelRecord BOX_MODEL_TABLE[] =
 {
     {
@@ -642,5 +534,5 @@ const BoxModelRecord BOX_MODEL_TABLE[] =
     },
 };
 
-// Documented in tools/asset_data.h.
+// Number of rows of BOX_MODEL_TABLE.
 const s32 BOX_MODEL_COUNT = ARRAY_COUNT(BOX_MODEL_TABLE);

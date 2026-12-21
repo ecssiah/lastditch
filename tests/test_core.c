@@ -14,24 +14,13 @@
 #include "core/geometry.h"
 #include "core/random.h"
 #include "core/snapshot.h"
-#include "core/table.h"
 
-// ----------------------------------------------------------------------------
-// Function: test_core_table
-// Purpose:  Checks column storage taken from an arena, key sequences, key lookup and the row
-//           open and close primitives that keep clustered tables sorted.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks storage taken from an arena and the capacity check of the arrays set up from it.
 static void
 test_core_table(void)
 {
-    static const s32 key_array[5] = { 2, 3, 7, 11, 40 };
-
-    // A table's columns come out of one block, each aligned, zeroed and apart from
-    // the others, and the block is taken from the system once.
+    // An arena's chunks come out of one block, each aligned, zeroed and apart from the
+    // others, and the block is taken from the system once.
     MemoryArena arena;
     memset(&arena, 0, sizeof(arena));
 
@@ -43,9 +32,9 @@ test_core_table(void)
     TEST_CHECK(arena.base != NULL);
     TEST_CHECK(arena.capacity == 4096);
 
-    u8 *first = (u8 *)column_reserve(&arena, sizeof(u8), 3);
-    s32 *second = (s32 *)column_reserve(&arena, sizeof(s32), 5);
-    u8 *empty = (u8 *)column_reserve(&arena, sizeof(u8), 0);
+    u8 *first = (u8 *)memory_arena_push(&arena, sizeof(u8), 3);
+    s32 *second = (s32 *)memory_arena_push(&arena, sizeof(s32), 5);
+    u8 *empty = (u8 *)memory_arena_push(&arena, sizeof(u8), 0);
 
     TEST_CHECK((uintptr_t)first % MEMORY_ALIGNMENT == 0);
     TEST_CHECK((uintptr_t)second % MEMORY_ALIGNMENT == 0);
@@ -57,49 +46,8 @@ test_core_table(void)
     // Taking chunks takes nothing more from the system.
     TEST_CHECK(memory_get_block_count() == block_count + 1);
 
-    // A table with room for what it is asked to hold carries on.
-    table_require_room("test", 5, 5);
-
-    Sequence sequence;
-    sequence.next_value = 0;
-
-    TEST_CHECK_S32(sequence_next(&sequence), 0);
-    TEST_CHECK_S32(sequence_next(&sequence), 1);
-    TEST_CHECK_S32(sequence_next(&sequence), 2);
-
-    TEST_CHECK_S32(key_column_find_row(key_array, 5, 2), 0);
-    TEST_CHECK_S32(key_column_find_row(key_array, 5, 11), 3);
-    TEST_CHECK_S32(key_column_find_row(key_array, 5, 40), 4);
-    TEST_CHECK_S32(key_column_find_row(key_array, 5, 1), TABLE_ROW_NONE);
-    TEST_CHECK_S32(key_column_find_row(key_array, 5, 8), TABLE_ROW_NONE);
-    TEST_CHECK_S32(key_column_find_row(key_array, 5, 41), TABLE_ROW_NONE);
-    TEST_CHECK_S32(key_column_find_row(key_array, 0, 2), TABLE_ROW_NONE);
-
-    TEST_CHECK_S32(key_column_find_insert_row(key_array, 5, 0), 0);
-    TEST_CHECK_S32(key_column_find_insert_row(key_array, 5, 7), 2);
-    TEST_CHECK_S32(key_column_find_insert_row(key_array, 5, 8), 3);
-    TEST_CHECK_S32(key_column_find_insert_row(key_array, 5, 99), 5);
-
-    s32 *column = (s32 *)column_reserve(&arena, sizeof(s32), 8);
-
-    TEST_CHECK(column != NULL);
-
-    memcpy(column, key_array, sizeof(key_array));
-
-    column_open_row(column, sizeof(s32), 5, 2);
-    column[2] = 5;
-
-    TEST_CHECK_S32(column[0], 2);
-    TEST_CHECK_S32(column[1], 3);
-    TEST_CHECK_S32(column[2], 5);
-    TEST_CHECK_S32(column[3], 7);
-    TEST_CHECK_S32(column[5], 40);
-
-    column_close_row(column, sizeof(s32), 6, 0);
-
-    TEST_CHECK_S32(column[0], 3);
-    TEST_CHECK_S32(column[1], 5);
-    TEST_CHECK_S32(column[4], 40);
+    // An array with room for what it is asked to hold carries on.
+    memory_require_room("test", 5, 5);
 
     // The whole block goes back at once.
     memory_arena_quit(&arena);
@@ -108,15 +56,8 @@ test_core_table(void)
     TEST_CHECK(arena.used == 0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_core_random
-// Purpose:  Checks the generator against the published MT19937 reference
-//           values and the distributions against their contracts.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the generator against the published MT19937 reference values and the distributions against
+// their contracts.
 static void
 test_core_random(void)
 {
@@ -197,14 +138,7 @@ test_core_random(void)
     TEST_TALLY_END();
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_core_scalar
-// Purpose:  Checks the scalar helpers and angle interpolation.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the scalar helpers and angle interpolation.
 static void
 test_core_scalar(void)
 {
@@ -239,14 +173,7 @@ test_core_scalar(void)
     TEST_CHECK_F32(angle_interpolate_to(90.0f, 90.0f, 5.0f, 0.1f), 90.0f, 0.0f);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_core_vector
-// Purpose:  Checks vector arithmetic, quaternions and orientations.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks vector arithmetic, quaternions and orientations.
 static void
 test_core_vector(void)
 {
@@ -367,15 +294,7 @@ test_core_vector(void)
     TEST_CHECK_F32(quaternion_negate(yaw_90).z, -yaw_90.z, 0.0f);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_core_matrix
-// Purpose:  Checks matrix construction, multiplication and the camera
-//           matrices.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks matrix construction, multiplication and the camera matrices.
 static void
 test_core_matrix(void)
 {
@@ -449,16 +368,8 @@ test_core_matrix(void)
     TEST_CHECK_F32(projection.entry[1][1] / projection.entry[0][0], 1.5f, 1e-5f);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_core_bounds
-// Purpose:  Checks rectangle overlap, intersection and subtraction. The
-//           subtraction is what keeps a floor partitioned when an area is
-//           placed on top of others, so its pieces must tile exactly.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks rectangle overlap, intersection and subtraction. The subtraction is what keeps a floor
+// partitioned when an area is placed on top of others, so its pieces must tile exactly.
 static void
 test_core_bounds(void)
 {
@@ -517,15 +428,8 @@ test_core_bounds(void)
     TEST_CHECK_S32(list.count, 0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_core_ray
-// Purpose:  Checks where rays enter boxes: head on, at an angle, from inside,
-//           running alongside, pointing away and passing by.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks where rays enter boxes: head on, at an angle, from inside, running alongside, pointing
+// away and passing by.
 static void
 test_core_ray(void)
 {
@@ -580,20 +484,13 @@ test_core_ray(void)
         0.0f);
 }
 
-// ----------------------------------------------------------------------------
-// Constants: test snapshot
-// Purpose:   Size of the database of the snapshot test.
-// ----------------------------------------------------------------------------
 // Rows each column of the test database holds.
 #define TEST_CORE_SNAPSHOT_ROWS 4096
 // Bytes of the test database's arena.
 #define TEST_CORE_SNAPSHOT_BYTES ((size_t)1 << 20)
 
-// ----------------------------------------------------------------------------
-// State:   TestSnapshotDatabase
-// Purpose: A small database for the snapshot test: columns taken from its own arena
-//          and values of its own beside them, as the World and the Population are.
-// ----------------------------------------------------------------------------
+// A small database for the snapshot test: columns taken from its own arena and values of its own
+// beside them, as the World and the Population are.
 typedef struct TestSnapshotDatabase
 {
     // The arena the columns take their storage from.
@@ -612,37 +509,25 @@ typedef struct TestSnapshotDatabase
     Random random;
 } TestSnapshotDatabase;
 
-// ----------------------------------------------------------------------------
-// Function: test_core_snapshot_init
-// Purpose:  Sets up the test database's tables, and nothing else.
-// Params:   database - database to set up; must be zero-initialised
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   database
-// ----------------------------------------------------------------------------
+// Sets up the test database's tables, and nothing else. The database must be zero-initialised.
 static void
 test_core_snapshot_init(TestSnapshotDatabase *database)
 {
     memory_arena_init(&database->memory, "snapshot test", TEST_CORE_SNAPSHOT_BYTES);
 
-    database->value = (f32 *)column_reserve(
+    database->value = (f32 *)memory_arena_push(
         &database->memory,
         sizeof(f32),
         TEST_CORE_SNAPSHOT_ROWS);
-    database->flag = (u8 *)column_reserve(&database->memory, sizeof(u8), TEST_CORE_SNAPSHOT_ROWS);
+    database->flag = (u8 *)memory_arena_push(
+        &database->memory,
+        sizeof(u8),
+        TEST_CORE_SNAPSHOT_ROWS);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_core_snapshot
-// Purpose:  Tests snapshots: a database read back into another, set up at another
-//           place in memory, has every value of the first, its columns pointing
-//           into its own arena; the unused capacity takes little room in the stream;
-//           and a snapshot of another size is refused.
-// Params:   none
-// Returns:  nothing
-// Reads:    the code under test
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Tests snapshots: a database read back into another, set up at another place in memory, has every
+// value of the first, its columns pointing into its own arena; the unused capacity takes little
+// room in the stream; and a snapshot of another size is refused.
 static void
 test_core_snapshot(void)
 {
@@ -707,7 +592,7 @@ test_core_snapshot(void)
     memory_arena_quit(&loaded.memory);
 }
 
-// Documented in tests/test.h.
+// Runs the checks of the core layer: table primitives, random numbers and geometry.
 void
 test_core_run(void)
 {

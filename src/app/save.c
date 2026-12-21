@@ -14,24 +14,11 @@
 #include "app/clock.h"
 #include "core/snapshot.h"
 
-// ----------------------------------------------------------------------------
-// Constants: save magic
-// Purpose:   What every saved game starts with.
-// ----------------------------------------------------------------------------
+// What every saved game starts with.
 // The magic of a saved game.
 #define SAVE_MAGIC "LDSAVE"
 
-// ----------------------------------------------------------------------------
-// Function: save_fill_header
-// Purpose:  Fills in the header of a game about to be written, but for its size.
-// Params:   header     - header to fill
-//           nation     - tribe the player rules
-//           world      - the world, for its arena and its clock
-//           population - the population, for its arena
-// Returns:  nothing
-// Reads:    world.memory, world.clock, population.memory
-// Writes:   header
-// ----------------------------------------------------------------------------
+// Fills in the header of a game about to be written, but for its size.
 static void
 save_fill_header(SaveHeader *header,
                  const NationType nation,
@@ -58,7 +45,8 @@ save_fill_header(SaveHeader *header,
     calendar_format(clock_get_date(&world->clock), header->date, sizeof(header->date));
 }
 
-// Documented in src/app/save.h.
+// Gives the directory saved games are kept in, inside the player's own. Returns true when there is
+// one; false without a directory of the player's.
 int
 save_get_directory(const char *pref_path,
                    char *directory,
@@ -74,7 +62,8 @@ save_get_directory(const char *pref_path,
     return true;
 }
 
-// Documented in src/app/save.h.
+// Names the file of a new game: its tribe and the time it was begun, so that no two games share a
+// file.
 void
 save_make_name(char *name,
                const size_t capacity,
@@ -101,7 +90,8 @@ save_make_name(char *name,
     );
 }
 
-// Documented in src/app/save.h.
+// Writes a game to a stream: the header, then the schedule, the designs, and snapshots of the world
+// and the population. Returns true when all of it was written.
 int
 save_write_stream(SDL_IOStream *stream,
                   const NationType nation,
@@ -137,7 +127,9 @@ save_write_stream(SDL_IOStream *stream,
         SDL_SeekIO(stream, size, SDL_IO_SEEK_SET) == size;
 }
 
-// Documented in src/app/save.h.
+// Writes a game to a file, making the directory if need be. It is written beside the file and moved
+// over it once complete, so that a save cut short never spoils the one before. Returns true when
+// the file was written.
 int
 save_write_game(const char *path,
                 const NationType nation,
@@ -181,7 +173,8 @@ save_write_game(const char *path,
     return SDL_RenamePath(partial, path);
 }
 
-// Documented in src/app/save.h.
+// Reads the header of a saved game and checks that this build can load it: its magic, version and
+// sizes, and that the stream holds the whole file. Returns true when the game can be loaded.
 int
 save_read_header(SDL_IOStream *stream,
                  SaveHeader *header)
@@ -206,7 +199,9 @@ save_read_header(SDL_IOStream *stream,
         size >= 0 && header->file_size == (u64)size;
 }
 
-// Documented in src/app/save.h.
+// Reads a game from a stream in place of the game in hand. The header is checked first and nothing
+// is replaced if it fails. Then the world and the population are set up afresh and their snapshots
+// read into them, and every sector of the world is marked to be meshed again. Returns how it went.
 SaveReadResult
 save_read_stream(SDL_IOStream *stream,
                  Action *action,
@@ -251,7 +246,8 @@ save_read_stream(SDL_IOStream *stream,
     return is_read ? SAVE_READ_DONE : SAVE_READ_FAILED;
 }
 
-// Documented in src/app/save.h.
+// Reads a game from a file in place of the game in hand; see save_read_stream. Returns how it went;
+// SAVE_READ_REFUSED when the file cannot be opened.
 SaveReadResult
 save_read_game(const char *path,
                Action *action,
@@ -281,10 +277,7 @@ save_read_game(const char *path,
     return result;
 }
 
-// ----------------------------------------------------------------------------
-// Record:  SaveScan
-// Purpose: What save_list_scan passes to save_list_add for each file it finds.
-// ----------------------------------------------------------------------------
+// What save_list_scan passes to save_list_add for each file it finds.
 typedef struct SaveScan
 {
     // The list being filled.
@@ -293,17 +286,8 @@ typedef struct SaveScan
     const char *directory;
 } SaveScan;
 
-// ----------------------------------------------------------------------------
-// Function: save_list_add
-// Purpose:  Adds a file of the saves directory to the list, in order of when it
-//           was saved, if it is a game this build can load and is among the latest.
-// Params:   userdata  - the SaveScan
-//           directory - the directory, as SDL_EnumerateDirectory gives it
-//           name      - name of the file
-// Returns:  SDL_ENUM_CONTINUE, to look at every file.
-// Reads:    the file's header
-// Writes:   the list
-// ----------------------------------------------------------------------------
+// Adds a file of the saves directory to the list, in order of when it was saved, if it is a game
+// this build can load and is among the latest. Returns SDL_ENUM_CONTINUE, to look at every file.
 static SDL_EnumerationResult SDLCALL
 save_list_add(void *userdata,
               const char *directory,
@@ -378,7 +362,8 @@ save_list_add(void *userdata,
     return SDL_ENUM_CONTINUE;
 }
 
-// Documented in src/app/save.h.
+// Lists the saved games in a directory that this build can load, the SAVE_LIST_CAPACITY latest
+// saved.
 void
 save_list_scan(SaveList *list,
                const char *directory)

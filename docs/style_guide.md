@@ -42,9 +42,9 @@
 - Types are PascalCase. Constants, enumerators and macros are UPPER_SNAKE_CASE, and an
   enumerator starts with the name of its type: ACTIVITY_REST.
 - A name says what the thing is, in full words. Abbreviate only what the code already
-  abbreviates (id, row, nation).
+  abbreviates (id, nation).
 - A boolean is named for the question it answers: is_child, wants_trade.
-- A count is count or the thing followed by _count. An index into a table is row.
+- A count is count or the thing followed by _count. An index into an array is index.
 - A typedef for a struct does not repeat the name of the struct, but only lists it at the end.
 
 ## Functions
@@ -52,7 +52,7 @@
 - A function does one thing, and its name says what. A function that needs a comment to
   separate its parts is two functions.
 - A function that is only used in its file is static.
-- Order in a file: constants, tables, static helpers, then the functions the header
+- Order in a file: constants, reference tables, static helpers, then the functions the header
   declares.
 - No end-of-line comments. Every comment goes on the line above the code it describes.
 

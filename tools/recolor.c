@@ -11,7 +11,8 @@
 // The texture being recolored.
 static Image recolor_image;
 
-// Documented in tools/recolor.h.
+// Reads the source texture, gives every colored texel the new color scaled by its red over the
+// brightest red of the texture, and writes the target. Alpha is kept.
 void
 recolor_generate(const RecolorRecord *recolor,
                  const char *asset_directory)

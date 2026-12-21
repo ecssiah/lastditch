@@ -12,7 +12,7 @@
 
 #include <SDL3/SDL.h>
 
-// Documented in tools/tool.h.
+// Reports an error and stops the tool with a failing status.
 void
 tool_fail(const char *format,
           ...)
@@ -28,7 +28,7 @@ tool_fail(const char *format,
     exit(EXIT_FAILURE);
 }
 
-// Documented in tools/tool.h.
+// Rounds to the nearest whole number, a half to the even one.
 s32
 tool_round(const f64 value)
 {
@@ -46,7 +46,8 @@ tool_round(const f64 value)
     return whole;
 }
 
-// Documented in tools/tool.h.
+// Gives one channel of a painted texel: a value rounded, the wobble added and the sum held to 0 to
+// 255.
 u8
 tool_channel(const f64 value,
              const s32 wobble)
@@ -56,7 +57,8 @@ tool_channel(const f64 value,
     return (u8)(channel < 0 ? 0 : channel > 255 ? 255 : channel);
 }
 
-// Documented in tools/tool.h.
+// Gives the small, repeatable wobble in a texel's brightness that the generated textures share: the
+// same for the same place and seed. Returns a wobble from -4 to 4.
 s32
 tool_noise(const s32 x,
            const s32 y,
@@ -69,7 +71,7 @@ tool_noise(const s32 x,
     return (s32)((value >> 16) % 9u) - 4;
 }
 
-// Documented in tools/tool.h.
+// Formats a path into a buffer of TOOL_PATH_CAPACITY, stopping the tool if it does not fit.
 void
 tool_make_path(char path[TOOL_PATH_CAPACITY],
                const char *format,
@@ -89,7 +91,7 @@ tool_make_path(char path[TOOL_PATH_CAPACITY],
     }
 }
 
-// Documented in tools/tool.h.
+// Makes the directory a file goes in, and any above it, if missing.
 void
 tool_make_parent_directory(const char *path)
 {
@@ -112,7 +114,8 @@ tool_make_parent_directory(const char *path)
     }
 }
 
-// Documented in tools/tool.h.
+// Opens a file to write, making the directory it goes in first. Returns the open file; the tool
+// stops if it cannot be opened.
 FILE *
 tool_open_output(const char *path)
 {

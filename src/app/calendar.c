@@ -10,6 +10,7 @@
 
 #include <SDL3/SDL_stdinc.h>
 
+// Names of the months. Placeholders, to be named.
 const char *const CALENDAR_MONTH_NAME[CALENDAR_MONTH_COUNT] =
 {
     "Month 1",
@@ -28,6 +29,7 @@ const char *const CALENDAR_MONTH_NAME[CALENDAR_MONTH_COUNT] =
     "New Year Month"
 };
 
+// Names of the days of the week. Placeholders, to be named.
 const char *const CALENDAR_WEEK_DAY_NAME[CALENDAR_DAYS_PER_WEEK] =
 {
     "Week Day 1",
@@ -39,28 +41,21 @@ const char *const CALENDAR_WEEK_DAY_NAME[CALENDAR_DAYS_PER_WEEK] =
     "Week Day 7"
 };
 
-// ----------------------------------------------------------------------------
-// Function: calendar_get_year_days
-// Purpose:  Tells how many days a year has.
-// Params:   year - the year
-// Returns:  The number of days.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tells how many days a year has.
 static s32
 calendar_get_year_days(const s32 year)
 {
     return CALENDAR_DAYS_PER_YEAR + (calendar_is_leap_year(year) ? 1 : 0);
 }
 
-// Documented in src/app/calendar.h.
+// Tells whether a year is a leap year, whose New Year Month has a day more.
 int
 calendar_is_leap_year(const s32 year)
 {
     return year % CALENDAR_LEAP_YEAR_INTERVAL == 0;
 }
 
-// Documented in src/app/calendar.h.
+// Tells how many days a month has.
 s32
 calendar_get_month_days(const s32 year,
                         const s32 month)
@@ -75,7 +70,7 @@ calendar_get_month_days(const s32 year,
     return CALENDAR_DAYS_PER_MONTH;
 }
 
-// Documented in src/app/calendar.h.
+// Writes a moment as a date and a time of day.
 CalendarDate
 calendar_from_seconds(const u64 seconds)
 {
@@ -113,7 +108,7 @@ calendar_from_seconds(const u64 seconds)
     return date;
 }
 
-// Documented in src/app/calendar.h.
+// Counts the seconds from the beginning of the world to a date. Its week day is not read.
 u64
 calendar_to_seconds(const CalendarDate date)
 {
@@ -147,7 +142,8 @@ calendar_to_seconds(const CalendarDate date)
         (u64)date.second;
 }
 
-// Documented in src/app/calendar.h.
+// Writes a date out, as "Week Day 3, Day 12 of Month 4, Year 1, 14:05". A day of the New Year Month
+// has no week day.
 void
 calendar_format(const CalendarDate date,
                 char *text,
@@ -176,7 +172,8 @@ calendar_format(const CalendarDate date,
     );
 }
 
-// Documented in src/app/calendar.h.
+// Writes the day of a date out, without its week day or time of day, as "Day 12 of Month 4, Year
+// 1".
 void
 calendar_format_day(const CalendarDate date,
                     char *text,

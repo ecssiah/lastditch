@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Last Ditch is a tribal simulation in which four judges rule their tribes on top of a tower. It is written in C99, and its only dependencies are the SDL libraries: SDL3, SDL3_ttf and SDL3_image today. Everything in the project, the game, the tests and every tool and asset generator, is C built by the Makefile.
 
-`README.md` describes the game as it currently plays and is kept up to date with every feature. `docs/data_model.md` lists every table and system.
+`README.md` describes the game as it currently plays and is kept up to date with every feature. `docs/data_model.md` lists every struct and system.
 
 The documentation, all in `docs/` except the README:
 - `docs/build.md`: building, the platforms, generated assets and the reference tables.
-- `docs/data_model.md`: every table and system.
-- `docs/documentation_standard.md`: how comments in C files are written.
+- `docs/data_model.md`: every struct and system.
+- `docs/documentation_standard.md`: how comments in C files are written (plain prose, each thing documented once where it is defined).
 - `docs/style_guide.md`: how C code is laid out and named.
-- `docs/behavior.md`: the design of agent behavior and the Rule system, not built yet.
+- `docs/behavior.md`: agent behavior. Not designed yet.
 - `docs/design.md`: the game's overview and its intentions.
 
 ## Commands
@@ -53,51 +53,53 @@ The headless run is a permanent feature: it will run the player's ruling schemat
 - No end-of-line comments. Every comment goes on the line above the code it describes.
 - Allocate up front. Memory is allocated in one large block up front and handed out in chunks, never during play:
   - Each database takes one `MemoryArena` (`src/core/memory.h`) at init. `World` takes `WORLD_MEMORY_BYTES`, `Population` takes `POPULATION_MEMORY_BYTES` and the renderer takes `RENDER_MEMORY_BYTES`.
-  - Every table is set up from its database's arena by a `*_table_init(table, arena, capacity)` with a fixed capacity (`Constants: memory` in `constants.h`) and never grows. There are no `*_free` functions; the arena is released whole.
-  - Inserts call `table_require_room`, which logs and exits on a full table. Growth that play can reach must ask first and back off, as `population_has_room_for_actor` does for raider arrivals and debug spawns.
-  - Short-lived rows go in fixed pools inside their database (`ProjectileTable`, `HoverbikeTable`).
-  - Saved games are snapshots of the databases (`src/core/snapshot.h`, `src/app/save.h`): the struct as it is and the arena as far as it is used, read back into tables freshly set up. So a database may hold no pointer except into its own arena, and its tables must be set up in the same order and at the same capacities every time. Bump `SAVE_FORMAT_VERSION` whenever the layout of `World`, `Population`, `Culture` or `Action` changes; the size check alone misses a reordering.
+  - Every list is set up from its database's arena by a `*_list_init(list, arena, capacity)` with a fixed capacity (`Constants: memory` in `constants.h`) and never grows. There are no `*_free` functions; the arena is released whole.
+  - Adding calls `memory_require_room`, which logs and exits on a full list. Growth that play can reach must ask first and back off, as `population_has_room_for_actor` does for raider arrivals and debug spawns.
+  - Short-lived things go in fixed pools inside their database (`Population.projectile`, `Population.hoverbike`).
+  - Saved games are snapshots of the databases (`src/core/snapshot.h`, `src/app/save.h`): the struct as it is and the arena as far as it is used, read back into lists freshly set up. So a database may hold no pointer except into its own arena, and its lists must be set up in the same order and at the same capacities every time. Bump `SAVE_FORMAT_VERSION` whenever the layout of `World`, `Population`, `Culture` or `Action` changes, or of a struct they hold, such as `Agent`; the size check alone misses a reordering.
   - GPU buffers refilled each frame are created once at their largest. Meshes are refilled in place through one upload transfer buffer.
-  - `test_simulation_memory` fails if minutes of play leave more heap blocks in use. A new table needs its `*_init` call in `world_init_tables`, `population_init_tables` or `render_init_staging`, and its bytes must fit the arena: each init logs `used of capacity` MB.
-  - Tests set up standalone tables from `test_get_arena()`, and bare worlds or populations with `world_init_tables` / `population_init_tables`.
+  - `test_simulation_memory` fails if minutes of play leave more heap blocks in use. A new list needs its `*_init` call in `world_init_tables`, `population_init_tables` or `render_init_staging`, and its bytes must fit the arena: each init logs `used of capacity` MB.
+  - Tests set up standalone lists from `test_get_arena()`, and bare worlds or populations with `world_init_tables` / `population_init_tables`.
 
-- Search near, never everywhere. Nothing in the simulation finds what is near a place by scanning a whole table. Partition the space and look only at the part around the place: `ladder_table_find_at` / `ladder_table_find_touching` follow the ladders' cell columns, `actor_grid_find` lists the actors of the squares about a rectangle of a floor (`Population.actor_grid`, rebuilt as the task and combat systems begin), `structure_grid_find` the tribes' projects near a rectangle (`Population.structure_grid`, added to as each project starts), `world_find_area` and `area_floor_index_find_overlapping` the areas at a cell or over a rectangle, and `area_link_index_get_rows` the links of one area. A new kind of search gets an index of its own, returns rows in ascending order, and picks among equals by row, so its result does not depend on the index's order. Looping over every actor to update each is fine; looping over a table to find the rows near a place is not.
-- Only the player's actor runs physics. Every unit the simulation steers moves over the cells (`ACTOR_MOTION_GRID`, `physics_move_on_grid`): along its route, standing on the block under its middle, falling straight down its column. Continuous collision (`ACTOR_MOTION_PHYSICS`, the capsule) is for the actor the player drives alone.
+- Search near, never everywhere. Nothing in the simulation finds what is near a place by scanning a whole list. Partition the space and look only at the part around the place: `ladder_list_find_at` / `ladder_list_find_touching` follow the ladders' cell columns, `actor_grid_find` lists the agents of the squares about a rectangle of a floor (`Population.actor_grid`, rebuilt as the task and combat systems begin), `structure_grid_find` the tribes' projects near a rectangle (`Population.structure_grid`, added to as each project starts), `world_find_area` and `area_floor_index_find_overlapping` the areas at a cell or over a rectangle, and `area_link_index_get_indices` the links of one area. A new kind of search gets an index of its own, returns its results in ascending order, and picks among equals by place in the list, so its result does not depend on the index's order. Looping over every agent to update each is fine; looping over a list to find the entries near a place is not.
+- Only the player's actor runs physics. Every unit the simulation steers moves over the cells (`AGENT_MOTION_GRID`, `physics_move_on_grid`): along its route, standing on the block under its middle, falling straight down its column. Continuous collision (`AGENT_MOTION_PHYSICS`, the capsule) is for the actor the player drives alone.
 - The player gets no behind-the-scenes information. Everything the player learns comes from in-game sources. Menus never show the state of other tribes or of the raiders. An agent may report something to the player only if it observed it directly. Debug mode (`DEBUG_TOOLS_ENABLED`) is the only exception.
 
 - Documentation standard. `docs/documentation_standard.md` is followed in every C file, and new code matches it:
-  - Every type, table, constant group and function has a block with fixed fields; a function's block includes `Reads:`/`Writes:`, which say what data it touches.
-  - A function declared in a header is documented once, at its prototype, and its definition carries `// Documented in <header>.`
+  - Each thing is documented once, where it is defined, in plain prose with no templated blocks: a function in its `.c` file above its definition (the prototype in the header has no comment), a type in its header, a reference table beside its rows.
+  - A function's comment says what it does and only what a caller cannot see from its name and signature. It has no `Params:`, `Reads:` or `Writes:` lists.
   - Return types go on their own line.
-  - Every struct member, enumerator and `#define` gets a comment on the line above, and column comments use the `[PK]`, `[FK -> Table.column]` and `[derived]` tags.
+  - Every struct member, enumerator and `#define` gets a comment on the line above, and member comments use the `[FK -> Struct.member]` and `[derived]` tags.
   - Prose is plain and descriptive, in the same voice as the existing comments and README.
-- When a feature changes, update `README.md` (player-facing) and `docs/data_model.md` (tables and systems) in the same change.
+- When a feature changes, update `README.md` (player-facing) and `docs/data_model.md` (structs and systems) in the same change.
 
 ## Architecture
 
 ### Layers
 
-- `src/core` knows nothing of the game: tables, random streams, geometry, logging.
-- `src/app` is the game. Every type and table is declared in the header of the module that owns it, with its functions beside it in the matching `.c`: the task table in `task.h`, the path table in `navigation.h`, the ship table in `trade.h`, the vertex formats in `mesh.h`. There is no separate directory of data structures.
+- `src/core` knows nothing of the game: memory arenas, random streams, geometry, logging.
+- `src/app` is the game. Every type is declared in the header of the module that owns it, with its functions beside it in the matching `.c`: `Task` in `task.h`, `Path` in `navigation.h`, `Ship` in `trade.h`, the vertex formats in `mesh.h`. There is no separate directory of data structures.
 - `src/platform` is the SDL boundary.
 - The reference tables in `data/*.def` (nations, faces, blocks, each tribe's personal names) are pulled in through the C preprocessor. Row order defines the IDs, so existing rows must not be reordered or removed; new rows go at the end. A saved game keeps an actor's name as its row in `names_<nation>.def`.
 
-### Two databases of column-oriented tables
+### Two databases of plain structs
 
-- `World` (`src/app/world.h`): cells, areas, links, ladders, breaches.
-- `Population` (`src/app/population.h`): actors, tasks, paths, inventory, equipment, needs, ships, structures, projectiles, hoverbikes, and per-nation columns.
-- A table is a struct of column arrays. Rows are only ever appended, and they are looked up by binary search on surrogate keys issued by a `Sequence` in increasing order, so the rows stay in key order. An actor leaves only through `population_remove_actor`, which takes it out of every table keyed by it: a departing raider, one taken by old age, or a body that has decayed. The dead keep their rows (`ActorTable.condition`) for three months first, so anything that holds an actor key must expect `*_find_row` to return `TABLE_ROW_NONE`.
-- Any table keyed by `actor_id` (tasks, paths, inventory, equipment, needs) gets a row when the actor is added.
+- `World` (`src/app/world.h`): the cells, and the lists of areas, links, ladders and breaches.
+- `Population` (`src/app/population.h`): the `AgentList`, ships, structures, projectiles, hoverbikes, messages and per-nation values.
+- Everything that acts is an `Agent` (`src/app/agent.h`): the tribes' members, the judges, the traders and the raiders, told apart by `Agent.role`. A judge is an agent like any other of its tribe, with the judge role. An agent holds its own needs, items, worn items, task list and route; `agent_has_tasks` and `agent_has_needs` tell which roles use them.
+- Each agent has a unique `id`, issued by the list and never reused. The list keeps the agents in id order and finds one by binary search (`agent_list_find`, which returns NULL for an agent that is gone). Systems take an `Agent *`, which stays good until an agent is removed from the list. An id is stored only where one agent refers to another (`target_id`, `mother_id`, `father_id`, `Ship.trader_id`, `Population.judge_id`).
+- An agent leaves only through `population_remove_actor`: a departing raider, one taken by old age, or a body that has decayed. The dead stay in the list (`Agent.condition`) for three months first, so anything that holds an agent id must expect `agent_list_find` to return NULL.
+- Areas, links and structures work the same way: a list in id order, found by id, never reused. The derived indexes (`actor_grid`, `structure_grid`, the area floor index, the area link index) are search helpers built over the lists.
 
 ### Simulation
 
 - `action_update` runs the `WORK_TABLE` schedule (`src/app/action.c`) once per fixed step, `SIMULATION_STEPS_PER_SECOND` (15) to a second. The order of its rows is the order of the systems within a step: remember, judges, life, clock, messages, ships, raiders, raider stays, needs, tasks, navigation, following, orientation, physics, combat.
 - Rendering (`render.c`) and the HUD (`screen.c`) only read the databases.
-- Agents work through a task list (`TaskTable`). When the list is empty, a raider plans for itself (`raider_plan`), and a tribe's agent first loots any body in view and otherwise decides for itself (`survival_plan` in `src/app/survival.c`): it chooses an `ActivityType` (rest, trade, scavenge, build, worship) from its own needs and its tribe's store, wealth, yard and buildings, stores it in `ActorTable.activity`, and plans the next step of it. This is in `task_step_agent` in `src/app/task.c`.
+- Agents work through a task list (`Agent.task`). When the list is empty, a raider plans for itself (`raider_plan`), and a tribe's agent first loots any body in view and otherwise decides for itself (`survival_plan` in `src/app/survival.c`): it chooses an `ActivityType` (rest, trade, scavenge, build, worship) from its own needs and its tribe's store, wealth, yard and buildings, stores it in `Agent.activity`, and plans the next step of it. This is in `task_step_agent` in `src/app/task.c`.
 - Rules shape choices; they never give orders. A judge's rules change how agents make their own choices (thresholds, preferences, limits such as `Population.nation_structure_limit`), never put agents into a mode. The first rule is the focus (`FOCUS_TABLE`, `Population.nation_focus`: Expansion, Devotion, Stability): a row of the levers `survival_choose_activity` reads, and of what it does to each nation's stability and devotion, which `judge_update` moves every look. Every focus must leave a tribe able to keep itself going; each trades one thing for another, and `test_ruling_tribes_survive` checks that each shows. A new rule is a new column of levers, or a new table like it, read where agents decide. See The ruling system below.
 - Decide slowly, act every step. Motion and the work of the task in hand run every step; decisions run on slower clocks. A whole system that decides goes in `WORK_TABLE` with a frequency (judges every `JUDGE_DECISION_STEPS`, raider stays every `DECISION_STEPS`) and counts its timers down by the steps it stands for. A decision each actor makes for itself is staggered by actor key so they spread across steps: `population_is_deciding(world->clock.step, actor_id)` for the general `DECISION_STEPS` cadence, or its own interval in the same pattern (`COMBAT_SCAN_STEPS`, `SCAVENGE_SCAN_STEPS`).
 - Durations are written in game time and never as raw step counts: `STEPS_FROM_SECONDS(n)` or `STEPS_FROM_MILLISECONDS(n)` for a constant counted in steps, and a rate per second divided by `SIMULATION_STEPS_PER_SECOND` (or times `FIXED_FRAME_TIME_32`) for anything applied per step, so that changing the step rate keeps the game's pace. Tests that let time pass do the same.
-- Rendering draws what moves between the last two steps from the `previous_*` columns `work_remember` fills (`Render.blend`). Something new that moves on screen needs a previous column filled there, or it is drawn a step behind or jumps.
+- Rendering draws what moves between the last two steps from the `previous_*` members `work_remember` fills (`Render.blend`). Something new that moves on screen needs a previous member filled there, or it is drawn a step behind or jumps.
 - The simulation is deterministic. Each concern draws from its own `Random` stream: `WORLD_SEED`, `POPULATION_SEED`, `WORK_SEED`, `BREACH_SEED`, `HOSTILE_SEED` and `LIFE_SEED` (`Population.life_random`, births and old age) in `constants.h`. A new draw on an existing stream changes everything after it. To add randomness to world generation without disturbing the rest, give it its own seed, as `world_construct_breaches` does. A draw about one actor that must not shift anyone else's (its name, its gender, its starting age) comes from a stream of its own, seeded with a seed of its kind and the actor's key (`population_seed_stream`: `NAME_SEED`, `GENDER_SEED`, `LIFE_SEED`).
 - Time. The world clock counts steps; `clock_get_world_seconds` turns them into calendar seconds. A day is `DAY_LENGTH_SECONDS` (600) of play, so a calendar second is far shorter than a real one, and a game year (13 months of 28 days and a New Year Month of 1 day, 2 in leap years: 365 days) is about 61 hours of play. Ages, births, old age and the decay of bodies are in calendar time (`LIFE_*`); fighting, walking and work are in real seconds. That gap is still open: births come too slowly to make good any steady loss in a fight, and the day length has not been retuned.
 
@@ -107,7 +109,7 @@ Every actor has a `gender` and, apart from raiders, a name from its nation's `da
 
 ### Naming
 
-The hostile, unaffiliated faction is the raiders (`raider.c`, `ACTOR_TYPE_RAIDER`, `RAIDER_*`). "Scavenge" is only the tribes' own gathering of server blocks: `ACTIVITY_SCAVENGE` and `scavenge.c`. Fighting, shields, looting and fleeing are in `combat.c`.
+The hostile, unaffiliated faction is the raiders (`raider.c`, `AGENT_ROLE_RAIDER`, `RAIDER_*`). "Scavenge" is only the tribes' own gathering of server blocks: `ACTIVITY_SCAVENGE` and `scavenge.c`. Fighting, shields, looting and fleeing are in `combat.c`.
 
 ## The ruling system
 
@@ -143,7 +145,7 @@ Nothing is discovered automatically:
 - New test suite: add a row to `TEST_SUITE_TABLE`, bump `TEST_SUITE_COUNT` and declare it in `tests/test.h`.
 - New system: add a row to `WORK_TABLE` and bump `WORK_COUNT`.
 - New task: add a `TaskType` and a row in `TASK_TABLE` in the same order.
-- New actor column: add it in `actor_table_init` (`column_reserve`), `actor_table_insert` (its starting value) and `actor_table_delete_row` (`column_close_row`), document it in `actor.h` and in the `ActorTable` row of `docs/data_model.md`, and bump `SAVE_FORMAT_VERSION`. Other tables follow the same pattern.
+- New agent member: add it to `Agent` in `agent.h` with a comment, give it its starting value in `agent_list_add`, document it in `docs/data_model.md`, and bump `SAVE_FORMAT_VERSION`. Other structs follow the same pattern.
 - New focus: a `FocusType` before `FOCUS_COUNT`, a row of `FOCUS_TABLE` (`src/app/rule.c`) in the same order, a column in the lever table under "Ruling" in `docs/data_model.md`, and a row in the README's focus table. It must keep a tribe going; check with `test_ruling_tribes_survive` and a headless run.
 - New lever: a column of `FocusRecord` with a value in every row of `FOCUS_TABLE`, read only where agents decide (`survival.c`, `life.c`), never applied to agents directly.
 - New personal name: append `NAME("...", MALE|FEMALE)` to the end of `data/names_<nation>.def`; never reorder or remove a row, since saves keep names by row.
@@ -160,7 +162,7 @@ Nothing is discovered automatically:
 - Stocked yards. `world_init` stocks every tribe's yard with piles of server blocks (`world_stock_yard`, `YARD_STOCK_*`). A test that watches agents fill an empty yard, or counts exactly what a tribe has to trade, calls `test_clear_yard_stock` after `world_init`.
 - Raiders. They are placed on the first simulation step and fight any tribe's agent on their floor. A test about some other system sets `population.raiders_are_enabled = 0` after `population_init`.
 - Tribes act on their own. From the first step every tribe's agents scavenge, trade and build as their needs and wealth say. A test about something else, and any test on the shared world from `test_get_world()`, calls `test_keep_tribes_home` so they only rest. A test that wants an activity sets up the circumstances that lead to it (an empty store for trading, no wealth for scavenging, a raised `nation_structure_limit` for building), and calls `task_interrupt` to have an agent decide again at once.
-- Traders. Each nation's trader is an actor of that nation (`ACTOR_TYPE_TRADER`, `ShipTable.trader_id`), placed after the judges, with an inventory and equipment row but no task, path or need row. It is not an agent: anything that counts or rules a tribe's agents tests `ACTOR_TYPE_AGENT`, never just the nation.
+- Traders. Each nation's trader is an actor of that nation (`AGENT_ROLE_TRADER`, `Ship.trader_id`), placed after the judges, with items and worn items but no tasks, route or needs (`agent_has_tasks` and `agent_has_needs` are false for it). It is not an agent: anything that counts or rules a tribe's agents tests `AGENT_ROLE_MEMBER`, never just the nation.
 - Births and deaths. A test that lets calendar time pass, or that counts a tribe's agents, may see children born and the old or the long dead removed. `test_life.c` sets the time and the ages it needs (`birth_seconds`, `last_birth_seconds`) and uses a hundred years where it needs a chance to be a certainty.
 - Shields recharge. A shield left unhit for `SHIELD_RECHARGE_DELAY_STEPS` recharges. A test that drains one and then lets time pass must expect it to fill again, and an armed agent hit below `COMBAT_RETREAT_SHARE` of its charge flees.
 - Actors of no nation. Raiders have `nation_type == NATION_TYPE_NONE` (equal to `NATION_TYPE_COUNT`). Never index a per-nation array with an actor's nation unless the actor is a tribe's agent or judge.

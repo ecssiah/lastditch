@@ -17,66 +17,9 @@
 
 #include "core/geometry.h"
 
-// Documented in src/app/need.h.
-void
-need_table_delete_row(NeedTable *table,
-                      const s32 row)
-{
-    assert(row >= 0 && row < table->row_count);
-    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
-    column_close_row(table->food, sizeof(f32), table->row_count, row);
-    column_close_row(table->water, sizeof(f32), table->row_count, row);
-    column_close_row(table->energy, sizeof(f32), table->row_count, row);
-
-    table->row_count -= 1;
-}
-
-// Documented in src/app/need.h.
-void
-need_table_init(NeedTable *table,
-                MemoryArena *arena,
-                const s32 capacity)
-{
-    memset(table, 0, sizeof(*table));
-
-    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->food = (f32 *)column_reserve(arena, sizeof(f32), capacity);
-    table->water = (f32 *)column_reserve(arena, sizeof(f32), capacity);
-    table->energy = (f32 *)column_reserve(arena, sizeof(f32), capacity);
-
-    table->row_capacity = capacity;
-}
-
-// Documented in src/app/need.h.
-s32
-need_table_insert(NeedTable *table,
-                  const s32 actor_id)
-{
-    const s32 row = table->row_count;
-
-    assert(row == 0 || table->actor_id[row - 1] < actor_id);
-
-    table_require_room("need", row + 1, table->row_capacity);
-
-    table->actor_id[row] = actor_id;
-    table->food[row] = 1.0f;
-    table->water[row] = 1.0f;
-    table->energy[row] = 1.0f;
-
-    table->row_count = row + 1;
-
-    return row;
-}
-
-// Documented in src/app/need.h.
-s32
-need_table_find_row(const NeedTable *table,
-                    const s32 actor_id)
-{
-    return key_column_find_row(table->actor_id, table->row_count, actor_id);
-}
-
-// Documented in src/app/need.h.
+// Finds how strong an agent is, going by its lowest need. It is at full strength until that need
+// falls below NEED_WEAK_BELOW, then weakens steadily down to NEED_STRENGTH_MIN when the need runs
+// out.
 f32
 need_get_strength(const f32 food,
                   const f32 water,
@@ -96,78 +39,68 @@ need_get_strength(const f32 food,
     return NEED_STRENGTH_MIN + (1.0f - NEED_STRENGTH_MIN) * lowest / NEED_WEAK_BELOW;
 }
 
-// Documented in src/app/need.h.
+// Advances every agent's needs by one simulation step and sets its strength from them.
 void
 need_update(Population *population)
 {
-    NeedTable *need = &population->need;
-    ActorTable *actor = &population->actor;
-
-    for (s32 row = 0; row < need->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        const s32 actor_row = actor_table_find_row(actor, need->actor_id[row]);
+        Agent *agent = &population->agents.agent[index];
 
-        // The dead need nothing more.
-        if (actor->condition[actor_row] != ACTOR_CONDITION_ALIVE)
+        if (!agent_has_needs(agent))
         {
             continue;
         }
 
-        const s32 actor_floor = world_get_floor((s32)f32_floor(actor->position[AXIS_Z][actor_row]));
-        f32 energy_change = ACTIVITY_TABLE[actor->activity[actor_row]].energy_per_step;
+        // The dead need nothing more.
+        if (agent->condition != AGENT_CONDITION_ALIVE)
+        {
+            continue;
+        }
 
-        need->food[row] = f32_clamp(
-            need->food[row] - 1.0f / (f32)NEED_FOOD_EMPTY_STEPS,
-            0.0f,
-            1.0f
-        );
-        need->water[row] = f32_clamp(
-            need->water[row] - 1.0f / (f32)NEED_WATER_EMPTY_STEPS,
-            0.0f,
-            1.0f
-        );
+        const s32 agent_floor = world_get_floor((s32)f32_floor(agent->position.z));
+        f32 energy_change = ACTIVITY_TABLE[agent->activity].energy_per_step;
+
+        agent->food = f32_clamp(agent->food - 1.0f / (f32)NEED_FOOD_EMPTY_STEPS, 0.0f, 1.0f);
+        agent->water = f32_clamp(agent->water - 1.0f / (f32)NEED_WATER_EMPTY_STEPS, 0.0f, 1.0f);
 
         if (energy_change > 0.0f)
         {
             // Nobody rests on the way home, and rest does less on an empty stomach.
-            if (actor_floor != ROOF_FLOOR_NUMBER)
+            if (agent_floor != ROOF_FLOOR_NUMBER)
             {
                 energy_change = 0.0f;
             }
-            else if (need->food[row] <= 0.0f || need->water[row] <= 0.0f)
+            else if (agent->food <= 0.0f || agent->water <= 0.0f)
             {
                 energy_change *= NEED_STARVING_REST_SCALE;
             }
         }
 
-        need->energy[row] = f32_clamp(need->energy[row] + energy_change, 0.0f, 1.0f);
+        agent->energy = f32_clamp(agent->energy + energy_change, 0.0f, 1.0f);
 
-        actor->strength[actor_row] =
-            need_get_strength(need->food[row], need->water[row], need->energy[row]);
+        agent->strength = need_get_strength(agent->food, agent->water, agent->energy);
     }
 }
 
-// Documented in src/app/need.h.
+// Gives a resting agent the tasks that feed it, if it wants a ration its nation's store has:
+// walking beside the storage block and consuming there. Returns true when the tasks were added.
 int
 need_append_consume_tasks(const World *world,
                           Population *population,
-                          const s32 row,
-                          const s32 actor_row)
+                          Agent *agent)
 {
-    const NeedTable *need = &population->need;
-    const ActorTable *actor = &population->actor;
-    const NationType nation = actor->nation_type[actor_row];
-    const s32 need_row = need_table_find_row(need, actor->actor_id[actor_row]);
+    const NationType nation = agent->nation_type;
 
-    if (need_row == TABLE_ROW_NONE)
+    if (!agent_has_needs(agent))
     {
         return false;
     }
 
     const int wants_food =
-        need->food[need_row] < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0;
+        agent->food < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0;
     const int wants_water =
-        need->water[need_row] < NEED_CONSUME_BELOW && population->nation_water[nation] > 0;
+        agent->water < NEED_CONSUME_BELOW && population->nation_water[nation] > 0;
 
     if (!wants_food && !wants_water)
     {
@@ -181,31 +114,21 @@ need_append_consume_tasks(const World *world,
 
     const int can_scavenge_beside =
         scavenge_find_beside(world,
-                             actor,
-                             actor_row,
+                             agent,
                              storage.x,
                              storage.y,
                              ROOF_FLOOR_NUMBER,
                              &beside_x,
                              &beside_y);
-    
+
     if (!can_scavenge_beside)
     {
         return false;
     }
 
-    task_table_append(
-        &population->tasks,
-        row,
-        TASK_TYPE_WALK,
-        beside_x,
-        beside_y,
-        ROOF_FLOOR_NUMBER,
-        0
-    );
-    task_table_append(
-        &population->tasks,
-        row,
+    task_append(agent, TASK_TYPE_WALK, beside_x, beside_y, ROOF_FLOOR_NUMBER, 0);
+    task_append(
+        agent,
         TASK_TYPE_CONSUME,
         storage.x,
         storage.y,
@@ -216,35 +139,33 @@ need_append_consume_tasks(const World *world,
     return true;
 }
 
-// Documented in src/app/need.h.
+// Runs one step of consuming at the storage block. After a short while the agent takes one ration
+// if it wants food and one water if it wants a drink, as far as the store has them. Returns DONE
+// once it has consumed, else RUNNING.
 TaskStatus
 need_update_consume(World *world,
                     Population *population,
-                    const s32 row,
-                    const s32 actor_row)
+                    Agent *agent)
 {
-    TaskTable *tasks = &population->tasks;
-    NeedTable *need = &population->need;
-    const NationType nation = population->actor.nation_type[actor_row];
-    const s32 need_row = need_table_find_row(need, tasks->actor_id[row]);
+    const NationType nation = agent->nation_type;
 
     (void)world;
 
-    if (--tasks->counter[row * TASK_CAPACITY] > 0)
+    if (--agent->task[0].counter > 0)
     {
         return TASK_STATUS_RUNNING;
     }
 
-    if (need->food[need_row] < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0)
+    if (agent->food < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0)
     {
         --population->nation_rations[nation];
-        need->food[need_row] = f32_clamp(need->food[need_row] + NEED_RATION_FOOD, 0.0f, 1.0f);
+        agent->food = f32_clamp(agent->food + NEED_RATION_FOOD, 0.0f, 1.0f);
     }
 
-    if (need->water[need_row] < NEED_CONSUME_BELOW && population->nation_water[nation] > 0)
+    if (agent->water < NEED_CONSUME_BELOW && population->nation_water[nation] > 0)
     {
         --population->nation_water[nation];
-        need->water[need_row] = f32_clamp(need->water[need_row] + NEED_WATER_DRINK, 0.0f, 1.0f);
+        agent->water = f32_clamp(agent->water + NEED_WATER_DRINK, 0.0f, 1.0f);
     }
 
     return TASK_STATUS_DONE;

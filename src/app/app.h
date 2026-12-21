@@ -23,12 +23,8 @@
 #include "core/types.h"
 #include "platform/platform.h"
 
-// ----------------------------------------------------------------------------
-// State:   App
-// Purpose: All state of the running application. The world and population
-//          are the simulation's databases; the other members are the
-//          systems that read and update them.
-// ----------------------------------------------------------------------------
+// All state of the running application. The world and population are the simulation's databases;
+// the other members are the systems that read and update them.
 typedef struct App
 {
     // True while the simulation advances: from when a game is begun or loaded. Time
@@ -86,62 +82,12 @@ typedef struct App
     Render render;
 } App;
 
-// ----------------------------------------------------------------------------
-// Function: app_init
-// Purpose:  Starts the application: logging, the platform, world
-//           generation, the initial population, the simulation driver,
-//           player control, the tribes' cultures and the renderer, in that order.
-//           No game is under way: the window at the start of a session is open
-//           over the view from above the tower, and time stands still.
-// Params:   app - application state to initialise; must be zero-initialised
-// Returns:  nothing
-// Reads:    the asset files and reference tables, through the subsystems
-// Writes:   app
-// ----------------------------------------------------------------------------
 void app_init(App *app);
 
-// ----------------------------------------------------------------------------
-// Function: app_update
-// Purpose:  Runs one frame. While the window at the start of a session is open, it
-//           runs that alone, over the view from above the tower with time standing
-//           still, until the player begins a new game as a tribe, taking its judge,
-//           or loads a saved one; it lists the saved games in play the same way,
-//           over the game. Otherwise it gathers input, advances the simulation by
-//           as many fixed steps as the elapsed time covers, runs the menu or the
-//           design editor, applies player control and draws. The System page saves
-//           the game to its file and lists the saved games to load one. While a fast
-//           forward run is under way it does nothing but take the run's steps and
-//           show its progress, until the run reaches its target or Tab stops
-//           it; then the world is drawn again where it now stands. A design saved in
-//           the editor becomes the player's tribe's alone and is written to the
-//           player's own directory, as is the palette when the editor is left or
-//           saved from.
-// Params:   app - application state
-// Returns:  nothing
-// Reads:    app
-// Writes:   app
-// ----------------------------------------------------------------------------
 void app_update(App *app);
 
-// ----------------------------------------------------------------------------
-// Function: app_quit
-// Purpose:  Keeps the player's palette, if it changed, then shuts the application
-//           down and releases everything it owns.
-// Params:   app - application state
-// Returns:  nothing
-// Reads:    app
-// Writes:   app
-// ----------------------------------------------------------------------------
 void app_quit(App *app);
 
-// ----------------------------------------------------------------------------
-// Function: app_is_active
-// Purpose:  Tests whether the application should keep running.
-// Params:   app - application state
-// Returns:  false once the user has asked to quit.
-// Reads:    app.platform.active
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 int app_is_active(const App *app);
 
 #endif

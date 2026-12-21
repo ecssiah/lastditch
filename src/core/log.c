@@ -15,11 +15,9 @@
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
 
-// ----------------------------------------------------------------------------
-// Constants: log limits
-// Purpose:   Fixed buffer sizes used by the log. The log must work when
-//            memory is exhausted, so it never allocates per message.
-// ----------------------------------------------------------------------------
+// Fixed buffer sizes used by the log. The log must work when memory is exhausted, so it never
+// allocates per message.
+
 // Longest log file path, with terminator.
 #define LOG_PATH_CAPACITY 1024
 // Longest formatted message, with terminator.
@@ -27,11 +25,8 @@
 // Longest formatted timestamp, with terminator.
 #define LOG_TIMESTAMP_CAPACITY 32
 
-// ----------------------------------------------------------------------------
-// Constants: build configuration name
-// Purpose:   Name of the build configuration reported by the opening log
-//            message. NDEBUG is the standard macro that disables assert.
-// ----------------------------------------------------------------------------
+// Name of the build configuration reported by the opening log message. NDEBUG is the standard macro
+// that disables assert.
 #ifdef NDEBUG
 // Asserts are compiled out.
 #define LOG_BUILD_CONFIGURATION "RELEASE"
@@ -40,10 +35,7 @@
 #define LOG_BUILD_CONFIGURATION "DEBUG"
 #endif
 
-// ----------------------------------------------------------------------------
-// State:   LogState
-// Purpose: Everything the log remembers between calls: the open files.
-// ----------------------------------------------------------------------------
+// Everything the log remembers between calls: the open files.
 typedef struct LogState
 {
     // Log file under the working directory, or NULL.
@@ -56,21 +48,11 @@ typedef struct LogState
     LogLevel console_level;
 } LogState;
 
-// ----------------------------------------------------------------------------
-// State:   log_state
-// Purpose: The one instance of the log state. Static storage zero-initialises
-//          it, so logging works (to the console only) before log_init.
-// ----------------------------------------------------------------------------
+// The one instance of the log state. Static storage zero-initialises it, so logging works (to the
+// console only) before log_init.
 static LogState log_state;
 
-// ----------------------------------------------------------------------------
-// Function: log_level_to_string
-// Purpose:  Names a severity for the message prefix.
-// Params:   level - severity to name
-// Returns:  A static upper-case name, "UNKNOWN" for values outside LogLevel.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Names a severity for the message prefix.
 static const char *
 log_level_to_string(const LogLevel level)
 {
@@ -85,14 +67,8 @@ log_level_to_string(const LogLevel level)
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: log_path_exists
-// Purpose:  Tests whether anything exists at a file system path.
-// Params:   path - path to test; an empty path never exists
-// Returns:  true when a file or directory exists at path.
-// Reads:    the file system
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tests whether anything exists at a file system path. Returns true when a file or directory exists
+// at path.
 static int
 log_path_exists(const char *path)
 {
@@ -104,29 +80,15 @@ log_path_exists(const char *path)
     return SDL_GetPathInfo(path, NULL) ? true : false;
 }
 
-// ----------------------------------------------------------------------------
-// Function: log_path_is_separator
-// Purpose:  Tests whether a character separates path components.
-// Params:   character - character to test
-// Returns:  true for '/' and '\\'.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tests whether a character separates path components.
 static int
 log_path_is_separator(const char character)
 {
     return character == '/' || character == '\\';
 }
 
-// ----------------------------------------------------------------------------
-// Function: log_path_to_parent
-// Purpose:  Shortens a directory path, in place, to its parent directory.
-// Params:   directory - directory path that ends with a separator
-// Returns:  true when the path was shortened; false when it was already a
-//           file system root and has been left unchanged.
-// Reads:    directory
-// Writes:   directory
-// ----------------------------------------------------------------------------
+// Shortens a directory path, in place, to its parent directory. Returns true when the path was
+// shortened; false when it was already a file system root and has been left unchanged.
 static int
 log_path_to_parent(char *directory)
 {
@@ -153,19 +115,8 @@ log_path_to_parent(char *directory)
     return true;
 }
 
-// ----------------------------------------------------------------------------
-// Function: log_find_repository_root
-// Purpose:  Searches the working directory and its ancestors for the root of
-//           a repository checkout, recognised by an entry named ".git".
-// Params:   root          - receives the root directory, ending with a
-//                           separator; set to "" when none is found
-//           root_capacity - size of the root buffer in bytes
-//           is_working_directory - receives true when the root found is the
-//                           working directory itself
-// Returns:  nothing
-// Reads:    the file system
-// Writes:   root, is_working_directory
-// ----------------------------------------------------------------------------
+// Searches the working directory and its ancestors for the root of a repository checkout,
+// recognised by an entry named ".git".
 static void
 log_find_repository_root(char *root,
                          const size_t root_capacity,
@@ -219,18 +170,8 @@ log_find_repository_root(char *root,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: log_format_path
-// Purpose:  Builds "<directory><prefix><suffix>.log" in a path buffer.
-// Params:   path      - receives the path; "" when it would not fit
-//           directory - directory ending with a separator; "" yields ""
-//           prefix    - file name without extension
-//           sequence  - 0 for no suffix, otherwise appended as "_<sequence>"
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   path
-// Notes:    path must hold LOG_PATH_CAPACITY bytes.
-// ----------------------------------------------------------------------------
+// Builds "<directory><prefix><suffix>.log" in a path buffer. path must hold LOG_PATH_CAPACITY
+// bytes.
 static void
 log_format_path(char *path,
                 const char *directory,
@@ -266,14 +207,18 @@ log_format_path(char *path,
     }
 }
 
-// Documented in src/core/log.h.
+// Sets the lowest severity that reaches the console. Messages below it still go to the log files.
+// The console takes every severity until this is called; a headless run raises it so that its own
+// report is not buried.
 void
 log_set_console_level(const LogLevel level)
 {
     log_state.console_level = level;
 }
 
-// Documented in src/core/log.h.
+// Opens the log files of this session and writes the opening message. File names have the form
+// engine_YYYY_MM_DD_HH_MM_SS.log; a numeric suffix is appended if that name is already taken.
+// Logging before log_init or after log_quit still reaches the console, only the files are skipped.
 void
 log_init(void)
 {
@@ -338,7 +283,10 @@ log_init(void)
     LOG_INFO("\n\nLOG INIT (%s)\n", LOG_BUILD_CONFIGURATION);
 }
 
-// Documented in src/core/log.h.
+// What a LOG_* macro calls: formats the message and writes it, prefixed with a timestamp, the
+// severity and the call site, to the console and to every open log file. A LOG_LEVEL_FATAL message
+// terminates the process with EXIT_FAILURE. Messages longer than LOG_MESSAGE_CAPACITY - 1
+// characters are truncated.
 void
 log_write(const LogLevel level,
           const char *file,
@@ -409,7 +357,7 @@ log_write(const LogLevel level,
     }
 }
 
-// Documented in src/core/log.h.
+// Writes the closing message and closes the log files.
 void
 log_quit(void)
 {

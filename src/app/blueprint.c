@@ -9,12 +9,8 @@
 
 #include "app/direction.h"
 
-// ----------------------------------------------------------------------------
-// Constants: tower floor grid
-// Purpose:   Coordinates of the lines that divide a tower floor into its
-//            five bands, and short names for the three band widths, so that
-//            the rows of SECTION_TABLE read as grid positions.
-// ----------------------------------------------------------------------------
+// Coordinates of the lines that divide a tower floor into its five bands, and short names for the
+// three band widths, so that the rows of SECTION_TABLE read as grid positions.
 // Start of the first outer hall band.
 #define BAND_0 TOWER_BORDER
 // Start of the first quadrant band.
@@ -32,6 +28,8 @@
 // Width of the center hall band.
 #define HALL TOWER_CENTER_HALL_SIZE
 
+// Position, size and area type of every section of a tower floor, in SectionType order. The room
+// quadrants are the sections of type AREA_TYPE_ROOM; world generation splits those into rooms.
 const SectionRecord SECTION_TABLE[SECTION_TYPE_COUNT] =
 {
     // origin                size              area type               section
@@ -87,11 +85,7 @@ const SectionRecord SECTION_TABLE[SECTION_TYPE_COUNT] =
     { { BAND_4, BAND_0 }, { OUTER, OUTER }, AREA_TYPE_FREE }
 };
 
-// ----------------------------------------------------------------------------
-// Constants: structure row shorthands
-// Purpose:   Short names used only to keep the rows of AREA_STRUCTURE_TABLE
-//            aligned and readable.
-// ----------------------------------------------------------------------------
+// Short names used only to keep the rows of AREA_STRUCTURE_TABLE aligned and readable.
 // Solid region.
 #define CUBE STRUCTURE_SHAPE_CUBE
 // Shell of the region.
@@ -113,6 +107,9 @@ const SectionRecord SECTION_TABLE[SECTION_TYPE_COUNT] =
 // small square top, four cells across.
 #define PYRAMID_LAYERS ((ELEVATOR_SIZE - 4) / 2 + 1)
 
+// The access points of the elevator shaft, one on each side, in the order south, east, north, west.
+// Each is a quarter turn of the one before about the center of the world, so the shaft looks the
+// same from every side. The south row is ELEVATOR_LINK_X and ELEVATOR_LINK_Y.
 const ElevatorAccessRecord ELEVATOR_ACCESS_TABLE[ELEVATOR_ACCESS_COUNT] =
 {
     { ELEVATOR_LINK_X,        ELEVATOR_LINK_Y,        DIRECTION_SOUTH },
@@ -121,6 +118,10 @@ const ElevatorAccessRecord ELEVATOR_ACCESS_TABLE[ELEVATOR_ACCESS_COUNT] =
     { ELEVATOR_SHAFT_MIN,     WORLD_CENTER_S32 - 1,   DIRECTION_WEST }
 };
 
+// The blocks built for an area of each type. Building an area is a join: every row whose area_type
+// matches the area is applied, in table order, relative to the area's bounds and floor. Rows are
+// grouped by area_type and, within a group, in application order, which matters because later rows
+// overwrite earlier ones.
 const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT] =
 {
     // area type                shape  offset x, y, z      scale   extent x, y, z   block
@@ -182,6 +183,8 @@ const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT] =
         BLOCK_TYPE_NONE }
 };
 
+// The blocks of each nation's temple on the roof. Rows are in the order in which world generation
+// lays the territories out, which determines the area keys they receive.
 const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT] =
 {
     { NATION_TYPE_EAGLE, BLOCK_TYPE_STONE_EAGLE, BLOCK_TYPE_SYMBOL_EAGLE,
@@ -193,6 +196,8 @@ const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT] =
     { NATION_TYPE_LION,  BLOCK_TYPE_STONE_LION,  BLOCK_TYPE_SYMBOL_LION,  BLOCK_TYPE_INSIGNIA_LION }
 };
 
+// The blocks of a trading platform, the same for every nation and rotated to face its direction.
+// Rows are in application order.
 const PlatformStampRecord PLATFORM_STAMP_TABLE[PLATFORM_STAMP_COUNT] =
 {
     // depth, along, z     depth size, along size, z size            block
@@ -205,6 +210,8 @@ const PlatformStampRecord PLATFORM_STAMP_TABLE[PLATFORM_STAMP_COUNT] =
     {  6, 2, 1,   2,                   2,               2,   BLOCK_TYPE_SERVER2 }
 };
 
+// Block types available to room content at each content level. Rows are grouped by content_level,
+// ascending.
 const ContentBlockRecord CONTENT_BLOCK_TABLE[CONTENT_BLOCK_COUNT] =
 {
     { 1, BLOCK_TYPE_SERVER1 },

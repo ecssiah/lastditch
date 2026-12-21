@@ -8,6 +8,7 @@
 
 #include "app/constants.h"
 
+// Name of each face type; also the base name of its texture file under assets/textures/block.
 const char *const FACE_TYPE_NAME[FACE_TYPE_COUNT] =
 {
 #define FACE(id, name) #name,
@@ -15,6 +16,7 @@ const char *const FACE_TYPE_NAME[FACE_TYPE_COUNT] =
 #undef FACE
 };
 
+// Name of each block type.
 const char *const BLOCK_TYPE_NAME[BLOCK_TYPE_COUNT] =
 {
 #define BLOCK(id, name, face) #name,
@@ -24,6 +26,8 @@ const char *const BLOCK_TYPE_NAME[BLOCK_TYPE_COUNT] =
 #undef BLOCK
 };
 
+// Face type shown on each side of each block type. This is the join between a cell's block type and
+// what is drawn.
 const FaceType BLOCK_FACE_TYPE[BLOCK_TYPE_COUNT][BLOCK_FACE_COUNT] =
 {
 #define BLOCK(id, name, face) BLOCK_FACES(id, name, face, face, face, face, face, face)
@@ -35,6 +39,7 @@ const FaceType BLOCK_FACE_TYPE[BLOCK_TYPE_COUNT][BLOCK_FACE_COUNT] =
 #undef BLOCK
 };
 
+// What each server block is worth and how hard it is to recover.
 const ServerBlockRecord SERVER_BLOCK_TABLE[SERVER_BLOCK_COUNT] =
 {
     // gather cost, components
@@ -47,21 +52,15 @@ const ServerBlockRecord SERVER_BLOCK_TABLE[SERVER_BLOCK_COUNT] =
     { 1800, 60 }
 };
 
-// ----------------------------------------------------------------------------
-// Function: block_is_server
-// Purpose:  Tests whether a block is a server block.
-// Params:   block_type - block to query
-// Returns:  true when SERVER_BLOCK_TABLE has a row for the block.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tests whether a block is a server block.
 static int
 block_is_server(const BlockType block_type)
 {
     return block_type >= BLOCK_TYPE_SERVER1 && block_type <= BLOCK_TYPE_SERVER7;
 }
 
-// Documented in src/app/block.h.
+// Finds how much gathering work a block takes on the floor just below the roof. Returns the cost,
+// or 0 for a block that cannot be gathered.
 s32
 block_get_gather_cost(const BlockType block_type)
 {
@@ -72,7 +71,10 @@ block_get_gather_cost(const BlockType block_type)
     );
 }
 
-// Documented in src/app/block.h.
+// Finds how much gathering work a block takes where it stands. It grows evenly with depth, to
+// GATHER_DEPTH_QUARTERS more quarters of the cost it has just below the roof at the bottom of the
+// tower, on top of the costlier types that deep floors hold. Returns the work, or 0 for a block
+// that cannot be gathered.
 s32
 block_get_gather_work(const BlockType block_type,
                       const s32 floor_number)
@@ -87,7 +89,8 @@ block_get_gather_work(const BlockType block_type,
     );
 }
 
-// Documented in src/app/block.h.
+// Finds how many server components can be recovered from a block. Returns the components, or 0 for
+// a block that holds none.
 s32
 block_get_components(const BlockType block_type)
 {
@@ -98,6 +101,7 @@ block_get_components(const BlockType block_type)
     );
 }
 
+// What is fixed about each kind of station.
 const StationRecord STATION_TABLE[STATION_TYPE_COUNT] =
 {
     // name       block

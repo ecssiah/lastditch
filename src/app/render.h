@@ -33,12 +33,8 @@
 
 #include "platform/platform.h"
 
-// ----------------------------------------------------------------------------
-// State:   DynamicGpuBuffer
-// Purpose: A GPU buffer whose contents are replaced every frame, together
-//          with the transfer buffer used to upload them. Both are created once,
-//          at render_init, with room for the most the frame can hold.
-// ----------------------------------------------------------------------------
+// A GPU buffer whose contents are replaced every frame, together with the transfer buffer used to
+// upload them. Both are created once, at render_init, with room for the most a frame can hold.
 typedef struct DynamicGpuBuffer
 {
     // Buffer bound for drawing.
@@ -49,14 +45,9 @@ typedef struct DynamicGpuBuffer
     size_t capacity;
 } DynamicGpuBuffer;
 
-// ----------------------------------------------------------------------------
-// Table:    SectorGpuTable
-// Purpose:  The uploaded mesh of every sector of the world.
-// Key:      sector index, implicit: the row number
-// Order:    by sector index; the table always has WORLD_AREA_IN_SECTORS rows
-// Lifetime: filled by render_init; read every frame; buffers released by
-//           render_quit
-// ----------------------------------------------------------------------------
+// The uploaded mesh of every sector of the world. The key is the sector index, which is the row
+// number, and the table always has WORLD_AREA_IN_SECTORS rows. Filled by render_init, read every
+// frame, and released by render_quit.
 typedef struct SectorGpuTable
 {
     // Vertex buffer of the sector; NULL while the sector has never had a visible face.
@@ -67,17 +58,10 @@ typedef struct SectorGpuTable
     u32 vertex_count[WORLD_AREA_IN_SECTORS];
 } SectorGpuTable;
 
-// ----------------------------------------------------------------------------
-// Table:    ModelGpuTable
-// Purpose:  The uploaded actor model of every look and body: each nation's men,
-//           women, boys and girls, then the raiders'.
-// Key:      actor model, implicit: the row number, look * ACTOR_BODY_COUNT + body,
-//           the look a NationType or NATION_TYPE_NONE
-// Order:    by nation type, then the raiders, each look's bodies in ActorBody
-//           order; the table always has ACTOR_MODEL_COUNT rows
-// Lifetime: filled by render_init; read every frame; buffers released by
-//           render_quit
-// ----------------------------------------------------------------------------
+// The uploaded actor model of every look and body: each nation's men, women, boys and girls, then
+// the raiders'. The row is look * ACTOR_BODY_COUNT + body, where the look is a NationType or
+// NATION_TYPE_NONE and the bodies of a look are in ActorBody order. The table always has
+// ACTOR_MODEL_COUNT rows. Filled by render_init, read every frame, and released by render_quit.
 typedef struct ModelGpuTable
 {
     // Layer of the look's texture in the actor texture array.
@@ -88,14 +72,8 @@ typedef struct ModelGpuTable
     u32 vertex_count[ACTOR_MODEL_COUNT];
 } ModelGpuTable;
 
-// ----------------------------------------------------------------------------
-// Table:    ItemModelGpuTable
-// Purpose:  The uploaded model of every type of item.
-// Key:      item type, implicit: the row number
-// Order:    by item type; the table always has ITEM_TYPE_COUNT rows
-// Lifetime: filled by render_init; read every frame; buffers released by
-//           render_quit
-// ----------------------------------------------------------------------------
+// The uploaded model of every type of item. The row is the item type and the table always has
+// ITEM_TYPE_COUNT rows. Filled by render_init, read every frame, and released by render_quit.
 typedef struct ItemModelGpuTable
 {
     // Vertex buffer of the item's model.
@@ -104,15 +82,9 @@ typedef struct ItemModelGpuTable
     u32 vertex_count[ITEM_TYPE_COUNT];
 } ItemModelGpuTable;
 
-// ----------------------------------------------------------------------------
-// Table:    TextCacheTable
-// Purpose:  One SDL_ttf text object per screen label, kept between frames
-//           so that a label is only laid out again when its text changes.
-// Key:      label row, implicit: the row number matches ScreenLabelTable
-// Order:    by label row
-// Lifetime: rows are created and destroyed by the renderer each frame to
-//           match the number of labels; emptied by render_quit
-// ----------------------------------------------------------------------------
+// One SDL_ttf text object per screen label, kept between frames so that a label is only laid out
+// again when its text changed. The row matches the row of ScreenLabelTable. Rows are created and
+// destroyed by the renderer each frame to match the number of labels, and emptied by render_quit.
 typedef struct TextCacheTable
 {
     // Number of text objects alive.
@@ -125,14 +97,8 @@ typedef struct TextCacheTable
     u8 is_large[SCREEN_LABEL_CAPACITY];
 } TextCacheTable;
 
-// ----------------------------------------------------------------------------
-// Table:    DrawBatchTable
-// Purpose:  The indexed draw calls needed to draw this frame's text: one
-//           row per run of glyphs that share an atlas texture.
-// Key:      row number
-// Order:    drawing order
-// Lifetime: staging; emptied and refilled every frame
-// ----------------------------------------------------------------------------
+// The indexed draw calls needed to draw this frame's text: one row per run of glyphs that share an
+// atlas texture, in drawing order. Staging, emptied and refilled every frame.
 typedef struct DrawBatchTable
 {
     // Number of rows stored.
@@ -154,14 +120,8 @@ typedef struct DrawBatchTable
     SDL_GPUTexture **texture;
 } DrawBatchTable;
 
-// ----------------------------------------------------------------------------
-// Table:    TextVertexTable
-// Purpose:  The vertices of this frame's text, in the layout uploaded to
-//           the GPU.
-// Key:      row number
-// Order:    by label, then by glyph
-// Lifetime: staging; emptied and refilled every frame
-// ----------------------------------------------------------------------------
+// The vertices of this frame's text, in the layout uploaded to the GPU, ordered by label and then
+// glyph. Staging, emptied and refilled every frame.
 typedef struct TextVertexTable
 {
     // Number of vertices stored.
@@ -172,14 +132,8 @@ typedef struct TextVertexTable
     TextVertex *vertex;
 } TextVertexTable;
 
-// ----------------------------------------------------------------------------
-// Table:    TextIndexTable
-// Purpose:  The triangle indices of this frame's text, in the layout
-//           uploaded to the GPU.
-// Key:      row number
-// Order:    by label, then by glyph
-// Lifetime: staging; emptied and refilled every frame
-// ----------------------------------------------------------------------------
+// The triangle indices of this frame's text, in the layout uploaded to the GPU, ordered by label
+// and then glyph. Staging, emptied and refilled every frame.
 typedef struct TextIndexTable
 {
     // Number of indices stored.
@@ -190,10 +144,7 @@ typedef struct TextIndexTable
     u32 *index;
 } TextIndexTable;
 
-// ----------------------------------------------------------------------------
-// State:   DebugContext
-// Purpose: GPU resources of the debug overlay.
-// ----------------------------------------------------------------------------
+// GPU resources of the debug overlay.
 typedef struct DebugContext
 {
     // The overlay's line vertices, uploaded every frame.
@@ -202,15 +153,9 @@ typedef struct DebugContext
     u32 vertex_count;
 } DebugContext;
 
-// ----------------------------------------------------------------------------
-// Table:    BlockGpuTable
-// Purpose:  One uploaded cube per block type, for drawing a block that is not
-//           part of the world, such as one an actor holds.
-// Key:      block type, implicit: the row number
-// Order:    by block type; BLOCK_TYPE_NONE has no buffer
-// Lifetime: filled by render_init; read every frame; buffers released by
-//           render_quit
-// ----------------------------------------------------------------------------
+// One uploaded cube per block type, for drawing a block that is not part of the world, such as one
+// an actor holds. The row is the block type; BLOCK_TYPE_NONE has no buffer. Filled by render_init,
+// read every frame, and released by render_quit.
 typedef struct BlockGpuTable
 {
     // The cube, or NULL.
@@ -219,10 +164,7 @@ typedef struct BlockGpuTable
     u32 vertex_count[BLOCK_TYPE_COUNT];
 } BlockGpuTable;
 
-// ----------------------------------------------------------------------------
-// State:   VoxelContext
-// Purpose: GPU resources of the voxel world.
-// ----------------------------------------------------------------------------
+// GPU resources of the voxel world.
 typedef struct VoxelContext
 {
     // Texture array with one layer per face type that has a texture.
@@ -241,11 +183,8 @@ typedef struct VoxelContext
     VoxelVertexTable vertex;
 } VoxelContext;
 
-// ----------------------------------------------------------------------------
-// State:   SkylineContext
-// Purpose: GPU resources of the skyline: one static mesh of all its boxes, in
-//          world space, drawn with one call.
-// ----------------------------------------------------------------------------
+// GPU resources of the skyline: one static mesh of all its boxes, in world space, drawn with one
+// call.
 typedef struct SkylineContext
 {
     // Vertex buffer of the skyline.
@@ -254,11 +193,7 @@ typedef struct SkylineContext
     u32 vertex_count;
 } SkylineContext;
 
-// ----------------------------------------------------------------------------
-// State:   SkyContext
-// Purpose: GPU resources of the sky: the triangle that covers the screen and the
-//          texture of the clouds.
-// ----------------------------------------------------------------------------
+// GPU resources of the sky: the triangle that covers the screen and the texture of the clouds.
 typedef struct SkyContext
 {
     // Vertex buffer of the triangle.
@@ -267,10 +202,7 @@ typedef struct SkyContext
     SDL_GPUTexture *cloud_texture;
 } SkyContext;
 
-// ----------------------------------------------------------------------------
-// State:   ModelContext
-// Purpose: GPU resources of the actor and item models.
-// ----------------------------------------------------------------------------
+// GPU resources of the actor and item models.
 typedef struct ModelContext
 {
     // Texture array with one layer per nation.
@@ -316,10 +248,7 @@ typedef struct ModelContext
     ModelVertexTable vertex;
 } ModelContext;
 
-// ----------------------------------------------------------------------------
-// Constants: design rendering limits
-// Purpose:   Fixed sizes of the design context's staging.
-// ----------------------------------------------------------------------------
+// Fixed sizes of the design context's staging.
 // Most guide line vertices the editor's view draws: the edges of the volume.
 #define DESIGN_LINE_VERTEX_CAPACITY 32
 // Vertices of the highlighted side of the voxel pointed at: one square.
@@ -329,15 +258,10 @@ typedef struct ModelContext
 // nation.
 #define DESIGN_EDITOR_TEXTURE_LAYER (DESIGN_VOXEL_SLOT_COUNT * NATION_TYPE_COUNT)
 
-// ----------------------------------------------------------------------------
-// Table:    DesignGpuTable
-// Purpose:  The uploaded voxel designs of each nation: its crown and class hats.
-// Key:      (voxel slot of the target, nation type), implicit
-// Order:    by slot, then nation type; every pair has a row
-// Lifetime: filled when a culture's revision differs from the shown one, by
-//           render_update; each buffer is refilled in place while the design fits
-//           it, and released by render_quit
-// ----------------------------------------------------------------------------
+// The uploaded voxel designs of each nation: its crown and class hats. There is a row for every
+// pair of voxel slot of the target and nation type, ordered by slot and then nation type. A row is
+// filled by render_update when a culture's revision differs from the shown one; its buffer is
+// refilled in place while the design fits it, and released by render_quit.
 typedef struct DesignGpuTable
 {
     // Vertex buffer of the nation's design, or NULL while it has never had voxels.
@@ -348,13 +272,9 @@ typedef struct DesignGpuTable
     u32 vertex_count[DESIGN_VOXEL_SLOT_COUNT][NATION_TYPE_COUNT];
 } DesignGpuTable;
 
-// ----------------------------------------------------------------------------
-// State:   DesignContext
-// Purpose: GPU resources of the tribes' designs and of the design editor: the
-//          crowns' models and colors, the canvas of a pattern being painted, and
-//          the editor's view of a voxel design. Each resource remembers the
-//          revision it shows, so it is rebuilt only when that changes.
-// ----------------------------------------------------------------------------
+// GPU resources of the tribes' designs and of the design editor: the crowns' models and colors, the
+// canvas of a pattern being painted, and the editor's view of a voxel design. Each resource
+// remembers the revision it shows, so it is rebuilt only when that changes.
 typedef struct DesignContext
 {
     // Texture array of the voxel designs' colors (mesh_build_voxel_design_texels):
@@ -407,14 +327,9 @@ typedef struct DesignContext
     ModelVertex face_vertex[DESIGN_FACE_VERTEX_COUNT];
 } DesignContext;
 
-// ----------------------------------------------------------------------------
-// Table:    UiVertexTable
-// Purpose:  The vertices of this frame's screen panels, six per panel.
-// Key:      row number
-// Order:    the order of the panels, which is their drawing order
-// Lifetime: storage taken from the renderer's arena by render_init; emptied and
-//           refilled every frame
-// ----------------------------------------------------------------------------
+// The vertices of this frame's screen panels, six per panel, in the order of the panels, which is
+// their drawing order. Storage is taken from the renderer's arena by render_init, and the table is
+// emptied and refilled every frame.
 typedef struct UiVertexTable
 {
     // Number of vertices this frame.
@@ -425,10 +340,7 @@ typedef struct UiVertexTable
     UiVertex *vertex;
 } UiVertexTable;
 
-// ----------------------------------------------------------------------------
-// State:   UiContext
-// Purpose: GPU resources of the screen panels.
-// ----------------------------------------------------------------------------
+// GPU resources of the screen panels.
 typedef struct UiContext
 {
     // This frame's panel vertices.
@@ -437,10 +349,7 @@ typedef struct UiContext
     UiVertexTable vertex;
 } UiContext;
 
-// ----------------------------------------------------------------------------
-// State:   TextContext
-// Purpose: GPU and SDL_ttf resources of the screen text.
-// ----------------------------------------------------------------------------
+// GPU and SDL_ttf resources of the screen text.
 typedef struct TextContext
 {
     // This frame's text vertices.
@@ -475,18 +384,12 @@ typedef struct TextContext
     SDL_GPUTexture *symbol_texture[NATION_TYPE_COUNT];
 } TextContext;
 
-// ----------------------------------------------------------------------------
-// Constants: render limits
-// Purpose:   Fixed sizes of the renderer's reference tables.
-// ----------------------------------------------------------------------------
+// Fixed sizes of the renderer's reference tables.
 // Rows of RENDER_VERTEX_ATTRIBUTE_TABLE.
 #define RENDER_VERTEX_ATTRIBUTE_COUNT 15
 
-// ----------------------------------------------------------------------------
-// Enum:    RenderPipelineType
-// Purpose: Key of RENDER_PIPELINE_TABLE and of the pipeline and sampler
-//          columns in Render. One pipeline exists per kind of geometry.
-// ----------------------------------------------------------------------------
+// Key of RENDER_PIPELINE_TABLE and of the pipeline and sampler columns in Render. One pipeline
+// exists per kind of geometry.
 typedef enum RenderPipelineType
 {
     // The clouded sky behind everything.
@@ -507,11 +410,8 @@ typedef enum RenderPipelineType
     RENDER_PIPELINE_COUNT
 } RenderPipelineType;
 
-// ----------------------------------------------------------------------------
-// Record:  RenderPipelineRecord
-// Purpose: Row type of RENDER_PIPELINE_TABLE: everything that distinguishes
-//          one graphics pipeline from another.
-// ----------------------------------------------------------------------------
+// Row type of RENDER_PIPELINE_TABLE: everything that distinguishes one graphics pipeline from
+// another.
 typedef struct RenderPipelineRecord
 {
     // Base name of the shader pair: <name>.vert and <name>.frag.
@@ -545,11 +445,8 @@ typedef struct RenderPipelineRecord
     SDL_GPUSamplerAddressMode address_mode;
 } RenderPipelineRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  RenderVertexAttributeRecord
-// Purpose: Row type of RENDER_VERTEX_ATTRIBUTE_TABLE: one input of a
-//          pipeline's vertex shader and where it lies within a vertex.
-// ----------------------------------------------------------------------------
+// Row type of RENDER_VERTEX_ATTRIBUTE_TABLE: one input of a pipeline's vertex shader and where it
+// lies within a vertex.
 typedef struct RenderVertexAttributeRecord
 {
     // Pipeline the attribute belongs to.
@@ -562,33 +459,13 @@ typedef struct RenderVertexAttributeRecord
     u32 offset;
 } RenderVertexAttributeRecord;
 
-// ----------------------------------------------------------------------------
-// Reference: RENDER_PIPELINE_TABLE
-// Purpose:   Description of every graphics pipeline. render_init creates
-//            the pipelines and their samplers by iterating this table.
-// Key:       RenderPipelineType
-// Order:     rows in RenderPipelineType order
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const RenderPipelineRecord RENDER_PIPELINE_TABLE[RENDER_PIPELINE_COUNT];
 
-// ----------------------------------------------------------------------------
-// Reference: RENDER_VERTEX_ATTRIBUTE_TABLE
-// Purpose:   The vertex shader inputs of every pipeline; a child table of
-//            RENDER_PIPELINE_TABLE. The offsets tie the vertex structs of
-//            app/mesh.h to the shaders.
-// Key:       (pipeline_type, location)
-// Order:     grouped by pipeline_type; within a group, by location
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const RenderVertexAttributeRecord
     RENDER_VERTEX_ATTRIBUTE_TABLE[RENDER_VERTEX_ATTRIBUTE_COUNT];
 
-// ----------------------------------------------------------------------------
-// State:   Render
-// Purpose: Everything the renderer owns. The pipeline and sampler arrays
-//          form a table keyed by RenderPipelineType.
-// ----------------------------------------------------------------------------
+// Everything the renderer owns. The pipeline and sampler arrays form a table keyed by
+// RenderPipelineType.
 typedef struct Render
 {
     // The one block the renderer's staging tables take their storage from.
@@ -673,75 +550,14 @@ typedef struct Render
     DesignContext design_context;
 } Render;
 
-// ----------------------------------------------------------------------------
-// Function: render_init
-// Purpose:  Creates the GPU device and every GPU resource: pipelines,
-//           samplers, textures, the mesh of every sector, the actor models
-//           and the text engine. Also builds the debug overlay. Takes one block of
-//           RENDER_MEMORY_BYTES for every staging table, and makes every buffer
-//           refilled during play, with room for the most it will ever hold, so
-//           that drawing a frame creates nothing.
-// Params:   render   - render state to initialise; must be zero-initialised
-//           platform - owner of the window; also locates the asset files
-//           control  - player control; not used yet
-//           world    - world to mesh
-// Returns:  nothing
-// Reads:    world.cell, world.area, world.link and their indexes; the asset
-//           files; RENDER_PIPELINE_TABLE, RENDER_VERTEX_ATTRIBUTE_TABLE,
-//           FACE_TYPE_NAME, ACTOR_TEXTURE_NAME, BLOCK_FACE_TYPE
-// Writes:   render
-// ----------------------------------------------------------------------------
 void render_init(Render *render,
                  const Platform *platform,
                  const Control *control,
                  const World *world);
 
-// ----------------------------------------------------------------------------
-// Function: render_reload_designs
-// Purpose:  Makes the renderer take every tribe's designs afresh, as after a game is
-//           loaded: each is uploaded again by the next render_update, and each older
-//           generation of a pattern, which blocks built with it show, is uploaded now.
-// Params:   render  - render state
-//           culture - the designs
-// Returns:  nothing
-// Reads:    culture.generation, culture.pattern_generation
-// Writes:   render.design_context.revision, the generation layers of
-//           render.voxel_context.texture
-// ----------------------------------------------------------------------------
 void render_reload_designs(Render *render,
                            const Culture *culture);
 
-// ----------------------------------------------------------------------------
-// Function: render_update
-// Purpose:  Draws one frame: rebuilds the heads-up display, uploads the
-//           frame's dynamic geometry and draws the overlay, the world, the
-//           actors and the text into the window. The designs a tribe has newly
-//           adopted are uploaded first: the models and colors of its crown and
-//           class hats, which only its own agents wear, and its
-//           insignia into the layer of the block texture array that its totems
-//           show. While the design editor is open it stands in for the world: a
-//           voxel design is drawn on the head of a figure of the player's nation,
-//           seen through the editor's camera, and a pattern on the canvas.
-// Params:   render     - render state
-//           control    - source of the camera matrices and position
-//           menu       - state of the primary menu
-//           title      - the window at the start of a session
-//           saves      - the saved games it lists
-//           world      - world whose changed sectors are re-meshed
-//           population - actors and routes to draw
-//           culture    - the designs each nation wears and shows
-//           editor     - the design editor
-//           fast_forward - the fast forward target, which the Time page shows
-//           blend      - share of a simulation step since the last one, 0 to 1:
-//                        actors, ships, hoverbikes and projectiles are drawn that far
-//                        between where the step found them and where it left them
-// Returns:  nothing
-// Reads:    control.view_matrix, control.projection_matrix,
-//           control.position; actor.nation_type, actor.position,
-//           world.item; actor.movement_yaw; culture; editor
-// Writes:   render: screen, staging tables, dynamic buffers, design_context, the
-//           insignia layers of voxel_context.texture
-// ----------------------------------------------------------------------------
 void render_update(Render *render,
                    const Control *control,
                    const Menu *menu,
@@ -754,30 +570,10 @@ void render_update(Render *render,
                    const FastForward *fast_forward,
                    f32 blend);
 
-// ----------------------------------------------------------------------------
-// Function: render_update_fast_forward
-// Purpose:  Draws one frame of a fast forward run: its status in text on a black
-//           screen and nothing else. The world is not drawn, and the sectors it
-//           changes are re-meshed once it is drawn again.
-// Params:   render       - render state
-//           fast_forward - the run
-//           world        - source of the clock
-// Returns:  nothing
-// Reads:    fast_forward, world.clock
-// Writes:   render: screen, staging tables, dynamic buffers
-// ----------------------------------------------------------------------------
 void render_update_fast_forward(Render *render,
                                 const FastForward *fast_forward,
                                 const World *world);
 
-// ----------------------------------------------------------------------------
-// Function: render_quit
-// Purpose:  Releases every GPU resource and destroys the GPU device.
-// Params:   render - render state
-// Returns:  nothing
-// Reads:    render
-// Writes:   render
-// ----------------------------------------------------------------------------
 void render_quit(Render *render);
 
 #endif

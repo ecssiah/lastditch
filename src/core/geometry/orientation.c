@@ -9,7 +9,7 @@
 
 #include "core/geometry/scalar.h"
 
-// Documented in src/core/geometry/orientation.h.
+// Computes the forward direction of an Euler rotation.
 Vec3
 rotation_get_forward(const Vec3 rotation)
 {
@@ -22,7 +22,8 @@ rotation_get_forward(const Vec3 rotation)
     return vec3_make(x.cos * z.cos, x.cos * z.sin, x.sin);
 }
 
-// Documented in src/core/geometry/orientation.h.
+// Computes the horizontal right-hand direction of an Euler rotation. Returns the unit vector
+// pointing to the right of the forward direction, or the zero vector when forward is vertical.
 Vec3
 rotation_get_right(const Vec3 rotation)
 {
@@ -32,7 +33,7 @@ rotation_get_right(const Vec3 rotation)
     return vec3_normalize(right);
 }
 
-// Documented in src/core/geometry/orientation.h.
+// Rotates a vector by an orientation.
 Vec3
 quaternion_rotate_vector(const Quaternion orientation,
                          const Vec3 vector)
@@ -46,21 +47,21 @@ quaternion_rotate_vector(const Quaternion orientation,
     );
 }
 
-// Documented in src/core/geometry/orientation.h.
+// Computes the forward direction of an orientation.
 Vec3
 quaternion_get_forward(const Quaternion orientation)
 {
     return quaternion_rotate_vector(orientation, vec3_make(1.0f, 0.0f, 0.0f));
 }
 
-// Documented in src/core/geometry/orientation.h.
+// Computes the right-hand direction of an orientation.
 Vec3
 quaternion_get_right(const Quaternion orientation)
 {
     return quaternion_rotate_vector(orientation, vec3_make(0.0f, -1.0f, 0.0f));
 }
 
-// Documented in src/core/geometry/orientation.h.
+// Computes the up direction of an orientation.
 Vec3
 quaternion_get_up(const Quaternion orientation)
 {

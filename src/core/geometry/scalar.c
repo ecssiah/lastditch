@@ -9,28 +9,28 @@
 
 #include <math.h>
 
-// Documented in src/core/geometry/scalar.h.
+// Converts an angle from degrees to radians.
 f32
 f32_to_radians(const f32 degrees)
 {
     return degrees * F32_PI / 180.0f;
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Converts an angle from radians to degrees.
 f32
 f32_to_degrees(const f32 radians)
 {
     return radians * 180.0f / F32_PI;
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Computes a square root in single precision. A negative value yields NaN.
 f32
 f32_square_root(const f32 value)
 {
     return (f32)sqrt((f64)value);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Computes the sine and cosine of an angle in radians.
 SinCos
 f32_sin_cos(const f32 angle)
 {
@@ -42,35 +42,35 @@ f32_sin_cos(const f32 angle)
     return sin_cos;
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Computes the sine of an angle in radians.
 f32
 f32_sin(const f32 angle)
 {
     return (f32)sin((f64)angle);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Computes the cosine of an angle in radians.
 f32
 f32_cos(const f32 angle)
 {
     return (f32)cos((f64)angle);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Computes the tangent of an angle in radians.
 f32
 f32_tan(const f32 angle)
 {
     return (f32)tan((f64)angle);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Computes the arc cosine of a value in [-1, 1], as an angle in radians in [0, pi].
 f32
 f32_acos(const f32 value)
 {
     return (f32)acos((f64)value);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Computes the angle of a vector in the plane from the +X axis, in radians between -pi and pi.
 f32
 f32_atan2(const f32 y,
           const f32 x)
@@ -78,35 +78,36 @@ f32_atan2(const f32 y,
     return (f32)atan2((f64)y, (f64)x);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Computes e raised to the power of a value.
 f32
 f32_exp(const f32 value)
 {
     return (f32)exp((f64)value);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Rounds a value towards negative infinity.
 f32
 f32_floor(const f32 value)
 {
     return (f32)floor((f64)value);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Rounds a value towards positive infinity.
 f32
 f32_ceil(const f32 value)
 {
     return (f32)ceil((f64)value);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Returns a value without its sign.
 f32
 f32_abs(const f32 value)
 {
     return (f32)fabs((f64)value);
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Returns the smaller of two values: the right one when it is less than the left, otherwise the
+// left.
 f32
 f32_min(const f32 left,
         const f32 right)
@@ -114,7 +115,8 @@ f32_min(const f32 left,
     return right < left ? right : left;
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Returns the larger of two values: the right one when it is greater than the left, otherwise the
+// left.
 f32
 f32_max(const f32 left,
         const f32 right)
@@ -122,7 +124,7 @@ f32_max(const f32 left,
     return left < right ? right : left;
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Limits a value to the closed range from minimum to maximum, which must not be less than minimum.
 f32
 f32_clamp(const f32 value,
           const f32 minimum,
@@ -141,14 +143,14 @@ f32_clamp(const f32 value,
     return value;
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Returns positive infinity.
 f32
 f32_infinity(void)
 {
     return (f32)HUGE_VAL;
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Returns the smaller of two integers.
 s32
 s32_min(const s32 left,
         const s32 right)
@@ -156,7 +158,7 @@ s32_min(const s32 left,
     return right < left ? right : left;
 }
 
-// Documented in src/core/geometry/scalar.h.
+// Returns the larger of two integers.
 s32
 s32_max(const s32 left,
         const s32 right)

@@ -21,14 +21,13 @@
 #include "app/trade.h"
 #include "core/geometry.h"
 
-// ----------------------------------------------------------------------------
-// Constants: facing
-// Purpose:   When an actor's heading counts as on its target.
-// ----------------------------------------------------------------------------
 // Nearest the heading comes to its target, in degrees, before it is put on it: the
 // smoothing alone stalls a few float steps short of most headings.
 #define ACTION_FACING_DEGREES 0.01f
 
+// The work schedule. On every simulation step the rows that are due run in table order, so the
+// order of the rows is the order of the systems within a step.
+//
 // The judges look over their nations on the first step, before any agent decides what
 // to do from what they find, and every JUDGE_DECISION_STEPS after.
 const WorkRecord WORK_TABLE[WORK_COUNT] =
@@ -51,7 +50,7 @@ const WorkRecord WORK_TABLE[WORK_COUNT] =
     { 1, 0, work_combat }
 };
 
-// Documented in src/app/action.h.
+// Judge system. Lets every judge look over its nation.
 void
 work_judges(World *world,
             Population *population)
@@ -59,7 +58,8 @@ work_judges(World *world,
     judge_update(world, population, JUDGE_DECISION_STEPS);
 }
 
-// Documented in src/app/action.h.
+// Life system: runs the actors' lives over the LIFE_STEPS of world time since the last look:
+// children growing up, births and old age.
 void
 work_life(World *world,
           Population *population)
@@ -69,7 +69,7 @@ work_life(World *world,
     life_update(population, (s64)clock_get_world_seconds(&world->clock), seconds);
 }
 
-// Documented in src/app/action.h.
+// Clock system. Moves the time of day on by one step.
 void
 work_clock(World *world,
            Population *population)
@@ -79,17 +79,17 @@ work_clock(World *world,
     clock_advance(&world->clock);
 }
 
-// Documented in src/app/action.h.
+// Message system. Ages the player's messages.
 void
 work_messages(World *world,
               Population *population)
 {
     (void)world;
 
-    message_table_update(&population->message);
+    message_log_update(&population->message);
 }
 
-// Documented in src/app/action.h.
+// Ship system. Advances every trading ship and trader.
 void
 work_ships(World *world,
            Population *population)
@@ -99,7 +99,8 @@ work_ships(World *world,
     trade_update_ships(population);
 }
 
-// Documented in src/app/action.h.
+// Raider system. Places the tower's first raiders, and sends and flies the hoverbikes that bring
+// more.
 void
 work_raiders(World *world,
              Population *population)
@@ -107,7 +108,7 @@ work_raiders(World *world,
     raider_update(world, population);
 }
 
-// Documented in src/app/action.h.
+// Need system. Advances every agent's food, water and rest.
 void
 work_needs(World *world,
            Population *population)
@@ -117,16 +118,16 @@ work_needs(World *world,
     need_update(population);
 }
 
-// Documented in src/app/action.h.
+// Task system. Advances every agent's list of tasks.
 void
 work_tasks(World *world,
            Population *population)
 {
-    actor_grid_build(&population->actor_grid, &population->actor);
+    actor_grid_build(&population->actor_grid, &population->agents);
     task_update(world, population);
 }
 
-// Documented in src/app/action.h.
+// Navigation search system. Runs waiting path searches within the budget of one simulation step.
 void
 work_navigate(World *world,
               Population *population)
@@ -134,7 +135,7 @@ work_navigate(World *world,
     navigation_update(world, population, NAVIGATION_EXPANSION_BUDGET);
 }
 
-// Documented in src/app/action.h.
+// Route following system. Steers every actor along its route.
 void
 work_follow(World *world,
             Population *population)
@@ -144,46 +145,42 @@ work_follow(World *world,
     navigation_follow(population);
 }
 
-// Documented in src/app/action.h.
+// Remembering system, first in every step. Keeps where every actor, ship and hoverbike is and how
+// each is turned, as the step begins, so that the renderer can draw each between where it was and
+// where the step leaves it. Nothing in the simulation reads what it keeps.
 void
 work_remember(World *world,
               Population *population)
 {
-    ActorTable *actor = &population->actor;
-    ShipTable *ship = &population->ship;
-    HoverbikeTable *hoverbike = &population->hoverbike;
-
     (void)world;
 
-    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        memcpy(
-            actor->previous_position[axis],
-            actor->position[axis],
-            sizeof(f32) * (size_t)actor->row_count
-        );
-        memcpy(
-            ship->previous_position[axis],
-            ship->position[axis],
-            sizeof(f32) * (size_t)ship->row_count
-        );
-        memcpy(
-            hoverbike->previous_position[axis],
-            hoverbike->position[axis],
-            sizeof(hoverbike->position[axis])
-        );
-        memcpy(
-            hoverbike->previous_rider_position[axis],
-            hoverbike->rider_position[axis],
-            sizeof(hoverbike->rider_position[axis])
-        );
+        Agent *agent = &population->agents.agent[index];
+
+        agent->previous_position = agent->position;
+        agent->previous_yaw = agent->movement_yaw;
     }
 
-    memcpy(actor->previous_yaw, actor->movement_yaw, sizeof(f32) * (size_t)actor->row_count);
-    memcpy(hoverbike->previous_yaw, hoverbike->yaw, sizeof(hoverbike->yaw));
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        Ship *ship = &population->ship[nation];
+
+        ship->previous_position = ship->position;
+    }
+
+    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    {
+        Hoverbike *hoverbike = &population->hoverbike[slot];
+
+        hoverbike->previous_position = hoverbike->position;
+        hoverbike->previous_rider_position = hoverbike->rider_position;
+        hoverbike->previous_yaw = hoverbike->yaw;
+    }
 }
 
-// Documented in src/app/action.h.
+// Raider stay system, a decision made every DECISION_STEPS: counts down the raiders' stays and
+// sends away a floor's surplus.
 void
 work_raider_stays(World *world,
                   Population *population)
@@ -193,79 +190,81 @@ work_raider_stays(World *world,
     raider_update_stays(population);
 }
 
-// Documented in src/app/action.h.
+// Orientation system. Turns every actor's heading smoothly towards its target, by exponential
+// smoothing, putting it on the target once within a hundredth of a degree; an actor already facing
+// its target is left alone. The heading is all the simulation and the renderer turn an actor by.
 void
 work_orient(World *world,
             Population *population)
 {
-    ActorTable *actor = &population->actor;
-
     (void)world;
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        const f32 target_yaw = actor->rotation_target[AXIS_Z][row];
+        Agent *agent = &population->agents.agent[index];
+        const f32 target_yaw = agent->rotation_target.z;
 
         // One facing its target has nothing to turn.
-        if (actor->movement_yaw[row] == target_yaw)
+        if (agent->movement_yaw == target_yaw)
         {
             continue;
         }
 
-        actor->movement_yaw[row] = angle_interpolate_to(
-            actor->movement_yaw[row],
+        agent->movement_yaw = angle_interpolate_to(
+            agent->movement_yaw,
             target_yaw,
-            actor->turn_speed[row],
+            agent->turn_speed,
             FIXED_FRAME_TIME_32
         );
 
         if (
-            f32_abs(angle_get_shortest_delta(actor->movement_yaw[row], target_yaw)) <=
+            f32_abs(angle_get_shortest_delta(agent->movement_yaw, target_yaw)) <=
             ACTION_FACING_DEGREES
         )
         {
-            actor->movement_yaw[row] = target_yaw;
+            agent->movement_yaw = target_yaw;
         }
 
         // Turning the short way can pass through north; the heading stays in
         // its domain, 0 to 360 degrees.
-        if (actor->movement_yaw[row] < 0.0f)
+        if (agent->movement_yaw < 0.0f)
         {
-            actor->movement_yaw[row] += 360.0f;
+            agent->movement_yaw += 360.0f;
         }
-        else if (actor->movement_yaw[row] > 360.0f)
+        else if (agent->movement_yaw > 360.0f)
         {
-            actor->movement_yaw[row] -= 360.0f;
+            agent->movement_yaw -= 360.0f;
         }
     }
 }
 
-// Documented in src/app/action.h.
+// Movement system. Advances every actor by one physics step, except those another system is moving.
 void
 work_move(World *world,
           Population *population)
 {
-    ActorTable *actor = &population->actor;
-
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        if (!actor->is_kinematic[row])
+        Agent *agent = &population->agents.agent[index];
+
+        if (!agent->is_kinematic)
         {
-            physics_update_actor(world, actor, row);
+            physics_update_actor(world, agent);
         }
     }
 }
 
-// Documented in src/app/action.h.
+// Combat system. Fighters look out for their enemies and fire, and projectiles fly and strike, once
+// every actor has moved.
 void
 work_combat(World *world,
             Population *population)
 {
-    actor_grid_build(&population->actor_grid, &population->actor);
+    actor_grid_build(&population->actor_grid, &population->agents);
     combat_update(world, population);
 }
 
-// Documented in src/app/action.h.
+// Resets the simulation driver.
 void
 action_init(Action *action)
 {
@@ -274,7 +273,8 @@ action_init(Action *action)
     action->tick_count = 0;
 }
 
-// Documented in src/app/action.h.
+// Runs one simulation step: advances the step counter and calls every work function that is due on
+// the new step.
 void
 action_update(Action *action,
               World *world,
@@ -293,7 +293,7 @@ action_update(Action *action,
     }
 }
 
-// Documented in src/app/action.h.
+// Tests whether a row of the work schedule runs on the current simulation step.
 int
 action_is_due(const Action *action,
               const WorkRecord *work)

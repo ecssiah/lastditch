@@ -7,18 +7,17 @@
 #include "app/held_block.h"
 
 #include "app/world.h"
-#include "core/table.h"
 
-// Documented in src/app/held_block.h.
+// Moves a block from the world into an actor's hands. Returns false, changing nothing, when the
+// actor already holds a block or the cell holds none.
 int
 held_block_pick_up(World *world,
-                   ActorTable *actor,
-                   const s32 row,
+                   Agent *agent,
                    const s32 x,
                    const s32 y,
                    const s32 z)
 {
-    if (actor->held_block[row] != BLOCK_TYPE_NONE || !world_is_solid(world, x, y, z))
+    if (agent->held_block != BLOCK_TYPE_NONE || !world_is_solid(world, x, y, z))
     {
         return false;
     }
@@ -27,45 +26,48 @@ held_block_pick_up(World *world,
 
     world_edit_block(world, x, y, z, BLOCK_TYPE_NONE);
 
-    actor->held_block[row] = block_type;
+    agent->held_block = block_type;
 
     return true;
 }
 
-// Documented in src/app/held_block.h.
+// Moves an actor's held block into the world. Returns false, changing nothing, when the actor holds
+// no block or the cell cannot take one: it is outside the world, filled or occupied.
 int
 held_block_place(World *world,
-                 ActorTable *actor,
+                 AgentList *agents,
                  const ActorGridIndex *grid,
-                 const s32 row,
+                 Agent *agent,
                  const s32 x,
                  const s32 y,
                  const s32 z)
 {
-    if (actor->held_block[row] == BLOCK_TYPE_NONE ||
+    if (agent->held_block == BLOCK_TYPE_NONE ||
         !world_cell_coordinate_is_valid(x, y, z) ||
         world_is_solid(world, x, y, z) ||
-        held_block_cell_is_occupied(actor, grid, x, y, z))
+        held_block_cell_is_occupied(agents, grid, x, y, z))
     {
         return false;
     }
 
-    world_edit_block(world, x, y, z, actor->held_block[row]);
+    world_edit_block(world, x, y, z, agent->held_block);
 
-    actor->held_block[row] = BLOCK_TYPE_NONE;
+    agent->held_block = BLOCK_TYPE_NONE;
 
     return true;
 }
 
-// Documented in src/app/held_block.h.
+// Tests whether a block in a cell would overlap any living actor's collider, looking only at the
+// actors the grid has about the cell, and at any added since it was built. Returns true when an
+// actor is in the way.
 int
-held_block_cell_is_occupied(const ActorTable *actor,
+held_block_cell_is_occupied(AgentList *agents,
                             const ActorGridIndex *grid,
                             const s32 x,
                             const s32 y,
                             const s32 z)
 {
-    s32 rows[ACTOR_CAPACITY];
+    Agent *found[AGENT_CAPACITY];
     s32 count = 0;
 
     // The actors about the cell, on the floors a collider reaching into it could
@@ -77,35 +79,36 @@ held_block_cell_is_occupied(const ActorTable *actor,
     {
         count += actor_grid_find(
             grid,
+            agents,
             floor_number,
             (f32)(x - 1),
             (f32)(y - 1),
             (f32)(x + 2),
             (f32)(y + 2),
-            rows + count,
-            ACTOR_CAPACITY - count
+            found + count,
+            AGENT_CAPACITY - count
         );
     }
 
-    for (s32 row = grid->row_count; row < actor->row_count; ++row)
+    for (s32 index = grid->agent_count; index < agents->count; ++index)
     {
-        table_require_room("occupied cell search", count + 1, ACTOR_CAPACITY);
+        memory_require_room("occupied cell search", count + 1, AGENT_CAPACITY);
 
-        rows[count++] = row;
+        found[count++] = &agents->agent[index];
     }
 
     for (s32 index = 0; index < count; ++index)
     {
-        const s32 row = rows[index];
+        const Agent *agent = found[index];
 
         // A body is built over, or around.
-        if (row < actor->row_count && actor->condition[row] == ACTOR_CONDITION_ALIVE &&
-            actor->position[AXIS_X][row] + actor->collider_radius[AXIS_X][row] > (f32)x &&
-            actor->position[AXIS_X][row] - actor->collider_radius[AXIS_X][row] < (f32)(x + 1) &&
-            actor->position[AXIS_Y][row] + actor->collider_radius[AXIS_Y][row] > (f32)y &&
-            actor->position[AXIS_Y][row] - actor->collider_radius[AXIS_Y][row] < (f32)(y + 1) &&
-            actor->position[AXIS_Z][row] + actor->collider_radius[AXIS_Z][row] > (f32)z &&
-            actor->position[AXIS_Z][row] - actor->collider_radius[AXIS_Z][row] < (f32)(z + 1))
+        if (agent->condition == AGENT_CONDITION_ALIVE &&
+            agent->position.x + agent->collider_radius.x > (f32)x &&
+            agent->position.x - agent->collider_radius.x < (f32)(x + 1) &&
+            agent->position.y + agent->collider_radius.y > (f32)y &&
+            agent->position.y - agent->collider_radius.y < (f32)(y + 1) &&
+            agent->position.z + agent->collider_radius.z > (f32)z &&
+            agent->position.z - agent->collider_radius.z < (f32)(z + 1))
         {
             return true;
         }
@@ -114,17 +117,16 @@ held_block_cell_is_occupied(const ActorTable *actor,
     return false;
 }
 
-// Documented in src/app/held_block.h.
+// Finds where a held block is drawn: in front of the actor, along the heading its model faces.
 Vec3
-held_block_get_center(const ActorTable *actor,
-                      const s32 row)
+held_block_get_center(const Agent *agent)
 {
-    const Vec2 forward = direction_from_angle(actor->movement_yaw[row]);
-    const f32 distance = actor->collider_radius[AXIS_X][row] + CELL_SIZE / 2.0f + HELD_BLOCK_GAP;
+    const Vec2 forward = direction_from_angle(agent->movement_yaw);
+    const f32 distance = agent->collider_radius.x + CELL_SIZE / 2.0f + HELD_BLOCK_GAP;
 
     return vec3_make(
-        actor->position[AXIS_X][row] + forward.x * distance,
-        actor->position[AXIS_Y][row] + forward.y * distance,
-        actor->position[AXIS_Z][row] + HELD_BLOCK_HEIGHT
+        agent->position.x + forward.x * distance,
+        agent->position.y + forward.y * distance,
+        agent->position.z + HELD_BLOCK_HEIGHT
     );
 }

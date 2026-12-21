@@ -15,16 +15,8 @@
 #include "app/rule.h"
 #include "core/log.h"
 
-// ----------------------------------------------------------------------------
-// Function: app_keep_palette
-// Purpose:  Writes the player's palette to their own directory, if it changed, so
-//           that the next game starts with it.
-// Params:   app - application state
-// Returns:  nothing
-// Reads:    app.editor.palette, app.editor.is_palette_modified,
-//           app.platform.pref_path
-// Writes:   the palette file, app.editor.is_palette_modified
-// ----------------------------------------------------------------------------
+// Writes the player's palette to their own directory, if it changed, so that the next game starts
+// with it.
 static void
 app_keep_palette(App *app)
 {
@@ -43,17 +35,8 @@ app_keep_palette(App *app)
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_save_design
-// Purpose:  Gives the design open in the editor to the player's tribe, writes it
-//           to the player's own directory so that the next game starts with it,
-//           and tells the player.
-// Params:   app - application state
-// Returns:  nothing
-// Reads:    app.editor, app.platform.pref_path
-// Writes:   app.culture, app.editor.is_modified, app.population.message; the
-//           design's save file
-// ----------------------------------------------------------------------------
+// Gives the design open in the editor to the player's tribe, writes it to the player's own
+// directory so that the next game starts with it, and tells the player.
 static void
 app_save_design(App *app)
 {
@@ -105,7 +88,7 @@ app_save_design(App *app)
 
     editor->is_modified = false;
 
-    message_table_send(
+    message_log_send(
         &app->population.message,
         is_kept
         ? DESIGN_TARGET_TABLE[editor->target].adopted_message
@@ -113,15 +96,7 @@ app_save_design(App *app)
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_report_fast_forward
-// Purpose:  Tells the player where a fast forward run ended.
-// Params:   app     - application state
-//           heading - what happened, as "Fast forward reached"
-// Returns:  nothing
-// Reads:    app.world.clock
-// Writes:   app.population.message
-// ----------------------------------------------------------------------------
+// Tells the player where a fast forward run ended.
 static void
 app_report_fast_forward(App *app,
                         const char *heading)
@@ -132,20 +107,12 @@ app_report_fast_forward(App *app,
     calendar_format(clock_get_date(&app->world.clock), date, sizeof(date));
     SDL_snprintf(text, sizeof(text), "%s %s.", heading, date);
 
-    message_table_send(&app->population.message, text);
+    message_log_send(&app->population.message, text);
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_update_fast_forward
-// Purpose:  Runs one frame of a fast forward run: the simulation steps that fit
-//           in the frame and the screen of its progress, with nothing else of
-//           the game. Tab stops the run where it is. When it ends, the time
-//           it ran ahead is not made up afterwards.
-// Params:   app - application state; a run must be under way
-// Returns:  nothing
-// Reads:    app.platform
-// Writes:   app.fast_forward, app.simulation_time, the simulation
-// ----------------------------------------------------------------------------
+// Runs one frame of a fast forward run: the simulation steps that fit in the frame and the screen
+// of its progress, with nothing else of the game. Tab stops the run where it is. When it ends, the
+// time it ran ahead is not made up afterwards.
 static void
 app_update_fast_forward(App *app)
 {
@@ -180,14 +147,7 @@ app_update_fast_forward(App *app)
     render_update_fast_forward(&app->render, &app->fast_forward, &app->world);
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_list_saves
-// Purpose:  Lists the saved games in the player's own directory.
-// Params:   app - application state
-// Returns:  nothing
-// Reads:    app.platform.pref_path; the saves directory
-// Writes:   app.saves
-// ----------------------------------------------------------------------------
+// Lists the saved games in the player's own directory.
 static void
 app_list_saves(App *app)
 {
@@ -201,17 +161,8 @@ app_list_saves(App *app)
     save_list_scan(&app->saves, has_directory ? directory : NULL);
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_enter_game
-// Purpose:  Leaves the window at the start of a session for the game in hand, begun
-//           or loaded: the player takes its judge, the menu is closed and time
-//           moves on.
-// Params:   app - application state
-// Returns:  nothing
-// Reads:    app.population.judge_id, app.world.clock
-// Writes:   app.title, app.control, app.menu, app.fast_forward, app.is_evolving,
-//           app.simulation_time
-// ----------------------------------------------------------------------------
+// Leaves the window at the start of a session for the game in hand, begun or loaded: the player
+// takes its judge, the menu is closed and time moves on.
 static void
 app_enter_game(App *app)
 {
@@ -225,18 +176,9 @@ app_enter_game(App *app)
     fast_forward_init(&app->fast_forward, &app->world.clock);
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_begin_game
-// Purpose:  Begins a new game in the world as it stands at the start, the player
-//           ruling a tribe: its judge becomes the player's, its designs are those
-//           the player saved in earlier games, and its file is named.
-// Params:   app    - application state
-//           nation - the tribe chosen
-// Returns:  nothing
-// Reads:    app.platform.pref_path; the saved designs
-// Writes:   app.population, app.culture, app.save_path, app.population.message;
-//           see app_enter_game
-// ----------------------------------------------------------------------------
+// Begins a new game in the world as it stands at the start, the player ruling a tribe: its judge
+// becomes the player's, its designs are those the player saved in earlier games, and its file is
+// named.
 static void
 app_begin_game(App *app,
                const NationType nation)
@@ -279,21 +221,12 @@ app_begin_game(App *app,
         SDL_toupper(NATION_TYPE_NAME[nation][0]),
         NATION_TYPE_NAME[nation] + 1
     );
-    message_table_send(&app->population.message, text);
+    message_log_send(&app->population.message, text);
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_restart
-// Purpose:  Starts over from the world at the start of a session, its window open
-//           and time standing still, as when the application starts: what is left
-//           when a saved game turns out spoiled after the game in hand was given up
-//           for it.
-// Params:   app - application state
-// Returns:  nothing
-// Reads:    app.asset_directory
-// Writes:   app.action, app.world, app.population, app.culture, app.title,
-//           app.control, app.is_evolving, app.save_path; the renderer's designs
-// ----------------------------------------------------------------------------
+// Starts over from the world at the start of a session, its window open and time standing still, as
+// when the application starts: what is left when a saved game turns out spoiled after the game in
+// hand was given up for it.
 static void
 app_restart(App *app)
 {
@@ -312,19 +245,9 @@ app_restart(App *app)
     app->save_path[0] = '\0';
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_load_game
-// Purpose:  Loads a saved game of the list in place of the game in hand, or of the
-//           world at the start, and goes into it. A file this build cannot load
-//           leaves things as they were; one spoiled past its header leaves nothing
-//           to go on with, and the session starts over.
-// Params:   app - application state
-//           row - row of app.saves
-// Returns:  nothing
-// Reads:    app.saves, app.platform.pref_path; the file
-// Writes:   app.action, app.world, app.population, app.culture, app.save_path,
-//           app.population.message; see app_enter_game and app_restart
-// ----------------------------------------------------------------------------
+// Loads a saved game of the list in place of the game in hand, or of the world at the start, and
+// goes into it. A file this build cannot load leaves things as they were; one spoiled past its
+// header leaves nothing to go on with, and the session starts over.
 static void
 app_load_game(App *app,
               const s32 row)
@@ -359,17 +282,17 @@ app_load_game(App *app,
             SDL_strlcpy(app->save_path, path, sizeof(app->save_path));
             render_reload_designs(&app->render, &app->culture);
             app_enter_game(app);
-            message_table_send(&app->population.message, "Game loaded.");
+            message_log_send(&app->population.message, "Game loaded.");
             break;
 
         case SAVE_READ_REFUSED:
-            message_table_send(&app->population.message, "That game could not be loaded.");
+            message_log_send(&app->population.message, "That game could not be loaded.");
             break;
 
         case SAVE_READ_FAILED:
         default:
             app_restart(app);
-            message_table_send(
+            message_log_send(
                 &app->population.message,
                 "That game was damaged, and could not be loaded."
             );
@@ -377,20 +300,13 @@ app_load_game(App *app,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_save_game
-// Purpose:  Saves the game in hand to its file, and tells the player how it went.
-// Params:   app - application state
-// Returns:  nothing
-// Reads:    app.save_path, app.action, app.world, app.population, app.culture
-// Writes:   the file, app.population.message
-// ----------------------------------------------------------------------------
+// Saves the game in hand to its file, and tells the player how it went.
 static void
 app_save_game(App *app)
 {
     if (app->save_path[0] == '\0')
     {
-        message_table_send(&app->population.message, "There is nowhere to keep a saved game.");
+        message_log_send(&app->population.message, "There is nowhere to keep a saved game.");
         return;
     }
 
@@ -399,24 +315,15 @@ app_save_game(App *app)
         &app->action, &app->world, &app->population, &app->culture
     );
 
-    message_table_send(
+    message_log_send(
         &app->population.message,
         is_saved ? "Game saved." : "The game could not be saved."
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: app_update_title
-// Purpose:  Runs one frame of the window at the start of a session, or of the list
-//           of saved games in play, with time standing still: carries out what it
-//           asks, moves the view from above the tower on while no game is under
-//           way, and draws.
-// Params:   app - application state; the window must be open
-// Returns:  nothing
-// Reads:    app.platform
-// Writes:   app.title, app.overview_time, app.control; see app_begin_game,
-//           app_list_saves and app_load_game
-// ----------------------------------------------------------------------------
+// Runs one frame of the window at the start of a session, or of the list of saved games in play,
+// with time standing still: carries out what it asks, moves the view from above the tower on while
+// no game is under way, and draws.
 static void
 app_update_title(App *app)
 {
@@ -462,7 +369,10 @@ app_update_title(App *app)
     );
 }
 
-// Documented in src/app/app.h.
+// Starts the application: logging, the platform, world generation, the initial population, the
+// simulation driver, player control, the tribes' cultures and the renderer, in that order. No game
+// is under way: the window at the start of a session is open over the view from above the tower,
+// and time stands still.
 void
 app_init(App *app)
 {
@@ -509,7 +419,16 @@ app_init(App *app)
     render_init(&app->render, &app->platform, &app->control, &app->world);
 }
 
-// Documented in src/app/app.h.
+// Runs one frame. While the window at the start of a session is open, it runs that alone, over the
+// view from above the tower with time standing still, until the player begins a new game as a
+// tribe, taking its judge, or loads a saved one; it lists the saved games in play the same way,
+// over the game. Otherwise it gathers input, advances the simulation by as many fixed steps as the
+// elapsed time covers, runs the menu or the design editor, applies player control and draws. The
+// System page saves the game to its file and lists the saved games to load one. While a fast
+// forward run is under way it does nothing but take the run's steps and show its progress, until
+// the run reaches its target or Tab stops it; then the world is drawn again where it now stands. A
+// design saved in the editor becomes the player's tribe's alone and is written to the player's own
+// directory, as is the palette when the editor is left or saved from.
 void
 app_update(App *app)
 {
@@ -637,7 +556,7 @@ app_update(App *app)
             }
             else
             {
-                message_table_send(
+                message_log_send(
                     &app->population.message,
                     "The fast forward target must lie ahead of now."
                 );
@@ -677,7 +596,8 @@ app_update(App *app)
     );
 }
 
-// Documented in src/app/app.h.
+// Keeps the player's palette, if it changed, then shuts the application down and releases
+// everything it owns.
 void
 app_quit(App *app)
 {
@@ -692,7 +612,7 @@ app_quit(App *app)
     log_quit();
 }
 
-// Documented in src/app/app.h.
+// Tests whether the application should keep running. Returns false once the user has asked to quit.
 int
 app_is_active(const App *app)
 {

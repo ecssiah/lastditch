@@ -8,7 +8,8 @@
 
 #include <SDL3/SDL_stdinc.h>
 
-// Documented in src/app/dialog.h.
+// Shows what an actor said, replacing whatever was shown. The speaker and the text are truncated to
+// fit their capacities.
 void
 dialog_open(Dialog *dialog,
             const s32 speaker_id,
@@ -22,7 +23,7 @@ dialog_open(Dialog *dialog,
     SDL_strlcpy(dialog->text, text, DIALOG_TEXT_CAPACITY);
 }
 
-// Documented in src/app/dialog.h.
+// Hides the dialog.
 void
 dialog_close(Dialog *dialog)
 {

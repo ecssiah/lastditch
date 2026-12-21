@@ -9,11 +9,8 @@
 
 #include <assert.h>
 
-// ----------------------------------------------------------------------------
-// Constants: MT19937 recurrence
-// Purpose:   Parameters of the MT19937 recurrence and tempering transform,
-//            as published by Matsumoto and Nishimura.
-// ----------------------------------------------------------------------------
+// Parameters of the MT19937 recurrence and tempering transform, as published by Matsumoto and
+// Nishimura.
 // Distance of the recurrence's middle term.
 #define RANDOM_SHIFT_COUNT 397
 // Coefficients of the twist matrix.
@@ -25,15 +22,8 @@
 // Multiplier of the seeding recurrence.
 #define RANDOM_SEED_MULTIPLIER 1812433253u
 
-// ----------------------------------------------------------------------------
-// Function: random_refill
-// Purpose:  Advances the generator by one full period step, replacing all
-//           state words with the next RANDOM_STATE_COUNT values.
-// Params:   random - stream to advance
-// Returns:  nothing
-// Reads:    random
-// Writes:   random
-// ----------------------------------------------------------------------------
+// Advances the generator by one full period step, replacing all state words with the next
+// RANDOM_STATE_COUNT values.
 static void
 random_refill(Random *random)
 {
@@ -58,7 +48,7 @@ random_refill(Random *random)
     random->state_index = 0;
 }
 
-// Documented in src/core/random.h.
+// Starts a stream from a seed. Equal seeds give equal sequences.
 void
 random_seed(Random *random,
             const u32 seed)
@@ -77,7 +67,8 @@ random_seed(Random *random,
     random->state_index = RANDOM_STATE_COUNT;
 }
 
-// Documented in src/core/random.h.
+// Draws the next raw 32-bit output of the generator. Returns a value uniformly distributed over the
+// full range of u32.
 u32
 random_next_u32(Random *random)
 {
@@ -96,7 +87,9 @@ random_next_u32(Random *random)
     return value;
 }
 
-// Documented in src/core/random.h.
+// Draws an integer uniformly from a closed range. Returns an integer in [min, max]. Uses rejection
+// sampling on the low bits of the generator output, so the number of raw draws consumed varies. No
+// draw is consumed when min equals max.
 s32
 random_uniform_s32(Random *random,
                    const s32 min,
@@ -137,7 +130,8 @@ random_uniform_s32(Random *random,
     return (s32)(value + (u32)min);
 }
 
-// Documented in src/core/random.h.
+// Draws a real number uniformly from a range. Returns a value in [min, max]. The upper bound itself
+// can be returned when the raw draw rounds up to 2^32 as a float. Consumes exactly one raw draw.
 f32
 random_uniform_f32(Random *random,
                    const f32 min,

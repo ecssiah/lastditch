@@ -13,10 +13,8 @@
 #include "app/constants.h"
 #include "core/log.h"
 
-// ----------------------------------------------------------------------------
-// Constants: camera projection
-// Purpose:   Parameters of the perspective projection.
-// ----------------------------------------------------------------------------
+// Parameters of the perspective projection.
+
 // Vertical field of view, in degrees.
 #define CONTROL_FIELD_OF_VIEW 60.0f
 // Distance of the near clipping plane.
@@ -27,10 +25,8 @@
 // Height of an actor's eyes above its collider center.
 #define CONTROL_EYE_HEIGHT 0.7f
 
-// ----------------------------------------------------------------------------
-// Constants: overview
-// Purpose:   The view from above the tower while no game is under way.
-// ----------------------------------------------------------------------------
+// The view from above the tower while no game is under way.
+
 // Distance of the camera from the middle of the roof, across it, in cells.
 #define CONTROL_OVERVIEW_DISTANCE 150.0f
 // Height of the camera above the roof, in cells.
@@ -38,16 +34,7 @@
 // Speed of the camera's circle about the tower, in degrees per second.
 #define CONTROL_OVERVIEW_TURN_SPEED 3.0f
 
-// ----------------------------------------------------------------------------
-// Function: control_gather_inputs
-// Purpose:  Decodes this frame's button and pointer state into intent.
-// Params:   control       - control state
-//           platform      - source of button and pointer input
-//           input_enabled - false to decode no intent at all
-// Returns:  nothing
-// Reads:    platform: buttons, pointer deltas
-// Writes:   control.input
-// ----------------------------------------------------------------------------
+// Decodes this frame's button and pointer state into intent.
 static void
 control_gather_inputs(Control *control,
                       const Platform *platform,
@@ -110,14 +97,7 @@ control_gather_inputs(Control *control,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: control_clamp_pitch
-// Purpose:  Limits a pitch angle so the camera cannot flip over.
-// Params:   pitch - pitch angle in degrees
-// Returns:  pitch limited to [-CAMERA_PITCH_LIMIT, CAMERA_PITCH_LIMIT].
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Limits a pitch angle so the camera cannot flip over.
 static f32
 control_clamp_pitch(const f32 pitch)
 {
@@ -134,15 +114,7 @@ control_clamp_pitch(const f32 pitch)
     return pitch;
 }
 
-// ----------------------------------------------------------------------------
-// Function: control_drive
-// Purpose:  Steers the free camera: moves it along its own axes and turns
-//           it with the pointer.
-// Params:   control - control state
-// Returns:  nothing
-// Reads:    control.input, control.orientation
-// Writes:   control.position, control.rotation, control.orientation
-// ----------------------------------------------------------------------------
+// Steers the free camera: moves it along its own axes and turns it with the pointer.
 static void
 control_drive(Control *control)
 {
@@ -172,32 +144,18 @@ control_drive(Control *control)
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: control_drive_actor
-// Purpose:  Steers the possessed actor: sets its horizontal velocity from
-//           the movement intent relative to its heading, turns its rotation
-//           target with the pointer, starts a jump when requested and sets which
-//           way it climbs a ladder it touches.
-// Params:   control - control state
-//           actor   - actor table that holds the possessed actor
-//           row     - row of the possessed actor
-// Returns:  nothing
-// Reads:    control.input; actor.movement_yaw, actor.move_speed,
-//           actor.is_grounded
-// Writes:   actor.velocity, actor.rotation_target, actor.climb_direction,
-//           actor.motion
-// Notes:    The actor the player drives moves with continuous collision, as a
-//           capsule, so that it can be steered anywhere and slides around the edge
-//           of a ladder's opening it comes at off center.
-// ----------------------------------------------------------------------------
+// Steers the possessed actor: sets its horizontal velocity from the movement intent relative to its
+// heading, turns its rotation target with the pointer, starts a jump when requested and sets which
+// way it climbs a ladder it touches. The actor the player drives moves with continuous collision,
+// as a capsule, so that it can be steered anywhere and slides around the edge of a ladder's opening
+// it comes at off center.
 static void
 control_drive_actor(const Control *control,
-                    ActorTable *actor,
-                    const s32 row)
+                    Agent *agent)
 {
     const Inputs *input = &control->input;
 
-    const Vec3 movement_rotation = vec3_make(0.0f, 0.0f, actor->movement_yaw[row]);
+    const Vec3 movement_rotation = vec3_make(0.0f, 0.0f, agent->movement_yaw);
     const Vec3 forward = rotation_get_forward(movement_rotation);
     const Vec3 right = rotation_get_right(movement_rotation);
     const Vec3 forward_xy = vec3_make(forward.x, forward.y, 0.0f);
@@ -206,56 +164,40 @@ control_drive_actor(const Control *control,
     const Vec3 velocity_forward = vec3_scale(input->move.y, forward_xy);
 
     const Vec3 velocity = vec3_scale(
-        actor->move_speed[row],
+        agent->move_speed,
         vec3_normalize(vec3_add(velocity_right, velocity_forward))
     );
 
-    actor->velocity[AXIS_X][row] = velocity.x;
-    actor->velocity[AXIS_Y][row] = velocity.y;
-    actor->climb_direction[row] = input->move.z;
-    actor->motion[row] = (u8)ACTOR_MOTION_PHYSICS;
+    agent->velocity.x = velocity.x;
+    agent->velocity.y = velocity.y;
+    agent->climb_direction = input->move.z;
+    agent->motion = (u8)AGENT_MOTION_PHYSICS;
 
-    actor->rotation_target[AXIS_Z][row] -= CAMERA_SENSITIVITY_X * input->rotate.x;
-    actor->rotation_target[AXIS_X][row] -= CAMERA_SENSITIVITY_Y * input->rotate.y;
+    agent->rotation_target.z -= CAMERA_SENSITIVITY_X * input->rotate.x;
+    agent->rotation_target.x -= CAMERA_SENSITIVITY_Y * input->rotate.y;
 
-    actor->rotation_target[AXIS_X][row] = control_clamp_pitch(actor->rotation_target[AXIS_X][row]);
+    agent->rotation_target.x = control_clamp_pitch(agent->rotation_target.x);
 
-    if (input->jump == 1.0f && actor->is_grounded[row])
+    if (input->jump == 1.0f && agent->is_grounded)
     {
-        actor->velocity[AXIS_Z][row] = ACTOR_DEFAULT_JUMP_SPEED;
+        agent->velocity.z = ACTOR_DEFAULT_JUMP_SPEED;
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: control_sync_to_actor
-// Purpose:  Places the camera at the eyes of the possessed actor, as it is drawn
-//           between simulation steps, looking the way the player turns it.
-// Params:   control - control state
-//           actor   - actor table that holds the possessed actor
-//           row     - row of the possessed actor
-//           blend   - share of a simulation step since the last one, 0 to 1
-// Returns:  nothing
-// Reads:    actor.position, actor.previous_position, actor.rotation_target
-// Writes:   control.position, control.rotation, control.orientation
-// ----------------------------------------------------------------------------
+// Places the camera at the eyes of the possessed actor, as it is drawn between simulation steps,
+// looking the way the player turns it.
 static void
 control_sync_to_actor(Control *control,
-                      const ActorTable *actor,
-                      const s32 row,
+                      const Agent *agent,
                       const f32 blend)
 {
     const Vec3 eye_offset = vec3_make(0.0f, 0.0f, CONTROL_EYE_HEIGHT);
-    const Vec3 previous = vec3_make(
-        actor->previous_position[AXIS_X][row],
-        actor->previous_position[AXIS_Y][row],
-        actor->previous_position[AXIS_Z][row]
-    );
 
     control->position = vec3_add(
-        vec3_lerp(previous, actor_table_get_position(actor, row), f32_clamp(blend, 0.0f, 1.0f)),
+        vec3_lerp(agent->previous_position, agent->position, f32_clamp(blend, 0.0f, 1.0f)),
         eye_offset
     );
-    control->rotation = actor_table_get_rotation_target(actor, row);
+    control->rotation = agent->rotation_target;
     // The view turns with the pointer every frame, not with the simulation's steps.
     control->orientation = quaternion_from_euler_degrees(
         control->rotation.x,
@@ -264,50 +206,39 @@ control_sync_to_actor(Control *control,
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: control_toggle_possession
-// Purpose:  Switches between driving the judge and flying the free camera, a debug
-//           tool.
-//           Releasing the judge stops it where it stands and has it move over the
-//           cells as the units the simulation steers do; taking it back restores
-//           its walking speed.
-// Params:   control    - control state
-//           population - population that holds the judge
-// Returns:  nothing
-// Reads:    control.actor_id, population.judge_id
-// Writes:   control.actor_id; the judge's move_speed, velocity, climb_direction
-//           and motion
-// ----------------------------------------------------------------------------
+// Switches between driving the judge and flying the free camera, a debug tool. Releasing the judge
+// stops it where it stands and has it move over the cells as the units the simulation steers do;
+// taking it back restores its walking speed.
 static void
 control_toggle_possession(Control *control,
                           Population *population)
 {
-    ActorTable *actor = &population->actor;
-    const int is_taking = control->actor_id == TABLE_KEY_NONE;
+    const int is_taking = control->actor_id == AGENT_ID_NONE;
     const s32 actor_id = is_taking ? population->judge_id : control->actor_id;
-    const s32 row = actor_table_find_row(actor, actor_id);
+    Agent *agent = agent_list_find(&population->agents, actor_id);
 
-    assert(row != TABLE_ROW_NONE);
+    assert(agent != NULL);
 
-    if (row != TABLE_ROW_NONE)
+    if (agent != NULL)
     {
-        actor->move_speed[row] = is_taking ? JUDGE_DEFAULT_MOVE_SPEED : 0.0f;
+        agent->move_speed = is_taking ? JUDGE_DEFAULT_MOVE_SPEED : 0.0f;
 
-        actor->velocity[AXIS_X][row] = 0.0f;
-        actor->velocity[AXIS_Y][row] = 0.0f;
-        actor->velocity[AXIS_Z][row] = 0.0f;
-        actor->climb_direction[row] = 0.0f;
+        agent->velocity.x = 0.0f;
+        agent->velocity.y = 0.0f;
+        agent->velocity.z = 0.0f;
+        agent->climb_direction = 0.0f;
 
         if (!is_taking)
         {
-            actor->motion[row] = (u8)ACTOR_MOTION_GRID;
+            agent->motion = (u8)AGENT_MOTION_GRID;
         }
     }
 
-    control->actor_id = is_taking ? actor_id : TABLE_KEY_NONE;
+    control->actor_id = is_taking ? actor_id : AGENT_ID_NONE;
 }
 
-// Documented in src/app/control.h.
+// Places the camera above the tower, looking down across the roof at its middle from the edge of
+// the city, on a slow circle about it: the view while no game is under way. It holds no actor.
 void
 control_view_overview(Control *control,
                       const Platform *platform,
@@ -319,7 +250,7 @@ control_view_overview(Control *control,
         f32_atan2(CONTROL_OVERVIEW_HEIGHT, CONTROL_OVERVIEW_DISTANCE)
     );
 
-    control->actor_id = TABLE_KEY_NONE;
+    control->actor_id = AGENT_ID_NONE;
     control->position = vec3_make(
         WORLD_CENTER_F32 + around.cos * CONTROL_OVERVIEW_DISTANCE,
         WORLD_CENTER_F32 + around.sin * CONTROL_OVERVIEW_DISTANCE,
@@ -342,7 +273,7 @@ control_view_overview(Control *control,
     control->view_matrix = mat4_view(control->position, control->orientation);
 }
 
-// Documented in src/app/control.h.
+// Resets the camera and takes possession of the judge.
 void
 control_init(Control *control,
              const Population *population)
@@ -367,7 +298,9 @@ control_init(Control *control,
     LOG_INFO("CONTROL INIT");
 }
 
-// Documented in src/app/control.h.
+// Runs one frame of player control: lets go of the judge for the free camera or takes it back as
+// is_flying says, decodes input, steers the possessed actor or the free camera and recomputes the
+// camera matrices.
 void
 control_update(Control *control,
                const Platform *platform,
@@ -387,27 +320,27 @@ control_update(Control *control,
     // always sees through the judge's eyes.
     const int wants_flying = DEBUG_TOOLS_ENABLED && is_flying;
 
-    if (wants_flying != (control->actor_id == TABLE_KEY_NONE))
+    if (wants_flying != (control->actor_id == AGENT_ID_NONE))
     {
         control_toggle_possession(control, population);
     }
 
     control_gather_inputs(control, platform, input_enabled);
 
-    if (control->actor_id == TABLE_KEY_NONE)
+    if (control->actor_id == AGENT_ID_NONE)
     {
         control_drive(control);
     }
     else
     {
-        const s32 row = actor_table_find_row(&population->actor, control->actor_id);
+        Agent *agent = agent_list_find(&population->agents, control->actor_id);
 
-        assert(row != TABLE_ROW_NONE);
+        assert(agent != NULL);
 
-        if (row != TABLE_ROW_NONE)
+        if (agent != NULL)
         {
-            control_drive_actor(control, &population->actor, row);
-            control_sync_to_actor(control, &population->actor, row, blend);
+            control_drive_actor(control, agent);
+            control_sync_to_actor(control, agent, blend);
         }
     }
 

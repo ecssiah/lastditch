@@ -22,20 +22,14 @@ struct World;
 struct Population;
 struct Action;
 
-// ----------------------------------------------------------------------------
-// Constants: headless defaults
-// Purpose:   What a headless run does when its options do not say.
-// ----------------------------------------------------------------------------
+// What a headless run does when its options do not say.
 // Days of world time a run lasts: six months.
 #define HEADLESS_DEFAULT_DAYS (6 * CALENDAR_DAYS_PER_MONTH)
 // Days of world time between two reports: a week.
 #define HEADLESS_DEFAULT_REPORT_DAYS CALENDAR_DAYS_PER_WEEK
 
-// ----------------------------------------------------------------------------
-// Record:  HeadlessOptions
-// Purpose: How a headless run is set up: how long it runs, how often it reports,
-//          and the world it starts from.
-// ----------------------------------------------------------------------------
+// How a headless run is set up: how long it runs, how often it reports, and the world it starts
+// from.
 typedef struct HeadlessOptions
 {
     // Days of world time the run lasts.
@@ -53,10 +47,7 @@ typedef struct HeadlessOptions
     s32 raiders_are_enabled;
 } HeadlessOptions;
 
-// ----------------------------------------------------------------------------
-// Record:  HeadlessNationTally
-// Purpose: What one tribe came to, or went through, over a stretch of a run.
-// ----------------------------------------------------------------------------
+// What one tribe came to, or went through, over a stretch of a run.
 typedef struct HeadlessNationTally
 {
     // Living agents of the tribe at the end, children among them.
@@ -75,11 +66,8 @@ typedef struct HeadlessNationTally
     s32 old_age_count;
 } HeadlessNationTally;
 
-// ----------------------------------------------------------------------------
-// Record:  HeadlessReport
-// Purpose: What a headless run came to: each tribe's tally over the whole run,
-//          the raiders, and how long it took.
-// ----------------------------------------------------------------------------
+// What a headless run came to: each tribe's tally over the whole run, the raiders, and how long it
+// took.
 typedef struct HeadlessReport
 {
     // Tally of each tribe.
@@ -98,84 +86,19 @@ typedef struct HeadlessReport
     f64 real_seconds;
 } HeadlessReport;
 
-// ----------------------------------------------------------------------------
-// Function: headless_set_default_options
-// Purpose:  Fills options with the defaults: HEADLESS_DEFAULT_DAYS, reports every
-//           HEADLESS_DEFAULT_REPORT_DAYS, every judge ruling for itself, raiders in
-//           the tower.
-// Params:   options - options to fill
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   options
-// ----------------------------------------------------------------------------
 void headless_set_default_options(HeadlessOptions *options);
 
-// ----------------------------------------------------------------------------
-// Function: headless_is_requested
-// Purpose:  Tests whether the command line asks for a headless run.
-// Params:   argc - number of arguments, the program's name among them
-//           argv - the arguments
-// Returns:  true when one of them is --headless.
-// Reads:    argv
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 int headless_is_requested(int argc,
                           char **argv);
 
-// ----------------------------------------------------------------------------
-// Function: headless_parse_options
-// Purpose:  Reads the options of a headless run from the command line, over the
-//           defaults: --days N, --months N and --years N add to the length (the
-//           default is used only if none is given); --report-days N; --nation
-//           bear|eagle|lion|wolf|none; --no-raiders. --headless itself is passed
-//           over.
-// Params:   options - options to fill
-//           argc    - number of arguments, the program's name among them
-//           argv    - the arguments
-//           error   - receives what was wrong, if anything
-//           error_capacity - size of error in bytes
-// Returns:  true when every argument was understood and the options make sense.
-// Reads:    argv, NATION_TYPE_NAME
-// Writes:   options, error
-// ----------------------------------------------------------------------------
 int headless_parse_options(HeadlessOptions *options,
                            int argc,
                            char **argv,
                            char *error,
                            size_t error_capacity);
 
-// ----------------------------------------------------------------------------
-// Function: headless_write_usage
-// Purpose:  Writes how to run headless and the options it takes.
-// Params:   stream - where to write it
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   stream
-// ----------------------------------------------------------------------------
 void headless_write_usage(FILE *stream);
 
-// ----------------------------------------------------------------------------
-// Function: headless_run
-// Purpose:  Sets up a new world and population as a new game does, with the
-//           options' player's tribe, and runs the simulation for the options' days,
-//           leaving both as they stand at the end, for the caller to look at, play
-//           on from or take down with population_quit and world_quit. Every
-//           report_days, and at the end, it writes a
-//           report to the stream: the date, and for each tribe its focus, living
-//           agents and children, births, deaths by fighting and by old age over
-//           the stretch, stability, devotion, credit and projects; and the raiders
-//           in the tower and killed. The last report covers the whole run, and
-//           gives the speed it ran at.
-// Params:   options    - how to run
-//           world      - storage for the world; must be zero-initialised
-//           population - storage for the population; must be zero-initialised
-//           action     - storage for the schedule
-//           stream     - where to write the reports, or NULL for none
-//           report     - receives what the run came to, or NULL
-// Returns:  nothing
-// Reads:    options, WORK_TABLE, FOCUS_TABLE, NATION_TYPE_NAME
-// Writes:   world, population, action, stream, report; see action_update
-// ----------------------------------------------------------------------------
 void headless_run(const HeadlessOptions *options,
                   struct World *world,
                   struct Population *population,

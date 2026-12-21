@@ -11,7 +11,7 @@
 #ifndef APP_RULE_H
 #define APP_RULE_H
 
-#include "app/actor.h"
+#include "app/agent.h"
 #include "app/nation.h"
 
 #include "core/types.h"
@@ -19,11 +19,7 @@
 struct World;
 struct Population;
 
-// ----------------------------------------------------------------------------
-// Enum:    FocusType
-// Purpose: Key of FOCUS_TABLE and domain of Population.nation_focus: a judge's aim
-//          as a ruler.
-// ----------------------------------------------------------------------------
+// A judge's aim as a ruler. It is the key of FOCUS_TABLE and the domain of Population.nation_focus.
 typedef enum FocusType
 {
     // Growth: agents work harder and longer, keep a bigger reserve and build beyond a
@@ -40,11 +36,8 @@ typedef enum FocusType
     FOCUS_COUNT
 } FocusType;
 
-// ----------------------------------------------------------------------------
-// Record:  FocusRecord
-// Purpose: Row type of FOCUS_TABLE: the levers a focus sets for a nation's agents,
-//          and what it does to the nation's stability and devotion.
-// ----------------------------------------------------------------------------
+// A row of FOCUS_TABLE: the levers a focus sets for a nation's agents, and what it does to the
+// nation's stability and devotion.
 typedef struct FocusRecord
 {
     // Name shown to the player.
@@ -89,110 +82,30 @@ typedef struct FocusRecord
     s32 specialization_count[SPECIALIZATION_COUNT];
 } FocusRecord;
 
-// ----------------------------------------------------------------------------
-// Reference: FOCUS_TABLE
-// Purpose:   What each focus means. Adding a focus is adding a row.
-// Key:       FocusType
-// Order:     rows in FocusType order
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const FocusRecord FOCUS_TABLE[FOCUS_COUNT];
 
-// ----------------------------------------------------------------------------
-// Function: rule_set_focus
-// Purpose:  Gives a nation a focus and sets the levers that follow from it. A change
-//           of focus is a shock: the nation loses FOCUS_CHANGE_SHOCK of its stability.
-//           Giving the focus the nation already has does nothing.
-// Params:   population - population database
-//           nation     - nation to rule
-//           focus      - focus to give
-// Returns:  nothing
-// Reads:    FOCUS_TABLE
-// Writes:   population.nation_focus, population.nation_structure_limit,
-//           population.nation_stability
-// ----------------------------------------------------------------------------
 void rule_set_focus(struct Population *population,
                     NationType nation,
                     FocusType focus);
 
-// ----------------------------------------------------------------------------
-// Function: rule_follow_focus
-// Purpose:  Moves a nation's split of callings one agent toward the split its focus
-//           aims for, as its agents spread themselves across the callings: one agent of a
-//           calling it has too many of becomes unassigned, or an unassigned one takes a
-//           calling it has too few of.
-// Params:   world      - the world the agents act in
-//           population - population database
-//           nation     - nation to rule
-// Returns:  nothing
-// Reads:    population.nation_focus, FOCUS_TABLE, actor.specialization
-// Writes:   see rule_add_specialization and rule_remove_specialization
-// ----------------------------------------------------------------------------
 void rule_follow_focus(struct World *world,
                        struct Population *population,
                        NationType nation);
 
-// ----------------------------------------------------------------------------
-// Function: rule_count_specialization
-// Purpose:  Counts a nation's grown agents with a specialization; children are none.
-// Params:   population     - population database
-//           nation         - nation to count
-//           specialization - specialization to count, or SPECIALIZATION_NONE
-// Returns:  The number of agents.
-// Reads:    population.tasks, actor.nation_type, actor.specialization
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 s32 rule_count_specialization(const struct Population *population,
                               NationType nation,
                               SpecializationType specialization);
 
-// ----------------------------------------------------------------------------
-// Function: rule_add_specialization
-// Purpose:  Gives one of a nation's unassigned grown agents a specialization; a child
-//           is never given one. An agent
-//           dealing with the trader that changes its calling gives up its place in
-//           line and decides again what to do.
-// Params:   world          - the world the agents act in
-//           population     - population database
-//           nation         - nation to rule
-//           specialization - specialization to give
-// Returns:  false, changing nothing, when no agent is unassigned.
-// Reads:    population.tasks, actor.nation_type, actor.specialization,
-//           actor.activity
-// Writes:   actor.specialization and the agent's hat; see task_interrupt
-// ----------------------------------------------------------------------------
 int rule_add_specialization(struct World *world,
                             struct Population *population,
                             NationType nation,
                             SpecializationType specialization);
 
-// ----------------------------------------------------------------------------
-// Function: rule_remove_specialization
-// Purpose:  Takes a specialization from one of a nation's agents, leaving it
-//           unassigned, with the same effect on an agent dealing with the trader as
-//           above.
-// Params:   world          - the world the agents act in
-//           population     - population database
-//           nation         - nation to rule
-//           specialization - specialization to take
-// Returns:  false, changing nothing, when no agent has it.
-// Reads:    population.tasks, actor.nation_type, actor.specialization,
-//           actor.activity
-// Writes:   actor.specialization and the agent's hat; see task_interrupt
-// ----------------------------------------------------------------------------
 int rule_remove_specialization(struct World *world,
                                struct Population *population,
                                NationType nation,
                                SpecializationType specialization);
 
-// ----------------------------------------------------------------------------
-// Function: rule_get_judge_nation
-// Purpose:  Finds the nation the player's judge rules: its own.
-// Params:   population - population database
-// Returns:  The nation of the judge.
-// Reads:    population.judge_id, actor.nation_type
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 NationType rule_get_judge_nation(const struct Population *population);
 
 #endif

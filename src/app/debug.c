@@ -14,14 +14,11 @@
 #include "app/block.h"
 #include "app/held_block.h"
 #include "app/raider.h"
-#include "core/table.h"
 
-// ----------------------------------------------------------------------------
-// Constants: debug command words
-// Purpose:   Most words a command is split into.
-// ----------------------------------------------------------------------------
+// Most words a command is split into.
 #define DEBUG_COMMAND_WORD_MAX 6
 
+// The options of debug mode. Adding an option is adding a row.
 const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
 {
     // name      on at start
@@ -32,10 +29,7 @@ const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
     { "breaches", 1 }
 };
 
-// ----------------------------------------------------------------------------
-// Constants: debug overlay size
-// Purpose:   How much of the world the overlay covers.
-// ----------------------------------------------------------------------------
+// How much of the world the overlay covers.
 // Floors the overlay shows: every floor of the tower, the roof and the temples above it.
 #define DEBUG_FLOOR_COUNT (ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT)
 // Vertices of one box of the overlay: its twelve edges.
@@ -44,27 +38,10 @@ const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
 // routes, past which the rest are left out.
 #define DEBUG_ROUTE_VERTEX_CAPACITY 65536
 
-// ----------------------------------------------------------------------------
-// Reference: overlay colors
-// Purpose:   Colors of the overlay's marks that the shared palette has none for.
-// Key:       name
-// Order:     none
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 static const Color DEBUG_COLOR_BREACH = { 1.0f, 0.55f, 0.0f, 1.0f };
 static const Color DEBUG_COLOR_HOVERBIKE = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-// ----------------------------------------------------------------------------
-// Function: debug_add_line
-// Purpose:  Appends one line to the overlay.
-// Params:   debug - debug state
-//           a     - first end point, in world space
-//           b     - second end point, in world space
-//           color - color of the line
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   debug.line
-// ----------------------------------------------------------------------------
+// Appends one line to the overlay.
 static void
 debug_add_line(Debug *debug,
                const Vec3 a,
@@ -99,17 +76,7 @@ debug_add_line(Debug *debug,
     line->row_count += 2;
 }
 
-// ----------------------------------------------------------------------------
-// Function: debug_add_box
-// Purpose:  Appends the twelve edges of an axis-aligned box to the overlay.
-// Params:   debug - debug state
-//           min   - lower corner of the box, in world space
-//           max   - upper corner of the box, in world space
-//           color - color of the edges
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   debug.line
-// ----------------------------------------------------------------------------
+// Appends the twelve edges of an axis-aligned box to the overlay.
 static void
 debug_add_box(Debug *debug,
               const Vec3 min,
@@ -142,14 +109,16 @@ debug_add_box(Debug *debug,
     debug_add_line(debug, v010, v011, color);
 }
 
-// Documented in src/app/debug.h.
+// Starts debug mode left, with every option as DEBUG_OPTION_TABLE says, and builds the overlay of
+// the areas: a red box around every area of the floors listed in DEBUG_FLOOR_TABLE and a cyan box
+// at every link that touches such an area.
 void
 debug_init(Debug *debug,
            MemoryArena *arena,
            const World *world)
 {
-    const AreaTable *area = &world->area;
-    const LinkTable *link = &world->link;
+    const AreaList *area = &world->area;
+    const LinkList *link = &world->link;
     s32 box_count = 0;
 
     // A box for every area of the floors shown and for every link it has, each box
@@ -157,7 +126,7 @@ debug_init(Debug *debug,
     for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
     {
         s32 area_count;
-        const s32 *area_row_array = area_floor_index_get_rows(
+        const s32 *area_index_array = area_floor_index_get_indices(
             &world->area_floor_index,
             area,
             floor_number,
@@ -168,11 +137,11 @@ debug_init(Debug *debug,
         {
             s32 link_count;
 
-            area_link_index_get_rows(
+            area_link_index_get_indices(
                 &world->area_link_index,
                 area,
                 link,
-                area_row_array[area_index],
+                &area->area[area_index_array[area_index]],
                 &link_count
             );
 
@@ -182,7 +151,7 @@ debug_init(Debug *debug,
 
     debug->line.row_count = 0;
     debug->line.row_capacity = box_count * DEBUG_BOX_VERTEX_COUNT + DEBUG_ROUTE_VERTEX_CAPACITY;
-    debug->line.vertex = (DebugVertex *)column_reserve(
+    debug->line.vertex = (DebugVertex *)memory_arena_push(
         arena,
         sizeof(DebugVertex),
         debug->line.row_capacity
@@ -203,21 +172,25 @@ debug_init(Debug *debug,
     for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
     {
         s32 area_count;
-        const s32 *area_row_array =
-            area_floor_index_get_rows(&world->area_floor_index, area, floor_number, &area_count);
+        const s32 *area_index_array = area_floor_index_get_indices(
+            &world->area_floor_index,
+            area,
+            floor_number,
+            &area_count
+        );
 
         for (s32 area_index = 0; area_index < area_count; ++area_index)
         {
-            const s32 area_row = area_row_array[area_index];
-            const IBounds2 bounds = area_table_get_bounds(area, area_row);
-            const f32 floor_z = (f32)world_get_height(area->floor_number[area_row]);
+            const Area *area_entry = &area->area[area_index_array[area_index]];
+            const IBounds2 bounds = area_entry->bounds;
+            const f32 floor_z = (f32)world_get_height(area_entry->floor_number);
             s32 link_count;
-            const s32 *link_row_array =
-                area_link_index_get_rows(
+            const s32 *link_index_array =
+                area_link_index_get_indices(
                     &world->area_link_index,
                     area,
                     link,
-                    area_row,
+                    area_entry,
                     &link_count
                 );
 
@@ -230,12 +203,12 @@ debug_init(Debug *debug,
 
             for (s32 link_index = 0; link_index < link_count; ++link_index)
             {
-                const s32 link_row = link_row_array[link_index];
-                const f32 link_x = (f32)link->position[AXIS_X][link_row];
-                const f32 link_y = (f32)link->position[AXIS_Y][link_row];
+                const Link *link_entry = &link->link[link_index_array[link_index]];
+                const f32 link_x = (f32)link_entry->position.x;
+                const f32 link_y = (f32)link_entry->position.y;
 
                 // A doorway is two cells wide across the border it pierces.
-                if (link->axis[link_row] == AXIS_X)
+                if (link_entry->axis == AXIS_X)
                 {
                     debug_add_box(
                         debug,
@@ -244,7 +217,7 @@ debug_init(Debug *debug,
                         COLOR_CYAN
                     );
                 }
-                else if (link->axis[link_row] == AXIS_Y)
+                else if (link_entry->axis == AXIS_Y)
                 {
                     debug_add_box(
                         debug,
@@ -270,69 +243,39 @@ debug_init(Debug *debug,
     debug->static_row_count = debug->line.row_count;
 }
 
-// ----------------------------------------------------------------------------
-// Function: debug_route_height
-// Purpose:  Finds the height at which route lines are drawn on a floor: just
-//           above the floor, so that they do not sink into it.
-// Params:   floor_number - floor of the line
-// Returns:  The height in world space.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds the height at which route lines are drawn on a floor: just above the floor, so that they do
+// not sink into it.
 static f32
 debug_route_height(const s32 floor_number)
 {
     return (f32)world_get_height(floor_number) + 1.2f;
 }
 
-// ----------------------------------------------------------------------------
-// Function: debug_add_route
-// Purpose:  Appends the lines of one route in progress: straight lines through
-//           the waypoints the actor has yet to reach, which are the waypoints
-//           it really follows.
-// Params:   debug     - debug state
-//           actor     - actor table to read
-//           path      - path table to read
-//           path_row  - row of the route
-//           actor_row - row of the route's actor
-// Returns:  nothing
-// Reads:    path, actor.position
-// Writes:   debug.line
-// ----------------------------------------------------------------------------
+// Appends the lines of one route in progress: straight lines through the waypoints the agent has
+// yet to reach, which are the waypoints it really follows.
 static void
 debug_add_route(Debug *debug,
-                const ActorTable *actor,
-                const PathTable *path,
-                const s32 path_row,
-                const s32 actor_row)
+                const Agent *agent)
 {
-    const f32 goal_x = (f32)path->goal_x[path_row];
-    const f32 goal_y = (f32)path->goal_y[path_row];
-    const f32 goal_z = debug_route_height(path->goal_floor[path_row]);
-    Vec3 point = vec3_make(
-        actor->position[AXIS_X][actor_row],
-        actor->position[AXIS_Y][actor_row],
-        actor->position[AXIS_Z][actor_row]
-    );
+    const Path *path = &agent->path;
+    const f32 goal_x = (f32)path->goal_x;
+    const f32 goal_y = (f32)path->goal_y;
+    const f32 goal_z = debug_route_height(path->goal_floor);
+    Vec3 point = agent->position;
 
-    for (
-        s32 index = path->waypoint_index[path_row];
-        index < path->waypoint_count[path_row];
-        ++index
-    )
+    for (s32 index = path->waypoint_index; index < path->waypoint_count; ++index)
     {
-        const s32 offset = path_row * PATH_WAYPOINT_CAPACITY + index;
         const Vec3 next = vec3_make(
-            path->waypoint[0][offset],
-            path->waypoint[1][offset],
-            debug_route_height(path->waypoint_floor[offset])
+            path->waypoint_x[index],
+            path->waypoint_y[index],
+            debug_route_height(path->waypoint_floor[index])
         );
 
         debug_add_line(
             debug,
             point,
             next,
-            path->waypoint_kind[offset] == WAYPOINT_KIND_CLIMB ? COLOR_GREEN : COLOR_YELLOW
+            path->waypoint_kind[index] == WAYPOINT_KIND_CLIMB ? COLOR_GREEN : COLOR_YELLOW
         );
 
         point = next;
@@ -346,16 +289,7 @@ debug_add_route(Debug *debug,
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: debug_split_command
-// Purpose:  Splits a command into the words between its spaces.
-// Params:   text       - copy of the command; spaces in it are overwritten
-//           word       - receives the start of each word, inside text
-// Returns:  The number of words, at most DEBUG_COMMAND_WORD_MAX; words past that
-//           are left in the last.
-// Reads:    text
-// Writes:   text, word
-// ----------------------------------------------------------------------------
+// Splits a command into the words between its spaces.
 static s32
 debug_split_command(char *text,
                     char *word[DEBUG_COMMAND_WORD_MAX])
@@ -393,14 +327,7 @@ debug_split_command(char *text,
     return count;
 }
 
-// ----------------------------------------------------------------------------
-// Function: debug_find_option
-// Purpose:  Looks an option up by name.
-// Params:   name - name of the option, in any case
-// Returns:  The option, or DEBUG_OPTION_COUNT when there is none by that name.
-// Reads:    DEBUG_OPTION_TABLE
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Looks an option up by name and returns it, or DEBUG_OPTION_COUNT when there is none by that name.
 static DebugOption
 debug_find_option(const char *name)
 {
@@ -415,17 +342,7 @@ debug_find_option(const char *name)
     return DEBUG_OPTION_COUNT;
 }
 
-// ----------------------------------------------------------------------------
-// Function: debug_parse_spawn
-// Purpose:  Reads a "spawn" command into debug.spawn_request, or says in
-//           debug.reply how it is used.
-// Params:   debug      - debug state
-//           word       - the words of the command, "spawn" first
-//           word_count - number of words
-// Returns:  nothing
-// Reads:    BLOCK_TYPE_NAME, STATION_TABLE, NATION_TYPE_NAME, SPECIALIZATION_NAME
-// Writes:   debug.spawn_request, debug.reply
-// ----------------------------------------------------------------------------
+// Reads a "spawn" command into debug.spawn_request, or says in debug.reply how it is used.
 static void
 debug_parse_spawn(Debug *debug,
                   char *word[DEBUG_COMMAND_WORD_MAX],
@@ -568,7 +485,11 @@ debug_parse_spawn(Debug *debug,
     debug->reply[0] = '\0';
 }
 
-// Documented in src/app/debug.h.
+// Puts what the "spawn" command asked for where the camera looks, and says in debug.reply what came
+// of it. A block or station goes in the empty cell in front of the first block the camera's ray
+// meets; an agent or raider stands in that cell, which must be one an actor can stand in, facing
+// the camera. A hoverbike is sent to the breach nearest that cell, on its floor, with a new raider
+// of the floor aboard, even to a floor that is full.
 void
 debug_apply_spawn(Debug *debug,
                   World *world,
@@ -617,7 +538,7 @@ debug_apply_spawn(Debug *debug,
     {
         if (
             held_block_cell_is_occupied(
-                &population->actor,
+                &population->agents,
                 &population->actor_grid,
                 cell.x,
                 cell.y,
@@ -663,8 +584,8 @@ debug_apply_spawn(Debug *debug,
             ++row
         )
         {
-            const s32 dx = world->breach.x[row] - cell.x;
-            const s32 dy = world->breach.y[row] - cell.y;
+            const s32 dx = world->breach[row].x - cell.x;
+            const s32 dy = world->breach[row].y - cell.y;
 
             if (dx * dx + dy * dy < nearest_distance)
             {
@@ -688,8 +609,8 @@ debug_apply_spawn(Debug *debug,
             debug->reply,
             sizeof(debug->reply),
             "Hoverbike on its way to the breach at %d %d on floor %d",
-            (int)world->breach.x[nearest],
-            (int)world->breach.y[nearest],
+            (int)world->breach[nearest].x,
+            (int)world->breach[nearest].y,
             (int)floor_used
         );
 
@@ -702,7 +623,7 @@ debug_apply_spawn(Debug *debug,
             debug->reply,
             sizeof(debug->reply),
             "No room for another actor: %d is the most",
-            (int)ACTOR_CAPACITY
+            (int)AGENT_CAPACITY
         );
 
         return;
@@ -720,7 +641,7 @@ debug_apply_spawn(Debug *debug,
 
     yaw = yaw < 0.0f ? yaw + 360.0f : yaw;
 
-    s32 row;
+    Agent *agent;
 
     if (request.kind == DEBUG_SPAWN_KIND_AGENT)
     {
@@ -730,13 +651,13 @@ debug_apply_spawn(Debug *debug,
             (f32)(world_get_height(floor_number) + 1) + 0.90f
         );
 
-        row = population_spawn_agent(population, request.nation, position, yaw);
+        agent = population_spawn_agent(population, request.nation, position, yaw);
 
         if (request.specialization < SPECIALIZATION_COUNT)
         {
             population_set_specialization(
                 population,
-                row,
+                agent,
                 (SpecializationType)request.specialization
             );
         }
@@ -753,10 +674,10 @@ debug_apply_spawn(Debug *debug,
             )
         );
 
-        row = raider_spawn_at_level(population, floor_number, cell.x, cell.y, yaw, level);
+        agent = raider_spawn_at_level(population, floor_number, cell.x, cell.y, yaw, level);
     }
 
-    population->actor.stays_put[row] = request.stays_put;
+    agent->stays_put = request.stays_put;
 
     char what[DEBUG_REPLY_CAPACITY];
 
@@ -776,7 +697,7 @@ debug_apply_spawn(Debug *debug,
     }
     else
     {
-        SDL_snprintf(what, sizeof(what), "level %d raider", (int)population->actor.level[row]);
+        SDL_snprintf(what, sizeof(what), "level %d raider", (int)agent->level);
     }
 
     SDL_snprintf(
@@ -785,7 +706,12 @@ debug_apply_spawn(Debug *debug,
     );
 }
 
-// Documented in src/app/debug.h.
+// Carries out one command and answers it in debug.reply. The commands are "set <option> 0|1",
+// "list", "time <share>" (the time of day to move on to, from 0 for midnight up to 1), "spawn" and
+// "help"; words are separated by spaces and are not case sensitive, and an empty command does
+// nothing. The kinds of spawn are block <name>, station storage|plating, agent <nation> [class]
+// [free], raider [level] [free] and hoverbike. An agent or raider holds its ground where it is put,
+// watching every way, unless "free" is given; a raider's level is its floor's unless one is given.
 void
 debug_run_command(Debug *debug,
                   const char *command)
@@ -911,18 +837,9 @@ debug_run_command(Debug *debug,
     SDL_snprintf(debug->reply, sizeof(debug->reply), "Unknown command: %s", word[0]);
 }
 
-// ----------------------------------------------------------------------------
-// Function: debug_type
-// Purpose:  Adds a frame's typing to the command: deletes a character for each
-//           backspace, then appends the text, leaving out ~ and `, the key that
-//           leaves debug mode.
-// Params:   debug    - debug state
-//           platform - source of the typed text
-// Returns:  nothing
-// Reads:    platform.text, platform.text_backspace_count
-// Writes:   debug.command
-// Notes:    A backspace deletes one byte, so the command is best typed in ASCII.
-// ----------------------------------------------------------------------------
+// Adds a frame's typing to the command: deletes a character for each backspace, then appends the
+// text, leaving out ~ and `, the key that leaves debug mode. A backspace deletes one byte, so the
+// command is best typed in ASCII.
 static void
 debug_type(Debug *debug,
            const Platform *platform)
@@ -950,7 +867,10 @@ debug_type(Debug *debug,
     debug->command[length] = '\0';
 }
 
-// Documented in src/app/debug.h.
+// Runs one frame of debug mode's own input, and does nothing without DEBUG_TOOLS_ENABLED. The ~ key
+// enters or leaves debug mode. In debug mode Enter starts typing a command (unless can_start_typing
+// is false), Enter again runs it and Escape drops it. Typed text arrives a frame after typing
+// starts, once the caller has turned the platform's text input on (platform_set_text_input).
 void
 debug_update_input(Debug *debug,
                    const Platform *platform,
@@ -1005,7 +925,7 @@ debug_update_input(Debug *debug,
     }
 }
 
-// Documented in src/app/debug.h.
+// Tests whether an option acts now: in debug mode, with it turned on.
 int
 debug_option_is_active(const Debug *debug,
                        const DebugOption option)
@@ -1013,40 +933,30 @@ debug_option_is_active(const Debug *debug,
     return DEBUG_TOOLS_ENABLED && debug->is_visible && debug->option[option];
 }
 
-// Documented in src/app/debug.h.
+// Finds where the lines to draw start: at the first row while the areas option acts, else after the
+// lines of the areas.
 s32
 debug_get_first_line_row(const Debug *debug)
 {
     return debug_option_is_active(debug, DEBUG_OPTION_AREAS) ? 0 : debug->static_row_count;
 }
 
-// ----------------------------------------------------------------------------
-// Function: debug_add_breaches
-// Purpose:  Adds an orange box about the opening of every breach in the outer walls,
-//           and a white box about every hoverbike in flight with a line from it to
-//           the cell just inside its breach.
-// Params:   debug      - debug state
-//           world      - world whose breaches are drawn
-//           population - population whose hoverbikes are drawn
-// Returns:  nothing
-// Reads:    world.breach, population.hoverbike
-// Writes:   debug.line
-// ----------------------------------------------------------------------------
+// Adds an orange box about the opening of every breach in the outer walls, and a white box about
+// every hoverbike in flight with a line from it to the cell just inside its breach.
 static void
 debug_add_breaches(Debug *debug,
                    const World *world,
                    const Population *population)
 {
-    const BreachTable *breach = &world->breach;
-    const HoverbikeTable *hoverbike = &population->hoverbike;
+    const Breach *breach = world->breach;
 
-    for (s32 row = 0; row < breach->row_count; ++row)
+    for (s32 row = 0; row < world->breach_count; ++row)
     {
-        const s32 *normal = DIRECTION_NORMAL[breach->direction[row]];
+        const s32 *normal = DIRECTION_NORMAL[breach[row].direction];
         const int runs_y = normal[AXIS_X] != 0;
-        const f32 floor_z = (f32)world_get_height(breach->floor_number[row]);
-        const f32 wall_x = (f32)(breach->x[row] + normal[AXIS_X]);
-        const f32 wall_y = (f32)(breach->y[row] + normal[AXIS_Y]);
+        const f32 floor_z = (f32)world_get_height(breach[row].floor_number);
+        const f32 wall_x = (f32)(breach[row].x + normal[AXIS_X]);
+        const f32 wall_y = (f32)(breach[row].y + normal[AXIS_Y]);
 
         debug_add_box(
             debug,
@@ -1062,21 +972,19 @@ debug_add_breaches(Debug *debug,
 
     for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
     {
-        if (!hoverbike->is_active[slot])
+        const Hoverbike *hoverbike = &population->hoverbike[slot];
+
+        if (!hoverbike->is_active)
         {
             continue;
         }
 
-        const s32 row = hoverbike->breach[slot];
-        const Vec3 at = vec3_make(
-            hoverbike->position[AXIS_X][slot],
-            hoverbike->position[AXIS_Y][slot],
-            hoverbike->position[AXIS_Z][slot]
-        );
+        const s32 row = hoverbike->breach;
+        const Vec3 at = hoverbike->position;
         const Vec3 inside = vec3_make(
-            (f32)breach->x[row] + 0.5f,
-            (f32)breach->y[row] + 0.5f,
-            (f32)world_get_height(breach->floor_number[row]) + 1.5f
+            (f32)breach[row].x + 0.5f,
+            (f32)breach[row].y + 0.5f,
+            (f32)world_get_height(breach[row].floor_number) + 1.5f
         );
 
         // The box holds the whole hoverbike whichever way it is turned.
@@ -1090,14 +998,16 @@ debug_add_breaches(Debug *debug,
     }
 }
 
-// Documented in src/app/debug.h.
+// Rebuilds the lines of this frame that move. While the breaches option acts, every breach in the
+// outer walls has an orange box about its opening and every hoverbike in flight a white box and a
+// line to its breach. While the routes option acts, every route in progress is drawn through the
+// waypoints its actor really follows: yellow for walking, green for floor changes, and a magenta
+// box at its goal.
 void
 debug_update(Debug *debug,
              const World *world,
              const Population *population)
 {
-    const PathTable *path = &population->path;
-
     debug->line.row_count = debug->static_row_count;
 
     if (debug_option_is_active(debug, DEBUG_OPTION_BREACHES))
@@ -1110,18 +1020,18 @@ debug_update(Debug *debug,
         return;
     }
 
-    for (s32 row = 0; row < path->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        if (path->status[row] == PATH_STATUS_READY)
-        {
-            const s32 actor_row = actor_table_find_row(&population->actor, path->actor_id[row]);
+        const Agent *agent = &population->agents.agent[index];
 
-            debug_add_route(debug, &population->actor, path, row, actor_row);
+        if (agent->path.status == PATH_STATUS_READY)
+        {
+            debug_add_route(debug, agent);
         }
     }
 }
 
-// Documented in src/app/debug.h.
+// Resets debug mode; the overlay's storage goes with the renderer's arena.
 void
 debug_quit(Debug *debug)
 {

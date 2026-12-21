@@ -15,18 +15,10 @@
 
 #include "app/constants.h"
 #include "app/direction.h"
-#include "core/table.h"
 #include "core/log.h"
 
-// ----------------------------------------------------------------------------
-// Reference: VOXEL_VERTEX_TABLE
-// Purpose:   Corner offsets of each face of a unit cube, relative to the
-//            cell's lower corner. The corners of a face are listed
-//            counter-clockwise as seen from outside the cube.
-// Key:       Direction, then corner number, then Axis
-// Order:     faces in Direction order
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// Corner offsets of each face of a unit cube, relative to the cell's lower corner. The corners of a
+// face are listed counter-clockwise as seen from outside the cube.
 static const s32
     VOXEL_VERTEX_TABLE[FACE_COUNT_PER_VOXEL][VERTEX_COUNT_PER_FACE][COORDINATES_PER_VERTEX] =
 {
@@ -38,17 +30,10 @@ static const s32
     { { 0, 1, 0 }, { 1, 1, 0 }, { 1, 0, 0 }, { 0, 0, 0 } }
 };
 
-// ----------------------------------------------------------------------------
-// Reference: VOXEL_VERTEX_INDEX_TABLE
-// Purpose:   The corners of a face, in the order that draws it as two
-//            counter-clockwise triangles.
-// Key:       vertex number within the quad
-// Order:     first triangle, then second triangle
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// The corners of a face, in the order that draws it as two counter-clockwise triangles.
 static const s32 VOXEL_VERTEX_INDEX_TABLE[SECTOR_VERTEX_COUNT_PER_QUAD] = { 0, 1, 2, 0, 2, 3 };
 
-// Documented in src/app/mesh.h.
+// Sets up an empty quad table with room for a number of faces, taken from an arena.
 void
 sector_quad_table_init(SectorQuadTable *table,
                        MemoryArena *arena,
@@ -56,16 +41,16 @@ sector_quad_table_init(SectorQuadTable *table,
 {
     memset(table, 0, sizeof(*table));
 
-    table->local_x = (u8 *)column_reserve(arena, sizeof(u8), capacity);
-    table->local_y = (u8 *)column_reserve(arena, sizeof(u8), capacity);
-    table->local_z = (u8 *)column_reserve(arena, sizeof(u8), capacity);
-    table->direction = (u8 *)column_reserve(arena, sizeof(u8), capacity);
-    table->face_type = (FaceType *)column_reserve(arena, sizeof(FaceType), capacity);
+    table->local_x = (u8 *)memory_arena_push(arena, sizeof(u8), capacity);
+    table->local_y = (u8 *)memory_arena_push(arena, sizeof(u8), capacity);
+    table->local_z = (u8 *)memory_arena_push(arena, sizeof(u8), capacity);
+    table->direction = (u8 *)memory_arena_push(arena, sizeof(u8), capacity);
+    table->face_type = (FaceType *)memory_arena_push(arena, sizeof(FaceType), capacity);
 
     table->row_capacity = capacity;
 }
 
-// Documented in src/app/mesh.h.
+// Sets up an empty voxel vertex table with room for a number of vertices, taken from an arena.
 void
 voxel_vertex_table_init(VoxelVertexTable *table,
                         MemoryArena *arena,
@@ -73,11 +58,12 @@ voxel_vertex_table_init(VoxelVertexTable *table,
 {
     memset(table, 0, sizeof(*table));
 
-    table->vertex = (VoxelVertex *)column_reserve(arena, sizeof(VoxelVertex), capacity);
+    table->vertex = (VoxelVertex *)memory_arena_push(arena, sizeof(VoxelVertex), capacity);
     table->row_capacity = capacity;
 }
 
-// Documented in src/app/mesh.h.
+// Sets up an empty model vertex table with room for a number of vertices, and the scratch that
+// model files are read into, taken from an arena.
 void
 model_vertex_table_init(ModelVertexTable *table,
                         MemoryArena *arena,
@@ -86,15 +72,17 @@ model_vertex_table_init(ModelVertexTable *table,
 {
     memset(table, 0, sizeof(*table));
 
-    table->vertex = (ModelVertex *)column_reserve(arena, sizeof(ModelVertex), capacity);
+    table->vertex = (ModelVertex *)memory_arena_push(arena, sizeof(ModelVertex), capacity);
     table->row_capacity = capacity;
-    table->source_position = (f32 *)column_reserve(arena, sizeof(f32) * 3, source_capacity);
-    table->source_normal = (f32 *)column_reserve(arena, sizeof(f32) * 3, source_capacity);
-    table->source_uv = (f32 *)column_reserve(arena, sizeof(f32) * 2, source_capacity);
+    table->source_position = (f32 *)memory_arena_push(arena, sizeof(f32) * 3, source_capacity);
+    table->source_normal = (f32 *)memory_arena_push(arena, sizeof(f32) * 3, source_capacity);
+    table->source_uv = (f32 *)memory_arena_push(arena, sizeof(f32) * 2, source_capacity);
     table->source_capacity = source_capacity;
 }
 
-// Documented in src/app/mesh.h.
+// Collects the visible block faces of one sector. A face is visible when its bit is set in the
+// cell's direction mask; its appearance is found by joining the cell's block type with
+// BLOCK_FACE_TYPE.
 void
 mesh_build_sector_quads(const World *world,
                         const s32 sector_index,
@@ -119,14 +107,14 @@ mesh_build_sector_quads(const World *world,
 
                 s32 cell_index = world_cell_coordinate_to_index(x, y, z);
                 BlockType block_type;
-                block_type = world->cell.block_type[cell_index];
+                block_type = world->cell[cell_index].block_type;
 
                 if (block_type == BLOCK_TYPE_NONE)
                 {
                     continue;
                 }
 
-                u8 mask = world->cell.direction_mask[cell_index];
+                u8 mask = world->cell[cell_index].direction_mask;
 
                 while (mask != 0)
                 {
@@ -137,7 +125,7 @@ mesh_build_sector_quads(const World *world,
                     {
                         const s32 row = quad->row_count;
 
-                        table_require_room("sector quad", row + 1, quad->row_capacity);
+                        memory_require_room("sector quad", row + 1, quad->row_capacity);
 
                         quad->local_x[row] = (u8)(x - origin_x);
                         quad->local_y[row] = (u8)(y - origin_y);
@@ -156,7 +144,8 @@ mesh_build_sector_quads(const World *world,
     }
 }
 
-// Documented in src/app/mesh.h.
+// Fills a quad table with the six faces of one block standing alone at the origin, for drawing a
+// block that is not part of the world. block_type must not be BLOCK_TYPE_NONE.
 void
 mesh_build_block_quads(const BlockType block_type,
                        SectorQuadTable *quad)
@@ -171,7 +160,7 @@ mesh_build_block_quads(const BlockType block_type,
         {
             const s32 row = quad->row_count;
 
-            table_require_room("sector quad", row + 1, quad->row_capacity);
+            memory_require_room("sector quad", row + 1, quad->row_capacity);
 
             quad->local_x[row] = 0;
             quad->local_y[row] = 0;
@@ -184,7 +173,9 @@ mesh_build_block_quads(const BlockType block_type,
     }
 }
 
-// Documented in src/app/mesh.h.
+// Converts a face type to the value stored in a voxel vertex: the layer of the face's texture in
+// the block texture array, plus one. FACE_TYPE_NONE has no texture, so the face types after it move
+// down by one layer. face_type must not be FACE_TYPE_NONE.
 u32
 mesh_encode_face_texture_index(const FaceType face_type)
 {
@@ -199,16 +190,8 @@ mesh_encode_face_texture_index(const FaceType face_type)
     return texture_layer + 1;
 }
 
-// ----------------------------------------------------------------------------
-// Function: mesh_cloud_lattice
-// Purpose:  Gives the value of one point of a lattice of the cloud noise.
-// Params:   x      - column of the point, wrapped into the lattice
-//           y      - row of the point, wrapped into the lattice
-//           octave - lattice the point belongs to
-// Returns:  A value from 0.0 to 1.0, the same for the same arguments.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Gives the value of one point of a lattice of the cloud noise. Returns a value from 0.0 to 1.0,
+// the same for the same arguments.
 static f32
 mesh_cloud_lattice(const u32 x,
                    const u32 y,
@@ -222,7 +205,9 @@ mesh_cloud_lattice(const u32 x,
     return (f32)(hash & 0xFFFFu) / 65535.0f;
 }
 
-// Documented in src/app/mesh.h.
+// Builds the texture of the clouds: a gray field of soft billows at several sizes that tiles
+// seamlessly, white where the clouds are thickest and lit and dark where they are thin and
+// shadowed. The sky tints it with the daylight. The same every time.
 void
 mesh_build_cloud_texels(u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_SIZE * 4])
 {
@@ -289,7 +274,8 @@ mesh_build_cloud_texels(u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_S
     }
 }
 
-// Documented in src/app/mesh.h.
+// Builds the mesh of the skyline: every box of it, as triangles in world space, counter-clockwise
+// as seen from outside.
 void
 mesh_build_skyline(SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT])
 {
@@ -333,12 +319,12 @@ mesh_build_skyline(SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT])
     assert(row == MESH_SKYLINE_VERTEX_COUNT);
 }
 
-// Documented in src/app/mesh.h.
+// Expands the faces of a sector into packed triangle vertices.
 void
 mesh_build_sector_vertices(const SectorQuadTable *quad,
                            VoxelVertexTable *vertex)
 {
-    table_require_room(
+    memory_require_room(
         "voxel vertex",
         quad->row_count * SECTOR_VERTEX_COUNT_PER_QUAD,
         vertex->row_capacity
@@ -371,19 +357,7 @@ mesh_build_sector_vertices(const SectorQuadTable *quad,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: mesh_append_f32
-// Purpose:  Appends a tuple to one of the scratch arrays a model file is read
-//           into.
-// Params:   column      - the scratch array
-//           count       - number of tuples stored; incremented
-//           capacity    - number of tuples the array holds
-//           values      - the tuple to append
-//           value_count - number of f32 values per tuple
-// Returns:  nothing
-// Reads:    values
-// Writes:   column, count
-// ----------------------------------------------------------------------------
+// Appends a tuple to one of the scratch arrays a model file is read into.
 static void
 mesh_append_f32(f32 *column,
                 s32 *count,
@@ -391,7 +365,7 @@ mesh_append_f32(f32 *column,
                 const f32 *values,
                 const s32 value_count)
 {
-    table_require_room("model source", *count + 1, capacity);
+    memory_require_room("model source", *count + 1, capacity);
 
     for (s32 index = 0; index < value_count; ++index)
     {
@@ -401,7 +375,10 @@ mesh_append_f32(f32 *column,
     *count += 1;
 }
 
-// Documented in src/app/mesh.h.
+// Loads a triangulated Wavefront OBJ file whose faces reference a position, a texture coordinate
+// and a normal per corner. Returns true when the file could be read. Lines that are not "v", "vn",
+// "vt" or complete "f" records are skipped, as are faces that reference elements the file has not
+// defined.
 int
 mesh_load_model(const char *path,
                 ModelVertexTable *vertex)
@@ -486,7 +463,7 @@ mesh_load_model(const char *path,
 
             if (is_valid)
             {
-                table_require_room("model vertex", vertex->row_count + 3, vertex->row_capacity);
+                memory_require_room("model vertex", vertex->row_count + 3, vertex->row_capacity);
 
                 for (s32 index = 0; index < 3; ++index)
                 {
@@ -517,18 +494,8 @@ mesh_load_model(const char *path,
     return true;
 }
 
-// ----------------------------------------------------------------------------
-// Function: mesh_voxel_design_face_is_shown
-// Purpose:  Tests whether a side of a filled voxel of a design is seen.
-// Params:   design    - design to read
-//           x         - voxel coordinate along X
-//           y         - voxel coordinate along Y
-//           z         - voxel coordinate along Z
-//           direction - side of the voxel
-// Returns:  true when the voxel next to that side is empty and outside the head.
-// Reads:    design.voxel, DIRECTION_NORMAL, DESIGN_HEAD_BOX
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tests whether a side of a filled voxel of a design is seen. Returns true when the voxel next to
+// that side is empty and outside the head.
 static int
 mesh_voxel_design_face_is_shown(const VoxelDesign *design,
                                 const s32 x,
@@ -547,7 +514,10 @@ mesh_voxel_design_face_is_shown(const VoxelDesign *design,
     );
 }
 
-// Documented in src/app/mesh.h.
+// Builds the model of a voxel design: a square face, one pixel of the block grid to a side, for
+// every side of a filled voxel that faces an empty one. Sides against the wearer's head are hidden
+// by it and left out. Positions are in cells from the point the design stands on, and each face
+// samples the texel of its color and direction in the texture mesh_build_voxel_design_texels fills.
 void
 mesh_build_voxel_design(const VoxelDesign *design,
                         ModelVertexTable *vertex)
@@ -618,7 +588,8 @@ mesh_build_voxel_design(const VoxelDesign *design,
     }
 }
 
-// Documented in src/app/mesh.h.
+// Builds one side of one voxel of a design: a square a pixel of the block grid to a side, as two
+// triangles that wind counterclockwise seen from outside, all sampling one texel.
 void
 mesh_build_design_face(const s32 x,
                        const s32 y,
@@ -659,7 +630,8 @@ mesh_build_design_face(const s32 x,
     }
 }
 
-// Documented in src/app/mesh.h.
+// Fills the texture a voxel design is drawn with, and the editor's highlight colors in
+// MESH_DESIGN_HIGHLIGHT_COLUMN.
 void
 mesh_build_voxel_design_texels(const VoxelDesign *design,
                                u8 *texels)

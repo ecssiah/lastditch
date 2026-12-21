@@ -14,18 +14,12 @@
 #include "app/constants.h"
 #include "core/types.h"
 
-// ----------------------------------------------------------------------------
-// Constants: calendar text
-// Purpose:   Room for a date written out.
-// ----------------------------------------------------------------------------
+// Room for a date written out.
 // Longest date written by calendar_format, with terminator.
 #define CALENDAR_TEXT_CAPACITY 80
 
-// ----------------------------------------------------------------------------
-// Value:   CalendarDate
-// Purpose: A moment written as the calendar counts it. Months, days, hours,
-//          minutes and seconds count from 0; years from CALENDAR_FIRST_YEAR.
-// ----------------------------------------------------------------------------
+// A moment written as the calendar counts it. Months, days, hours, minutes and seconds count from
+// 0; years from CALENDAR_FIRST_YEAR.
 typedef struct CalendarDate
 {
     // Year, from CALENDAR_FIRST_YEAR.
@@ -51,94 +45,23 @@ typedef struct CalendarDate
     s32 second;
 } CalendarDate;
 
-// ----------------------------------------------------------------------------
-// Reference: CALENDAR_MONTH_NAME
-// Purpose:   Names of the months. Placeholders, to be named.
-// Key:       month number
-// Order:     the order of the months in a year, the New Year Month last
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const char *const CALENDAR_MONTH_NAME[CALENDAR_MONTH_COUNT];
 
-// ----------------------------------------------------------------------------
-// Reference: CALENDAR_WEEK_DAY_NAME
-// Purpose:   Names of the days of the week. Placeholders, to be named.
-// Key:       day of the week
-// Order:     the order of the days in a week
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const char *const CALENDAR_WEEK_DAY_NAME[CALENDAR_DAYS_PER_WEEK];
 
-// ----------------------------------------------------------------------------
-// Function: calendar_is_leap_year
-// Purpose:  Tells whether a year is a leap year, whose New Year Month has a day
-//           more.
-// Params:   year - the year
-// Returns:  True for every CALENDAR_LEAP_YEAR_INTERVAL-th year.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 int calendar_is_leap_year(s32 year);
 
-// ----------------------------------------------------------------------------
-// Function: calendar_get_month_days
-// Purpose:  Tells how many days a month has.
-// Params:   year  - the year, for the New Year Month of a leap year
-//           month - the month, from 0
-// Returns:  The number of days.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 s32 calendar_get_month_days(s32 year,
                             s32 month);
 
-// ----------------------------------------------------------------------------
-// Function: calendar_from_seconds
-// Purpose:  Writes a moment as a date and a time of day.
-// Params:   seconds - seconds since the world began
-// Returns:  The date.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 CalendarDate calendar_from_seconds(u64 seconds);
 
-// ----------------------------------------------------------------------------
-// Function: calendar_to_seconds
-// Purpose:  Counts the seconds from the beginning of the world to a date. Its
-//           week day is not read.
-// Params:   date - the date; its fields must be in range
-// Returns:  Seconds since the world began.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
 u64 calendar_to_seconds(CalendarDate date);
 
-// ----------------------------------------------------------------------------
-// Function: calendar_format
-// Purpose:  Writes a date out, as "Week Day 3, Day 12 of Month 4, Year 1, 14:05".
-//           A day of the New Year Month has no week day.
-// Params:   date     - the date
-//           text     - receives the text
-//           capacity - size of text, in bytes
-// Returns:  nothing
-// Reads:    CALENDAR_MONTH_NAME, CALENDAR_WEEK_DAY_NAME
-// Writes:   text
-// ----------------------------------------------------------------------------
 void calendar_format(CalendarDate date,
                      char *text,
                      size_t capacity);
 
-// ----------------------------------------------------------------------------
-// Function: calendar_format_day
-// Purpose:  Writes the day of a date out, without its week day or time of day, as
-//           "Day 12 of Month 4, Year 1".
-// Params:   date     - the date
-//           text     - receives the text
-//           capacity - size of text, in bytes
-// Returns:  nothing
-// Reads:    CALENDAR_MONTH_NAME
-// Writes:   text
-// ----------------------------------------------------------------------------
 void calendar_format_day(CalendarDate date,
                          char *text,
                          size_t capacity);

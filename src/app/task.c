@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <string.h>
 
+#include "app/agent.h"
 #include "app/combat.h"
 #include "app/construction.h"
 #include "app/navigation.h"
@@ -21,296 +22,128 @@
 #include "app/trade.h"
 #include "app/world.h"
 
-// ----------------------------------------------------------------------------
-// Function: task_table_write
-// Purpose:  Writes one task into a slot of an agent's list.
-// Params:   table        - table to edit
-//           offset       - position of the slot in the task columns
-//           type         - type of the task
-//           x            - column of the task along X
-//           y            - column of the task along Y
-//           floor_number - floor of the task
-//           counter      - starting value of the task's counter
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   the task columns at offset
-// ----------------------------------------------------------------------------
-static void
-task_table_write(TaskTable *table,
-                 const s32 offset,
-                 const TaskType type,
-                 const s32 x,
-                 const s32 y,
-                 const s32 floor_number,
-                 const s32 counter)
-{
-    table->type[offset] = (u8)type;
-    table->phase[offset] = 0;
-    table->x[offset] = x;
-    table->y[offset] = y;
-    table->floor_number[offset] = floor_number;
-    table->counter[offset] = counter;
-}
-
-// ----------------------------------------------------------------------------
-// Function: task_table_copy
-// Purpose:  Copies one task from one slot to another.
-// Params:   table - table to edit
-//           to    - position of the slot to write
-//           from  - position of the slot to read
-// Returns:  nothing
-// Reads:    the task columns at from
-// Writes:   the task columns at to
-// ----------------------------------------------------------------------------
-static void
-task_table_copy(TaskTable *table,
-                const s32 to,
-                const s32 from)
-{
-    table->type[to] = table->type[from];
-    table->phase[to] = table->phase[from];
-    table->x[to] = table->x[from];
-    table->y[to] = table->y[from];
-    table->floor_number[to] = table->floor_number[from];
-    table->counter[to] = table->counter[from];
-}
-
-// Documented in src/app/task.h.
+// Adds a task to the end of an agent's list.
 void
-task_table_delete_row(TaskTable *table,
-                      const s32 row)
+task_append(Agent *agent,
+            const TaskType type,
+            const s32 x,
+            const s32 y,
+            const s32 floor_number,
+            const s32 counter)
 {
-    assert(row >= 0 && row < table->row_count);
-    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
-    column_close_row(table->task_count, sizeof(s32), table->row_count, row);
-    column_close_row(table->type, sizeof(u8) * TASK_CAPACITY, table->row_count, row);
-    column_close_row(table->phase, sizeof(u8) * TASK_CAPACITY, table->row_count, row);
-    column_close_row(table->x, sizeof(s32) * TASK_CAPACITY, table->row_count, row);
-    column_close_row(table->y, sizeof(s32) * TASK_CAPACITY, table->row_count, row);
-    column_close_row(table->floor_number, sizeof(s32) * TASK_CAPACITY, table->row_count, row);
-    column_close_row(table->counter, sizeof(s32) * TASK_CAPACITY, table->row_count, row);
+    assert(agent->task_count < TASK_CAPACITY);
 
-    table->row_count -= 1;
+    Task *task = &agent->task[agent->task_count];
+
+    task->type = (u8)type;
+    task->phase = 0;
+    task->x = x;
+    task->y = y;
+    task->floor_number = floor_number;
+    task->counter = counter;
+
+    ++agent->task_count;
 }
 
-// Documented in src/app/task.h.
+// Puts a task in front of an agent's list: it becomes the current task, and the one that was
+// current resumes when it is done.
 void
-task_table_init(TaskTable *table,
-                MemoryArena *arena,
-                const s32 capacity)
+task_push_front(Agent *agent,
+                const TaskType type,
+                const s32 x,
+                const s32 y,
+                const s32 floor_number,
+                const s32 counter)
 {
-    memset(table, 0, sizeof(*table));
+    assert(agent->task_count < TASK_CAPACITY);
 
-    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->task_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->type = (u8 *)column_reserve(arena, sizeof(u8) * TASK_CAPACITY, capacity);
-    table->phase = (u8 *)column_reserve(arena, sizeof(u8) * TASK_CAPACITY, capacity);
-    table->x = (s32 *)column_reserve(arena, sizeof(s32) * TASK_CAPACITY, capacity);
-    table->y = (s32 *)column_reserve(arena, sizeof(s32) * TASK_CAPACITY, capacity);
-    table->floor_number = (s32 *)column_reserve(arena, sizeof(s32) * TASK_CAPACITY, capacity);
-    table->counter = (s32 *)column_reserve(arena, sizeof(s32) * TASK_CAPACITY, capacity);
-
-    table->row_capacity = capacity;
-}
-
-// Documented in src/app/task.h.
-s32
-task_table_insert(TaskTable *table,
-                  const s32 actor_id)
-{
-    const s32 row = table->row_count;
-
-    assert(row == 0 || table->actor_id[row - 1] < actor_id);
-
-    table_require_room("task", row + 1, table->row_capacity);
-
-    table->actor_id[row] = actor_id;
-    table->task_count[row] = 0;
-
-    table->row_count = row + 1;
-
-    return row;
-}
-
-// Documented in src/app/task.h.
-s32
-task_table_find_row(const TaskTable *table,
-                    const s32 actor_id)
-{
-    return key_column_find_row(table->actor_id, table->row_count, actor_id);
-}
-
-// Documented in src/app/task.h.
-void
-task_table_append(TaskTable *table,
-                  const s32 row,
-                  const TaskType type,
-                  const s32 x,
-                  const s32 y,
-                  const s32 floor_number,
-                  const s32 counter)
-{
-    assert(table->task_count[row] < TASK_CAPACITY);
-
-    task_table_write(
-        table,
-        row * TASK_CAPACITY + table->task_count[row],
-        type,
-        x,
-        y,
-        floor_number,
-        counter);
-
-    ++table->task_count[row];
-}
-
-// Documented in src/app/task.h.
-void
-task_table_push_front(TaskTable *table,
-                      const s32 row,
-                      const TaskType type,
-                      const s32 x,
-                      const s32 y,
-                      const s32 floor_number,
-                      const s32 counter)
-{
-    const s32 base = row * TASK_CAPACITY;
-
-    assert(table->task_count[row] < TASK_CAPACITY);
-
-    for (s32 index = table->task_count[row]; index > 0; --index)
+    for (s32 index = agent->task_count; index > 0; --index)
     {
-        task_table_copy(table, base + index, base + index - 1);
+        agent->task[index] = agent->task[index - 1];
     }
 
-    task_table_write(table, base, type, x, y, floor_number, counter);
+    Task *task = &agent->task[0];
 
-    ++table->task_count[row];
+    task->type = (u8)type;
+    task->phase = 0;
+    task->x = x;
+    task->y = y;
+    task->floor_number = floor_number;
+    task->counter = counter;
+
+    ++agent->task_count;
 }
 
-// Documented in src/app/task.h.
+// Removes an agent's current task; the next one becomes current.
 void
-task_table_pop_front(TaskTable *table,
-                     const s32 row)
+task_pop_front(Agent *agent)
 {
-    const s32 base = row * TASK_CAPACITY;
+    assert(agent->task_count > 0);
 
-    assert(table->task_count[row] > 0);
-
-    for (s32 index = 1; index < table->task_count[row]; ++index)
+    for (s32 index = 1; index < agent->task_count; ++index)
     {
-        task_table_copy(table, base + index - 1, base + index);
+        agent->task[index - 1] = agent->task[index];
     }
 
-    --table->task_count[row];
+    --agent->task_count;
 }
 
-// ----------------------------------------------------------------------------
-// Function: task_update_walk
-// Purpose:  Walks an agent to the task's cell: requests the route when the task
-//           starts, then waits for it to finish.
-// Params:   world      - not used
-//           population - population database
-//           row        - row of the agent in the task table
-//           actor_row  - not used
-// Returns:  DONE on arrival, FAILED when there is no way there, else RUNNING.
-// Reads:    the agent's current task, population.path.status
-// Writes:   the task's phase, population.path
-// ----------------------------------------------------------------------------
+// Walks an agent to the task's cell: requests the route when the task starts, then waits for it to
+// finish. Returns DONE on arrival, FAILED when there is no way there, else RUNNING.
 static TaskStatus
 task_update_walk(World *world,
                  Population *population,
-                 const s32 row,
-                 const s32 actor_row)
+                 Agent *agent)
 {
-    TaskTable *tasks = &population->tasks;
-    const s32 offset = row * TASK_CAPACITY;
-    const s32 actor_id = tasks->actor_id[row];
+    Task *task = &agent->task[0];
 
     (void)world;
-    (void)actor_row;
 
-    if (tasks->phase[offset] == 0)
+    if (task->phase == 0)
     {
-        tasks->phase[offset] = 1;
+        task->phase = 1;
 
-        navigation_request(
-            population,
-            actor_id,
-            tasks->x[offset],
-            tasks->y[offset],
-            tasks->floor_number[offset]);
+        navigation_request(population, agent, task->x, task->y, task->floor_number);
 
         return TASK_STATUS_RUNNING;
     }
 
-    s32 path_row = path_table_find_row(&population->path, actor_id);
-
-    if (population->path.status[path_row] == PATH_STATUS_IDLE)
+    if (agent->path.status == PATH_STATUS_IDLE)
     {
         return TASK_STATUS_DONE;
     }
 
-    return population->path.status[path_row] == PATH_STATUS_UNREACHABLE
+    return agent->path.status == PATH_STATUS_UNREACHABLE
         ? TASK_STATUS_FAILED
         : TASK_STATUS_RUNNING;
 }
 
-// ----------------------------------------------------------------------------
-// Function: task_update_pause
-// Purpose:  Counts down the steps of a pause.
-// Params:   world      - not used
-//           population - population database
-//           row        - row of the agent in the task table
-//           actor_row  - not used
-// Returns:  DONE when the pause is over, else RUNNING.
-// Reads:    the agent's current task
-// Writes:   the task's counter
-// ----------------------------------------------------------------------------
+// Counts down the steps of a pause. Returns DONE when the pause is over, else RUNNING.
 static TaskStatus
 task_update_pause(World *world,
                   Population *population,
-                  const s32 row,
-                  const s32 actor_row)
+                  Agent *agent)
 {
-    TaskTable *tasks = &population->tasks;
-    const s32 offset = row * TASK_CAPACITY;
-
     (void)world;
-    (void)actor_row;
+    (void)population;
 
-    return --tasks->counter[offset] <= 0 ? TASK_STATUS_DONE : TASK_STATUS_RUNNING;
+    return --agent->task[0].counter <= 0 ? TASK_STATUS_DONE : TASK_STATUS_RUNNING;
 }
 
-// ----------------------------------------------------------------------------
-// Function: task_update_wander
-// Purpose:  One leg of wandering around the task's cell, staying within the task's
-//           counter of it along each axis: looks ahead for somewhere to walk, as a
-//           search does, and walks there. An agent with no route looks at once; one
-//           still on a route looks again for somewhere to go instead only on its
-//           decision steps, as population_is_deciding says.
-// Params:   world      - the world to look through
-//           population - population database
-//           row        - row of the agent in the task table
-//           actor_row  - row of the agent in the actor table
-// Returns:  DONE on arrival, FAILED when there is no way there, else RUNNING. The
-//           task may be replaced by standing idle; see scavenge_search_move.
-// Reads:    the agent's current task, population.path.status, world.clock.step;
-//           see scavenge_search_move
-// Writes:   the task's phase; see scavenge_search_move
-// ----------------------------------------------------------------------------
+// One leg of wandering around the task's cell, staying within the task's counter of it along each
+// axis: looks ahead for somewhere to walk, as a search does, and walks there. An agent with no
+// route looks at once; one still on a route looks again for somewhere to go instead only on its
+// decision steps, as population_is_deciding says. Returns DONE on arrival, FAILED when there is no
+// way there, else RUNNING. The task may be replaced by standing idle; see scavenge_search_move.
 static TaskStatus
 task_update_wander(World *world,
                    Population *population,
-                   const s32 row,
-                   const s32 actor_row)
+                   Agent *agent)
 {
-    TaskTable *tasks = &population->tasks;
-    const s32 offset = row * TASK_CAPACITY;
-    const s32 actor_id = tasks->actor_id[row];
-    const u8 status = population->path.status[path_table_find_row(&population->path, actor_id)];
+    Task *task = &agent->task[0];
+    const u8 status = agent->path.status;
 
-    if (tasks->phase[offset] == SEARCH_PHASE_WALKING)
+    if (task->phase == SEARCH_PHASE_WALKING)
     {
         if (status == PATH_STATUS_IDLE)
         {
@@ -324,7 +157,7 @@ task_update_wander(World *world,
     {
         // Whether somewhere better has come into view is a decision, made on the
         // agent's own decision steps.
-        if (!population_is_deciding(world->clock.step, actor_id))
+        if (!population_is_deciding(world->clock.step, agent->id))
         {
             return TASK_STATUS_RUNNING;
         }
@@ -333,57 +166,38 @@ task_update_wander(World *world,
         if (scavenge_wander(
                 world,
                 population,
-                actor_id,
-                actor_row,
-                tasks->floor_number[offset],
-                tasks->x[offset],
-                tasks->y[offset],
-                tasks->counter[offset]))
+                agent,
+                task->floor_number,
+                task->x,
+                task->y,
+                task->counter))
         {
-            tasks->phase[offset] = SEARCH_PHASE_WALKING;
+            task->phase = SEARCH_PHASE_WALKING;
         }
 
         return TASK_STATUS_RUNNING;
     }
 
-    if (scavenge_search_move(
-            world,
-            population,
-            row,
-            actor_row,
-            tasks->x[offset],
-            tasks->y[offset],
-            tasks->counter[offset]))
+    if (scavenge_search_move(world, population, agent, task->x, task->y, task->counter))
     {
-        tasks->phase[offset] = SEARCH_PHASE_WALKING;
+        task->phase = SEARCH_PHASE_WALKING;
     }
 
     return TASK_STATUS_RUNNING;
 }
 
-// ----------------------------------------------------------------------------
-// Function: task_update_idle
-// Purpose:  Stands still. A task with a counter ends when it runs out; one started
-//           at zero, for a unit put down to hold its ground, lasts until it is
-//           interrupted.
-// Params:   world      - not used
-//           population - population database
-//           row        - row of the agent in the task table
-//           actor_row  - not used
-// Returns:  DONE once the counter runs out, else RUNNING.
-// Reads:    the task's counter
-// Writes:   the task's counter
-// ----------------------------------------------------------------------------
+// Stands still. A task with a counter ends when it runs out; one started at zero, for a unit put
+// down to hold its ground, lasts until it is interrupted. Returns DONE once the counter runs out,
+// else RUNNING.
 static TaskStatus
 task_update_idle(World *world,
                  Population *population,
-                 const s32 row,
-                 const s32 actor_row)
+                 Agent *agent)
 {
-    s32 *counter = &population->tasks.counter[row * TASK_CAPACITY];
+    s32 *counter = &agent->task[0].counter;
 
     (void)world;
-    (void)actor_row;
+    (void)population;
 
     if (*counter == 0)
     {
@@ -393,6 +207,8 @@ task_update_idle(World *world,
     return --*counter > 0 ? TASK_STATUS_RUNNING : TASK_STATUS_DONE;
 }
 
+// What each kind of task does, and what happens to it when the agent is interrupted. Adding a kind
+// of task is adding a row.
 const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
 {
     // name               update                  finishes when interrupted
@@ -417,109 +233,81 @@ const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
     { "Depart",           raider_update_depart, false }
 };
 
-// ----------------------------------------------------------------------------
-// Constants: task rounds
-// Purpose:   How far an agent may get through its list in one step.
-// ----------------------------------------------------------------------------
+// How far an agent may get through its list in one step.
 // Most tasks an agent works on in one simulation step: one that finishes hands on to
 // the next at once, so that no step is lost between tasks, up to this many.
 #define TASK_ROUNDS_PER_STEP 4
 
-// ----------------------------------------------------------------------------
-// Function: task_step_agent
-// Purpose:  One simulation step of one agent: with no tasks, a raider makes its
-//           own plan, one that stays put stands idle, and anyone else loots a body
-//           in view or decides for itself (survival_plan); then it works on the
-//           current one. A task that
-//           finishes hands on to the next in the same step, planning again if the
-//           list is empty, up to TASK_ROUNDS_PER_STEP tasks, so that an agent loses
-//           no time between tasks however long a step is. The dead do nothing.
-// Params:   world      - the world to act in
-//           population - population database
-//           row        - row of the agent in the task table
-// Returns:  nothing
-// Reads:    population.tasks, actor.actor_type, actor.stays_put
-// Writes:   population.tasks, and whatever the plan and the task write
-// ----------------------------------------------------------------------------
+// One simulation step of one agent: with no tasks, a raider makes its own plan, one that stays put
+// stands idle, and anyone else loots a body in view or decides for itself (survival_plan); then it
+// works on the current one. A task that finishes hands on to the next in the same step, planning
+// again if the list is empty, up to TASK_ROUNDS_PER_STEP tasks, so that an agent loses no time
+// between tasks however long a step is. The dead do nothing.
 static void
 task_step_agent(World *world,
                 Population *population,
-                const s32 row)
+                Agent *agent)
 {
-    TaskTable *tasks = &population->tasks;
-    const s32 actor_row = actor_table_find_row(&population->actor, tasks->actor_id[row]);
-
     // The dead do nothing more.
-    if (population->actor.condition[actor_row] != ACTOR_CONDITION_ALIVE)
+    if (agent->condition != AGENT_CONDITION_ALIVE)
     {
         return;
     }
 
     for (s32 round = 0; round < TASK_ROUNDS_PER_STEP; ++round)
     {
-        if (tasks->task_count[row] == 0)
+        if (agent->task_count == 0)
         {
             // A raider makes its own plans. Anyone else first sees to a body in view
             // that has something for it, then decides for itself what to do.
-            if (population->actor.actor_type[actor_row] == ACTOR_TYPE_RAIDER)
+            if (agent->role == AGENT_ROLE_RAIDER)
             {
-                raider_plan(world, population, row, actor_row);
+                raider_plan(world, population, agent);
             }
-            else if (population->actor.stays_put[actor_row])
+            else if (agent->stays_put)
             {
                 // One put down to hold its ground stands there.
-                task_table_append(
-                    tasks,
-                    row,
+                task_append(
+                    agent,
                     TASK_TYPE_IDLE,
                     0,
                     0,
-                    world_get_floor((s32)f32_floor(population->actor.position[AXIS_Z][actor_row])),
+                    world_get_floor((s32)f32_floor(agent->position.z)),
                     0);
             }
-            else if (!combat_append_loot_tasks(world, population, row, actor_row))
+            else if (!combat_append_loot_tasks(world, population, agent))
             {
-                survival_plan(world, population, row, actor_row);
+                survival_plan(world, population, agent);
             }
 
-            if (tasks->task_count[row] == 0)
+            if (agent->task_count == 0)
             {
                 return;
             }
         }
 
-        const TaskStatus status = TASK_TABLE[tasks->type[row * TASK_CAPACITY]].update(
+        const TaskStatus status = TASK_TABLE[agent->task[0].type].update(
             world,
             population,
-            row,
-            actor_row);
+            agent);
 
         if (status == TASK_STATUS_DONE)
         {
-            task_table_pop_front(tasks, row);
+            task_pop_front(agent);
             continue;
         }
 
         if (status == TASK_STATUS_FAILED)
         {
-            construction_return_load(population, row, actor_row);
+            construction_return_load(population, agent);
 
-            tasks->task_count[row] = 0;
+            agent->task_count = 0;
 
             // An agent that cannot get where it was going stands a while before it
             // decides again, rather than asking for the same failing route every step.
-            const s32 path_row = path_table_find_row(&population->path, tasks->actor_id[row]);
-
-            if (population->path.status[path_row] == PATH_STATUS_UNREACHABLE)
+            if (agent->path.status == PATH_STATUS_UNREACHABLE)
             {
-                task_table_append(
-                    tasks,
-                    row,
-                    TASK_TYPE_PAUSE,
-                    0,
-                    0,
-                    0,
-                    NAVIGATION_FAILED_PAUSE_STEPS);
+                task_append(agent, TASK_TYPE_PAUSE, 0, 0, 0, NAVIGATION_FAILED_PAUSE_STEPS);
             }
         }
 
@@ -527,38 +315,45 @@ task_step_agent(World *world,
     }
 }
 
-// Documented in src/app/task.h.
+// Advances every agent by one simulation step: has it decide on more tasks if it has none, then
+// works on the current one.
 void
 task_update(World *world,
             Population *population)
 {
-    for (s32 row = 0; row < population->tasks.row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        task_step_agent(world, population, row);
+        Agent *agent = &population->agents.agent[index];
+
+        if (agent_has_tasks(agent))
+        {
+            task_step_agent(world, population, agent);
+        }
     }
 }
 
-// Documented in src/app/task.h.
+// Interrupts an agent, as when its calling changes. If any task on its list finishes when
+// interrupted, that task and those before it stay and the rest are dropped; otherwise the whole
+// list is dropped. An agent left with nothing decides again at once.
 void
 task_interrupt(World *world,
                Population *population,
-               const s32 row)
+               Agent *agent)
 {
-    TaskTable *tasks = &population->tasks;
     s32 keep_count = 0;
 
-    for (s32 index = 0; index < tasks->task_count[row]; ++index)
+    for (s32 index = 0; index < agent->task_count; ++index)
     {
-        if (TASK_TABLE[tasks->type[row * TASK_CAPACITY + index]].finishes_when_interrupted)
+        if (TASK_TABLE[agent->task[index].type].finishes_when_interrupted)
         {
             keep_count = index + 1;
         }
     }
 
-    tasks->task_count[row] = keep_count;
+    agent->task_count = keep_count;
 
     if (keep_count == 0)
     {
-        task_step_agent(world, population, row);
+        task_step_agent(world, population, agent);
     }
 }

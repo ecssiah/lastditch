@@ -15,10 +15,8 @@
 #include "app/scavenge.h"
 #include "core/geometry.h"
 
-// ----------------------------------------------------------------------------
-// Constants: test program limits
-// Purpose:   Fixed sizes used by the test framework.
-// ----------------------------------------------------------------------------
+// Fixed sizes used by the test framework.
+
 // Rows of TEST_SUITE_TABLE.
 #define TEST_SUITE_COUNT 10
 // Size of the scratch arena of test_get_arena: room for a world's cells and more.
@@ -34,10 +32,7 @@
 // than its agents could eat in any test.
 #define TEST_RICH_STORE 100000
 
-// ----------------------------------------------------------------------------
-// Record:  TestSuiteRecord
-// Purpose: Row type of TEST_SUITE_TABLE.
-// ----------------------------------------------------------------------------
+// Row type of TEST_SUITE_TABLE.
 typedef struct TestSuiteRecord
 {
     // Name printed when the suite runs.
@@ -46,10 +41,7 @@ typedef struct TestSuiteRecord
     TestSuiteFunction run;
 } TestSuiteRecord;
 
-// ----------------------------------------------------------------------------
-// State:   TestState
-// Purpose: What the framework remembers across checks and suites.
-// ----------------------------------------------------------------------------
+// What the framework remembers across checks and suites.
 typedef struct TestState
 {
     // Checks evaluated so far.
@@ -89,13 +81,7 @@ typedef struct TestState
     char asset_directory[TEST_PATH_CAPACITY];
 } TestState;
 
-// ----------------------------------------------------------------------------
-// Reference: TEST_SUITE_TABLE
-// Purpose:   Every test suite, in the order in which they run.
-// Key:       name
-// Order:     execution order: lower layers first
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// Every test suite, in the order in which they run.
 static const TestSuiteRecord TEST_SUITE_TABLE[TEST_SUITE_COUNT] =
 {
     { "core",         test_core_run },
@@ -110,20 +96,10 @@ static const TestSuiteRecord TEST_SUITE_TABLE[TEST_SUITE_COUNT] =
     { "presentation", test_presentation_run }
 };
 
-// ----------------------------------------------------------------------------
-// State:   test_state
-// Purpose: The one instance of the framework state.
-// ----------------------------------------------------------------------------
+// The one instance of the framework state.
 static TestState test_state;
 
-// ----------------------------------------------------------------------------
-// Function: test_record
-// Purpose:  Counts the outcome of one check, or adds it to the open tally.
-// Params:   failure - report of the failure, or NULL when the check passed
-// Returns:  nothing
-// Reads:    the tally state
-// Writes:   the check counters or the tally; stderr on a failure outside a tally
-// ----------------------------------------------------------------------------
+// Counts the outcome of one check, or adds it to the open tally.
 static void
 test_record(const char *failure)
 {
@@ -153,7 +129,7 @@ test_record(const char *failure)
     }
 }
 
-// Documented in tests/test.h.
+// Records the outcome of one expectation and reports a failure on stderr.
 void
 test_check(const int passed,
            const char *expression,
@@ -172,7 +148,7 @@ test_check(const int passed,
     test_record(failure);
 }
 
-// Documented in tests/test.h.
+// Records the outcome of an integer comparison.
 void
 test_check_s32(const s32 actual,
                const s32 expected,
@@ -200,7 +176,7 @@ test_check_s32(const s32 actual,
     test_record(failure);
 }
 
-// Documented in tests/test.h.
+// Records the outcome of a floating point comparison, within a tolerance.
 void
 test_check_f32(const f32 actual,
                const f32 expected,
@@ -230,7 +206,7 @@ test_check_f32(const f32 actual,
     test_record(failure);
 }
 
-// Documented in tests/test.h.
+// Starts gathering checks into a tally, or goes one tally deeper when one is already open.
 void
 test_tally_begin(const char *file,
                  const int line)
@@ -247,7 +223,8 @@ test_tally_begin(const char *file,
     test_state.tally_first_failure[0] = '\0';
 }
 
-// Documented in tests/test.h.
+// Closes the innermost tally. Closing the outermost asserts it as one check, reporting how many
+// of the gathered checks failed and the first of them.
 void
 test_tally_end(void)
 {
@@ -277,14 +254,15 @@ test_tally_end(void)
     test_record(failure);
 }
 
-// Documented in tests/test.h.
+// Returns the initial value of an FNV-1a hash.
 u64
 test_hash_begin(void)
 {
     return 0xCBF29CE484222325ULL;
 }
 
-// Documented in tests/test.h.
+// Folds a run of bytes into a 64-bit FNV-1a hash, used to compare whole table columns against
+// recorded values. Start from test_hash_begin().
 u64
 test_hash_bytes(u64 hash,
                 const void *data,
@@ -302,7 +280,8 @@ test_hash_bytes(u64 hash,
     return hash;
 }
 
-// Documented in tests/test.h.
+// Spawns the initial population and gives the player the Lion tribe, as a new game as the Lion
+// begins. Most tests start from it. The population must be zero-initialised.
 void
 test_init_population(Population *population)
 {
@@ -310,7 +289,8 @@ test_init_population(Population *population)
     population_choose_nation(population, NATION_TYPE_LION);
 }
 
-// Documented in tests/test.h.
+// Takes away the server blocks every nation's yard starts with, for a test about how agents fill
+// an empty yard or what a tribe has to trade. The world must be freshly generated.
 void
 test_clear_yard_stock(World *world)
 {
@@ -332,7 +312,9 @@ test_clear_yard_stock(World *world)
     }
 }
 
-// Documented in tests/test.h.
+// Leaves every tribe well off, with a full store and nothing to build, under Stability and fully
+// devout, so that its agents decide to rest at home. For a test about something else that must
+// not see them scavenge, build or go to worship, or change a shared world.
 void
 test_keep_tribes_home(Population *population)
 {
@@ -347,7 +329,9 @@ test_keep_tribes_home(Population *population)
     }
 }
 
-// Documented in tests/test.h.
+// Provides the generated world shared by the suites. Generating it takes about a second, so it
+// is done once, on first use. Suites must not modify it, although it is not const, because the
+// work functions take a mutable world.
 World *
 test_get_world(void)
 {
@@ -361,7 +345,9 @@ test_get_world(void)
     return &test_state.world;
 }
 
-// Documented in tests/test.h.
+// Gives a test an empty arena to set its own tables up from: the one scratch arena of the test
+// program, taken back whole each time it is asked for, so that a test's tables never outlive the
+// test.
 MemoryArena *
 test_get_arena(void)
 {
@@ -377,23 +363,15 @@ test_get_arena(void)
     return &test_state.arena;
 }
 
-// Documented in tests/test.h.
+// Provides the location of the game's assets for suites that load files: the directory given on
+// the command line, ending with a separator, or "assets/" when none was given.
 const char *
 test_get_asset_directory(void)
 {
     return test_state.asset_directory;
 }
 
-// ----------------------------------------------------------------------------
-// Function: main
-// Purpose:  Runs every test suite.
-// Params:   argc - number of command line arguments
-//           argv - command line; argv[1], when present, is the directory
-//                  that holds the game's assets
-// Returns:  0 when every check passed, 1 otherwise.
-// Reads:    TEST_SUITE_TABLE
-// Writes:   test_state; stdout and stderr
-// ----------------------------------------------------------------------------
+// Runs every test suite. Returns 0 when every check passed, 1 otherwise.
 int
 main(int argc,
      char **argv)

@@ -12,10 +12,7 @@
 #include "core/types.h"
 #include "tool.h"
 
-// ----------------------------------------------------------------------------
-// Record:  RecolorRecord
-// Purpose: One texture made from another: the row type of RECOLOR_TABLE.
-// ----------------------------------------------------------------------------
+// One texture made from another: the row type of RECOLOR_TABLE.
 typedef struct RecolorRecord
 {
     // Name of the texture made, as asked for on the command line.
@@ -38,17 +35,6 @@ typedef struct RecolorRecord
     f64 gain;
 } RecolorRecord;
 
-// ----------------------------------------------------------------------------
-// Function: recolor_generate
-// Purpose:  Reads the source texture, gives every colored texel the new color
-//           scaled by its red over the brightest red of the texture, and writes
-//           the target. Alpha is kept.
-// Params:   recolor         - the recoloring
-//           asset_directory - the assets directory read and written
-// Returns:  nothing
-// Reads:    recolor, the source texture
-// Writes:   the target texture
-// ----------------------------------------------------------------------------
 void recolor_generate(const RecolorRecord *recolor,
                       const char *asset_directory);
 

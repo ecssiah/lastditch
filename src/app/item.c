@@ -10,10 +10,16 @@
 #include <assert.h>
 #include <string.h>
 
+#include "app/agent.h"
+
 #include "core/log.h"
 
 // The models and textures of what is worn and carried are generated from their rows
 // of BOX_MODEL_TABLE in tools/model_data.c.
+// What is fixed about each type of item. The type name is the base name of its model,
+// assets/model/<name>.obj, and of its texture, assets/textures/item/<name>.png. The display name
+// and description start every new item of the type. The category says what the type is for, and the
+// slot says where it is worn, or EQUIPMENT_SLOT_NONE when it is not equipment. Indexed by ItemType.
 const char *const ITEM_TYPE_NAME[ITEM_TYPE_COUNT] =
 {
     "ration", "water", "fuel", "plating", "military_cap", "merchant_cap", "head_wrap", "firearm",
@@ -66,6 +72,8 @@ const EquipmentSlot ITEM_EQUIPMENT_SLOT[ITEM_TYPE_COUNT] =
     EQUIPMENT_SLOT_WAIST,
     EQUIPMENT_SLOT_HEAD
 };
+// Base name of the image of each layer of the item texture array, assets/textures/item/<name>.png.
+// There is one row per item type, the judge's crown's row followed by the rest of its nations.
 const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
 {
     "ration",
@@ -85,10 +93,14 @@ const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
 // eyes, so that a crown rings the forehead and a cap covers the top of the head. In
 // the hand, 12 pixels down, where the grip of a firearm is held at the side. At the
 // waist, 16 pixels down, where a shield's belt is buckled.
+// Height of the point an item in each slot stands on, above the center of the actor wearing it. A
+// whole number of pixels, so that what is worn lines up with the pixels of the actor model. Indexed
+// by EquipmentSlot.
 const f32 EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_COUNT] = { 0.578125f, -0.1875f, -0.25f };
+// Name of each slot on the body, shown to the player. Indexed by EquipmentSlot.
 const char *const EQUIPMENT_SLOT_NAME[EQUIPMENT_SLOT_COUNT] = { "Head", "Hand", "Waist" };
 
-// Documented in src/app/item.h.
+// Makes an item of a type, with the name and description of that type.
 Item
 item_make(const ItemType type,
           const f32 amount,
@@ -108,7 +120,7 @@ item_make(const ItemType type,
     return item;
 }
 
-// Documented in src/app/item.h.
+// Makes the crown of a nation's judge.
 Item
 item_make_judge_crown(const NationType nation_type)
 {
@@ -119,7 +131,8 @@ item_make_judge_crown(const NationType nation_type)
     return item;
 }
 
-// Documented in src/app/item.h.
+// Finds the layer of the item texture array an item is drawn with, which is the item's type,
+// offset by its nation for a judge's crown.
 s32
 item_get_texture_layer(const Item *item)
 {
@@ -128,152 +141,97 @@ item_get_texture_layer(const Item *item)
         : (s32)item->type;
 }
 
-// Documented in src/app/item.h.
+// Sets up an empty list of items with room for a number of them, taken from an arena. The list is
+// released with the arena.
 void
-item_table_init(ItemTable *table,
-                MemoryArena *arena,
-                const s32 capacity)
-{
-    memset(table, 0, sizeof(*table));
-
-    table->item_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->item = (Item *)column_reserve(arena, sizeof(Item), capacity);
-
-    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-    {
-        table->position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
-    }
-
-    table->row_capacity = capacity;
-}
-
-// Documented in src/app/item.h.
-s32
-item_table_insert(ItemTable *table,
-                  const Item item,
-                  const Vec3 position)
-{
-    const s32 row = table->row_count;
-
-    table_require_room("item", row + 1, table->row_capacity);
-
-    table->item_id[row] = sequence_next(&table->id_sequence);
-    table->item[row] = item;
-    table->position[AXIS_X][row] = position.x;
-    table->position[AXIS_Y][row] = position.y;
-    table->position[AXIS_Z][row] = position.z;
-
-    table->row_count = row + 1;
-
-    return row;
-}
-
-// Documented in src/app/item.h.
-s32
-item_table_find_row(const ItemTable *table,
-                    const s32 item_id)
-{
-    return key_column_find_row(table->item_id, table->row_count, item_id);
-}
-
-// Documented in src/app/item.h.
-Vec3
-item_table_get_position(const ItemTable *table,
-                        const s32 row)
-{
-    assert(row >= 0 && row < table->row_count);
-
-    return vec3_make(
-        table->position[AXIS_X][row],
-        table->position[AXIS_Y][row],
-        table->position[AXIS_Z][row]
-    );
-}
-
-// Documented in src/app/item.h.
-void
-item_table_delete_row(ItemTable *table,
-                      const s32 row)
-{
-    const s32 row_count = table->row_count;
-
-    assert(row >= 0 && row < row_count);
-
-    column_close_row(table->item_id, sizeof(s32), row_count, row);
-    column_close_row(table->item, sizeof(Item), row_count, row);
-
-    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-    {
-        column_close_row(table->position[axis], sizeof(f32), row_count, row);
-    }
-
-    table->row_count = row_count - 1;
-}
-
-// Documented in src/app/item.h.
-void
-inventory_table_delete_row(InventoryTable *table,
-                           const s32 row)
-{
-    assert(row >= 0 && row < table->row_count);
-    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
-    column_close_row(table->item_count, sizeof(s32), table->row_count, row);
-    column_close_row(table->item, sizeof(Item) * INVENTORY_CAPACITY, table->row_count, row);
-
-    table->row_count -= 1;
-}
-
-// Documented in src/app/item.h.
-void
-inventory_table_init(InventoryTable *table,
+world_item_list_init(WorldItemList *list,
                      MemoryArena *arena,
                      const s32 capacity)
 {
-    memset(table, 0, sizeof(*table));
+    memset(list, 0, sizeof(*list));
 
-    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->item_count = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->item = (Item *)column_reserve(arena, sizeof(Item) * INVENTORY_CAPACITY, capacity);
-
-    table->row_capacity = capacity;
+    list->entry = (WorldItem *)memory_arena_push(arena, sizeof(WorldItem), capacity);
+    list->capacity = capacity;
 }
 
-// Documented in src/app/item.h.
-s32
-inventory_table_insert(InventoryTable *table,
-                       const s32 actor_id)
+// Adds an item to the world, issuing its id, and returns it.
+WorldItem *
+world_item_list_add(WorldItemList *list,
+                    const Item item,
+                    const Vec3 position)
 {
-    const s32 row = table->row_count;
+    memory_require_room("item", list->count + 1, list->capacity);
 
-    assert(row == 0 || table->actor_id[row - 1] < actor_id);
+    WorldItem *entry = &list->entry[list->count];
 
-    table_require_room("inventory", row + 1, table->row_capacity);
+    entry->item_id = list->next_id;
+    entry->item = item;
+    entry->position = position;
 
-    table->actor_id[row] = actor_id;
-    table->item_count[row] = 0;
+    list->next_id += 1;
+    list->count += 1;
 
-    table->row_count = row + 1;
-
-    return row;
+    return entry;
 }
 
-// Documented in src/app/item.h.
-s32
-inventory_table_find_row(const InventoryTable *table,
-                         const s32 actor_id)
+// Looks up an item by id by binary search. Returns NULL once it has been taken.
+WorldItem *
+world_item_list_find(const WorldItemList *list,
+                     const s32 item_id)
 {
-    return key_column_find_row(table->actor_id, table->row_count, actor_id);
-}
+    s32 low = 0;
+    s32 high = list->count - 1;
 
-// Documented in src/app/item.h.
-int
-inventory_table_add(InventoryTable *table,
-                    const s32 row,
-                    const Item item)
-{
-    for (s32 index = 0; index < table->item_count[row]; ++index)
+    while (low <= high)
     {
-        Item *stack = &table->item[row * INVENTORY_CAPACITY + index];
+        const s32 middle = low + (high - low) / 2;
+
+        if (list->entry[middle].item_id == item_id)
+        {
+            return &list->entry[middle];
+        }
+
+        if (list->entry[middle].item_id < item_id)
+        {
+            low = middle + 1;
+        }
+        else
+        {
+            high = middle - 1;
+        }
+    }
+
+    return NULL;
+}
+
+// Removes an item from the world, keeping the order of the rest.
+void
+world_item_list_remove(WorldItemList *list,
+                       WorldItem *entry)
+{
+    const s32 index = (s32)(entry - list->entry);
+
+    assert(index >= 0 && index < list->count);
+
+    memmove(
+        &list->entry[index],
+        &list->entry[index + 1],
+        (size_t)(list->count - index - 1) * sizeof(WorldItem)
+    );
+
+    list->count -= 1;
+}
+
+// Adds an item to what an agent carries: to a stack of the same item if it is usable and the agent
+// has one, or else as a new entry. Returns false, changing nothing, when it needs a new entry and
+// the inventory is full.
+int
+inventory_add(Agent *agent,
+              const Item item)
+{
+    for (s32 index = 0; index < agent->item_count; ++index)
+    {
+        Item *stack = &agent->item[index];
 
         if (
             ITEM_CATEGORY[item.type] == ITEM_CATEGORY_USABLE &&
@@ -289,226 +247,159 @@ inventory_table_add(InventoryTable *table,
         }
     }
 
-    if (table->item_count[row] >= INVENTORY_CAPACITY)
+    if (agent->item_count >= INVENTORY_CAPACITY)
     {
         return false;
     }
 
-    table->item[row * INVENTORY_CAPACITY + table->item_count[row]] = item;
+    agent->item[agent->item_count] = item;
 
-    ++table->item_count[row];
+    ++agent->item_count;
 
     return true;
 }
 
-// Documented in src/app/item.h.
+// Finds the first entry of a type of item in what an agent carries. Returns the entry, or
+// INDEX_NONE when it carries none.
 s32
-inventory_table_find_type(const InventoryTable *table,
-                          const s32 row,
-                          const ItemType type)
+inventory_find_type(const Agent *agent,
+                    const ItemType type)
 {
-    for (s32 index = 0; index < table->item_count[row]; ++index)
+    for (s32 index = 0; index < agent->item_count; ++index)
     {
-        if (table->item[row * INVENTORY_CAPACITY + index].type == type)
+        if (agent->item[index].type == type)
         {
             return index;
         }
     }
 
-    return TABLE_ROW_NONE;
+    return INDEX_NONE;
 }
 
-// Documented in src/app/item.h.
+// Adds up how many items an agent carries, counting every one in a stack.
 s32
-inventory_table_count_quantity(const InventoryTable *table,
-                               const s32 row)
+inventory_count_quantity(const Agent *agent)
 {
     s32 quantity = 0;
 
-    for (s32 index = 0; index < table->item_count[row]; ++index)
+    for (s32 index = 0; index < agent->item_count; ++index)
     {
-        quantity += table->item[row * INVENTORY_CAPACITY + index].quantity;
+        quantity += agent->item[index].quantity;
     }
 
     return quantity;
 }
 
-// Documented in src/app/item.h.
+// Takes an item out of what an agent carries, keeping the order of the rest.
 void
-inventory_table_remove(InventoryTable *table,
-                       const s32 row,
-                       const s32 index)
+inventory_remove(Agent *agent,
+                 const s32 index)
 {
-    Item *items = &table->item[row * INVENTORY_CAPACITY];
-    const s32 last = table->item_count[row] - 1;
+    const s32 last = agent->item_count - 1;
 
     assert(index >= 0 && index <= last);
 
-    memmove(&items[index], &items[index + 1], sizeof(Item) * (size_t)(last - index));
+    memmove(&agent->item[index], &agent->item[index + 1], sizeof(Item) * (size_t)(last - index));
 
-    table->item_count[row] = last;
+    agent->item_count = last;
 }
 
-// Documented in src/app/item.h.
-void
-equipment_table_delete_row(EquipmentTable *table,
-                           const s32 row)
-{
-    assert(row >= 0 && row < table->row_count);
-    column_close_row(table->actor_id, sizeof(s32), table->row_count, row);
-    column_close_row(table->is_worn, sizeof(u8) * EQUIPMENT_SLOT_COUNT, table->row_count, row);
-    column_close_row(table->item, sizeof(Item) * EQUIPMENT_SLOT_COUNT, table->row_count, row);
-
-    table->row_count -= 1;
-}
-
-// Documented in src/app/item.h.
-void
-equipment_table_init(EquipmentTable *table,
-                     MemoryArena *arena,
-                     const s32 capacity)
-{
-    memset(table, 0, sizeof(*table));
-
-    table->actor_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->is_worn = (u8 *)column_reserve(arena, sizeof(u8) * EQUIPMENT_SLOT_COUNT, capacity);
-    table->item = (Item *)column_reserve(arena, sizeof(Item) * EQUIPMENT_SLOT_COUNT, capacity);
-
-    table->row_capacity = capacity;
-}
-
-// Documented in src/app/item.h.
-s32
-equipment_table_insert(EquipmentTable *table,
-                       const s32 actor_id)
-{
-    const s32 row = table->row_count;
-
-    assert(row == 0 || table->actor_id[row - 1] < actor_id);
-
-    table_require_room("equipment", row + 1, table->row_capacity);
-
-    table->actor_id[row] = actor_id;
-    memset(&table->is_worn[row * EQUIPMENT_SLOT_COUNT], 0, sizeof(u8) * EQUIPMENT_SLOT_COUNT);
-
-    table->row_count = row + 1;
-
-    return row;
-}
-
-// Documented in src/app/item.h.
-s32
-equipment_table_find_row(const EquipmentTable *table,
-                         const s32 actor_id)
-{
-    return key_column_find_row(table->actor_id, table->row_count, actor_id);
-}
-
-// Documented in src/app/item.h.
+// Puts an item in the slot its type is worn in. Returns false, changing nothing, when the item is
+// not equipment or the slot is already taken.
 int
-equipment_table_wear(EquipmentTable *table,
-                     const s32 row,
-                     const Item item)
+equipment_wear(Agent *agent,
+               const Item item)
 {
-    const s32 entry = row * EQUIPMENT_SLOT_COUNT + (s32)ITEM_EQUIPMENT_SLOT[item.type];
+    const s32 slot = (s32)ITEM_EQUIPMENT_SLOT[item.type];
 
-    if (ITEM_CATEGORY[item.type] != ITEM_CATEGORY_EQUIPMENT || table->is_worn[entry])
+    if (ITEM_CATEGORY[item.type] != ITEM_CATEGORY_EQUIPMENT || agent->is_worn[slot])
     {
         return false;
     }
 
-    table->is_worn[entry] = 1;
-    table->item[entry] = item;
+    agent->is_worn[slot] = 1;
+    agent->worn[slot] = item;
 
     return true;
 }
 
-// Documented in src/app/item.h.
+// Empties a slot, discarding what was worn in it.
 void
-equipment_table_take_off(EquipmentTable *table,
-                         const s32 row,
-                         const EquipmentSlot slot)
+equipment_take_off(Agent *agent,
+                   const EquipmentSlot slot)
 {
-    table->is_worn[row * EQUIPMENT_SLOT_COUNT + (s32)slot] = 0;
+    agent->is_worn[(s32)slot] = 0;
 }
 
-// Documented in src/app/item.h.
+// Reads what an agent wears in a slot. Returns the item, or NULL when the slot is empty.
 const Item *
-equipment_table_get_worn(const EquipmentTable *table,
-                         const s32 row,
-                         const EquipmentSlot slot)
+equipment_get_worn(const Agent *agent,
+                   const EquipmentSlot slot)
 {
-    const s32 entry = row * EQUIPMENT_SLOT_COUNT + (s32)slot;
-
-    return table->is_worn[entry] ? &table->item[entry] : NULL;
+    return agent->is_worn[(s32)slot] ? &agent->worn[(s32)slot] : NULL;
 }
 
-// ----------------------------------------------------------------------------
-// Constants: item tuning
-// Purpose:   Sizes private to the item functions.
-// ----------------------------------------------------------------------------
+// Sizes private to the item functions.
 // Longest inventory text, with terminator.
 #define ITEM_LOG_CAPACITY 320
 
-// Documented in src/app/item.h.
+// Moves an item from the world into an agent's inventory and logs what the agent now carries.
+// Returns false, changing nothing, when the agent's inventory is full.
 int
-item_pick_up(ItemTable *items,
-             InventoryTable *inventory,
-             const s32 row,
-             const s32 item_row)
+item_pick_up(WorldItemList *items,
+             Agent *agent,
+             WorldItem *entry)
 {
-    if (!inventory_table_add(inventory, row, items->item[item_row]))
+    if (!inventory_add(agent, entry->item))
     {
         return false;
     }
 
-    item_table_delete_row(items, item_row);
+    world_item_list_remove(items, entry);
 
     char text[ITEM_LOG_CAPACITY];
-    item_format_inventory(inventory, row, text, sizeof(text));
+    item_format_inventory(agent, text, sizeof(text));
 
     LOG_INFO("%s", text);
 
     return true;
 }
 
-// Documented in src/app/item.h.
+// Moves an item from an agent's inventory onto its body, freeing the inventory entry, and logs it.
+// Returns false, changing nothing, when the item is not equipment or its slot is already taken.
 int
-item_equip(InventoryTable *inventory,
-           const s32 inventory_row,
-           const s32 index,
-           EquipmentTable *equipment,
-           const s32 equipment_row)
+item_equip(Agent *agent,
+           const s32 index)
 {
-    const Item item = inventory->item[inventory_row * INVENTORY_CAPACITY + index];
+    const Item item = agent->item[index];
 
-    if (!equipment_table_wear(equipment, equipment_row, item))
+    if (!equipment_wear(agent, item))
     {
         return false;
     }
 
-    inventory_table_remove(inventory, inventory_row, index);
+    inventory_remove(agent, index);
 
-    LOG_INFO("Agent %i put on %s", (int)equipment->actor_id[equipment_row], item.name);
+    LOG_INFO("Agent %i put on %s", (int)agent->id, item.name);
 
     return true;
 }
 
-// Documented in src/app/item.h.
+// Writes what an agent carries as a topic line about the agent and an indented line per item, for
+// example "Agent 17 inventory (1/4)\n Ration: amount 1.00, quality 1.00".
 void
-item_format_inventory(const InventoryTable *inventory,
-                      const s32 row,
+item_format_inventory(const Agent *agent,
                       char *buffer,
                       const size_t capacity)
 {
     size_t length = (size_t)SDL_snprintf(
         buffer, capacity, "Agent %i inventory (%i/%i)",
-        (int)inventory->actor_id[row], (int)inventory->item_count[row], INVENTORY_CAPACITY
+        (int)agent->id, (int)agent->item_count, INVENTORY_CAPACITY
     );
 
-    for (s32 index = 0; index < inventory->item_count[row] && length < capacity; ++index)
+    for (s32 index = 0; index < agent->item_count && length < capacity; ++index)
     {
-        const Item *item = &inventory->item[row * INVENTORY_CAPACITY + index];
+        const Item *item = &agent->item[index];
 
         length += (size_t)SDL_snprintf(buffer + length, capacity - length, "\n    %s", item->name);
 

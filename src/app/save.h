@@ -26,12 +26,9 @@
 #include "app/world.h"
 #include "core/types.h"
 
-// ----------------------------------------------------------------------------
-// Constants: saved games
-// Purpose:   Where saved games are kept and how many are listed.
-// ----------------------------------------------------------------------------
+// Where saved games are kept and how many are listed.
 // Version of the file format; a file of any other version is refused.
-#define SAVE_FORMAT_VERSION 12
+#define SAVE_FORMAT_VERSION 13
 // Directory of the saved games inside the player's own directory.
 #define SAVE_DIRECTORY_NAME "saves/"
 // Ending of the name of every saved game.
@@ -41,10 +38,7 @@
 // Most saved games listed to load, the latest first.
 #define SAVE_LIST_CAPACITY 6
 
-// ----------------------------------------------------------------------------
-// Enum:    SaveReadResult
-// Purpose: How reading a saved game went, and so what is left of the game in hand.
-// ----------------------------------------------------------------------------
+// How reading a saved game went, and so what is left of the game in hand.
 typedef enum SaveReadResult
 {
     // The saved game was read in place of the game in hand.
@@ -56,11 +50,8 @@ typedef enum SaveReadResult
     SAVE_READ_FAILED
 } SaveReadResult;
 
-// ----------------------------------------------------------------------------
-// Record:  SaveHeader
-// Purpose: The start of a saved game: what it is, which tribe the player rules
-//          in it, when it was saved and how large each part of it is.
-// ----------------------------------------------------------------------------
+// The start of a saved game: what it is, which tribe the player rules in it, when it was saved and
+// how large each part of it is.
 typedef struct SaveHeader
 {
     // "LDSAVE", padded with zeros.
@@ -101,15 +92,7 @@ typedef struct SaveHeader
     char date[CALENDAR_TEXT_CAPACITY];
 } SaveHeader;
 
-// ----------------------------------------------------------------------------
-// Table:    SaveList
-// Purpose:  The saved games found in the saves directory, one row each, to choose
-//           from when loading.
-// Key:      row number
-// Order:    latest saved first
-// Lifetime: filled by save_list_scan, whenever the list is about to be shown;
-//           fixed arrays, never allocated or released
-// ----------------------------------------------------------------------------
+// The saved games found in the saves directory, one row each, to choose from when loading.
 typedef struct SaveList
 {
     // Number of rows stored.
@@ -128,52 +111,15 @@ typedef struct SaveList
     char date[SAVE_LIST_CAPACITY][CALENDAR_TEXT_CAPACITY];
 } SaveList;
 
-// ----------------------------------------------------------------------------
-// Function: save_get_directory
-// Purpose:  Gives the directory saved games are kept in, inside the player's own.
-// Params:   pref_path - the player's own directory, ending with a separator, or NULL
-//           directory - receives the directory, ending with a separator
-//           capacity  - size of directory, in bytes
-// Returns:  true when there is one; false without a directory of the player's.
-// Reads:    arguments only
-// Writes:   directory
-// ----------------------------------------------------------------------------
 int save_get_directory(const char *pref_path,
                        char *directory,
                        size_t capacity);
 
-// ----------------------------------------------------------------------------
-// Function: save_make_name
-// Purpose:  Names the file of a new game: its tribe and the time it was begun,
-//           so that no two games share a file.
-// Params:   name     - receives the name
-//           capacity - size of name, in bytes
-//           nation   - tribe the player rules
-//           time     - when the game was begun
-// Returns:  nothing
-// Reads:    NATION_TYPE_NAME
-// Writes:   name
-// ----------------------------------------------------------------------------
 void save_make_name(char *name,
                     size_t capacity,
                     NationType nation,
                     SDL_Time time);
 
-// ----------------------------------------------------------------------------
-// Function: save_write_stream
-// Purpose:  Writes a game to a stream: the header, then the schedule, the designs,
-//           and snapshots of the world and the population.
-// Params:   stream     - stream to write to, from its start; it must allow seeking,
-//                        to fill in the size of the file at the end
-//           nation     - tribe the player rules
-//           action     - the schedule
-//           world      - the world
-//           population - the population
-//           culture    - every tribe's designs
-// Returns:  true when all of it was written.
-// Reads:    action, world, population, culture
-// Writes:   stream
-// ----------------------------------------------------------------------------
 int save_write_stream(SDL_IOStream *stream,
                       NationType nation,
                       const Action *action,
@@ -181,21 +127,6 @@ int save_write_stream(SDL_IOStream *stream,
                       const Population *population,
                       const Culture *culture);
 
-// ----------------------------------------------------------------------------
-// Function: save_write_game
-// Purpose:  Writes a game to a file, making the directory if need be. It is
-//           written beside the file and moved over it once complete, so that a
-//           save cut short never spoils the one before.
-// Params:   path       - path of the file
-//           nation     - tribe the player rules
-//           action     - the schedule
-//           world      - the world
-//           population - the population
-//           culture    - every tribe's designs
-// Returns:  true when the file was written.
-// Reads:    action, world, population, culture
-// Writes:   the file
-// ----------------------------------------------------------------------------
 int save_write_game(const char *path,
                     NationType nation,
                     const Action *action,
@@ -203,36 +134,9 @@ int save_write_game(const char *path,
                     const Population *population,
                     const Culture *culture);
 
-// ----------------------------------------------------------------------------
-// Function: save_read_header
-// Purpose:  Reads the header of a saved game and checks that this build can load
-//           it: its magic, version and sizes, and that the stream holds the whole
-//           file.
-// Params:   stream - stream to read from, at the start of the file
-//           header - receives the header
-// Returns:  true when the game can be loaded.
-// Reads:    stream
-// Writes:   header
-// ----------------------------------------------------------------------------
 int save_read_header(SDL_IOStream *stream,
                      SaveHeader *header);
 
-// ----------------------------------------------------------------------------
-// Function: save_read_stream
-// Purpose:  Reads a game from a stream in place of the game in hand. The header is
-//           checked first and nothing is replaced if it fails. Then the world and
-//           the population are set up afresh and their snapshots read into them,
-//           and every sector of the world is marked to be meshed again.
-// Params:   stream     - stream to read from, at its start
-//           action     - schedule to replace
-//           world      - world to replace
-//           population - population to replace
-//           culture    - designs to replace
-//           nation     - receives the tribe the player rules
-// Returns:  How it went.
-// Reads:    stream
-// Writes:   action, world, population, culture, nation
-// ----------------------------------------------------------------------------
 SaveReadResult save_read_stream(SDL_IOStream *stream,
                      Action *action,
                      World *world,
@@ -240,20 +144,6 @@ SaveReadResult save_read_stream(SDL_IOStream *stream,
                      Culture *culture,
                      NationType *nation);
 
-// ----------------------------------------------------------------------------
-// Function: save_read_game
-// Purpose:  Reads a game from a file in place of the game in hand; see
-//           save_read_stream.
-// Params:   path       - path of the file
-//           action     - schedule to replace
-//           world      - world to replace
-//           population - population to replace
-//           culture    - designs to replace
-//           nation     - receives the tribe the player rules
-// Returns:  How it went; SAVE_READ_REFUSED when the file cannot be opened.
-// Reads:    the file
-// Writes:   action, world, population, culture, nation
-// ----------------------------------------------------------------------------
 SaveReadResult save_read_game(const char *path,
                    Action *action,
                    World *world,
@@ -261,17 +151,6 @@ SaveReadResult save_read_game(const char *path,
                    Culture *culture,
                    NationType *nation);
 
-// ----------------------------------------------------------------------------
-// Function: save_list_scan
-// Purpose:  Lists the saved games in a directory that this build can load, the
-//           SAVE_LIST_CAPACITY latest saved.
-// Params:   list      - list to fill
-//           directory - the saves directory, ending with a separator, or NULL for
-//                       none
-// Returns:  nothing
-// Reads:    the directory and the headers of its saved games
-// Writes:   list
-// ----------------------------------------------------------------------------
 void save_list_scan(SaveList *list,
                     const char *directory);
 

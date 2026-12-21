@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "app/agent.h"
 #include "app/control.h"
 #include "app/culture.h"
 #include "app/debug.h"
@@ -22,12 +23,9 @@
 #include "app/skyline.h"
 #include "app/title.h"
 
-// ----------------------------------------------------------------------------
-// Constants: recorded presentation values
-// Purpose:   Properties of the geometry generated from the world of
-//            WORLD_SEED and from the shipped assets. Like the recorded
-//            world values they are platform independent.
-// ----------------------------------------------------------------------------
+// Properties of the geometry generated from the world of WORLD_SEED and from the shipped assets.
+// Like the recorded world values they are platform independent.
+
 // Vertices of all sector meshes together.
 #define TEST_MESH_VERTEX_COUNT 17559144
 // Lines of the debug overlay.
@@ -35,15 +33,7 @@
 // Size of the buffers that hold asset paths.
 #define TEST_PATH_SIZE 1100
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_press
-// Purpose:  Advances a fake platform by one frame with one button held.
-// Params:   platform - platform state to advance
-//           button   - button held this frame, or BUTTON_TYPE_NONE
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   platform.button_current, platform.button_previous
-// ----------------------------------------------------------------------------
+// Advances a fake platform by one frame with one button held.
 static void
 test_presentation_press(Platform *platform,
                         const ButtonType button)
@@ -57,17 +47,8 @@ test_presentation_press(Platform *platform,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_click_title
-// Purpose:  Clicks the middle of an element of the title window, a frame for the
-//           pointer to arrive, one to press and one to release.
-// Params:   title    - title state
-//           platform - fake platform, its window size set
-//           element  - row of TITLE_ELEMENT_TABLE
-// Returns:  nothing
-// Reads:    TITLE_ELEMENT_TABLE
-// Writes:   title, platform
-// ----------------------------------------------------------------------------
+// Clicks the middle of an element of the title window, a frame for the pointer to arrive, one to
+// press and one to release.
 static void
 test_presentation_click_title(Title *title,
                               Platform *platform,
@@ -88,15 +69,8 @@ test_presentation_click_title(Title *title,
     title_update(title, platform);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_find_title_element
-// Purpose:  Finds the element of the title window that asks for something.
-// Params:   action - the TitleAction
-//           index  - its index: the tribe, or the row of the save list
-// Returns:  The row of TITLE_ELEMENT_TABLE, or TABLE_ROW_NONE.
-// Reads:    TITLE_ELEMENT_TABLE
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds the element of the title window that asks for something. Returns the row of
+// TITLE_ELEMENT_TABLE, or INDEX_NONE.
 static s32
 test_presentation_find_title_element(const TitleAction action,
                                      const s32 index)
@@ -110,22 +84,14 @@ test_presentation_find_title_element(const TitleAction action,
         }
     }
 
-    return TABLE_ROW_NONE;
+    return INDEX_NONE;
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_title
-// Purpose:  Checks the window at the start of a session: its elements lie in its
-//           frame without overlapping; New Game waits for a tribe; a tribe's symbol
-//           chooses it; Load Game and a saved game ask the application for what
-//           they do; Back goes back, or out of the window in play. Drawn, it stands
-//           alone, with every tribe's symbol, and names the tribe chosen and the
-//           saved games. The view behind it looks across the roof at its middle.
-// Params:   none
-// Returns:  nothing
-// Reads:    TITLE_ELEMENT_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the window at the start of a session: its elements lie in its frame without overlapping;
+// New Game waits for a tribe; a tribe's symbol chooses it; Load Game and a saved game ask the
+// application for what they do; Back goes back, or out of the window in play. Drawn, it stands
+// alone, with every tribe's symbol, and names the tribe chosen and the saved games. The view behind
+// it looks across the roof at its middle.
 static void
 test_presentation_title(void)
 {
@@ -190,10 +156,10 @@ test_presentation_title(void)
     const s32 second_save = test_presentation_find_title_element(TITLE_ACTION_LOAD_SAVE, 1);
     const s32 third_save = test_presentation_find_title_element(TITLE_ACTION_LOAD_SAVE, 2);
 
-    TEST_CHECK(new_game != TABLE_ROW_NONE && lion != TABLE_ROW_NONE && load_game != TABLE_ROW_NONE);
-    TEST_CHECK(back != TABLE_ROW_NONE &&
-               second_save != TABLE_ROW_NONE &&
-               third_save != TABLE_ROW_NONE);
+    TEST_CHECK(new_game != INDEX_NONE && lion != INDEX_NONE && load_game != INDEX_NONE);
+    TEST_CHECK(back != INDEX_NONE &&
+               second_save != INDEX_NONE &&
+               third_save != INDEX_NONE);
 
     // The Bear is chosen from the start, so New Game is ready at once.
     TEST_CHECK(title_element_is_enabled(&title, new_game));
@@ -203,7 +169,7 @@ test_presentation_title(void)
     TEST_CHECK(!title_element_is_enabled(&title, new_game));
     test_presentation_click_title(&title, &platform, new_game);
     TEST_CHECK_S32(title.action, TITLE_ACTION_NONE);
-    TEST_CHECK_S32(title.hover_element, TABLE_ROW_NONE);
+    TEST_CHECK_S32(title.hover_element, INDEX_NONE);
 
     test_presentation_click_title(&title, &platform, lion);
     TEST_CHECK_S32(title.action, TITLE_ACTION_CHOOSE_TRIBE);
@@ -326,22 +292,15 @@ test_presentation_title(void)
             vec3_make(WORLD_CENTER_F32, WORLD_CENTER_F32, (f32)ROOF_Z),
             control.position));
 
-        TEST_CHECK_S32(control.actor_id, TABLE_KEY_NONE);
+        TEST_CHECK_S32(control.actor_id, AGENT_ID_NONE);
         TEST_CHECK(control.position.z > (f32)ROOF_Z);
         TEST_CHECK(vec3_dot(quaternion_get_forward(control.orientation), to_middle) > 0.999f);
     }
     TEST_TALLY_END();
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_block_mesh
-// Purpose:  Checks the cube drawn for a block outside the world: six faces with
-//           the block's textures, all inside the unit cell at the origin.
-// Params:   none
-// Returns:  nothing
-// Reads:    BLOCK_FACE_TYPE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the cube drawn for a block outside the world: six faces with the block's textures, all
+// inside the unit cell at the origin.
 static void
 test_presentation_block_mesh(void)
 {
@@ -379,18 +338,10 @@ test_presentation_block_mesh(void)
 
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_menu
-// Purpose:  Checks the primary menu: Tab opens and closes it once per press,
-//           the page buttons work only while it is open, it reopens on the page
-//           it was left on, it draws its tabs and page instead of the heads-up
-//           display, all inside the screen, and a button fires only on a whole
-//           click on the page that shows it.
-// Params:   none
-// Returns:  nothing
-// Reads:    MENU_PAGE_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the primary menu: Tab opens and closes it once per press, the page buttons work only while
+// it is open, it reopens on the page it was left on, it draws its tabs and page instead of the
+// heads-up display, all inside the screen, and a button fires only on a whole click on the page
+// that shows it.
 static void
 test_presentation_menu(void)
 {
@@ -764,18 +715,18 @@ test_presentation_menu(void)
             screen.label.row_count
         );
 
-        message_table_send(&population.message, "older");
+        message_log_send(&population.message, "older");
 
         for (s32 step = 0; step < MESSAGE_SCROLL_STEPS; ++step)
         {
-            message_table_update(&population.message);
+            message_log_update(&population.message);
         }
 
-        message_table_send(&population.message, "newer");
+        message_log_send(&population.message, "newer");
 
         for (s32 step = 0; step < MESSAGE_SCROLL_STEPS; ++step)
         {
-            message_table_update(&population.message);
+            message_log_update(&population.message);
         }
 
         screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
@@ -793,7 +744,7 @@ test_presentation_menu(void)
         TEST_CHECK(screen.label.y[newer] > height / 2.0f && screen.label.y[newer] < height);
         TEST_CHECK(screen.label.y[older] < screen.label.y[newer]);
 
-        population.message.row_count = 0;
+        population.message.count = 0;
     }
 
     // The Judge page shows what the player's judge wears and carries, empty
@@ -801,7 +752,7 @@ test_presentation_menu(void)
     {
         // After the tabs.
         const s32 first = MENU_PAGE_COUNT;
-        const s32 judge_row = inventory_table_find_row(&population.inventory, population.judge_id);
+        Agent *judge = agent_list_find(&population.agents, population.judge_id);
 
         menu.page = MENU_PAGE_JUDGE;
         screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
@@ -830,21 +781,11 @@ test_presentation_menu(void)
             TEST_TALLY_END();
         }
 
-        TEST_CHECK(inventory_table_add(&population.inventory,
-                                       judge_row,
-                                       item_make(ITEM_TYPE_RATION, 0.5f, 0.25f)));
-        TEST_CHECK(inventory_table_add(&population.inventory,
-                                       judge_row,
-                                       item_make(ITEM_TYPE_FUEL, 1.0f, 1.0f)));
+        TEST_CHECK(inventory_add(judge, item_make(ITEM_TYPE_RATION, 0.5f, 0.25f)));
+        TEST_CHECK(inventory_add(judge, item_make(ITEM_TYPE_FUEL, 1.0f, 1.0f)));
 
-        const s32 equipment_row = equipment_table_find_row(
-            &population.equipment,
-            population.judge_id);
-
-        population.equipment.is_worn[equipment_row * EQUIPMENT_SLOT_COUNT +
-                                     EQUIPMENT_SLOT_HEAD] = 0;
-        population.equipment.item[equipment_row * EQUIPMENT_SLOT_COUNT +
-                                  EQUIPMENT_SLOT_WAIST].amount = 0.375f;
+        judge->is_worn[EQUIPMENT_SLOT_HEAD] = 0;
+        judge->worn[EQUIPMENT_SLOT_WAIST].amount = 0.375f;
 
         screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
@@ -913,7 +854,7 @@ test_presentation_menu(void)
 
         test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
         menu_update(&menu, &platform);
-        TEST_CHECK_S32(menu.hover_tab, TABLE_ROW_NONE);
+        TEST_CHECK_S32(menu.hover_tab, INDEX_NONE);
         TEST_CHECK_S32(menu.page, MENU_PAGE_JUDGE);
 
         test_presentation_press(&platform, BUTTON_TYPE_NONE);
@@ -939,7 +880,7 @@ test_presentation_menu(void)
         platform.pointer_y = inside_y;
         test_presentation_press(&platform, BUTTON_TYPE_NONE);
         menu_update(&menu, &platform);
-        TEST_CHECK_S32(menu.hover_button, TABLE_ROW_NONE);
+        TEST_CHECK_S32(menu.hover_button, INDEX_NONE);
 
         screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
         Color idle_color = screen.panel.color[screen.panel.row_count - 1];
@@ -966,7 +907,7 @@ test_presentation_menu(void)
         test_presentation_press(&platform, BUTTON_TYPE_NONE);
         menu_update(&menu, &platform);
         TEST_CHECK_S32(menu.action, MENU_ACTION_NONE);
-        TEST_CHECK_S32(menu.pressed_button, TABLE_ROW_NONE);
+        TEST_CHECK_S32(menu.pressed_button, INDEX_NONE);
 
         // A press that began elsewhere does not fire it either.
         test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
@@ -990,7 +931,7 @@ test_presentation_menu(void)
         // On another page the same spot holds no button.
         test_presentation_press(&platform, BUTTON_TYPE_1);
         menu_update(&menu, &platform);
-        TEST_CHECK_S32(menu.hover_button, TABLE_ROW_NONE);
+        TEST_CHECK_S32(menu.hover_button, INDEX_NONE);
         test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
         menu_update(&menu, &platform);
         test_presentation_press(&platform, BUTTON_TYPE_NONE);
@@ -1003,7 +944,7 @@ test_presentation_menu(void)
         test_presentation_press(&platform, BUTTON_TYPE_TAB);
         menu_update(&menu, &platform);
         TEST_CHECK(!menu.is_open);
-        TEST_CHECK_S32(menu.hover_button, TABLE_ROW_NONE);
+        TEST_CHECK_S32(menu.hover_button, INDEX_NONE);
         test_presentation_press(&platform, BUTTON_TYPE_MOUSE_1);
         menu_update(&menu, &platform);
         test_presentation_press(&platform, BUTTON_TYPE_NONE);
@@ -1012,15 +953,8 @@ test_presentation_menu(void)
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_screen
-// Purpose:  Checks the heads-up display labels for camera positions on the
-//           roof, inside the tower and outside the world.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the heads-up display labels for camera positions on the roof, inside the tower and outside
+// the world.
 static void
 test_presentation_screen(void)
 {
@@ -1083,15 +1017,8 @@ test_presentation_screen(void)
     TEST_CHECK(strcmp(screen.label.text[3], "Floor -") == 0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_debug
-// Purpose:  Checks the debug overlay built from the generated world: its
-//           size, its two colors and that every line lies inside the world.
-// Params:   world - the generated world
-// Returns:  nothing
-// Reads:    world.area, world.link and their indexes
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the debug overlay built from the generated world: its size, its two colors and that every
+// line lies inside the world.
 static void
 test_presentation_debug(const World *world)
 {
@@ -1137,15 +1064,19 @@ test_presentation_debug(const World *world)
     // area and link lies on a floor that the overlay shows.
     for (s32 floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
     {
-        s32 row_count;
+        s32 area_count;
 
-        area_floor_index_get_rows(&world->area_floor_index, &world->area, floor_number, &row_count);
+        area_floor_index_get_indices(
+            &world->area_floor_index,
+            &world->area,
+            floor_number,
+            &area_count);
 
-        box_count += row_count;
+        box_count += area_count;
     }
 
     TEST_CHECK_S32(red_count, 24 * box_count);
-    TEST_CHECK_S32(cyan_count, 24 * 2 * world->link.row_count);
+    TEST_CHECK_S32(cyan_count, 24 * 2 * world->link.count);
 
     // With no routes in progress, the frame's update leaves only the fixed lines.
     {
@@ -1167,16 +1098,8 @@ test_presentation_debug(const World *world)
     TEST_CHECK_S32(debug.line.row_count, 0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_time
-// Purpose:  Checks what is drawn of time: the Time page shows the date now, each
-//           field of the target and the whole target, and a fast forward run
-//           shows its status alone on the screen.
-// Params:   none
-// Returns:  nothing
-// Reads:    screen_update, screen_update_fast_forward
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks what is drawn of time: the Time page shows the date now, each field of the target and the
+// whole target, and a fast forward run shows its status alone on the screen.
 static void
 test_presentation_time(void)
 {
@@ -1244,18 +1167,10 @@ test_presentation_time(void)
     TEST_TALLY_END();
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_skyline
-// Purpose:  Checks the skyline: the towers around the tower stand clear of it,
-//           of one another and of the streets the ships fly along, rise far
-//           above the roof and fall far below it, and the base of the tower
-//           stands under it alone. Also checks that the mesh of every box faces
-//           out, so that back-face culling keeps the sides that are seen.
-// Params:   none
-// Returns:  nothing
-// Reads:    skyline_get_box, mesh_build_skyline
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the skyline: the towers around the tower stand clear of it, of one another and of the
+// streets the ships fly along, rise far above the roof and fall far below it, and the base of the
+// tower stands under it alone. Also checks that the mesh of every box faces out, so that back-face
+// culling keeps the sides that are seen.
 static void
 test_presentation_skyline(void)
 {
@@ -1365,15 +1280,8 @@ test_presentation_skyline(void)
     TEST_CHECK_S32(outward_count, MESH_SKYLINE_VERTEX_COUNT / 3);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_clouds
-// Purpose:  Checks the cloud texture: it is gray and opaque, spans most of the
-//           range from shadow to light, and tiles without a seam.
-// Params:   none
-// Returns:  nothing
-// Reads:    mesh_build_cloud_texels
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the cloud texture: it is gray and opaque, spans most of the range from shadow to light,
+// and tiles without a seam.
 static void
 test_presentation_clouds(void)
 {
@@ -1424,17 +1332,9 @@ test_presentation_clouds(void)
     TEST_CHECK(seam_step_max <= 24);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_mesh_block
-// Purpose:  Checks sector meshing on a hand-built world with known faces:
-//           a lone compass block, which shows a different face type in
-//           every direction, and two adjacent blocks, which hide the faces
-//           between them.
-// Params:   none
-// Returns:  nothing
-// Reads:    BLOCK_FACE_TYPE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks sector meshing on a hand-built world with known faces: a lone compass block, which shows a
+// different face type in every direction, and two adjacent blocks, which hide the faces between
+// them.
 static void
 test_presentation_mesh_block(void)
 {
@@ -1524,16 +1424,8 @@ test_presentation_mesh_block(void)
     world_quit(&world);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_mesh_world
-// Purpose:  Checks the sector meshes of the generated world: every vertex
-//           decodes to a position inside its sector, a valid direction and
-//           an existing texture layer, and the total matches the record.
-// Params:   world - the generated world
-// Returns:  nothing
-// Reads:    world.cell
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the sector meshes of the generated world: every vertex decodes to a position inside its
+// sector, a valid direction and an existing texture layer, and the total matches the record.
 static void
 test_presentation_mesh_world(const World *world)
 {
@@ -1584,18 +1476,9 @@ test_presentation_mesh_world(const World *world)
 
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_pixel_grid
-// Purpose:  Checks that a model lies on the pixel grid of the blocks: its corners
-//           and texture coordinates fall on whole pixels, its faces are axis
-//           aligned, and every pixel of surface has exactly one texel, so that its
-//           pixels render at the size of a block's.
-// Params:   vertex       - the loaded model
-//           texture_size - edge length of the model's texture, in texels
-// Returns:  nothing
-// Reads:    vertex
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that a model lies on the pixel grid of the blocks: its corners and texture coordinates
+// fall on whole pixels, its faces are axis aligned, and every pixel of surface has exactly one
+// texel, so that its pixels render at the size of a block's.
 static void
 test_presentation_pixel_grid(const ModelVertexTable *vertex,
                              const s32 texture_size)
@@ -1654,16 +1537,8 @@ test_presentation_pixel_grid(const ModelVertexTable *vertex,
     TEST_TALLY_END();
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_model
-// Purpose:  Checks the model loader on a small file written by the test
-//           and on the actor model shipped with the game.
-// Params:   none
-// Returns:  nothing
-// Reads:    the asset directory; writes and removes a scratch file in the
-//           working directory
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the model loader on a small file written by the test and on the actor model shipped with
+// the game.
 static void
 test_presentation_model(void)
 {
@@ -2122,18 +1997,7 @@ test_presentation_model(void)
 
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_debug_type
-// Purpose:  Advances a fake platform by one frame with one button held and some
-//           text typed.
-// Params:   platform        - platform state to advance
-//           button          - button held this frame, or BUTTON_TYPE_NONE
-//           text            - text typed this frame
-//           backspace_count - times Backspace went down this frame
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   platform: buttons, text, text_backspace_count
-// ----------------------------------------------------------------------------
+// Advances a fake platform by one frame with one button held and some text typed.
 static void
 test_presentation_debug_type(Platform *platform,
                              const ButtonType button,
@@ -2146,19 +2010,11 @@ test_presentation_debug_type(Platform *platform,
     platform->text_backspace_count = backspace_count;
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_debug_toggle
-// Purpose:  Checks debug mode: the ~ key is bound and one press enters or leaves
-//           it however long it is held; it starts left with the options as
-//           DEBUG_OPTION_TABLE says, which act only in it; Enter starts typing a
-//           command, which takes text and backspaces without ~ or `, runs on Enter
-//           and is dropped on Escape or on leaving debug mode; and the screen shows
-//           the command line in debug mode and the info only with its option on.
-// Params:   none
-// Returns:  nothing
-// Reads:    PLATFORM_KEY_BINDING_TABLE, DEBUG_OPTION_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks debug mode: the ~ key is bound and one press enters or leaves it however long it is held;
+// it starts left with the options as DEBUG_OPTION_TABLE says, which act only in it; Enter starts
+// typing a command, which takes text and backspaces without ~ or `, runs on Enter and is dropped on
+// Escape or on leaving debug mode; and the screen shows the command line in debug mode and the info
+// only with its option on.
 static void
 test_presentation_debug_toggle(void)
 {
@@ -2357,7 +2213,7 @@ test_presentation_debug_toggle(void)
 
     // The breaches are marked, a box each, and there are no hoverbikes in flight yet.
     TEST_CHECK_S32(debug.line.row_count,
-                   debug.static_row_count + test_get_world()->breach.row_count * 24);
+                   debug.static_row_count + test_get_world()->breach_count * 24);
 
     debug_run_command(&debug, "set breaches 0");
     debug_update(&debug, test_get_world(), &population);
@@ -2426,16 +2282,8 @@ test_presentation_debug_toggle(void)
     debug_quit(&debug);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_interact_needs
-// Purpose:  Checks what an agent says of its needs: that it is well while every
-//           need is high, else its lowest need, worse the lower it is, with ties
-//           going to the need named first.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks what an agent says of its needs: that it is well while every need is high, else its lowest
+// need, worse the lower it is, with ties going to the need named first.
 static void
 test_presentation_interact_needs(void)
 {
@@ -2455,57 +2303,37 @@ test_presentation_interact_needs(void)
                       "I'm parched and won't last without water.") == 0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_interact_place
-// Purpose:  Puts an actor a distance straight along where the camera looks, level
-//           with the camera, and everyone else but the player's judge far out of
-//           reach.
-// Params:   population - population database
-//           control    - the camera
-//           row        - row of the actor to place
-//           distance   - how far ahead to put it
-// Returns:  nothing
-// Reads:    control.position, control.orientation
-// Writes:   actor.position
-// ----------------------------------------------------------------------------
+// Puts an actor a distance straight along where the camera looks, level with the camera, and
+// everyone else but the player's judge far out of reach.
 static void
 test_presentation_interact_place(Population *population,
                                  const Control *control,
-                                 const s32 row,
+                                 Agent *agent,
                                  const f32 distance)
 {
-    ActorTable *actor = &population->actor;
     const Vec3 forward = quaternion_get_forward(control->orientation);
     const Vec3 position = vec3_add(control->position, vec3_scale(distance, forward));
 
-    for (s32 other = 0; other < actor->row_count; ++other)
+    for (s32 other = 0; other < population->agents.count; ++other)
     {
-        if (actor->actor_id[other] != population->judge_id)
+        Agent *other_agent = &population->agents.agent[other];
+
+        if (other_agent->id != population->judge_id)
         {
-            actor->position[AXIS_Z][other] = control->position.z + 50.0f;
+            other_agent->position.z = control->position.z + 50.0f;
         }
     }
 
-    actor->position[AXIS_X][row] = position.x;
-    actor->position[AXIS_Y][row] = position.y;
-    actor->position[AXIS_Z][row] = position.z;
+    agent->position = position;
 
     // Searches for who is near look at the actor grid, which places it anew.
-    actor_grid_build(&population->actor_grid, &population->actor);
+    actor_grid_build(&population->actor_grid, &population->agents);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_interact
-// Purpose:  Checks talking to agents: the interact key opens the dialog with what
-//           the agent ahead says and the screen shows it; the key again closes it,
-//           and so does walking off; nobody behind the judge, behind a wall or out
-//           of reach answers; an agent of another nation refuses; and nothing
-//           happens with the free camera or while the menu is open.
-// Params:   world - the generated world
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks talking to agents: the interact key opens the dialog with what the agent ahead says and
+// the screen shows it; the key again closes it, and so does walking off; nobody behind the judge,
+// behind a wall or out of reach answers; an agent of another nation refuses; and nothing happens
+// with the free camera or while the menu is open.
 static void
 test_presentation_interact(const World *world)
 {
@@ -2522,65 +2350,66 @@ test_presentation_interact(const World *world)
     menu_init(&menu);
     test_init_population(&population);
 
-    ActorTable *actor = &population.actor;
-    NeedTable *need = &population.need;
-    const s32 judge_row = actor_table_find_row(actor, population.judge_id);
-    const NationType nation = actor->nation_type[judge_row];
-    s32 friend_row = TABLE_ROW_NONE;
-    s32 stranger_row = TABLE_ROW_NONE;
+    const Agent *judge = agent_list_find(&population.agents, population.judge_id);
+    const NationType nation = judge->nation_type;
+    Agent *friend_agent = NULL;
+    Agent *stranger = NULL;
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 row = 0; row < population.agents.count; ++row)
     {
-        if (actor->actor_type[row] == ACTOR_TYPE_AGENT)
+        Agent *agent = &population.agents.agent[row];
+
+        if (agent->role == AGENT_ROLE_MEMBER)
         {
-            if (actor->nation_type[row] == nation && friend_row == TABLE_ROW_NONE)
+            if (agent->nation_type == nation && friend_agent == NULL)
             {
-                friend_row = row;
+                friend_agent = agent;
             }
 
-            if (actor->nation_type[row] != nation && stranger_row == TABLE_ROW_NONE)
+            if (agent->nation_type != nation && stranger == NULL)
             {
-                stranger_row = row;
+                stranger = agent;
             }
         }
     }
 
-    TEST_CHECK(friend_row != TABLE_ROW_NONE && stranger_row != TABLE_ROW_NONE);
+    TEST_CHECK(friend_agent != NULL && stranger != NULL);
 
     // The judge's eyes, a little above its center, looking out level.
     control.actor_id = population.judge_id;
-    control.position = vec3_add(actor_table_get_position(actor, judge_row),
-                                vec3_make(0.0f, 0.0f, 0.7f));
+    control.position = vec3_add(judge->position, vec3_make(0.0f, 0.0f, 0.7f));
     control.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, 0.0f);
 
-    const s32 need_row = need_table_find_row(need, actor->actor_id[friend_row]);
-    need->food[need_row] = 0.9f;
-    need->water[need_row] = 0.2f;
-    need->energy[need_row] = 0.8f;
+    friend_agent->food = 0.9f;
+    friend_agent->water = 0.2f;
+    friend_agent->energy = 0.8f;
 
     // Nobody near: the key does nothing.
-    test_presentation_interact_place(&population, &control, friend_row, INTERACT_RANGE + 1.0f);
+    test_presentation_interact_place(&population, &control, friend_agent, INTERACT_RANGE + 1.0f);
     test_presentation_press(&platform, BUTTON_TYPE_F);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(!population.dialog.is_open);
 
     // An agent right ahead answers with what it needs most.
-    test_presentation_interact_place(&population, &control, friend_row, 1.5f);
-    TEST_CHECK_S32(interact_find_target(world,
-                                        &population,
-                                        control.position,
-                                        quaternion_get_forward(control.orientation)),
-                   friend_row);
+    test_presentation_interact_place(&population, &control, friend_agent, 1.5f);
+    TEST_CHECK(
+        interact_find_target(
+            world,
+            &population,
+            control.position,
+            quaternion_get_forward(control.orientation)
+        ) == friend_agent
+    );
 
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
     test_presentation_press(&platform, BUTTON_TYPE_F);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(population.dialog.is_open);
-    TEST_CHECK_S32(population.dialog.speaker_id, actor->actor_id[friend_row]);
+    TEST_CHECK_S32(population.dialog.speaker_id, friend_agent->id);
     TEST_CHECK(strcmp(population.dialog.text, "I'm thirsty, judge, and I need water.") == 0);
     // It speaks under its name, and then what it is.
     {
-        const char *name = nation_get_personal_name(nation, actor->name[friend_row]);
+        const char *name = nation_get_personal_name(nation, friend_agent->name);
 
         TEST_CHECK(name != NULL);
         TEST_CHECK(name != NULL && strncmp(population.dialog.speaker, name, strlen(name)) == 0);
@@ -2589,7 +2418,7 @@ test_presentation_interact(const World *world)
     }
 
     // What it said stays as it was said, however it fares after.
-    need->water[need_row] = 1.0f;
+    friend_agent->water = 1.0f;
     test_presentation_press(&platform, BUTTON_TYPE_F);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(strcmp(population.dialog.text, "I'm thirsty, judge, and I need water.") == 0);
@@ -2635,14 +2464,14 @@ test_presentation_interact(const World *world)
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
     test_presentation_interact_place(&population,
                                      &control,
-                                     friend_row,
+                                     friend_agent,
                                      INTERACT_CLOSE_RANGE - 0.5f);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(population.dialog.is_open);
 
     test_presentation_interact_place(&population,
                                      &control,
-                                     friend_row,
+                                     friend_agent,
                                      INTERACT_CLOSE_RANGE + 0.5f);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(!population.dialog.is_open);
@@ -2653,61 +2482,63 @@ test_presentation_interact(const World *world)
     {
         const Vec3 forward = quaternion_get_forward(control.orientation);
         const Vec3 right = quaternion_get_right(control.orientation);
-        const f32 radius = actor->collider_radius[AXIS_Y][friend_row];
+        const f32 radius = friend_agent->collider_radius.y;
 
-        test_presentation_interact_place(&population, &control, friend_row, -1.5f);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
-                       TABLE_ROW_NONE);
+        test_presentation_interact_place(&population, &control, friend_agent, -1.5f);
+        TEST_CHECK(interact_find_target(world, &population, control.position, forward) == NULL);
 
-        test_presentation_interact_place(&population, &control, friend_row, 1.0f);
-        actor->position[AXIS_X][friend_row] += (radius + 0.1f) * right.x;
-        actor->position[AXIS_Y][friend_row] += (radius + 0.1f) * right.y;
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
-                       TABLE_ROW_NONE);
+        test_presentation_interact_place(&population, &control, friend_agent, 1.0f);
+        friend_agent->position.x += (radius + 0.1f) * right.x;
+        friend_agent->position.y += (radius + 0.1f) * right.y;
+        TEST_CHECK(interact_find_target(world, &population, control.position, forward) == NULL);
 
-        test_presentation_interact_place(&population, &control, friend_row, 1.0f);
-        actor->position[AXIS_X][friend_row] += (radius - 0.1f) * right.x;
-        actor->position[AXIS_Y][friend_row] += (radius - 0.1f) * right.y;
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
-                       friend_row);
+        test_presentation_interact_place(&population, &control, friend_agent, 1.0f);
+        friend_agent->position.x += (radius - 0.1f) * right.x;
+        friend_agent->position.y += (radius - 0.1f) * right.y;
+        TEST_CHECK(
+            interact_find_target(world, &population, control.position, forward) == friend_agent
+        );
 
         // Looking down past an agent's feet misses it.
-        test_presentation_interact_place(&population, &control, friend_row, 1.5f);
-        TEST_CHECK_S32(interact_find_target(world,
-                                            &population,
-                                            control.position,
-                                            vec3_normalize(
-                                                vec3_add(forward, vec3_make(0.0f, 0.0f, -3.0f)))),
-                       TABLE_ROW_NONE);
+        test_presentation_interact_place(&population, &control, friend_agent, 1.5f);
+        TEST_CHECK(
+            interact_find_target(
+                world,
+                &population,
+                control.position,
+                vec3_normalize(vec3_add(forward, vec3_make(0.0f, 0.0f, -3.0f)))
+            ) == NULL
+        );
 
         // The ray reaches an agent whose near side is in range though its center is
         // not, but not one wholly out of range.
         test_presentation_interact_place(&population,
                                          &control,
-                                         friend_row,
+                                         friend_agent,
                                          INTERACT_RANGE + radius - 0.1f);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
-                       friend_row);
+        TEST_CHECK(
+            interact_find_target(world, &population, control.position, forward) == friend_agent
+        );
 
         test_presentation_interact_place(&population,
                                          &control,
-                                         friend_row,
+                                         friend_agent,
                                          INTERACT_RANGE + radius + 0.1f);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
-                       TABLE_ROW_NONE);
+        TEST_CHECK(interact_find_target(world, &population, control.position, forward) == NULL);
 
         // Of two agents in line, the nearer one hides the farther.
-        test_presentation_interact_place(&population, &control, friend_row, 2.2f);
-        actor->position[AXIS_X][stranger_row] = control.position.x + 1.0f * forward.x;
-        actor->position[AXIS_Y][stranger_row] = control.position.y + 1.0f * forward.y;
-        actor->position[AXIS_Z][stranger_row] = control.position.z;
-        actor_grid_build(&population.actor_grid, &population.actor);
-        TEST_CHECK_S32(interact_find_target(world, &population, control.position, forward),
-                       stranger_row);
+        test_presentation_interact_place(&population, &control, friend_agent, 2.2f);
+        stranger->position.x = control.position.x + 1.0f * forward.x;
+        stranger->position.y = control.position.y + 1.0f * forward.y;
+        stranger->position.z = control.position.z;
+        actor_grid_build(&population.actor_grid, &population.agents);
+        TEST_CHECK(
+            interact_find_target(world, &population, control.position, forward) == stranger
+        );
     }
 
     // An agent of another nation will not tell another judge how it is.
-    test_presentation_interact_place(&population, &control, stranger_row, 1.5f);
+    test_presentation_interact_place(&population, &control, stranger, 1.5f);
     test_presentation_press(&platform, BUTTON_TYPE_F);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(population.dialog.is_open);
@@ -2718,23 +2549,25 @@ test_presentation_interact(const World *world)
     // judge keep to their own.
     {
         const NationType other_nation = (NationType)((nation + 1) % NATION_TYPE_COUNT);
-        const s32 own_trader = actor_table_find_row(actor, population.ship.trader_id[nation]);
-        const s32 other_trader = actor_table_find_row(actor,
-                                                      population.ship.trader_id[other_nation]);
-        s32 other_judge = TABLE_ROW_NONE;
+        Agent *own_trader = agent_list_find(&population.agents, population.ship[nation].trader_id);
+        Agent *other_trader = agent_list_find(
+            &population.agents,
+            population.ship[other_nation].trader_id);
+        Agent *other_judge = NULL;
 
-        for (s32 row = 0; row < actor->row_count; ++row)
+        for (s32 row = 0; row < population.agents.count; ++row)
         {
-            if (actor->actor_type[row] == ACTOR_TYPE_JUDGE &&
-                actor->nation_type[row] == other_nation)
+            Agent *agent = &population.agents.agent[row];
+
+            if (agent->role == AGENT_ROLE_JUDGE && agent->nation_type == other_nation)
             {
-                other_judge = row;
+                other_judge = agent;
             }
         }
 
         struct
         {
-            s32 row;
+            Agent *agent;
             ShipPhase phase;
             s32 stock;
             const char *role;
@@ -2764,19 +2597,17 @@ test_presentation_interact(const World *world)
             }
         };
 
-        TEST_CHECK(own_trader != TABLE_ROW_NONE &&
-                   other_trader != TABLE_ROW_NONE &&
-                   other_judge != TABLE_ROW_NONE);
+        TEST_CHECK(own_trader != NULL && other_trader != NULL && other_judge != NULL);
 
         TEST_TALLY_BEGIN();
         for (s32 index = 0; index < (s32)(sizeof(talk) / sizeof(talk[0])); ++index)
         {
-            const s32 row = talk[index].row;
-            const char *name = nation_get_personal_name(actor->nation_type[row], actor->name[row]);
+            Agent *agent = talk[index].agent;
+            const char *name = nation_get_personal_name(agent->nation_type, agent->name);
 
-            population.ship.phase[actor->nation_type[row]] = (u8)talk[index].phase;
-            population.ship.ration_stock[actor->nation_type[row]] = talk[index].stock;
-            population.ship.water_stock[actor->nation_type[row]] = talk[index].stock;
+            population.ship[agent->nation_type].phase = (u8)talk[index].phase;
+            population.ship[agent->nation_type].ration_stock = talk[index].stock;
+            population.ship[agent->nation_type].water_stock = talk[index].stock;
 
             // A conversation still open from before is ended first.
             if (population.dialog.is_open)
@@ -2786,13 +2617,13 @@ test_presentation_interact(const World *world)
                 interact_update(world, &population, &control, &platform, true);
             }
 
-            test_presentation_interact_place(&population, &control, row, 1.5f);
+            test_presentation_interact_place(&population, &control, agent, 1.5f);
             test_presentation_press(&platform, BUTTON_TYPE_NONE);
             test_presentation_press(&platform, BUTTON_TYPE_F);
             interact_update(world, &population, &control, &platform, true);
 
             TEST_CHECK(population.dialog.is_open);
-            TEST_CHECK_S32(population.dialog.speaker_id, actor->actor_id[row]);
+            TEST_CHECK_S32(population.dialog.speaker_id, agent->id);
             TEST_CHECK(name != NULL && strncmp(population.dialog.speaker, name, strlen(name)) == 0);
             TEST_CHECK(strstr(population.dialog.speaker, talk[index].role) != NULL);
             TEST_CHECK(strcmp(population.dialog.text, talk[index].line) == 0);
@@ -2803,17 +2634,20 @@ test_presentation_interact(const World *world)
         // looks at.
         test_presentation_interact_place(&population,
                                          &control,
-                                         stranger_row,
+                                         stranger,
                                          INTERACT_RANGE + 5.0f);
-        TEST_CHECK_S32(interact_find_target(world,
-                                            &population,
-                                            control.position,
-                                            quaternion_get_forward(control.orientation)),
-                       TABLE_ROW_NONE);
+        TEST_CHECK(
+            interact_find_target(
+                world,
+                &population,
+                control.position,
+                quaternion_get_forward(control.orientation)
+            ) == NULL
+        );
     }
 
     // The free camera is nobody in the world: the conversation ends and none starts.
-    control.actor_id = TABLE_KEY_NONE;
+    control.actor_id = AGENT_ID_NONE;
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
     interact_update(world, &population, &control, &platform, true);
     TEST_CHECK(!population.dialog.is_open);
@@ -2846,7 +2680,7 @@ test_presentation_interact(const World *world)
                 {
                     control.position = vec3_make((f32)x - 0.5f, (f32)y + 0.5f, (f32)z + 0.5f);
                     control.orientation = quaternion_from_euler_degrees(0.0f, 0.0f, 0.0f);
-                    test_presentation_interact_place(&population, &control, friend_row, 2.0f);
+                    test_presentation_interact_place(&population, &control, friend_agent, 2.0f);
                     found = 1;
                 }
             }
@@ -2859,11 +2693,14 @@ test_presentation_interact(const World *world)
                                       INTERACT_RANGE),
                        0.5f,
                        1e-4f);
-        TEST_CHECK_S32(interact_find_target(world,
-                                            &population,
-                                            control.position,
-                                            quaternion_get_forward(control.orientation)),
-                       TABLE_ROW_NONE);
+        TEST_CHECK(
+            interact_find_target(
+                world,
+                &population,
+                control.position,
+                quaternion_get_forward(control.orientation)
+            ) == NULL
+        );
 
         // Turned away from the block, the ray runs its full length.
         TEST_CHECK_F32(world_cast_ray(world, control.position, vec3_make(-1.0f, 0.0f, 0.0f), 0.9f),
@@ -2882,19 +2719,8 @@ test_presentation_interact(const World *world)
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_measure_text
-// Purpose:  Stands in for the renderer's font: a fixed width per byte and a fixed
-//           line height, both larger than the estimate's, so that a panel that
-//           only fit the estimate would be caught.
-// Params:   context - not used
-//           text    - the label text
-//           width   - receives the width, in pixels
-//           height  - receives the height of a line, in pixels
-// Returns:  nothing
-// Reads:    text
-// Writes:   width, height
-// ----------------------------------------------------------------------------
+// Stands in for the renderer's font: a fixed width per byte and a fixed line height, both larger
+// than the estimate's, so that a panel that only fit the estimate would be caught.
 static void
 test_presentation_measure_text(const void *context,
                                const char *text,
@@ -2907,21 +2733,8 @@ test_presentation_measure_text(const void *context,
     *height = 41.0f;
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_check_text_panel
-// Purpose:  Checks that a panel holds a run of labels: every label, as measured,
-//           lies inside the panel and below the one before it, and the panel lies
-//           inside the screen.
-// Params:   screen      - screen state, after screen_update
-//           panel_row   - row of the panel
-//           first_label - row of the panel's first label
-//           label_count - number of the panel's labels
-//           width       - width of the screen, in pixels
-//           height      - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    screen
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that a panel holds a run of labels: every label, as measured, lies inside the panel and
+// below the one before it, and the panel lies inside the screen.
 static void
 test_presentation_check_text_panel(const Screen *screen,
                                    const s32 panel_row,
@@ -2958,17 +2771,9 @@ test_presentation_check_text_panel(const Screen *screen,
     TEST_TALLY_END();
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_text_panels
-// Purpose:  Checks that the panels of debug mode's command line and of the dialog
-//           hold their text however long it is and however narrow the screen,
-//           shortening the command from its start so the end being typed stays,
-//           and that the command line sits at the bottom left.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that the panels of debug mode's command line and of the dialog hold their text however
+// long it is and however narrow the screen, shortening the command from its start so the end being
+// typed stays, and that the command line sits at the bottom left.
 static void
 test_presentation_text_panels(void)
 {
@@ -3041,18 +2846,9 @@ test_presentation_text_panels(void)
     TEST_TALLY_END();
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_voxel_design_mesh
-// Purpose:  Checks the model of a voxel design: a face for every side of a voxel
-//           that is seen and none for the sides voxels share or that lie against
-//           the head, every corner on the pixel grid, every face on the middle of
-//           the texel of its color and direction, and those texels shaded as the
-//           faces look.
-// Params:   none
-// Returns:  nothing
-// Reads:    DESIGN_FACE_SHADE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the model of a voxel design: a face for every side of a voxel that is seen and none for
+// the sides voxels share or that lie against the head, every corner on the pixel grid, every face
+// on the middle of the texel of its color and direction, and those texels shaded as the faces look.
 static void
 test_presentation_voxel_design_mesh(void)
 {
@@ -3183,16 +2979,9 @@ test_presentation_voxel_design_mesh(void)
 
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_editor_ray
-// Purpose:  Checks the ray the editor follows from the camera: it meets the first
-//           filled voxel and names the empty voxel before it, rests a new voxel on
-//           the head where it meets the head, and meets nothing outside the volume.
-// Params:   none
-// Returns:  nothing
-// Reads:    DESIGN_HEAD_BOX
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the ray the editor follows from the camera: it meets the first filled voxel and names the
+// empty voxel before it, rests a new voxel on the head where it meets the head, and meets nothing
+// outside the volume.
 static void
 test_presentation_editor_ray(void)
 {
@@ -3251,19 +3040,10 @@ test_presentation_editor_ray(void)
     TEST_CHECK(!hit.is_voxel && !hit.has_place);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_presentation_editor
-// Purpose:  Checks the design editor: its parts lie inside the screen and apart,
-//           the palette and tools work, a stroke paints a pattern, a click builds
-//           a voxel design, a right click erases and a right drag does not, Pick
-//           takes a color, Template starts over,
-//           Save is left to the application, Tab leaves, and what it draws names no
-//           other nation.
-// Params:   none
-// Returns:  nothing
-// Reads:    the asset directory, DESIGN_PALETTE, EDITOR_BUTTON_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the design editor: its parts lie inside the screen and apart, the palette and tools work,
+// a stroke paints a pattern, a click builds a voxel design, a right click erases and a right drag
+// does not, Pick takes a color, Template starts over, Save is left to the application, Tab leaves,
+// and what it draws names no other nation.
 static void
 test_presentation_editor(void)
 {
@@ -3972,7 +3752,8 @@ test_presentation_editor(void)
     population_quit(&population);
 }
 
-// Documented in tests/test.h.
+// Runs the checks of the CPU side of presentation: screen labels, the debug overlay, sector meshing
+// and model loading.
 void
 test_presentation_run(void)
 {

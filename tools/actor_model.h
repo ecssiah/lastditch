@@ -21,25 +21,15 @@
 #include "core/types.h"
 #include "tool.h"
 
-// ----------------------------------------------------------------------------
-// Constants: actor model limits
-// Purpose:   The most a body can have of each part. Its texture is
-//            ACTOR_TEXTURE_SIZE on a side.
-// ----------------------------------------------------------------------------
+// The most a body can have of each part. Its texture is ACTOR_TEXTURE_SIZE on a side.
 // Faces that show on a body, after its ledges are cut into strips.
 #define ACTOR_MODEL_FACE_CAPACITY 128
 
-// ----------------------------------------------------------------------------
-// Macro:   ACTOR_LAYER
-// Purpose: Write an ActorLayerRecord: a box reaching half_x to the front and back,
-//          half_y to either side, from z0 to z1, in pixels.
-// ----------------------------------------------------------------------------
+// Write an ActorLayerRecord: a box reaching half_x to the front and back, half_y to either side,
+// from z0 to z1, in pixels.
 #define ACTOR_LAYER(half_x, half_y, z0, z1) { (half_x), (half_y), (z0), (z1) }
 
-// ----------------------------------------------------------------------------
-// Record:  ActorLayerRecord
-// Purpose: One box of a body's stack, centered on the vertical axis.
-// ----------------------------------------------------------------------------
+// One box of a body's stack, centered on the vertical axis.
 typedef struct ActorLayerRecord
 {
     // Half its depth, from the middle to the front, in pixels.
@@ -55,14 +45,9 @@ typedef struct ActorLayerRecord
     s32 z1;
 } ActorLayerRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  ActorBodyRecord
-// Purpose: Row type of ACTOR_BODY_TABLE: one body, written as
-//          model/actor_<name>.obj and, for each look, textures/actor/<look>_<name>.png.
-//          Each layer of the stack must be no smaller than the one beside it along
-//          both axes, or no larger along both, so that the ledge between them is a
-//          frame of strips.
-// ----------------------------------------------------------------------------
+// Row type of ACTOR_BODY_TABLE: one body, written as model/actor_<name>.obj and, for each look,
+// textures/actor/<look>_<name>.png. Each layer of the stack must be no smaller than the one beside
+// it along both axes, or no larger along both, so that the ledge between them is a frame of strips.
 typedef struct ActorBodyRecord
 {
     // Name of the body, as its files are named.
@@ -79,11 +64,8 @@ typedef struct ActorBodyRecord
     s32 eye_z;
 } ActorBodyRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  ActorLookRecord
-// Purpose: Row type of ACTOR_LOOK_TABLE: the color of a look, painted on the sides
-//          facing along X, the rest shaded from it.
-// ----------------------------------------------------------------------------
+// Row type of ACTOR_LOOK_TABLE: the color of a look, painted on the sides facing along X, the rest
+// shaded from it.
 typedef struct ActorLookRecord
 {
     // Name of the look, as its texture files begin.
@@ -93,18 +75,6 @@ typedef struct ActorLookRecord
     ToolColor color;
 } ActorLookRecord;
 
-// ----------------------------------------------------------------------------
-// Function: actor_model_generate
-// Purpose:  Writes a body's model and its texture of every look.
-// Params:   body           - the body
-//           looks          - the looks to paint
-//           look_count     - number of looks
-//           asset_directory - the assets directory
-// Returns:  nothing; the tool stops on a body it cannot lay out.
-// Reads:    body, looks
-// Writes:   model/actor_<name>.obj and textures/actor/<look>_<name>.png under the
-//           assets directory
-// ----------------------------------------------------------------------------
 void actor_model_generate(const ActorBodyRecord *body,
                           const ActorLookRecord *looks,
                           s32 look_count,

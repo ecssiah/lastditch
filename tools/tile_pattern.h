@@ -14,11 +14,7 @@
 #include "core/types.h"
 #include "tool.h"
 
-// ----------------------------------------------------------------------------
-// Enum:    TileMeasure
-// Purpose: Domain of TileBandRecord.measure: the distance of a pixel a band is a
-//          range of.
-// ----------------------------------------------------------------------------
+// Domain of TileBandRecord.measure: the distance of a pixel a band is a range of.
 typedef enum TileMeasure
 {
     // Pixels in from the nearest edge of the tile.
@@ -29,10 +25,7 @@ typedef enum TileMeasure
     TILE_MEASURE_ANY
 } TileMeasure;
 
-// ----------------------------------------------------------------------------
-// Enum:    TileFill
-// Purpose: Domain of TileBandRecord.fill: how the pixels of a band are colored.
-// ----------------------------------------------------------------------------
+// Domain of TileBandRecord.fill: how the pixels of a band are colored.
 typedef enum TileFill
 {
     // All in color.
@@ -47,10 +40,7 @@ typedef enum TileFill
     TILE_FILL_ALTERNATE
 } TileFill;
 
-// ----------------------------------------------------------------------------
-// Record:  TileColorRecord
-// Purpose: A color of a band: its own, or the nation's, scaled.
-// ----------------------------------------------------------------------------
+// A color of a band: its own, or the nation's, scaled.
 typedef struct TileColorRecord
 {
     // The color, when it is not the nation's.
@@ -61,10 +51,7 @@ typedef struct TileColorRecord
     f64 factor;
 } TileColorRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  TileBandRecord
-// Purpose: One band of a tile: the row type of TilePatternRecord.bands.
-// ----------------------------------------------------------------------------
+// One band of a tile: the row type of TilePatternRecord.bands.
 typedef struct TileBandRecord
 {
     // TileMeasure the band is a range of.
@@ -89,10 +76,7 @@ typedef struct TileBandRecord
     s32 period;
 } TileBandRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  TilePatternRecord
-// Purpose: One tile written for every nation: the row type of TILE_PATTERN_TABLE.
-// ----------------------------------------------------------------------------
+// One tile written for every nation: the row type of TILE_PATTERN_TABLE.
 typedef struct TilePatternRecord
 {
     // Name of the tile: assets/textures/<directory>/<name>_<nation>.png.
@@ -114,16 +98,6 @@ typedef struct TilePatternRecord
     u32 seed;
 } TilePatternRecord;
 
-// ----------------------------------------------------------------------------
-// Function: tile_pattern_generate
-// Purpose:  Paints and writes a tile for every nation, each pixel the color of the
-//           first band it falls in, with a wobble.
-// Params:   pattern         - the tile
-//           asset_directory - the assets directory written into
-// Returns:  nothing; the tool stops on a pixel no band covers.
-// Reads:    pattern, NATION_COLOR_TABLE, NATION_NAME_TABLE
-// Writes:   <asset_directory>/textures/<directory>/<name>_<nation>.png
-// ----------------------------------------------------------------------------
 void tile_pattern_generate(const TilePatternRecord *pattern,
                            const char *asset_directory);
 

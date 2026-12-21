@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "app/action.h"
+#include "app/agent.h"
 #include "app/direction.h"
 #include "app/judge.h"
 #include "app/need.h"
@@ -20,10 +21,7 @@
 #include "app/survival.h"
 #include "app/trade.h"
 
-// ----------------------------------------------------------------------------
-// Constants: ruling test sizes
-// Purpose:   Run lengths used by the ruling checks.
-// ----------------------------------------------------------------------------
+// Run lengths used by the ruling checks.
 // Simulation steps of the whole-game run: 40 minutes.
 #define TEST_RULING_GAME_STEPS STEPS_FROM_SECONDS(2400)
 // Length of the game in which the tribes are left to themselves, long enough for them to
@@ -32,16 +30,8 @@
 // Components a nation has on its platform at the start: two stacks of eight blocks.
 #define TEST_RULING_PLATFORM_VALUE (8 * 3 + 8 * 5)
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_server_blocks
-// Purpose:  Checks that server blocks are worth more and take longer the higher
-//           their type, that the same block takes longer deeper down, and that
-//           deep floors hold the valuable blocks.
-// Params:   none
-// Returns:  nothing
-// Reads:    SERVER_BLOCK_TABLE, CONTENT_BLOCK_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that server blocks are worth more and take longer the higher their type, that the same
+// block takes longer deeper down, and that deep floors hold the valuable blocks.
 static void
 test_ruling_server_blocks(void)
 {
@@ -78,21 +68,12 @@ test_ruling_server_blocks(void)
             world_get_height(ROOF_FLOOR_NUMBER - 1)));
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_needs
-// Purpose:  Checks that needs run down and recover with what an agent is doing,
-//           that low needs weaken an agent and that resting recovers only on the
-//           roof.
-// Params:   none
-// Returns:  nothing
-// Reads:    ACTIVITY_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that needs run down and recover with what an agent is doing, that low needs weaken an
+// agent and that resting recovers only on the roof.
 static void
 test_ruling_needs(void)
 {
     static Population population;
-    NeedTable *need = &population.need;
 
     memset(&population, 0, sizeof(population));
     test_init_population(&population);
@@ -113,74 +94,75 @@ test_ruling_needs(void)
         ACTIVITY_TABLE[ACTIVITY_TRADE].energy_per_step);
     TEST_CHECK(ACTIVITY_TABLE[ACTIVITY_TRADE].energy_per_step < 0.0f);
 
-    const s32 actor_row = actor_table_find_row(&population.actor, need->actor_id[0]);
+    Agent *agent = NULL;
+
+    for (s32 index = 0; index < population.agents.count && agent == NULL; ++index)
+    {
+        Agent *candidate = &population.agents.agent[index];
+
+        agent = agent_has_needs(candidate) ? candidate : NULL;
+    }
+
+    TEST_CHECK(agent != NULL);
 
     // Scavenging wears an agent out; food and water fall whatever it does.
-    population.actor.activity[actor_row] = ACTIVITY_SCAVENGE;
+    agent->activity = ACTIVITY_SCAVENGE;
 
     for (s32 step = 0; step < NEED_SCAVENGE_ENERGY_STEPS; ++step)
     {
         need_update(&population);
     }
 
-    TEST_CHECK_F32(need->energy[0], 0.0f, 0.01f);
-    TEST_CHECK(need->food[0] < 1.0f);
-    TEST_CHECK(need->water[0] < 1.0f);
-    TEST_CHECK_F32(population.actor.strength[actor_row], NEED_STRENGTH_MIN, 0.05f);
+    TEST_CHECK_F32(agent->energy, 0.0f, 0.01f);
+    TEST_CHECK(agent->food < 1.0f);
+    TEST_CHECK(agent->water < 1.0f);
+    TEST_CHECK_F32(agent->strength, NEED_STRENGTH_MIN, 0.05f);
 
     // Nobody recovers away from the roof.
-    population.actor.activity[actor_row] = ACTIVITY_REST;
-    population.actor.position[AXIS_Z][actor_row] = (f32)world_get_height(0) + 2.0f;
-    need->energy[0] = 0.0f;
+    agent->activity = ACTIVITY_REST;
+    agent->position.z = (f32)world_get_height(0) + 2.0f;
+    agent->energy = 0.0f;
     need_update(&population);
-    TEST_CHECK_F32(need->energy[0], 0.0f, 0.0f);
+    TEST_CHECK_F32(agent->energy, 0.0f, 0.0f);
 
     // On the roof they do, and on an empty stomach far more slowly.
-    population.actor.position[AXIS_Z][actor_row] = (f32)ROOF_Z + 2.0f;
-    need->food[0] = 1.0f;
-    need->water[0] = 1.0f;
+    agent->position.z = (f32)ROOF_Z + 2.0f;
+    agent->food = 1.0f;
+    agent->water = 1.0f;
     need_update(&population);
-    const f32 fed_gain = need->energy[0];
+    const f32 fed_gain = agent->energy;
 
-    need->energy[0] = 0.0f;
-    need->food[0] = 0.0f;
+    agent->energy = 0.0f;
+    agent->food = 0.0f;
     need_update(&population);
-    TEST_CHECK(need->energy[0] > 0.0f);
-    TEST_CHECK(need->energy[0] < fed_gain);
+    TEST_CHECK(agent->energy > 0.0f);
+    TEST_CHECK(agent->energy < fed_gain);
 
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_ships
-// Purpose:  Checks a ship's round: it restocks, flies in along the tower edge to dock
-//           beside its platform, opens its trader's post on the platform and flies out
-//           the other way.
-// Params:   none
-// Returns:  nothing
-// Reads:    SHIP_PHASE_STEPS
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks a ship's round: it restocks, flies in along the tower edge to dock beside its platform,
+// opens its trader's post on the platform and flies out the other way.
 static void
 test_ruling_ships(void)
 {
     static Population population;
-    const ShipTable *ship = &population.ship;
+    const Ship *ship = population.ship;
     s32 phase_seen[SHIP_PHASE_COUNT];
 
     memset(&population, 0, sizeof(population));
     memset(phase_seen, 0, sizeof(phase_seen));
     test_init_population(&population);
 
-    TEST_CHECK_S32(ship->row_count, NATION_TYPE_COUNT);
+    TEST_CHECK_S32(NATION_TYPE_COUNT, NATION_TYPE_COUNT);
     TEST_CHECK_S32(SHIP_PHASE_STEPS[SHIP_PHASE_ARRIVING], SHIP_PHASE_STEPS[SHIP_PHASE_LEAVING]);
 
     TEST_TALLY_BEGIN();
     for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
     {
-        TEST_CHECK_S32(ship->phase[row], SHIP_PHASE_AWAY);
+        TEST_CHECK_S32(ship[row].phase, SHIP_PHASE_AWAY);
         TEST_CHECK_S32(
-            ship->steps_left[row],
+            ship[row].steps_left,
             SHIP_FIRST_ARRIVAL_STEPS + row * SHIP_ARRIVAL_STAGGER_STEPS);
     }
     TEST_TALLY_END();
@@ -214,83 +196,83 @@ test_ruling_ships(void)
     {
         trade_update_ships(&population);
 
-        ++phase_seen[ship->phase[nation]];
+        ++phase_seen[ship[nation].phase];
 
-        const s32 trader = actor_table_find_row(&population.actor, ship->trader_id[nation]);
+        const Agent *trader = agent_list_find(&population.agents, ship[nation].trader_id);
 
         // Depth stays that of the dock throughout: the ship only moves along the edge.
-        const f32 ship_dx = ship->position[AXIS_X][nation] - (f32)WORLD_CENTER_S32;
-        const f32 ship_dy = ship->position[AXIS_Y][nation] - (f32)WORLD_CENTER_S32;
+        const f32 ship_dx = ship[nation].position.x - (f32)WORLD_CENTER_S32;
+        const f32 ship_dy = ship[nation].position.y - (f32)WORLD_CENTER_S32;
         const f32 side = ship_dx * along_x + ship_dy * along_y;
 
         dock_depth = ship_dx * (f32)normal[AXIS_X] + ship_dy * (f32)normal[AXIS_Y];
 
         TEST_CHECK_F32(dock_depth, TOWER_SIZE / 2 + SHIP_DOCK_DEPTH, 0.001f);
-        TEST_CHECK(ship->position[AXIS_Z][nation] >= (f32)ROOF_Z);
-        TEST_CHECK(ship->position[AXIS_Z][nation] <= (f32)ROOF_Z + SHIP_FLIGHT_HEIGHT);
+        TEST_CHECK(ship[nation].position.z >= (f32)ROOF_Z);
+        TEST_CHECK(ship[nation].position.z <= (f32)ROOF_Z + SHIP_FLIGHT_HEIGHT);
 
-        lowest = ship->position[AXIS_Z][nation] < lowest ? ship->position[AXIS_Z][nation] : lowest;
+        lowest = ship[nation].position.z < lowest ? ship[nation].position.z : lowest;
 
-        if (ship->phase[nation] == SHIP_PHASE_ARRIVING)
+        if (ship[nation].phase == SHIP_PHASE_ARRIVING)
         {
             arrival_side = side < arrival_side ? side : arrival_side;
         }
-        else if (ship->phase[nation] == SHIP_PHASE_LEAVING)
+        else if (ship[nation].phase == SHIP_PHASE_LEAVING)
         {
             leaving_side = side > leaving_side ? side : leaving_side;
         }
-        else if (ship->phase[nation] != SHIP_PHASE_AWAY)
+        else if (ship[nation].phase != SHIP_PHASE_AWAY)
         {
             TEST_CHECK_F32(side, 0.0f, 0.001f);
-            TEST_CHECK_F32(ship->position[AXIS_Z][nation], (f32)ROOF_Z, 0.001f);
+            TEST_CHECK_F32(ship[nation].position.z, (f32)ROOF_Z, 0.001f);
         }
 
         // In flight the trader rides in the hold, standing on the deck.
-        if (ship->phase[nation] == SHIP_PHASE_ARRIVING || ship->phase[nation] == SHIP_PHASE_LEAVING)
+        if (ship[nation].phase == SHIP_PHASE_ARRIVING || ship[nation].phase == SHIP_PHASE_LEAVING)
         {
             TEST_CHECK_F32(
-                population.actor.position[AXIS_X][trader],
-                ship->position[AXIS_X][nation],
+                trader->position.x,
+                ship[nation].position.x,
                 0.001f);
             TEST_CHECK_F32(
-                population.actor.position[AXIS_Y][trader],
-                ship->position[AXIS_Y][nation],
+                trader->position.y,
+                ship[nation].position.y,
                 0.001f);
             TEST_CHECK_F32(
-                population.actor.position[AXIS_Z][trader],
-                ship->position[AXIS_Z][nation] + 1.0f + TRADER_CENTER_HEIGHT,
+                trader->position.z,
+                ship[nation].position.z + 1.0f + TRADER_CENTER_HEIGHT,
                 0.001f);
         }
 
         // It starts each walk still in the hold.
         if (
-            ship->phase[nation] == SHIP_PHASE_UNLOADING &&
-            ship->steps_left[nation] > SHIP_TRADER_WALK_STEPS - 10)
+            ship[nation].phase == SHIP_PHASE_UNLOADING &&
+            ship[nation].steps_left > SHIP_TRADER_WALK_STEPS - 10)
         {
             TEST_CHECK_F32(
-                population.actor.position[AXIS_X][trader],
-                ship->position[AXIS_X][nation],
+                trader->position.x,
+                ship[nation].position.x,
                 0.001f);
             TEST_CHECK_F32(
-                population.actor.position[AXIS_Y][trader],
-                ship->position[AXIS_Y][nation],
+                trader->position.y,
+                ship[nation].position.y,
                 0.001f);
         }
 
-        if (ship->phase[nation] == SHIP_PHASE_OPEN)
+        if (ship[nation].phase == SHIP_PHASE_OPEN)
         {
-            const f32 x = population.actor.position[AXIS_X][trader];
-            const f32 y = population.actor.position[AXIS_Y][trader];
+            const f32 x = trader->position.x;
+            const f32 y = trader->position.y;
 
             TEST_CHECK_S32(trade_steps_until_open(&population, nation), 0);
             TEST_CHECK(x >= (f32)platform.min.x && x < (f32)platform.max.x);
             TEST_CHECK(y >= (f32)platform.min.y && y < (f32)platform.max.y);
             TEST_CHECK_F32(
-                population.actor.position[AXIS_Z][trader],
+                trader->position.z,
                 (f32)(ROOF_Z + 1) + TRADER_CENTER_HEIGHT,
                 0.001f);
-            TEST_CHECK_S32(ship->ration_stock[nation], SHIP_RATION_STOCK);
-            TEST_CHECK_S32(ship->water_stock[nation], SHIP_WATER_STOCK);
+            TEST_CHECK_S32(ship[nation].ration_stock, SHIP_RATION_STOCK);
+            TEST_CHECK_S32(ship[nation].water_stock, SHIP_WATER_STOCK);
         }
         else
         {
@@ -316,15 +298,8 @@ test_ruling_ships(void)
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_storage
-// Purpose:  Checks that every nation has its one storage block on its temple floor,
-//           reachable from the side and clear of its stash spots.
-// Params:   none
-// Returns:  nothing
-// Reads:    the shared world fixture
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that every nation has its one storage block on its temple floor, reachable from the side
+// and clear of its stash spots.
 static void
 test_ruling_storage(void)
 {
@@ -371,25 +346,16 @@ test_ruling_storage(void)
     TEST_TALLY_END();
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_trade
-// Purpose:  Runs the player's nation through one visit of its ship with an empty
-//           store and one rich pile, so that its economic agents go to the trader
-//           of their own accord: they carry blocks out, the trader credits their
-//           components and sells provisions, and nothing is created or lost along
-//           the way. Hungry agents then rest and consume from the store.
-// Params:   none
-// Returns:  nothing
-// Reads:    WORK_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Runs the player's nation through one visit of its ship with an empty store and one rich pile, so
+// that its economic agents go to the trader of their own accord: they carry blocks out, the trader
+// credits their components and sells provisions, and nothing is created or lost along the way.
+// Hungry agents then rest and consume from the store.
 static void
 test_ruling_trade(void)
 {
     static World world;
     static Population population;
     static Action action;
-    NeedTable *need = &population.need;
 
     memset(&world, 0, sizeof(world));
     memset(&population, 0, sizeof(population));
@@ -400,7 +366,7 @@ test_ruling_trade(void)
     action_init(&action);
 
     const NationType nation = rule_get_judge_nation(&population);
-    const ShipTable *ship = &population.ship;
+    const Ship *ship = population.ship;
 
     // All of them work the trade, and the pile is rich enough that nobody needs to
     // scavenge. Nobody builds, so no block goes into a building, and the store
@@ -409,11 +375,13 @@ test_ruling_trade(void)
     population.nation_rations[nation] = 0;
     population.nation_water[nation] = 0;
 
-    for (s32 row = 0; row < population.actor.row_count; ++row)
+    for (s32 index = 0; index < population.agents.count; ++index)
     {
-        if (population.actor.actor_type[row] == ACTOR_TYPE_AGENT)
+        Agent *agent = &population.agents.agent[index];
+
+        if (agent->role == AGENT_ROLE_MEMBER)
         {
-            population.actor.specialization[row] = (u8)SPECIALIZATION_ECONOMIC;
+            agent->specialization = (u8)SPECIALIZATION_ECONOMIC;
         }
     }
 
@@ -450,48 +418,46 @@ test_ruling_trade(void)
     // One whole visit, ending as the ship flies off.
     for (
         step = 0;
-        step < TEST_RULING_GAME_STEPS && ship->phase[nation] != SHIP_PHASE_LEAVING;
+        step < TEST_RULING_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
         ++step)
     {
         action_update(&action, &world, &population);
 
-        was_open = was_open || ship->phase[nation] == SHIP_PHASE_OPEN;
+        was_open = was_open || ship[nation].phase == SHIP_PHASE_OPEN;
 
-        for (s32 row = 0; row < population.actor.row_count; ++row)
+        for (s32 index = 0; index < population.agents.count; ++index)
         {
-            traded = traded || population.actor.activity[row] == ACTIVITY_TRADE;
+            traded = traded || population.agents.agent[index].activity == ACTIVITY_TRADE;
         }
     }
 
     TEST_CHECK(was_open);
     TEST_CHECK(traded);
-    TEST_CHECK_S32(ship->phase[nation], SHIP_PHASE_LEAVING);
+    TEST_CHECK_S32(ship[nation].phase, SHIP_PHASE_LEAVING);
 
     // Nothing is created or lost along the way. Nobody is hungry yet, so nobody eats and every
     // provision the ship sold is in the store or being carried there. Every component
     // that left the piles is in hand, in credit or paid for those provisions.
-    const s32 sold_rations = SHIP_RATION_STOCK - ship->ration_stock[nation];
-    const s32 sold_water = SHIP_WATER_STOCK - ship->water_stock[nation];
+    const s32 sold_rations = SHIP_RATION_STOCK - ship[nation].ration_stock;
+    const s32 sold_water = SHIP_WATER_STOCK - ship[nation].water_stock;
     s32 carried_rations = 0;
     s32 carried_water = 0;
     s32 held_value = 0;
 
-    for (s32 row = 0; row < population.inventory.row_count; ++row)
+    for (s32 row = 0; row < population.agents.count; ++row)
     {
-        const s32 actor_row = actor_table_find_row(
-            &population.actor,
-            population.inventory.actor_id[row]);
+        const Agent *agent = &population.agents.agent[row];
 
-        if (population.actor.nation_type[actor_row] != nation)
+        if (agent->nation_type != nation)
         {
             continue;
         }
 
-        held_value += block_get_components(population.actor.held_block[actor_row]);
+        held_value += block_get_components(agent->held_block);
 
-        for (s32 index = 0; index < population.inventory.item_count[row]; ++index)
+        for (s32 index = 0; index < agent->item_count; ++index)
         {
-            const Item *item = &population.inventory.item[row * INVENTORY_CAPACITY + index];
+            const Item *item = &agent->item[index];
 
             carried_rations += item->type == ITEM_TYPE_RATION ? item->quantity : 0;
             carried_water += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
@@ -512,10 +478,15 @@ test_ruling_trade(void)
     );
 
     // Hungry agents go home to eat from the store, and nothing else moves it.
-    for (s32 row = 0; row < need->row_count; ++row)
+    for (s32 row = 0; row < population.agents.count; ++row)
     {
-        need->food[row] = 0.1f;
-        need->water[row] = 0.1f;
+        Agent *agent = &population.agents.agent[row];
+
+        if (agent_has_needs(agent))
+        {
+            agent->food = 0.1f;
+            agent->water = 0.1f;
+        }
     }
 
     const s32 rations_stored = population.nation_rations[nation] + carried_rations;
@@ -533,14 +504,14 @@ test_ruling_trade(void)
     TEST_CHECK(population.nation_water[nation] < water_stored);
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < need->row_count; ++row)
+    for (s32 row = 0; row < population.agents.count; ++row)
     {
-        const s32 need_actor_row = actor_table_find_row(&population.actor, need->actor_id[row]);
+        const Agent *agent = &population.agents.agent[row];
 
-        if (population.actor.nation_type[need_actor_row] == nation)
+        if (agent_has_needs(agent) && agent->nation_type == nation)
         {
-            TEST_CHECK(need->food[row] > 0.2f);
-            TEST_CHECK(need->water[row] > 0.2f);
+            TEST_CHECK(agent->food > 0.2f);
+            TEST_CHECK(agent->water > 0.2f);
         }
     }
     TEST_TALLY_END();
@@ -549,24 +520,16 @@ test_ruling_trade(void)
     world_quit(&world);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_line
-// Purpose:  Checks the trader's line. Every place stands on walkable ground in a straight
-//           line from the trader. Running a visit, the trader never deals with two
-//           agents at once, each deal takes its full time, agents wait at their places,
-//           and those behind move up when someone leaves, whatever the reason.
-// Params:   none
-// Returns:  nothing
-// Reads:    WORK_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the trader's line. Every place stands on walkable ground in a straight line from the
+// trader. Running a visit, the trader never deals with two agents at once, each deal takes its full
+// time, agents wait at their places, and those behind move up when someone leaves, whatever the
+// reason.
 static void
 test_ruling_line(void)
 {
     static World world;
     static Population population;
     static Action action;
-    TaskTable *tasks = &population.tasks;
 
     memset(&world, 0, sizeof(world));
     memset(&population, 0, sizeof(population));
@@ -583,7 +546,7 @@ test_ruling_line(void)
 
             TEST_CHECK(world_is_standable(&world, spot.x, spot.y, ROOF_FLOOR_NUMBER));
             TEST_CHECK(
-                world_find_area(&world, spot.x, spot.y, ROOF_FLOOR_NUMBER) != TABLE_ROW_NONE);
+                world_find_area(&world, spot.x, spot.y, ROOF_FLOOR_NUMBER) != NULL);
         }
 
         TEST_CHECK_S32(
@@ -593,7 +556,7 @@ test_ruling_line(void)
     TEST_TALLY_END();
 
     const NationType nation = rule_get_judge_nation(&population);
-    const ShipTable *ship = &population.ship;
+    const Ship *ship = population.ship;
 
     // An empty store sends the economic agents to the trader.
     population.nation_rations[nation] = 0;
@@ -609,7 +572,7 @@ test_ruling_line(void)
     TEST_TALLY_BEGIN();
     for (
         s32 step = 0;
-        step < TEST_RULING_GAME_STEPS && ship->phase[nation] != SHIP_PHASE_LEAVING;
+        step < TEST_RULING_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
         ++step)
     {
         action_update(&action, &world, &population);
@@ -618,30 +581,27 @@ test_ruling_line(void)
         s32 in_line = 0;
         s32 seen_places = 0;
 
-        for (s32 row = 0; row < tasks->row_count; ++row)
+        for (s32 row = 0; row < population.agents.count; ++row)
         {
-            const s32 offset = row * TASK_CAPACITY;
-
-            const s32 task_actor_row = actor_table_find_row(
-                &population.actor,
-                tasks->actor_id[row]);
+            const Agent *agent = &population.agents.agent[row];
 
             if (
-                population.actor.nation_type[task_actor_row] != nation ||
-                tasks->task_count[row] == 0 ||
-                tasks->type[offset] != TASK_TYPE_OFFER ||
-                tasks->phase[offset] == 0)
+                !agent_has_tasks(agent) ||
+                agent->nation_type != nation ||
+                agent->task_count == 0 ||
+                agent->task[0].type != TASK_TYPE_OFFER ||
+                agent->task[0].phase == 0)
             {
                 continue;
             }
 
-            const s32 place = trade_get_line_place(&population, row, nation);
+            const s32 place = trade_get_line_place(&population, agent, nation);
 
             ++in_line;
-            dealing += tasks->counter[offset] > 0;
+            dealing += agent->task[0].counter > 0;
 
             // Only the front deals, and no two share a place.
-            TEST_CHECK(place == 0 || tasks->counter[offset] == 0);
+            TEST_CHECK(place == 0 || agent->task[0].counter == 0);
             TEST_CHECK((seen_places & (1 << place)) == 0);
 
             seen_places |= 1 << place;
@@ -653,11 +613,11 @@ test_ruling_line(void)
         const s32 sold_now = (
             SHIP_RATION_STOCK +
             SHIP_WATER_STOCK -
-            ship->ration_stock[nation] -
-            ship->water_stock[nation]
+            ship[nation].ration_stock -
+            ship[nation].water_stock
         );
 
-        if (ship->phase[nation] == SHIP_PHASE_OPEN && sold_now != sold)
+        if (ship[nation].phase == SHIP_PHASE_OPEN && sold_now != sold)
         {
             ++deal_count;
 
@@ -670,7 +630,7 @@ test_ruling_line(void)
         }
 
         sold = (
-            (ship->phase[nation] == SHIP_PHASE_OPEN || ship->phase[nation] == SHIP_PHASE_LOADING)
+            (ship[nation].phase == SHIP_PHASE_OPEN || ship[nation].phase == SHIP_PHASE_LOADING)
             ? sold_now
             : 0
         );
@@ -689,30 +649,40 @@ test_ruling_line(void)
     memset(&population, 0, sizeof(population));
     test_init_population(&population);
 
-    const s32 first = 0;
-    const s32 second = 1;
-    const s32 third = 2;
-    const NationType same = population.actor.nation_type[
-        actor_table_find_row(&population.actor, tasks->actor_id[first])
-    ];
+    Agent *line[3];
+    s32 line_count = 0;
 
-    TEST_CHECK_S32(
-        population.actor.nation_type[
-            actor_table_find_row(&population.actor, tasks->actor_id[third])
-        ],
-        same);
-
-    for (s32 row = first; row <= third; ++row)
+    for (s32 index = 0; index < population.agents.count && line_count < 3; ++index)
     {
-        task_table_append(tasks, row, TASK_TYPE_OFFER, row, 0, ROOF_FLOOR_NUMBER, 0);
-        tasks->phase[row * TASK_CAPACITY] = 1;
+        Agent *agent = &population.agents.agent[index];
+
+        if (agent_has_tasks(agent))
+        {
+            line[line_count] = agent;
+            ++line_count;
+        }
+    }
+
+    TEST_CHECK_S32(line_count, 3);
+
+    Agent *first = line[0];
+    Agent *second = line[1];
+    Agent *third = line[2];
+    const NationType same = first->nation_type;
+
+    TEST_CHECK_S32(third->nation_type, same);
+
+    for (s32 index = 0; index < 3; ++index)
+    {
+        task_append(line[index], TASK_TYPE_OFFER, index, 0, ROOF_FLOOR_NUMBER, 0);
+        line[index]->task[0].phase = 1;
     }
 
     TEST_CHECK_S32(trade_get_line_place(&population, first, same), 0);
     TEST_CHECK_S32(trade_get_line_place(&population, second, same), 1);
     TEST_CHECK_S32(trade_get_line_place(&population, third, same), 2);
 
-    tasks->task_count[first] = 0;
+    first->task_count = 0;
 
     TEST_CHECK_S32(trade_get_line_place(&population, second, same), 0);
     TEST_CHECK_S32(trade_get_line_place(&population, third, same), 1);
@@ -720,42 +690,29 @@ test_ruling_line(void)
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_check_hats
-// Purpose:  Checks that what every actor wears on its head shows what it is: each
-//           judge its nation's crown, each agent the hat of its class, and an agent
-//           with no class nothing.
-// Params:   population - population database
-// Returns:  The number of agents with no class.
-// Reads:    population.actor, population.equipment, SPECIALIZATION_HAT
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that what every actor wears on its head shows what it is: each judge its nation's crown,
+// each agent the hat of its class, and an agent with no class nothing. Returns the number of agents
+// with no class.
 static s32
 test_ruling_check_hats(const Population *population)
 {
-    const ActorTable *actor = &population->actor;
     s32 bare_count = 0;
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 row = 0; row < population->agents.count; ++row)
     {
-        const s32 equipment_row = equipment_table_find_row(
-            &population->equipment,
-            actor->actor_id[row]);
-        const Item *worn = equipment_table_get_worn(
-            &population->equipment,
-            equipment_row,
-            EQUIPMENT_SLOT_HEAD);
+        const Agent *agent = &population->agents.agent[row];
+        const Item *worn = equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD);
 
-        if (actor->actor_type[row] == ACTOR_TYPE_JUDGE)
+        if (agent->role == AGENT_ROLE_JUDGE)
         {
             TEST_CHECK(worn != NULL && worn->type == ITEM_TYPE_JUDGE_CROWN);
         }
-        else if (actor->specialization[row] < SPECIALIZATION_COUNT)
+        else if (agent->specialization < SPECIALIZATION_COUNT)
         {
             TEST_CHECK(
                 worn != NULL &&
-                worn->type == SPECIALIZATION_HAT[actor->specialization[row]]);
+                worn->type == SPECIALIZATION_HAT[agent->specialization]);
         }
         else
         {
@@ -768,26 +725,16 @@ test_ruling_check_hats(const Population *population)
     return bare_count;
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_specializations
-// Purpose:  Checks the split of a nation's agents: it starts as the judge's temperament
-//           says, and can be changed one agent at a time, with no agent lost. With the
-//           store short only economic agents go to the trader. The others, with
-//           nothing else to do, rest, and recover as they do. Someone removed from the
-//           line gives up its place at once.
-// Params:   none
-// Returns:  nothing
-// Reads:    JUDGE_TEMPERAMENT_TABLE, WORK_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the split of a nation's agents: it starts as the judge's temperament says, and can be
+// changed one agent at a time, with no agent lost. With the store short only economic agents go to
+// the trader. The others, with nothing else to do, rest, and recover as they do. Someone removed
+// from the line gives up its place at once.
 static void
 test_ruling_specializations(void)
 {
     static World world;
     static Population population;
     static Action action;
-    const ActorTable *actor = &population.actor;
-    TaskTable *tasks = &population.tasks;
 
     memset(&world, 0, sizeof(world));
     memset(&population, 0, sizeof(population));
@@ -825,7 +772,7 @@ test_ruling_specializations(void)
     TEST_TALLY_END();
 
     TEST_CHECK_S32(
-        actor->specialization[actor_table_find_row(actor, population.judge_id)],
+        agent_list_find(&population.agents, population.judge_id)->specialization,
         SPECIALIZATION_NONE);
 
     // Each starts in the hat of its class.
@@ -866,31 +813,33 @@ test_ruling_specializations(void)
     // Setting a class directly does the same, and taking a judge's class away
     // leaves its crown on.
     {
-        const s32 judge_row = actor_table_find_row(actor, population.judge_id);
-        s32 agent_row = TABLE_ROW_NONE;
+        Agent *judge = agent_list_find(&population.agents, population.judge_id);
+        Agent *agent = NULL;
 
-        for (s32 row = 0; row < actor->row_count && agent_row == TABLE_ROW_NONE; ++row)
+        for (s32 row = 0; row < population.agents.count && agent == NULL; ++row)
         {
-            agent_row = actor->actor_type[row] == ACTOR_TYPE_AGENT ? row : TABLE_ROW_NONE;
+            Agent *candidate = &population.agents.agent[row];
+
+            agent = candidate->role == AGENT_ROLE_MEMBER ? candidate : NULL;
         }
 
-        const SpecializationType kept = (SpecializationType)actor->specialization[agent_row];
+        const SpecializationType kept = (SpecializationType)agent->specialization;
 
         TEST_TALLY_BEGIN();
         for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
         {
-            population_set_specialization(&population, agent_row, (SpecializationType)kind);
+            population_set_specialization(&population, agent, (SpecializationType)kind);
             TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
         }
         TEST_TALLY_END();
 
-        population_set_specialization(&population, agent_row, SPECIALIZATION_NONE);
-        population_set_specialization(&population, agent_row, SPECIALIZATION_NONE);
+        population_set_specialization(&population, agent, SPECIALIZATION_NONE);
+        population_set_specialization(&population, agent, SPECIALIZATION_NONE);
         TEST_CHECK_S32(test_ruling_check_hats(&population), 1);
 
-        population_set_specialization(&population, agent_row, kept);
+        population_set_specialization(&population, agent, kept);
 
-        population_set_specialization(&population, judge_row, SPECIALIZATION_NONE);
+        population_set_specialization(&population, judge, SPECIALIZATION_NONE);
         TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
     }
 
@@ -918,9 +867,14 @@ test_ruling_specializations(void)
     s32 tired_count = 0;
     const IVec3 home = nation_get_home(nation);
 
-    for (s32 row = 0; row < population.need.row_count; ++row)
+    for (s32 row = 0; row < population.agents.count; ++row)
     {
-        population.need.energy[row] = 0.5f;
+        Agent *agent = &population.agents.agent[row];
+
+        if (agent_has_needs(agent))
+        {
+            agent->energy = 0.5f;
+        }
     }
 
     for (
@@ -930,33 +884,31 @@ test_ruling_specializations(void)
     {
         action_update(&action, &world, &population);
 
-        for (s32 row = 0; row < tasks->row_count; ++row)
+        for (s32 row = 0; row < population.agents.count; ++row)
         {
-            const s32 actor_row = actor_table_find_row(actor, tasks->actor_id[row]);
+            const Agent *agent = &population.agents.agent[row];
 
-            if (actor->nation_type[actor_row] != nation)
+            if (!agent_has_tasks(agent) || agent->nation_type != nation)
             {
                 continue;
             }
 
             const int is_offering = (
-                tasks->task_count[row] > 0 &&
+                agent->task_count > 0 &&
                 (
-                    tasks->type[row * TASK_CAPACITY] == TASK_TYPE_OFFER ||
-                    tasks->type[row * TASK_CAPACITY] == TASK_TYPE_TAKE_BLOCK
+                    agent->task[0].type == TASK_TYPE_OFFER ||
+                    agent->task[0].type == TASK_TYPE_TAKE_BLOCK
                 )
             );
 
-            if (actor->specialization[actor_row] == SPECIALIZATION_ECONOMIC)
+            if (agent->specialization == SPECIALIZATION_ECONOMIC)
             {
                 economic_in_line += is_offering;
             }
             else
             {
-                others_trading += is_offering || actor->held_block[actor_row] != BLOCK_TYPE_NONE;
-                others_far_from_home += (
-                    f32_abs(actor->position[AXIS_Y][actor_row] - (f32)home.y) > 40.0f
-                );
+                others_trading += is_offering || agent->held_block != BLOCK_TYPE_NONE;
+                others_far_from_home += f32_abs(agent->position.y - (f32)home.y) > 40.0f;
             }
         }
     }
@@ -965,15 +917,16 @@ test_ruling_specializations(void)
     TEST_CHECK_S32(others_trading, 0);
     TEST_CHECK_S32(others_far_from_home, 0);
 
-    for (s32 row = 0; row < population.need.row_count; ++row)
+    for (s32 row = 0; row < population.agents.count; ++row)
     {
-        const s32 actor_row = actor_table_find_row(actor, population.need.actor_id[row]);
+        const Agent *agent = &population.agents.agent[row];
 
         if (
-            actor->nation_type[actor_row] == nation &&
-            actor->specialization[actor_row] != SPECIALIZATION_ECONOMIC)
+            agent_has_needs(agent) &&
+            agent->nation_type == nation &&
+            agent->specialization != SPECIALIZATION_ECONOMIC)
         {
-            tired_count += population.need.energy[row] < 0.5f;
+            tired_count += agent->energy < 0.5f;
         }
     }
 
@@ -985,15 +938,13 @@ test_ruling_specializations(void)
     }
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < tasks->row_count; ++row)
+    for (s32 row = 0; row < population.agents.count; ++row)
     {
-        const s32 actor_row = actor_table_find_row(actor, tasks->actor_id[row]);
+        const Agent *agent = &population.agents.agent[row];
 
-        if (actor->nation_type[actor_row] == nation)
+        if (agent_has_tasks(agent) && agent->nation_type == nation)
         {
-            TEST_CHECK(
-                tasks->task_count[row] == 0 ||
-                tasks->type[row * TASK_CAPACITY] != TASK_TYPE_OFFER);
+            TEST_CHECK(agent->task_count == 0 || agent->task[0].type != TASK_TYPE_OFFER);
         }
     }
     TEST_TALLY_END();
@@ -1002,28 +953,20 @@ test_ruling_specializations(void)
     world_quit(&world);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_ship_warnings
-// Purpose:  Checks that the player is warned of its own nation's ship, three times on
-//           each visit and no other nation's: at 30 and 10 seconds from docking, and
-//           as it docks.
-// Params:   none
-// Returns:  nothing
-// Reads:    SHIP_PHASE_STEPS
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that the player is warned of its own nation's ship, three times on each visit and no other
+// nation's: at 30 and 10 seconds from docking, and as it docks.
 static void
 test_ruling_ship_warnings(void)
 {
     static Population population;
-    const ShipTable *ship = &population.ship;
+    const Ship *ship = population.ship;
 
     memset(&population, 0, sizeof(population));
     test_init_population(&population);
 
     const NationType nation = rule_get_judge_nation(&population);
 
-    TEST_CHECK_S32(population.message.row_count, 0);
+    TEST_CHECK_S32(population.message.count, 0);
 
     s32 sent = 0;
     s32 step = 0;
@@ -1037,19 +980,19 @@ test_ruling_ship_warnings(void)
 
     TEST_TALLY_BEGIN();
     // Up to the first departure, when the first visit is over.
-    for (step = 0; ship->phase[nation] != SHIP_PHASE_LEAVING; ++step)
+    for (step = 0; ship[nation].phase != SHIP_PHASE_LEAVING; ++step)
     {
-        const s32 before = population.message.row_count;
+        const s32 before = population.message.count;
 
-        message_table_update(&population.message);
+        message_log_update(&population.message);
 
-        const s32 expired = before - population.message.row_count;
+        const s32 expired = before - population.message.count;
 
         trade_update_ships(&population);
 
-        if (population.message.row_count + expired > before)
+        if (population.message.count + expired > before)
         {
-            const char *text = population.message.text[population.message.row_count - 1];
+            const char *text = population.message.message[population.message.count - 1].text;
 
             TEST_CHECK(sent < 3);
 
@@ -1069,7 +1012,7 @@ test_ruling_ship_warnings(void)
             ++sent;
         }
 
-        if (docked_step < 0 && ship->phase[nation] == SHIP_PHASE_UNLOADING)
+        if (docked_step < 0 && ship[nation].phase == SHIP_PHASE_UNLOADING)
         {
             docked_step = step;
         }
@@ -1084,17 +1027,9 @@ test_ruling_ship_warnings(void)
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_platform_stock
-// Purpose:  Checks that a nation with an empty store and nothing but what its
-//           platform starts with can trade straight away: its economic agents take
-//           blocks from that stock to its first ship, with no credit and no piles,
-//           and the ship sells to it.
-// Params:   none
-// Returns:  nothing
-// Reads:    WORK_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that a nation with an empty store and nothing but what its platform starts with can trade
+// straight away: its economic agents take blocks from that stock to its first ship, with no credit
+// and no piles, and the ship sells to it.
 static void
 test_ruling_platform_stock(void)
 {
@@ -1125,41 +1060,32 @@ test_ruling_platform_stock(void)
 
     const NationType nation = rule_get_judge_nation(&population);
     const s32 before = population.nation_rations[nation] + population.nation_water[nation];
-    const ShipTable *ship = &population.ship;
+    const Ship *ship = population.ship;
 
     for (
         s32 step = 0;
-        step < TEST_RULING_GAME_STEPS && ship->phase[nation] != SHIP_PHASE_LEAVING;
+        step < TEST_RULING_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
         ++step)
     {
         action_update(&action, &world, &population);
     }
 
-    TEST_CHECK_S32(ship->phase[nation], SHIP_PHASE_LEAVING);
+    TEST_CHECK_S32(ship[nation].phase, SHIP_PHASE_LEAVING);
     TEST_CHECK(
-        ship->ration_stock[nation] < SHIP_RATION_STOCK ||
-        ship->water_stock[nation] < SHIP_WATER_STOCK);
+        ship[nation].ration_stock < SHIP_RATION_STOCK ||
+        ship[nation].water_stock < SHIP_WATER_STOCK);
     TEST_CHECK(population.nation_rations[nation] + population.nation_water[nation] > before);
 
     population_quit(&population);
     world_quit(&world);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_scavenge_floor
-// Purpose:  Checks that scavenging agents choose floors down to their nation's
-//           lowest floor and no deeper.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that scavenging agents choose floors down to their nation's lowest floor and no deeper.
 static void
 test_ruling_scavenge_floor(void)
 {
     static World world;
     static Population population;
-    TaskTable *tasks = &population.tasks;
 
     memset(&world, 0, sizeof(world));
     memset(&population, 0, sizeof(population));
@@ -1173,21 +1099,21 @@ test_ruling_scavenge_floor(void)
     s32 lowest_seen = ROOF_FLOOR_NUMBER;
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < tasks->row_count; ++row)
+    for (s32 row = 0; row < population.agents.count; ++row)
     {
-        const s32 actor_row = actor_table_find_row(&population.actor, tasks->actor_id[row]);
+        Agent *agent = &population.agents.agent[row];
 
-        if (population.actor.nation_type[actor_row] != nation)
+        if (!agent_has_tasks(agent) || agent->nation_type != nation)
         {
             continue;
         }
 
         for (s32 attempt = 0; attempt < 64; ++attempt)
         {
-            tasks->task_count[row] = 0;
-            scavenge_plan(&world, &population, row, actor_row);
+            agent->task_count = 0;
+            scavenge_plan(&world, &population, agent);
 
-            const s32 floor_number = tasks->floor_number[row * TASK_CAPACITY];
+            const s32 floor_number = agent->task[0].floor_number;
 
             TEST_CHECK(floor_number >= 1 && floor_number < ROOF_FLOOR_NUMBER);
 
@@ -1202,51 +1128,35 @@ test_ruling_scavenge_floor(void)
     world_quit(&world);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_find_agent
-// Purpose:  Finds the first agent of a nation with or without a specialization.
-// Params:   population     - population database
-//           nation         - nation to look in
-//           specialization - specialization to look for
-//           wanted         - true for an agent with it, false for one without
-// Returns:  The row of the agent in the actor table, or TABLE_ROW_NONE.
-// Reads:    actor.actor_type, actor.nation_type, actor.specialization
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static s32
-test_ruling_find_agent(const Population *population,
+// Finds the first agent of a nation with or without a specialization. Returns NULL if there is
+// none.
+static Agent *
+test_ruling_find_agent(Population *population,
                        const NationType nation,
                        const SpecializationType specialization,
                        const int wanted)
 {
-    const ActorTable *actor = &population->actor;
-
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        if (actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->nation_type[row] == nation &&
-            (actor->specialization[row] == (u8)specialization) == wanted)
+        Agent *agent = &population->agents.agent[index];
+
+        if (
+            agent->role == AGENT_ROLE_MEMBER &&
+            agent->nation_type == nation &&
+            (agent->specialization == (u8)specialization) == wanted)
         {
-            return row;
+            return agent;
         }
     }
 
-    return TABLE_ROW_NONE;
+    return NULL;
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_survival_choice
-// Purpose:  Checks what an agent decides for itself in clear cases.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks what an agent decides for itself in clear cases.
 static void
 test_ruling_survival_choice(void)
 {
     static Population population;
-    ActorTable *actor = &population.actor;
-    NeedTable *need = &population.need;
 
     memset(&population, 0, sizeof(population));
     test_init_population(&population);
@@ -1254,23 +1164,22 @@ test_ruling_survival_choice(void)
     // The Wolf starts under Stability.
     const NationType nation = NATION_TYPE_WOLF;
     const FocusRecord *focus = &FOCUS_TABLE[FOCUS_STABILITY];
-    const s32 economic = test_ruling_find_agent(&population, nation, SPECIALIZATION_ECONOMIC, true);
-    const s32 other = test_ruling_find_agent(&population, nation, SPECIALIZATION_MILITARY, true);
-    const s32 religious = test_ruling_find_agent(
+    Agent *economic = test_ruling_find_agent(&population, nation, SPECIALIZATION_ECONOMIC, true);
+    Agent *other = test_ruling_find_agent(&population, nation, SPECIALIZATION_MILITARY, true);
+    Agent *religious = test_ruling_find_agent(
         &population,
         nation,
         SPECIALIZATION_RELIGIOUS,
         true);
-    const s32 need_row = need_table_find_row(need, actor->actor_id[other]);
 
     TEST_CHECK(
-        economic != TABLE_ROW_NONE &&
-        other != TABLE_ROW_NONE &&
-        religious != TABLE_ROW_NONE);
+        economic != NULL &&
+        other != NULL &&
+        religious != NULL);
     TEST_CHECK_S32(population.nation_focus[nation], FOCUS_STABILITY);
     TEST_CHECK_S32(population.nation_agent_count[nation], INITIAL_POPULATION_SIZE);
     TEST_CHECK_S32(population.nation_structure_limit[nation], focus->structure_limit);
-    TEST_CHECK_S32(actor->activity[other], ACTIVITY_REST);
+    TEST_CHECK_S32(other->activity, ACTIVITY_REST);
 
     // Well, with a full store, a rich yard and nothing to build: rest.
     population.nation_rations[nation] = 1000;
@@ -1292,47 +1201,47 @@ test_ruling_survival_choice(void)
     population.nation_yard_is_full[nation] = 0;
 
     // Worn out: home, and once resting, it stays until rested.
-    need->energy[need_row] = focus->rest_below - 0.01f;
+    other->energy = focus->rest_below - 0.01f;
     TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
 
-    need->energy[need_row] = focus->rest_until - 0.01f;
-    actor->activity[other] = ACTIVITY_REST;
+    other->energy = focus->rest_until - 0.01f;
+    other->activity = ACTIVITY_REST;
     TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
 
-    actor->activity[other] = ACTIVITY_SCAVENGE;
+    other->activity = ACTIVITY_SCAVENGE;
     TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_SCAVENGE);
-    need->energy[need_row] = 1.0f;
+    other->energy = 1.0f;
 
     // Hungry with a store: home to eat. With nothing to eat, resting will not help.
-    need->food[need_row] = NEED_CONSUME_BELOW - 0.01f;
+    other->food = NEED_CONSUME_BELOW - 0.01f;
     TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
 
     population.nation_rations[nation] = 0;
     TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_SCAVENGE);
-    need->food[need_row] = 1.0f;
+    other->food = 1.0f;
 
     // A short store, something to pay with and the ship about to open: the economic
     // agent trades, and nobody else does.
     population.nation_components[nation] = 100;
-    population.ship.phase[nation] = SHIP_PHASE_ARRIVING;
-    population.ship.steps_left[nation] = 10;
-    population.ship.ration_stock[nation] = SHIP_RATION_STOCK;
-    population.ship.water_stock[nation] = SHIP_WATER_STOCK;
+    population.ship[nation].phase = SHIP_PHASE_ARRIVING;
+    population.ship[nation].steps_left = 10;
+    population.ship[nation].ration_stock = SHIP_RATION_STOCK;
+    population.ship[nation].water_stock = SHIP_WATER_STOCK;
     TEST_CHECK_S32(survival_choose_activity(&population, economic), ACTIVITY_TRADE);
     TEST_CHECK(survival_choose_activity(&population, other) != ACTIVITY_TRADE);
 
     // A sold out ship has nothing to come for.
-    population.ship.ration_stock[nation] = 0;
-    population.ship.water_stock[nation] = 0;
+    population.ship[nation].ration_stock = 0;
+    population.ship[nation].water_stock = 0;
     TEST_CHECK(survival_choose_activity(&population, economic) != ACTIVITY_TRADE);
 
     // Nor has one that opens long after the agent would get there.
-    population.ship.ration_stock[nation] = SHIP_RATION_STOCK;
-    population.ship.steps_left[nation] = SURVIVAL_TRADE_LEAD_STEPS + 1;
+    population.ship[nation].ration_stock = SHIP_RATION_STOCK;
+    population.ship[nation].steps_left = SURVIVAL_TRADE_LEAD_STEPS + 1;
     TEST_CHECK(survival_choose_activity(&population, economic) != ACTIVITY_TRADE);
 
     // A full store needs nothing from the ship.
-    population.ship.steps_left[nation] = 10;
+    population.ship[nation].steps_left = 10;
     population.nation_rations[nation] = focus->stock_per_agent * INITIAL_POPULATION_SIZE;
     population.nation_water[nation] = focus->stock_per_agent * INITIAL_POPULATION_SIZE;
     TEST_CHECK(survival_choose_activity(&population, economic) != ACTIVITY_TRADE);
@@ -1362,17 +1271,17 @@ test_ruling_survival_choice(void)
     population.nation_devotion[nation] = 0.0f;
     TEST_CHECK(survival_choose_activity(&population, religious) != ACTIVITY_WORSHIP);
 
-    actor->activity[other] = ACTIVITY_BUILD;
-    need->energy[need_row] = FOCUS_TABLE[FOCUS_STABILITY].rest_below - 0.01f;
+    other->activity = ACTIVITY_BUILD;
+    other->energy = FOCUS_TABLE[FOCUS_STABILITY].rest_below - 0.01f;
     TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_BUILD);
 
     // A people in unrest builds nothing, and rests until fully rested.
     population.nation_stability[nation] = STABILITY_UNREST - 0.01f;
-    need->energy[need_row] = 1.0f;
+    other->energy = 1.0f;
     TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
 
-    actor->activity[other] = ACTIVITY_REST;
-    need->energy[need_row] = 0.95f;
+    other->activity = ACTIVITY_REST;
+    other->energy = 0.95f;
     population.nation_stability[nation] = STABILITY_START;
     TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_BUILD);
     population.nation_stability[nation] = STABILITY_UNREST - 0.01f;
@@ -1381,17 +1290,9 @@ test_ruling_survival_choice(void)
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_focus
-// Purpose:  Checks the focus: giving one sets its levers and shocks stability, giving
-//           the same again does nothing; every tribe, the player's too, brings its split of
-//           callings round to its focus's one agent at a time; and each focus moves
-//           stability and devotion its own way.
-// Params:   none
-// Returns:  nothing
-// Reads:    FOCUS_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the focus: giving one sets its levers and shocks stability, giving the same again does
+// nothing; every tribe, the player's too, brings its split of callings round to its focus's one
+// agent at a time; and each focus moves stability and devotion its own way.
 static void
 test_ruling_focus(void)
 {
@@ -1472,13 +1373,13 @@ test_ruling_focus(void)
         rule_set_focus(&other, NATION_TYPE_LION, FOCUS_DEVOTION);
         rule_set_focus(&other, NATION_TYPE_WOLF, FOCUS_STABILITY);
 
-        for (s32 row = 0; row < other.actor.row_count; ++row)
+        for (s32 row = 0; row < other.agents.count; ++row)
         {
-            if (
-                other.actor.actor_type[row] == ACTOR_TYPE_AGENT &&
-                other.actor.nation_type[row] == NATION_TYPE_LION)
+            Agent *agent = &other.agents.agent[row];
+
+            if (agent->role == AGENT_ROLE_MEMBER && agent->nation_type == NATION_TYPE_LION)
             {
-                other.actor.activity[row] = ACTIVITY_WORSHIP;
+                agent->activity = ACTIVITY_WORSHIP;
             }
         }
 
@@ -1503,20 +1404,11 @@ test_ruling_focus(void)
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_ruling_tribes_survive
-// Purpose:  Runs the whole game with every tribe under the focus its judge starts
-//           with, the player's included, and no one changing anything. Every tribe
-//           must rest, scavenge, trade and build, worship unless its focus aims for
-//           no devotion, keep itself well most of the time and build no more than
-//           its focus allows; and each focus must show: the expanding tribe builds
-//           the most and is the least settled and least devout, the devoted one the
-//           most devout.
-// Params:   none
-// Returns:  nothing
-// Reads:    WORK_TABLE
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Runs the whole game with every tribe under the focus its judge starts with, the player's
+// included, and no one changing anything. Every tribe must rest, scavenge, trade and build, worship
+// unless its focus aims for no devotion, keep itself well most of the time and build no more than
+// its focus allows; and each focus must show: the expanding tribe builds the most and is the least
+// settled and least devout, the devoted one the most devout.
 static void
 test_ruling_tribes_survive(void)
 {
@@ -1541,23 +1433,22 @@ test_ruling_tribes_survive(void)
     {
         action_update(&action, &world, &population);
 
-        for (s32 row = 0; row < population.need.row_count; ++row)
+        for (s32 row = 0; row < population.agents.count; ++row)
         {
-            const s32 actor_row = actor_table_find_row(
-                &population.actor,
-                population.need.actor_id[row]);
-            const NationType nation = population.actor.nation_type[actor_row];
+            const Agent *agent = &population.agents.agent[row];
 
-            if (population.actor.actor_type[actor_row] != ACTOR_TYPE_AGENT)
+            if (!agent_has_needs(agent) || agent->role != AGENT_ROLE_MEMBER)
             {
                 continue;
             }
 
-            ++activity_seen[nation][population.actor.activity[actor_row]];
+            const NationType nation = agent->nation_type;
+
+            ++activity_seen[nation][agent->activity];
             fed_steps[nation] += need_get_strength(
-                population.need.food[row],
-                population.need.water[row],
-                population.need.energy[row]) >= 1.0f;
+                agent->food,
+                agent->water,
+                agent->energy) >= 1.0f;
             ++agent_steps[nation];
         }
     }
@@ -1566,9 +1457,9 @@ test_ruling_tribes_survive(void)
 
     memset(projects, 0, sizeof(projects));
 
-    for (s32 row = 0; row < population.structure.row_count; ++row)
+    for (s32 row = 0; row < population.structures.count; ++row)
     {
-        ++projects[population.structure.nation_type[row]];
+        ++projects[population.structures.structure[row].nation_type];
     }
 
     TEST_TALLY_BEGIN();
@@ -1624,7 +1515,8 @@ test_ruling_tribes_survive(void)
     world_quit(&world);
 }
 
-// Documented in tests/test.h.
+// Runs the checks of the ruling system: server block values, needs, the trading ships, the Trade
+// and Rest rules and the judges' minds.
 void
 test_ruling_run(void)
 {

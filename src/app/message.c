@@ -1,7 +1,7 @@
 // ============================================================================
 // File:    src/app/message.c
 // Layer:   app
-// Purpose: Implementation of the message table declared in app/message.h.
+// Purpose: Implementation of the message log declared in app/message.h.
 // ============================================================================
 
 #include "app/message.h"
@@ -9,67 +9,63 @@
 #include <SDL3/SDL_stdinc.h>
 #include <string.h>
 
-// ----------------------------------------------------------------------------
-// Function: message_table_remove_oldest
-// Purpose:  Drops the first row, keeping the order of the rest.
-// Params:   table - table to edit; must have a row
-// Returns:  nothing
-// Reads:    table
-// Writes:   table
-// ----------------------------------------------------------------------------
+// Drops the first message, keeping the order of the rest.
 static void
-message_table_remove_oldest(MessageTable *table)
+message_log_remove_oldest(MessageLog *log)
 {
-    for (s32 row = 1; row < table->row_count; ++row)
+    for (s32 i = 1; i < log->count; ++i)
     {
-        memcpy(table->text[row - 1], table->text[row], MESSAGE_TEXT_CAPACITY);
-        table->age[row - 1] = table->age[row];
+        log->message[i - 1] = log->message[i];
     }
 
-    --table->row_count;
+    --log->count;
 }
 
-// Documented in src/app/message.h.
+// Tells the player something: adds it as the newest message, dropping the oldest if the log is
+// full.
 void
-message_table_send(MessageTable *table,
-                   const char *text)
+message_log_send(MessageLog *log,
+                 const char *text)
 {
-    if (table->row_count >= MESSAGE_CAPACITY)
+    if (log->count >= MESSAGE_CAPACITY)
     {
-        message_table_remove_oldest(table);
+        message_log_remove_oldest(log);
     }
 
-    SDL_strlcpy(table->text[table->row_count], text, MESSAGE_TEXT_CAPACITY);
-    table->age[table->row_count] = 0;
+    Message *message = &log->message[log->count];
 
-    ++table->row_count;
+    SDL_strlcpy(message->text, text, MESSAGE_TEXT_CAPACITY);
+    message->age = 0;
+
+    ++log->count;
 }
 
-// Documented in src/app/message.h.
+// Ages every message by one simulation step and removes those whose time is up.
 void
-message_table_update(MessageTable *table)
+message_log_update(MessageLog *log)
 {
-    for (s32 row = 0; row < table->row_count; ++row)
+    for (s32 i = 0; i < log->count; ++i)
     {
-        ++table->age[row];
+        ++log->message[i].age;
     }
 
-    while (table->row_count > 0 && table->age[0] >= MESSAGE_LIFETIME_STEPS)
+    while (log->count > 0 && log->message[0].age >= MESSAGE_LIFETIME_STEPS)
     {
-        message_table_remove_oldest(table);
+        message_log_remove_oldest(log);
     }
 }
 
-// Documented in src/app/message.h.
+// Finds how far the messages still have to scroll up to make room for the newest. Returns the
+// distance in lines, from 1.0 just after a message is sent down to 0.0 once it is in place.
 f32
-message_table_get_scroll(const MessageTable *table)
+message_log_get_scroll(const MessageLog *log)
 {
-    if (table->row_count == 0)
+    if (log->count == 0)
     {
         return 0.0f;
     }
 
-    const s32 age = table->age[table->row_count - 1];
+    const s32 age = log->message[log->count - 1].age;
 
     if (age >= MESSAGE_SCROLL_STEPS)
     {

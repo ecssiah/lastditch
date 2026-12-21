@@ -10,10 +10,7 @@
 
 #include "app/constants.h"
 
-// ----------------------------------------------------------------------------
-// Record:  SkylineTowerRecord
-// Purpose: Row type of SKYLINE_TOWER_TABLE: one tower around the tower.
-// ----------------------------------------------------------------------------
+// A row of SKYLINE_TOWER_TABLE: one tower around the tower.
 typedef struct SkylineTowerRecord
 {
     // Column of the grid along X: -1 to the west of the tower, 0 level with it, 1 to
@@ -28,16 +25,9 @@ typedef struct SkylineTowerRecord
     Color tone;
 } SkylineTowerRecord;
 
-// ----------------------------------------------------------------------------
-// Reference: SKYLINE_TOWER_TABLE
-// Purpose:   The towers around the tower. All of them rise hundreds of cells
-//            above the roof, each to a height of its own, so that the roof
-//            sits deep among them. All are a sleek, near-black steel, each a
-//            shade apart from the next.
-// Key:       row number
-// Order:     by grid row, then column
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// The towers around the tower. All of them rise hundreds of cells above the roof, each to a height
+// of its own, so that the roof sits deep among them. All are a sleek, near-black steel, each a
+// shade apart from the next. Rows are by grid row, then column.
 static const SkylineTowerRecord SKYLINE_TOWER_TABLE[SKYLINE_TOWER_COUNT] =
 {
     // column row  top_z  tone
@@ -51,25 +41,11 @@ static const SkylineTowerRecord SKYLINE_TOWER_TABLE[SKYLINE_TOWER_COUNT] =
     {  1,  1, 680, { 0.144f, 0.142f, 0.148f, 1.0f } }
 };
 
-// ----------------------------------------------------------------------------
-// Reference: SKYLINE_BASE_TONE
-// Purpose:   Color of the base of the tower, below its lowest floor.
-// Key:       the constant's name
-// Order:     not applicable; a single row
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// Color of the base of the tower, below its lowest floor.
 static const Color SKYLINE_BASE_TONE = { 0.120f, 0.126f, 0.136f, 1.0f };
 
-// ----------------------------------------------------------------------------
-// Function: skyline_get_band
-// Purpose:  Finds the span along X or Y of one column or row of the grid.
-// Params:   band - -1, 0 or 1: the band before the tower, level with it or after it
-//           min  - receives the start of the span
-//           max  - receives the end of the span
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   min, max
-// ----------------------------------------------------------------------------
+// Finds the span along X or Y of one column or row of the grid. The band is -1, 0 or 1: the band
+// before the tower, level with it or after it.
 static void
 skyline_get_band(const s32 band,
                  f32 *min,
@@ -95,7 +71,9 @@ skyline_get_band(const s32 band,
     }
 }
 
-// Documented in src/app/skyline.h.
+// Gives where one box of the skyline stands and how its facade looks: its lowest and highest
+// corners in world space and the color of its facade before shading. The box is from 0 to
+// SKYLINE_BOX_COUNT - 1, and the last is the base of the tower.
 void
 skyline_get_box(const s32 box,
                 Vec3 *min,

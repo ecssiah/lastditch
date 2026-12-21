@@ -12,18 +12,7 @@
 
 #include "core/log.h"
 
-// ----------------------------------------------------------------------------
-// Function: culture_get_template_path
-// Purpose:  Builds the path of the template of a nation's design for a target.
-// Params:   target          - what the design is for
-//           nation_type     - nation whose template it is
-//           asset_directory - the assets directory, ending with a separator
-//           path            - receives the path
-//           path_capacity   - size of the path buffer in bytes
-// Returns:  nothing
-// Reads:    DESIGN_TARGET_TABLE, NATION_TYPE_NAME
-// Writes:   path
-// ----------------------------------------------------------------------------
+// Builds the path of the template of a nation's design for a target.
 static void
 culture_get_template_path(const DesignTarget target,
                           const NationType nation_type,
@@ -40,7 +29,8 @@ culture_get_template_path(const DesignTarget target,
     );
 }
 
-// Documented in src/app/culture.h.
+// Finds the voxel design a nation has adopted for a target. Returns the design, or NULL when the
+// target's designs are not voxel designs.
 VoxelDesign *
 culture_get_voxel_design(Culture *culture,
                          const DesignTarget target,
@@ -51,7 +41,8 @@ culture_get_voxel_design(Culture *culture,
     return record->kind == DESIGN_KIND_VOXEL ? &culture->voxel[record->slot][nation_type] : NULL;
 }
 
-// Documented in src/app/culture.h.
+// Finds the pattern a nation has adopted for a target. Returns the pattern, or NULL when the
+// target's designs are not patterns.
 PatternDesign *
 culture_get_pattern_design(Culture *culture,
                            const DesignTarget target,
@@ -66,7 +57,8 @@ culture_get_pattern_design(Culture *culture,
     );
 }
 
-// Documented in src/app/culture.h.
+// Reads the template of a nation's design for a target into voxel or pattern, whichever the target
+// uses; the other may be NULL. Returns true when the template could be read.
 int
 culture_load_template(const DesignTarget target,
                       const NationType nation_type,
@@ -90,7 +82,8 @@ culture_load_template(const DesignTarget target,
     return is_loaded;
 }
 
-// Documented in src/app/culture.h.
+// Gives every nation the template of every design. Returns true when every template could be read.
+// A design whose template could not be read is left empty.
 int
 culture_init(Culture *culture,
              const char *asset_directory)
@@ -133,7 +126,8 @@ culture_init(Culture *culture,
     return is_complete;
 }
 
-// Documented in src/app/culture.h.
+// Makes a design a nation's own for a target, in place of the one it had, and counts up the
+// design's revision.
 void
 culture_adopt(Culture *culture,
               const DesignTarget target,
@@ -165,7 +159,8 @@ culture_adopt(Culture *culture,
     culture->revision[target][nation_type] += 1;
 }
 
-// Documented in src/app/culture.h.
+// Writes a nation's design for a target to the target's save file. Returns true when the file was
+// written.
 int
 culture_save(Culture *culture,
              const DesignTarget target,
@@ -196,7 +191,8 @@ culture_save(Culture *culture,
     return is_saved;
 }
 
-// Documented in src/app/culture.h.
+// Adopts the design saved for a target, if there is one, as a nation's. Returns true when a saved
+// design was read and adopted; the nation keeps the design it had otherwise.
 int
 culture_load_saved(Culture *culture,
                    const DesignTarget target,
@@ -233,7 +229,9 @@ culture_load_saved(Culture *culture,
     return true;
 }
 
-// Documented in src/app/culture.h.
+// Retires the generation of a pattern now in use, so that the next design adopted starts a new
+// generation and leaves the retired one as it is. A nation that has used all of its generations
+// stays on the last. Returns true when a new generation was started.
 int
 culture_begin_generation(Culture *culture,
                          const DesignTarget target,
@@ -252,7 +250,8 @@ culture_begin_generation(Culture *culture,
     return true;
 }
 
-// Documented in src/app/culture.h.
+// Finds the block a nation builds one of its patterns into now: the generation of its insignia or
+// its corner post in use. Returns the block of the generation.
 BlockType
 culture_get_pattern_block(const Culture *culture,
                           const DesignTarget target,
@@ -265,7 +264,9 @@ culture_get_pattern_block(const Culture *culture,
     );
 }
 
-// Documented in src/app/culture.h.
+// Finds the block that carries a nation's insignia on its four sides. Returns
+// BLOCK_TYPE_INSIGNIA_<nation>. The insignia block types are listed in block_types.def in
+// NationType order.
 BlockType
 culture_get_insignia_block_type(const NationType nation_type)
 {

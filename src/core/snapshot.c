@@ -9,15 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 
-// ----------------------------------------------------------------------------
-// Function: snapshot_write_u64
-// Purpose:  Writes a number of the snapshot's own.
-// Params:   stream - stream to write to
-//           value  - the number
-// Returns:  true when it was written.
-// Reads:    arguments only
-// Writes:   stream
-// ----------------------------------------------------------------------------
+// Writes a number of the snapshot's own.
 static int
 snapshot_write_u64(SDL_IOStream *stream,
                    const u64 value)
@@ -25,15 +17,7 @@ snapshot_write_u64(SDL_IOStream *stream,
     return SDL_WriteU64LE(stream, value);
 }
 
-// ----------------------------------------------------------------------------
-// Function: snapshot_read_u64
-// Purpose:  Reads a number of the snapshot's own.
-// Params:   stream - stream to read from
-//           value  - receives the number
-// Returns:  true when it was read.
-// Reads:    stream
-// Writes:   value
-// ----------------------------------------------------------------------------
+// Reads a number of the snapshot's own.
 static int
 snapshot_read_u64(SDL_IOStream *stream,
                   u64 *value)
@@ -46,16 +30,8 @@ snapshot_read_u64(SDL_IOStream *stream,
     return is_read;
 }
 
-// ----------------------------------------------------------------------------
-// Function: snapshot_count_repeats
-// Purpose:  Counts how many bytes in a row, from one on, are the same as it.
-// Params:   bytes - the bytes
-//           at    - where the run starts
-//           end   - where the bytes end
-// Returns:  The length of the run, at least 1.
-// Reads:    bytes
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Counts how many bytes in a row, from one on, are the same as it. Returns the length of the run,
+// at least 1.
 static size_t
 snapshot_count_repeats(const u8 *bytes,
                        const size_t at,
@@ -71,18 +47,10 @@ snapshot_count_repeats(const u8 *bytes,
     return next - at;
 }
 
-// ----------------------------------------------------------------------------
-// Function: snapshot_write_arena
-// Purpose:  Writes the used part of an arena as pairs of runs, until every used
-//           byte is written: a count of one byte repeated, and the byte; then a
-//           count of bytes written as they are, and those bytes. Repeats shorter
-//           than SNAPSHOT_REPEAT_RUN_MIN go with the bytes around them.
-// Params:   stream - stream to write to
-//           arena  - the arena
-// Returns:  true when it was all written.
-// Reads:    arena
-// Writes:   stream
-// ----------------------------------------------------------------------------
+// Writes the used part of an arena as pairs of runs, until every used byte is written: a count of
+// one byte repeated, and the byte; then a count of bytes written as they are, and those bytes.
+// Repeats shorter than SNAPSHOT_REPEAT_RUN_MIN go with the bytes around them. Returns true when it
+// was all written.
 static int
 snapshot_write_arena(SDL_IOStream *stream,
                      const MemoryArena *arena)
@@ -134,15 +102,8 @@ snapshot_write_arena(SDL_IOStream *stream,
     return true;
 }
 
-// ----------------------------------------------------------------------------
-// Function: snapshot_read_arena
-// Purpose:  Reads the runs snapshot_write_arena wrote back into an arena.
-// Params:   stream - stream to read from
-//           arena  - the arena, laid out as the saved one was
-// Returns:  true when every used byte was read.
-// Reads:    stream
-// Writes:   the arena's bytes
-// ----------------------------------------------------------------------------
+// Reads the runs snapshot_write_arena wrote back into an arena. Returns true when every used byte
+// was read.
 static int
 snapshot_read_arena(SDL_IOStream *stream,
                     MemoryArena *arena)
@@ -178,7 +139,9 @@ snapshot_read_arena(SDL_IOStream *stream,
     return true;
 }
 
-// Documented in src/core/snapshot.h.
+// Writes a snapshot of a database: its size, where its arena lay, how much of the arena was used,
+// the struct and the used part of the arena. Returns true when all of it was written. Every pointer
+// the database holds must point into its arena, but for the arena's own name and base.
 int
 snapshot_write(SDL_IOStream *stream,
                const void *database,
@@ -192,7 +155,12 @@ snapshot_write(SDL_IOStream *stream,
         snapshot_write_arena(stream, arena);
 }
 
-// Documented in src/core/snapshot.h.
+// Reads a snapshot into a database freshly set up by the same build. A word of the struct that
+// holds a pointer into the fresh arena, at the same offset as the saved word held into the saved
+// arena, keeps the fresh pointer; every other part of the struct takes the saved value; the arena
+// keeps its own record and gets the saved bytes. Returns true when the snapshot was read; false
+// when it is not of a database of this size and layout, or ends early, in which case the database
+// is left part read.
 int
 snapshot_read(SDL_IOStream *stream,
               void *database,

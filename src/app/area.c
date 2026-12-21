@@ -1,7 +1,7 @@
 // ============================================================================
 // File:    src/app/area.c
 // Layer:   app
-// Purpose: Storage and maintenance of the area table, the link table, their
+// Purpose: Storage and maintenance of the area list, the link list, their
 //          indexes and the area change set declared in app/area.h.
 // ============================================================================
 
@@ -10,261 +10,273 @@
 #include <assert.h>
 #include <string.h>
 
-// Documented in src/app/area.h.
+
+// Sets up an empty area list that can hold capacity areas, taking its room from the arena.
 void
-area_table_init(AreaTable *table,
-                MemoryArena *arena,
-                const s32 capacity)
+area_list_init(AreaList *list,
+               MemoryArena *arena,
+               const s32 capacity)
 {
-    memset(table, 0, sizeof(*table));
+    memset(list, 0, sizeof(*list));
 
-    table->area_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->area_type = (u8 *)column_reserve(arena, sizeof(u8), capacity);
-    table->floor_number = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-
-    for (s32 axis = 0; axis < AREA_AXIS_COUNT; ++axis)
-    {
-        table->bounds_min[axis] = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-        table->bounds_max[axis] = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    }
-
-    table->row_capacity = capacity;
+    list->area = (Area *)memory_arena_push(arena, sizeof(Area), capacity);
+    list->capacity = capacity;
 }
 
-// Documented in src/app/area.h.
+// Issues the next area id, greater than every id issued before it.
 s32
-area_table_insert(AreaTable *table,
-                  const AreaRecord *record)
+area_list_issue_id(AreaList *list)
 {
-    const s32 row = key_column_find_insert_row(table->area_id, table->row_count, record->area_id);
-    const s32 row_count = table->row_count;
+    return list->next_id++;
+}
 
-    assert(record->area_id >= 0);
-    assert(record->floor_number >= 0 && record->floor_number < FLOOR_COUNT);
-    assert(row == row_count || table->area_id[row] != record->area_id);
+// Adds an area in id order, shifting the areas after it, and returns where it was stored.
+Area *
+area_list_insert(AreaList *list,
+                 const Area *area)
+{
+    s32 low = 0;
+    s32 high = list->count;
 
-    table_require_room("area", row_count + 1, table->row_capacity);
+    assert(area->area_id >= 0);
+    assert(area->floor_number >= 0 && area->floor_number < FLOOR_COUNT);
 
-    column_open_row(table->area_id, sizeof(s32), row_count, row);
-    column_open_row(table->area_type, sizeof(u8), row_count, row);
-    column_open_row(table->floor_number, sizeof(s32), row_count, row);
-
-    for (s32 axis = 0; axis < AREA_AXIS_COUNT; ++axis)
+    while (low < high)
     {
-        column_open_row(table->bounds_min[axis], sizeof(s32), row_count, row);
-        column_open_row(table->bounds_max[axis], sizeof(s32), row_count, row);
+        const s32 middle = low + (high - low) / 2;
+
+        if (list->area[middle].area_id < area->area_id)
+        {
+            low = middle + 1;
+        }
+        else
+        {
+            high = middle;
+        }
     }
 
-    table->area_id[row] = record->area_id;
-    table->area_type[row] = (u8)record->area_type;
-    table->floor_number[row] = record->floor_number;
-    table->bounds_min[AXIS_X][row] = record->bounds.min.x;
-    table->bounds_min[AXIS_Y][row] = record->bounds.min.y;
-    table->bounds_max[AXIS_X][row] = record->bounds.max.x;
-    table->bounds_max[AXIS_Y][row] = record->bounds.max.y;
+    assert(low == list->count || list->area[low].area_id != area->area_id);
 
-    table->row_count = row_count + 1;
-    table->revision += 1;
+    memory_require_room("area", list->count + 1, list->capacity);
 
-    return row;
-}
-
-// Documented in src/app/area.h.
-void
-area_table_delete(AreaTable *table,
-                  const s32 area_id)
-{
-    const s32 row = area_table_find_row(table, area_id);
-    const s32 row_count = table->row_count;
-
-    assert(row != TABLE_ROW_NONE);
-
-    if (row == TABLE_ROW_NONE)
-    {
-        return;
-    }
-
-    column_close_row(table->area_id, sizeof(s32), row_count, row);
-    column_close_row(table->area_type, sizeof(u8), row_count, row);
-    column_close_row(table->floor_number, sizeof(s32), row_count, row);
-
-    for (s32 axis = 0; axis < AREA_AXIS_COUNT; ++axis)
-    {
-        column_close_row(table->bounds_min[axis], sizeof(s32), row_count, row);
-        column_close_row(table->bounds_max[axis], sizeof(s32), row_count, row);
-    }
-
-    table->row_count = row_count - 1;
-    table->revision += 1;
-}
-
-// Documented in src/app/area.h.
-s32
-area_table_find_row(const AreaTable *table,
-                    const s32 area_id)
-{
-    return key_column_find_row(table->area_id, table->row_count, area_id);
-}
-
-// Documented in src/app/area.h.
-AreaRecord
-area_table_get_record(const AreaTable *table,
-                      const s32 row)
-{
-    assert(row >= 0 && row < table->row_count);
-
-    AreaRecord record;
-    record.area_id = table->area_id[row];
-    record.area_type = (AreaType)table->area_type[row];
-    record.floor_number = table->floor_number[row];
-    record.bounds = area_table_get_bounds(table, row);
-
-    return record;
-}
-
-// Documented in src/app/area.h.
-IBounds2
-area_table_get_bounds(const AreaTable *table,
-                      const s32 row)
-{
-    assert(row >= 0 && row < table->row_count);
-
-    return ibounds2_make(
-        table->bounds_min[AXIS_X][row],
-        table->bounds_min[AXIS_Y][row],
-        table->bounds_max[AXIS_X][row],
-        table->bounds_max[AXIS_Y][row]
+    memmove(
+        &list->area[low + 1],
+        &list->area[low],
+        sizeof(Area) * (size_t)(list->count - low)
     );
+
+    list->area[low] = *area;
+    list->count += 1;
+    list->revision += 1;
+
+    return &list->area[low];
 }
 
-// Documented in src/app/area.h.
+// Removes the area with the given id, shifting the areas after it.
 void
-area_table_clear(AreaTable *table)
+area_list_delete(AreaList *list,
+                 const s32 area_id)
 {
-    table->row_count = 0;
-    table->revision += 1;
-}
+    const Area *area = area_list_find(list, area_id);
 
-// Documented in src/app/area.h.
-void
-link_table_init(LinkTable *table,
-                MemoryArena *arena,
-                const s32 capacity)
-{
-    memset(table, 0, sizeof(*table));
+    assert(area != NULL);
 
-    table->link_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->area_1_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->area_2_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->link_type = (u8 *)column_reserve(arena, sizeof(u8), capacity);
-    s32 axis;
-    table->axis = (u8 *)column_reserve(arena, sizeof(u8), capacity);
-
-    for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)
-    {
-        table->position[axis] = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    }
-
-    table->row_capacity = capacity;
-}
-
-// Documented in src/app/area.h.
-s32
-link_table_insert(LinkTable *table,
-                  const LinkRecord *record)
-{
-    const s32 row = key_column_find_insert_row(table->link_id, table->row_count, record->link_id);
-    const s32 row_count = table->row_count;
-
-    assert(record->link_id >= 0);
-    assert(row == row_count || table->link_id[row] != record->link_id);
-
-    table_require_room("link", row_count + 1, table->row_capacity);
-
-    column_open_row(table->link_id, sizeof(s32), row_count, row);
-    column_open_row(table->area_1_id, sizeof(s32), row_count, row);
-    column_open_row(table->area_2_id, sizeof(s32), row_count, row);
-    column_open_row(table->link_type, sizeof(u8), row_count, row);
-    s32 axis;
-    column_open_row(table->axis, sizeof(u8), row_count, row);
-
-    for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)
-    {
-        column_open_row(table->position[axis], sizeof(s32), row_count, row);
-    }
-
-    table->link_id[row] = record->link_id;
-    table->area_1_id[row] = record->area_1_id;
-    table->area_2_id[row] = record->area_2_id;
-    table->link_type[row] = (u8)record->link_type;
-    table->axis[row] = (u8)record->axis;
-    table->position[AXIS_X][row] = record->position.x;
-    table->position[AXIS_Y][row] = record->position.y;
-
-    table->row_count = row_count + 1;
-    table->revision += 1;
-
-    return row;
-}
-
-// Documented in src/app/area.h.
-void
-link_table_delete(LinkTable *table,
-                  const s32 link_id)
-{
-    const s32 row = link_table_find_row(table, link_id);
-    const s32 row_count = table->row_count;
-
-    assert(row != TABLE_ROW_NONE);
-
-    if (row == TABLE_ROW_NONE)
+    if (area == NULL)
     {
         return;
     }
 
-    column_close_row(table->link_id, sizeof(s32), row_count, row);
-    column_close_row(table->area_1_id, sizeof(s32), row_count, row);
-    column_close_row(table->area_2_id, sizeof(s32), row_count, row);
-    column_close_row(table->link_type, sizeof(u8), row_count, row);
-    s32 axis;
-    column_close_row(table->axis, sizeof(u8), row_count, row);
+    const s32 index = area_list_get_index(list, area);
 
-    for (axis = 0; axis < AREA_AXIS_COUNT; ++axis)
+    memmove(
+        &list->area[index],
+        &list->area[index + 1],
+        sizeof(Area) * (size_t)(list->count - index - 1)
+    );
+
+    list->count -= 1;
+    list->revision += 1;
+}
+
+// Finds the area with the given id by binary search, or returns NULL.
+Area *
+area_list_find(const AreaList *list,
+               const s32 area_id)
+{
+    s32 low = 0;
+    s32 high = list->count;
+
+    while (low < high)
     {
-        column_close_row(table->position[axis], sizeof(s32), row_count, row);
+        const s32 middle = low + (high - low) / 2;
+
+        if (list->area[middle].area_id < area_id)
+        {
+            low = middle + 1;
+        }
+        else
+        {
+            high = middle;
+        }
     }
 
-    table->row_count = row_count - 1;
-    table->revision += 1;
+    if (low < list->count && list->area[low].area_id == area_id)
+    {
+        return &list->area[low];
+    }
+
+    return NULL;
 }
 
-// Documented in src/app/area.h.
+// Gives the place of an area of the list in its array.
 s32
-link_table_find_row(const LinkTable *table,
-                    const s32 link_id)
+area_list_get_index(const AreaList *list,
+                    const Area *area)
 {
-    return key_column_find_row(table->link_id, table->row_count, link_id);
+    const s32 index = (s32)(area - list->area);
+
+    assert(index >= 0 && index < list->count);
+
+    return index;
 }
 
-// Documented in src/app/area.h.
-LinkRecord
-link_table_get_record(const LinkTable *table,
-                      const s32 row)
+// Empties the list. Ids already issued are not reissued.
+void
+area_list_clear(AreaList *list)
 {
-    assert(row >= 0 && row < table->row_count);
-
-    LinkRecord record;
-    record.link_id = table->link_id[row];
-    record.area_1_id = table->area_1_id[row];
-    record.area_2_id = table->area_2_id[row];
-    record.link_type = (LinkType)table->link_type[row];
-    record.axis = (Axis)table->axis[row];
-    record.position = ivec2_make(table->position[AXIS_X][row], table->position[AXIS_Y][row]);
-
-    return record;
+    list->count = 0;
+    list->revision += 1;
 }
 
-// Documented in src/app/area.h.
+// Sets up an empty link list that can hold capacity links, taking its room from the arena.
+void
+link_list_init(LinkList *list,
+               MemoryArena *arena,
+               const s32 capacity)
+{
+    memset(list, 0, sizeof(*list));
+
+    list->link = (Link *)memory_arena_push(arena, sizeof(Link), capacity);
+    list->capacity = capacity;
+}
+
+// Issues the next link id, greater than every id issued before it.
+s32
+link_list_issue_id(LinkList *list)
+{
+    return list->next_id++;
+}
+
+// Adds a link in id order, shifting the links after it, and returns where it was stored.
+Link *
+link_list_insert(LinkList *list,
+                 const Link *link)
+{
+    s32 low = 0;
+    s32 high = list->count;
+
+    assert(link->link_id >= 0);
+
+    while (low < high)
+    {
+        const s32 middle = low + (high - low) / 2;
+
+        if (list->link[middle].link_id < link->link_id)
+        {
+            low = middle + 1;
+        }
+        else
+        {
+            high = middle;
+        }
+    }
+
+    assert(low == list->count || list->link[low].link_id != link->link_id);
+
+    memory_require_room("link", list->count + 1, list->capacity);
+
+    memmove(
+        &list->link[low + 1],
+        &list->link[low],
+        sizeof(Link) * (size_t)(list->count - low)
+    );
+
+    list->link[low] = *link;
+    list->count += 1;
+    list->revision += 1;
+
+    return &list->link[low];
+}
+
+// Removes the link with the given id, shifting the links after it.
+void
+link_list_delete(LinkList *list,
+                 const s32 link_id)
+{
+    const Link *link = link_list_find(list, link_id);
+
+    assert(link != NULL);
+
+    if (link == NULL)
+    {
+        return;
+    }
+
+    const s32 index = link_list_get_index(list, link);
+
+    memmove(
+        &list->link[index],
+        &list->link[index + 1],
+        sizeof(Link) * (size_t)(list->count - index - 1)
+    );
+
+    list->count -= 1;
+    list->revision += 1;
+}
+
+// Finds the link with the given id by binary search, or returns NULL.
+Link *
+link_list_find(const LinkList *list,
+               const s32 link_id)
+{
+    s32 low = 0;
+    s32 high = list->count;
+
+    while (low < high)
+    {
+        const s32 middle = low + (high - low) / 2;
+
+        if (list->link[middle].link_id < link_id)
+        {
+            low = middle + 1;
+        }
+        else
+        {
+            high = middle;
+        }
+    }
+
+    if (low < list->count && list->link[low].link_id == link_id)
+    {
+        return &list->link[low];
+    }
+
+    return NULL;
+}
+
+// Gives the place of a link of the list in its array.
+s32
+link_list_get_index(const LinkList *list,
+                    const Link *link)
+{
+    const s32 index = (s32)(link - list->link);
+
+    assert(index >= 0 && index < list->count);
+
+    return index;
+}
+
+// Sets up an empty floor index with room for area_capacity areas.
 void
 area_floor_index_init(AreaFloorIndex *index,
                       MemoryArena *arena,
@@ -272,24 +284,18 @@ area_floor_index_init(AreaFloorIndex *index,
 {
     memset(index, 0, sizeof(*index));
 
-    index->area_row = (s32 *)column_reserve(arena, sizeof(s32), area_capacity);
+    index->area_row = (s32 *)memory_arena_push(arena, sizeof(s32), area_capacity);
     index->row_capacity = area_capacity;
-    index->square_offset = (s32 *)column_reserve(arena, sizeof(s32), AREA_SQUARE_COUNT + 1);
-    index->square_area_row = (s32 *)column_reserve(arena, sizeof(s32), AREA_SQUARE_ENTRY_CAPACITY);
+    index->square_offset = (s32 *)memory_arena_push(arena, sizeof(s32), AREA_SQUARE_COUNT + 1);
+    index->square_area_row = (s32 *)memory_arena_push(
+        arena,
+        sizeof(s32),
+        AREA_SQUARE_ENTRY_CAPACITY
+    );
     index->square_capacity = AREA_SQUARE_ENTRY_CAPACITY;
 }
 
-// ----------------------------------------------------------------------------
-// Function: area_get_square_range
-// Purpose:  Finds the squares of its floor an area reaches into, along one axis.
-// Params:   bounds_min - first cell of the area along the axis
-//           bounds_max - cell past the last along the axis
-//           first      - receives the first square
-//           last       - receives the last square
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   first, last
-// ----------------------------------------------------------------------------
+// Finds the squares of its floor an area reaches into, along one axis.
 static void
 area_get_square_range(const s32 bounds_min,
                       const s32 bounds_max,
@@ -300,7 +306,7 @@ area_get_square_range(const s32 bounds_min,
     *last = s32_min(AREA_SQUARE_SIDE - 1, (bounds_max - 1) / AREA_SQUARE_CELLS);
 }
 
-// Documented in src/app/area.h.
+// Sets up an empty link index with room for the given numbers of areas and links.
 void
 area_link_index_init(AreaLinkIndex *index,
                      MemoryArena *arena,
@@ -309,13 +315,13 @@ area_link_index_init(AreaLinkIndex *index,
 {
     memset(index, 0, sizeof(*index));
 
-    index->offset = (s32 *)column_reserve(arena, sizeof(s32), area_capacity + 2);
+    index->offset = (s32 *)memory_arena_push(arena, sizeof(s32), area_capacity + 2);
     index->offset_capacity = area_capacity + 2;
-    index->link_row = (s32 *)column_reserve(arena, sizeof(s32), 2 * link_capacity);
+    index->link_index = (s32 *)memory_arena_push(arena, sizeof(s32), 2 * link_capacity);
     index->row_capacity = 2 * link_capacity;
 }
 
-// Documented in src/app/area.h.
+// Sets up an empty change set that can stage capacity inserts and capacity deletes.
 void
 area_change_set_init(AreaChangeSet *change_set,
                      MemoryArena *arena,
@@ -323,18 +329,18 @@ area_change_set_init(AreaChangeSet *change_set,
 {
     memset(change_set, 0, sizeof(*change_set));
 
-    area_table_init(&change_set->insert, arena, capacity);
+    area_list_init(&change_set->insert, arena, capacity);
 
-    change_set->delete_area_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
+    change_set->delete_area_id = (s32 *)memory_arena_push(arena, sizeof(s32), capacity);
     change_set->delete_capacity = capacity;
 }
 
-// Documented in src/app/area.h.
+// Sorts the areas of the list by floor and by square, each group in id order.
 void
 area_floor_index_build(AreaFloorIndex *index,
-                       const AreaTable *table)
+                       const AreaList *list)
 {
-    table_require_room("area floor index", table->row_count, index->row_capacity);
+    memory_require_room("area floor index", list->count, index->row_capacity);
 
     s32 floor_number;
     for (floor_number = 0; floor_number <= FLOOR_COUNT; ++floor_number)
@@ -343,9 +349,9 @@ area_floor_index_build(AreaFloorIndex *index,
     }
 
     // Count the areas of each floor, one slot to the right, ...
-    for (s32 row = 0; row < table->row_count; ++row)
+    for (s32 area_index = 0; area_index < list->count; ++area_index)
     {
-        index->offset[table->floor_number[row] + 1] += 1;
+        index->offset[list->area[area_index].floor_number + 1] += 1;
     }
 
     s32 cursor[FLOOR_COUNT];
@@ -356,38 +362,29 @@ area_floor_index_build(AreaFloorIndex *index,
         cursor[floor_number] = index->offset[floor_number];
     }
 
-    // ... and drop each row into the next free entry of its floor. Rows are
-    // visited in key order, so every group ends up in key order as well.
-    for (s32 row = 0; row < table->row_count; ++row)
+    // ... and drop each area into the next free entry of its floor. Areas are visited in id
+    // order, so every group ends up in id order as well.
+    for (s32 area_index = 0; area_index < list->count; ++area_index)
     {
-        index->area_row[cursor[table->floor_number[row]]++] = row;
+        index->area_row[cursor[list->area[area_index].floor_number]++] = area_index;
     }
 
-    // The squares, sorted the same way: counted, offset, and filled in key order.
+    // The squares, sorted the same way: counted, offset, and filled in id order.
     memset(index->square_offset, 0, sizeof(s32) * (AREA_SQUARE_COUNT + 1));
 
     for (s32 pass = 0; pass < 2; ++pass)
     {
-        for (s32 row = 0; row < table->row_count; ++row)
+        for (s32 area_index = 0; area_index < list->count; ++area_index)
         {
-            const s32 floor_base = table->floor_number[row] * AREA_SQUARE_SIDE * AREA_SQUARE_SIDE;
+            const Area *area = &list->area[area_index];
+            const s32 floor_base = area->floor_number * AREA_SQUARE_SIDE * AREA_SQUARE_SIDE;
             s32 x_first;
             s32 x_last;
             s32 y_first;
             s32 y_last;
 
-            area_get_square_range(
-                table->bounds_min[AXIS_X][row],
-                table->bounds_max[AXIS_X][row],
-                &x_first,
-                &x_last
-            );
-            area_get_square_range(
-                table->bounds_min[AXIS_Y][row],
-                table->bounds_max[AXIS_Y][row],
-                &y_first,
-                &y_last
-            );
+            area_get_square_range(area->bounds.min.x, area->bounds.max.x, &x_first, &x_last);
+            area_get_square_range(area->bounds.min.y, area->bounds.max.y, &y_first, &y_last);
 
             for (s32 square_y = y_first; square_y <= y_last; ++square_y)
             {
@@ -401,7 +398,7 @@ area_floor_index_build(AreaFloorIndex *index,
                     }
                     else
                     {
-                        index->square_area_row[index->square_offset[square]++] = row;
+                        index->square_area_row[index->square_offset[square]++] = area_index;
                     }
                 }
             }
@@ -414,7 +411,7 @@ area_floor_index_build(AreaFloorIndex *index,
                 index->square_offset[square + 1] += index->square_offset[square];
             }
 
-            table_require_room(
+            memory_require_room(
                 "area square index",
                 index->square_offset[AREA_SQUARE_COUNT],
                 index->square_capacity
@@ -429,19 +426,20 @@ area_floor_index_build(AreaFloorIndex *index,
     }
 
     index->square_offset[0] = 0;
-    index->area_revision = table->revision;
+    index->area_revision = list->revision;
 }
 
-// Documented in src/app/area.h.
+// Finds every area overlapping the bounds on a floor, in ascending area index order, and returns
+// how many. Asks for room and exits when capacity is too small.
 s32
 area_floor_index_find_overlapping(const AreaFloorIndex *index,
-                                  const AreaTable *table,
+                                  const AreaList *list,
                                   const IBounds2 bounds,
                                   const s32 floor_number,
-                                  s32 *rows,
+                                  Area **found,
                                   const s32 capacity)
 {
-    assert(index->area_revision == table->revision);
+    assert(index->area_revision == list->revision);
 
     const s32 x_min = s32_max(0, bounds.min.x);
     const s32 y_min = s32_max(0, bounds.min.y);
@@ -478,35 +476,35 @@ area_floor_index_find_overlapping(const AreaFloorIndex *index,
                 ++entry
             )
             {
-                const s32 row = index->square_area_row[entry];
+                Area *area = &list->area[index->square_area_row[entry]];
 
-                if (!ibounds2_overlaps(area_table_get_bounds(table, row), bounds))
+                if (!ibounds2_overlaps(area->bounds, bounds))
                 {
                     continue;
                 }
 
-                // An area reaching into several squares is listed once; the list is
-                // kept in ascending order as it grows.
+                // An area reaching into several squares is listed once; the list is kept in
+                // ascending order as it grows, and areas are in id order in the array.
                 s32 at = count;
 
-                while (at > 0 && rows[at - 1] > row)
+                while (at > 0 && found[at - 1] > area)
                 {
                     --at;
                 }
 
-                if (at > 0 && rows[at - 1] == row)
+                if (at > 0 && found[at - 1] == area)
                 {
                     continue;
                 }
 
-                table_require_room("area overlap search", count + 1, capacity);
+                memory_require_room("area overlap search", count + 1, capacity);
 
                 for (s32 move = count; move > at; --move)
                 {
-                    rows[move] = rows[move - 1];
+                    found[move] = found[move - 1];
                 }
 
-                rows[at] = row;
+                found[at] = area;
                 ++count;
             }
         }
@@ -515,112 +513,110 @@ area_floor_index_find_overlapping(const AreaFloorIndex *index,
     return count;
 }
 
-// Documented in src/app/area.h.
+// Gives the indices of the areas of a floor, in id order, and how many there are.
 const s32 *
-area_floor_index_get_rows(const AreaFloorIndex *index,
-                          const AreaTable *table,
-                          const s32 floor_number,
-                          s32 *row_count)
+area_floor_index_get_indices(const AreaFloorIndex *index,
+                             const AreaList *list,
+                             const s32 floor_number,
+                             s32 *count)
 {
-    assert(index->area_revision == table->revision);
+    assert(index->area_revision == list->revision);
     assert(floor_number >= 0 && floor_number < FLOOR_COUNT);
 
-    (void)table;
+    (void)list;
 
-    *row_count = index->offset[floor_number + 1] - index->offset[floor_number];
+    *count = index->offset[floor_number + 1] - index->offset[floor_number];
 
     return index->area_row + index->offset[floor_number];
 }
 
-// Documented in src/app/area.h.
+// Groups the links by the areas they join, each group in id order.
 void
 area_link_index_build(AreaLinkIndex *index,
-                      const AreaTable *area_table,
-                      const LinkTable *link_table)
+                      const AreaList *areas,
+                      const LinkList *links)
 {
-    const s32 area_count = area_table->row_count;
-    const s32 entry_count = 2 * link_table->row_count;
+    const s32 area_count = areas->count;
+    const s32 entry_count = 2 * links->count;
 
     // The build needs one scratch slot beyond the area_count + 1 offsets.
-    table_require_room("area link index offsets", area_count + 2, index->offset_capacity);
-    table_require_room("area link index", entry_count, index->row_capacity);
+    memory_require_room("area link index offsets", area_count + 2, index->offset_capacity);
+    memory_require_room("area link index", entry_count, index->row_capacity);
 
-    s32 link_row;
+    s32 link_i;
 
-    for (s32 area_row = 0; area_row < area_count + 2; ++area_row)
+    for (s32 area_i = 0; area_i < area_count + 2; ++area_i)
     {
-        index->offset[area_row] = 0;
+        index->offset[area_i] = 0;
     }
 
     // Count the links of each area, two slots to the right, ...
-    for (link_row = 0; link_row < link_table->row_count; ++link_row)
+    for (link_i = 0; link_i < links->count; ++link_i)
     {
-        const s32 area_1_row = area_table_find_row(area_table, link_table->area_1_id[link_row]);
-        const s32 area_2_row = area_table_find_row(area_table, link_table->area_2_id[link_row]);
+        const Area *area_1 = area_list_find(areas, links->link[link_i].area_1_id);
+        const Area *area_2 = area_list_find(areas, links->link[link_i].area_2_id);
 
-        assert(area_1_row != TABLE_ROW_NONE && area_2_row != TABLE_ROW_NONE);
+        assert(area_1 != NULL && area_2 != NULL);
 
-        index->offset[area_1_row + 2] += 1;
-        index->offset[area_2_row + 2] += 1;
+        index->offset[area_list_get_index(areas, area_1) + 2] += 1;
+        index->offset[area_list_get_index(areas, area_2) + 2] += 1;
     }
 
     // ... turn the counts into start offsets, now one slot to the right, ...
-    for (s32 area_row = 0; area_row < area_count; ++area_row)
+    for (s32 area_i = 0; area_i < area_count; ++area_i)
     {
-        index->offset[area_row + 2] += index->offset[area_row + 1];
+        index->offset[area_i + 2] += index->offset[area_i + 1];
     }
 
-    // ... and use each start offset as the fill cursor of its area. When the
-    // loop ends every cursor has advanced to the end of its group, which is
-    // the start of the next one: the offsets are then in their final slots.
-    // Links are visited in key order, so every group ends up in key order.
-    for (link_row = 0; link_row < link_table->row_count; ++link_row)
+    // ... and use each start offset as the fill cursor of its area. When the loop ends every
+    // cursor has advanced to the end of its group, which is the start of the next one: the
+    // offsets are then in their final slots. Links are visited in id order, so every group ends
+    // up in id order.
+    for (link_i = 0; link_i < links->count; ++link_i)
     {
-        const s32 area_1_row = area_table_find_row(area_table, link_table->area_1_id[link_row]);
-        const s32 area_2_row = area_table_find_row(area_table, link_table->area_2_id[link_row]);
+        const Area *area_1 = area_list_find(areas, links->link[link_i].area_1_id);
+        const Area *area_2 = area_list_find(areas, links->link[link_i].area_2_id);
 
-        index->link_row[index->offset[area_1_row + 1]++] = link_row;
-        index->link_row[index->offset[area_2_row + 1]++] = link_row;
+        index->link_index[index->offset[area_list_get_index(areas, area_1) + 1]++] = link_i;
+        index->link_index[index->offset[area_list_get_index(areas, area_2) + 1]++] = link_i;
     }
 
-    index->area_revision = area_table->revision;
-    index->link_revision = link_table->revision;
+    index->area_revision = areas->revision;
+    index->link_revision = links->revision;
 }
 
-// Documented in src/app/area.h.
+// Gives the indices of the links touching an area, in id order, and how many there are.
 const s32 *
-area_link_index_get_rows(const AreaLinkIndex *index,
-                         const AreaTable *area_table,
-                         const LinkTable *link_table,
-                         const s32 area_row,
-                         s32 *row_count)
+area_link_index_get_indices(const AreaLinkIndex *index,
+                            const AreaList *areas,
+                            const LinkList *links,
+                            const Area *area,
+                            s32 *count)
 {
-    assert(index->area_revision == area_table->revision);
-    assert(index->link_revision == link_table->revision);
-    assert(area_row >= 0 && area_row < area_table->row_count);
+    assert(index->area_revision == areas->revision);
+    assert(index->link_revision == links->revision);
 
-    (void)area_table;
-    (void)link_table;
+    const s32 area_index = area_list_get_index(areas, area);
 
-    *row_count = index->offset[area_row + 1] - index->offset[area_row];
+    *count = index->offset[area_index + 1] - index->offset[area_index];
 
-    return index->link_row + index->offset[area_row];
+    return index->link_index + index->offset[area_index];
 }
 
-// Documented in src/app/area.h.
+// Stages an area to be inserted when the change set is applied.
 void
 area_change_set_stage_insert(AreaChangeSet *change_set,
-                             const AreaRecord *record)
+                             const Area *area)
 {
-    area_table_insert(&change_set->insert, record);
+    area_list_insert(&change_set->insert, area);
 }
 
-// Documented in src/app/area.h.
+// Stages the deletion of an area to happen when the change set is applied.
 void
 area_change_set_stage_delete(AreaChangeSet *change_set,
                              const s32 area_id)
 {
-    table_require_room(
+    memory_require_room(
         "area change set",
         change_set->delete_count + 1,
         change_set->delete_capacity
@@ -629,36 +625,34 @@ area_change_set_stage_delete(AreaChangeSet *change_set,
     change_set->delete_area_id[change_set->delete_count++] = area_id;
 }
 
-// Documented in src/app/area.h.
+// Applies the staged deletes, then the staged inserts, and empties the change set.
 void
 area_change_set_apply(AreaChangeSet *change_set,
-                      AreaTable *table)
+                      AreaList *list)
 {
     for (s32 index = 0; index < change_set->delete_count; ++index)
     {
-        area_table_delete(table, change_set->delete_area_id[index]);
+        area_list_delete(list, change_set->delete_area_id[index]);
     }
 
-    for (s32 row = 0; row < change_set->insert.row_count; ++row)
+    for (s32 index = 0; index < change_set->insert.count; ++index)
     {
-        const AreaRecord record = area_table_get_record(&change_set->insert, row);
-
-        area_table_insert(table, &record);
+        area_list_insert(list, &change_set->insert.area[index]);
     }
 
     change_set->delete_count = 0;
-    area_table_clear(&change_set->insert);
+    area_list_clear(&change_set->insert);
 }
 
-// Documented in src/app/area.h.
-s32
+// Finds the area holding a cell of a floor, or returns NULL when none does.
+Area *
 area_floor_index_find(const AreaFloorIndex *index,
-                      const AreaTable *table,
+                      const AreaList *list,
                       const s32 x,
                       const s32 y,
                       const s32 floor_number)
 {
-    assert(index->area_revision == table->revision);
+    assert(index->area_revision == list->revision);
 
     if (
         x < 0 ||
@@ -669,7 +663,7 @@ area_floor_index_find(const AreaFloorIndex *index,
         floor_number >= FLOOR_COUNT
     )
     {
-        return TABLE_ROW_NONE;
+        return NULL;
     }
 
     const s32 square = (
@@ -684,14 +678,16 @@ area_floor_index_find(const AreaFloorIndex *index,
         ++entry
     )
     {
-        const s32 row = index->square_area_row[entry];
+        Area *area = &list->area[index->square_area_row[entry]];
 
-        if (x >= table->bounds_min[AXIS_X][row] && x < table->bounds_max[AXIS_X][row] &&
-            y >= table->bounds_min[AXIS_Y][row] && y < table->bounds_max[AXIS_Y][row])
+        if (
+            x >= area->bounds.min.x && x < area->bounds.max.x &&
+            y >= area->bounds.min.y && y < area->bounds.max.y
+        )
         {
-            return row;
+            return area;
         }
     }
 
-    return TABLE_ROW_NONE;
+    return NULL;
 }
