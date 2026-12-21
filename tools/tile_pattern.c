@@ -12,15 +12,7 @@
 // The tile being painted.
 static Image tile_pattern_image;
 
-// ----------------------------------------------------------------------------
-// Function: tile_pattern_get_color
-// Purpose:  Gives a band's color for a nation, scaled.
-// Params:   color  - the band's color
-//           nation - the nation
-// Returns:  The color.
-// Reads:    NATION_COLOR_TABLE
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Gives a band's color for a nation, scaled.
 static ToolColor
 tile_pattern_get_color(const TileColorRecord *color,
                        const s32 nation)
@@ -35,18 +27,8 @@ tile_pattern_get_color(const TileColorRecord *color,
     return scaled;
 }
 
-// ----------------------------------------------------------------------------
-// Function: tile_pattern_paint
-// Purpose:  Finds the band a pixel of a tile falls in, and its color there.
-// Params:   pattern - the tile
-//           nation  - the nation it is painted for
-//           x       - column of the pixel
-//           y       - row of the pixel
-//           color   - receives the color
-// Returns:  true when a band covers the pixel.
-// Reads:    pattern.bands
-// Writes:   color
-// ----------------------------------------------------------------------------
+// Finds the band a pixel of a tile falls in, and its color there. Returns true when a band covers
+// the pixel.
 static int
 tile_pattern_paint(const TilePatternRecord *pattern,
                    const s32 nation,
@@ -120,7 +102,8 @@ tile_pattern_paint(const TilePatternRecord *pattern,
     return false;
 }
 
-// Documented in tools/tile_pattern.h.
+// Paints and writes a tile for every nation, each pixel the color of the first band it falls in,
+// with a wobble. The tool stops on a pixel no band covers.
 void
 tile_pattern_generate(const TilePatternRecord *pattern,
                       const char *asset_directory)

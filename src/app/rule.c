@@ -14,6 +14,7 @@
 
 #include "core/geometry.h"
 
+// What each focus means. Adding a focus is adding a row. Rows are in FocusType order.
 const FocusRecord FOCUS_TABLE[FOCUS_COUNT] =
 {
     // Expansion: hard work on a lean store, a big reserve and building beyond a shelter,
@@ -33,22 +34,10 @@ const FocusRecord FOCUS_TABLE[FOCUS_COUNT] =
     }
 };
 
-// ----------------------------------------------------------------------------
-// Function: rule_change_specialization
-// Purpose:  Moves one agent of a nation from one specialization to another: the last
-//           one by key that has it, so that the first agents keep their callings. One
-//           dealing with the trader gives up its place and decides again.
-// Params:   world      - the world the agents act in
-//           population - population database
-//           nation     - nation to rule
-//           from       - specialization to take, or SPECIALIZATION_NONE
-//           to         - specialization to give, or SPECIALIZATION_NONE
-// Returns:  false, changing nothing, when no agent has the one to take.
-// Reads:    population.tasks, actor.nation_type, actor.specialization,
-//           actor.activity
-// Writes:   actor.specialization and the agent's hat (population_set_specialization);
-//           see task_interrupt
-// ----------------------------------------------------------------------------
+// Moves one agent of a nation from one specialization to another: the last one in the list that
+// has it, so that the first agents keep their callings. Either may be SPECIALIZATION_NONE. One
+// dealing with the trader gives up its place and decides again. Returns false, changing nothing,
+// when no agent has the one to take.
 static int
 rule_change_specialization(World *world,
                            Population *population,
@@ -56,25 +45,24 @@ rule_change_specialization(World *world,
                            const SpecializationType from,
                            const SpecializationType to)
 {
-    ActorTable *actor = &population->actor;
-
-    for (s32 row = population->tasks.row_count - 1; row >= 0; --row)
+    for (s32 index = population->agents.count - 1; index >= 0; --index)
     {
-        const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
+        Agent *agent = &population->agents.agent[index];
 
         // Only the living change their calling.
         if (
-            actor->nation_type[actor_row] == nation &&
-            actor->specialization[actor_row] == (u8)from &&
-            actor->condition[actor_row] == ACTOR_CONDITION_ALIVE &&
-            !actor->is_child[actor_row]
+            agent_has_tasks(agent) &&
+            agent->nation_type == nation &&
+            agent->specialization == (u8)from &&
+            agent->condition == AGENT_CONDITION_ALIVE &&
+            !agent->is_child
         )
         {
-            population_set_specialization(population, actor_row, to);
+            population_set_specialization(population, agent, to);
 
-            if (actor->activity[actor_row] == (u8)ACTIVITY_TRADE)
+            if (agent->activity == (u8)ACTIVITY_TRADE)
             {
-                task_interrupt(world, population, row);
+                task_interrupt(world, population, agent);
             }
 
             return true;
@@ -84,31 +72,34 @@ rule_change_specialization(World *world,
     return false;
 }
 
-// Documented in src/app/rule.h.
+// Counts a nation's grown agents with a specialization, or with SPECIALIZATION_NONE for those
+// without one. Children are counted as none.
 s32
 rule_count_specialization(const Population *population,
                           const NationType nation,
                           const SpecializationType specialization)
 {
-    const ActorTable *actor = &population->actor;
     s32 count = 0;
 
-    for (s32 row = 0; row < population->tasks.row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        const s32 actor_row = actor_table_find_row(actor, population->tasks.actor_id[row]);
+        const Agent *agent = &population->agents.agent[index];
 
         // Children have no calling, and are not counted among the unassigned.
         count += (
-            actor->nation_type[actor_row] == nation &&
-            actor->specialization[actor_row] == (u8)specialization &&
-            !actor->is_child[actor_row]
+            agent_has_tasks(agent) &&
+            agent->nation_type == nation &&
+            agent->specialization == (u8)specialization &&
+            !agent->is_child
         );
     }
 
     return count;
 }
 
-// Documented in src/app/rule.h.
+// Gives one of a nation's unassigned grown agents a specialization, and its hat; a child is never
+// given one. An agent dealing with the trader that changes its calling gives up its place in line
+// and decides again what to do. Returns false, changing nothing, when no agent is unassigned.
 int
 rule_add_specialization(World *world,
                         Population *population,
@@ -124,7 +115,9 @@ rule_add_specialization(World *world,
     );
 }
 
-// Documented in src/app/rule.h.
+// Takes a specialization from one of a nation's agents, leaving it unassigned, with the same effect
+// on an agent dealing with the trader as in rule_add_specialization. Returns false, changing
+// nothing, when no agent has it.
 int
 rule_remove_specialization(World *world,
                            Population *population,
@@ -140,18 +133,20 @@ rule_remove_specialization(World *world,
     );
 }
 
-// Documented in src/app/rule.h.
+// Finds the nation the player's judge rules, which is its own.
 NationType
 rule_get_judge_nation(const Population *population)
 {
-    const s32 row = actor_table_find_row(&population->actor, population->judge_id);
+    const Agent *judge = agent_list_find(&population->agents, population->judge_id);
 
-    assert(row != TABLE_ROW_NONE);
+    assert(judge != NULL);
 
-    return population->actor.nation_type[row];
+    return judge->nation_type;
 }
 
-// Documented in src/app/rule.h.
+// Gives a nation a focus and sets the levers that follow from it. A change of focus is a shock: the
+// nation loses FOCUS_CHANGE_SHOCK of its stability. Giving the focus the nation already has does
+// nothing.
 void
 rule_set_focus(Population *population,
                const NationType nation,
@@ -170,7 +165,9 @@ rule_set_focus(Population *population,
     );
 }
 
-// Documented in src/app/rule.h.
+// Moves a nation's split of callings one agent toward the split its focus aims for, as its agents
+// spread themselves across the callings: one agent of a calling it has too many of becomes
+// unassigned, or an unassigned one takes a calling it has too few of.
 void
 rule_follow_focus(World *world,
                   Population *population,

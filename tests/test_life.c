@@ -19,23 +19,13 @@
 #include "app/rule.h"
 #include "app/survival.h"
 
-// ----------------------------------------------------------------------------
-// Constants: life test sizes
-// Purpose:   Lengths of the runs the life checks make.
-// ----------------------------------------------------------------------------
+// Lengths of the runs the life checks make.
 // Years of the century run.
 #define TEST_LIFE_CENTURY_YEARS 120
 // Days of world time between the looks of the century run.
 #define TEST_LIFE_LOOK_DAYS 30
 
-// ----------------------------------------------------------------------------
-// Function: test_life_start
-// Purpose:  Tells the world time at which a game begins.
-// Params:   none
-// Returns:  Seconds since the world began.
-// Reads:    nothing
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tells the world time at which a game begins.
 static s64
 test_life_start(void)
 {
@@ -46,31 +36,24 @@ test_life_start(void)
     return (s64)clock_get_world_seconds(&clock);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_life_count_living
-// Purpose:  Counts the living agents of every nation, and the children among them.
-// Params:   population - population database
-//           children   - receives the number of children, or NULL
-// Returns:  The number of living agents.
-// Reads:    actor.actor_type, actor.condition, actor.is_child
-// Writes:   children
-// ----------------------------------------------------------------------------
+// Counts the living agents of every nation, and the children among them.
 static s32
 test_life_count_living(const Population *population,
                        s32 *children)
 {
-    const ActorTable *actor = &population->actor;
     s32 count = 0;
     s32 child_count = 0;
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
+        const Agent *agent = &population->agents.agent[index];
+
         if (
-            actor->actor_type[row] == ACTOR_TYPE_AGENT &&
-            actor->condition[row] == ACTOR_CONDITION_ALIVE)
+            agent->role == AGENT_ROLE_MEMBER &&
+            agent->condition == AGENT_CONDITION_ALIVE)
         {
             ++count;
-            child_count += actor->is_child[row];
+            child_count += agent->is_child;
         }
     }
 
@@ -82,15 +65,8 @@ test_life_count_living(const Population *population,
     return count;
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_life_ages
-// Purpose:  Checks the ages at the start: agents in their twenties, judges in their
-//           early forties, traders in their range, the same every game.
-// Params:   none
-// Returns:  nothing
-// Reads:    the code under test
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the ages at the start: agents in their twenties, judges in their early forties, traders in
+// their range, the same every game.
 static void
 test_life_ages(void)
 {
@@ -104,27 +80,29 @@ test_life_ages(void)
     test_init_population(&again);
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < population.actor.row_count; ++row)
+    for (s32 index = 0; index < population.agents.count; ++index)
     {
-        const s32 age = life_get_age(&population, row, start);
-        const ActorType type = (ActorType)population.actor.actor_type[row];
+        const Agent *agent = &population.agents.agent[index];
+        const Agent *other = &again.agents.agent[index];
+        const s32 age = life_get_age(&population, agent, start);
+        const AgentRole type = agent->role;
 
-        if (type == ACTOR_TYPE_AGENT)
+        if (type == AGENT_ROLE_MEMBER)
         {
             TEST_CHECK(age >= LIFE_AGENT_AGE_MIN && age <= LIFE_AGENT_AGE_MAX);
         }
-        else if (type == ACTOR_TYPE_JUDGE)
+        else if (type == AGENT_ROLE_JUDGE)
         {
             TEST_CHECK(age >= LIFE_JUDGE_AGE_MIN && age <= LIFE_JUDGE_AGE_MAX);
         }
-        else if (type == ACTOR_TYPE_TRADER)
+        else if (type == AGENT_ROLE_TRADER)
         {
             TEST_CHECK(age >= LIFE_TRADER_AGE_MIN && age <= LIFE_TRADER_AGE_MAX);
         }
 
-        TEST_CHECK(population.actor.is_child[row] == 0);
-        TEST_CHECK_S32(population.actor.mother_id[row], TABLE_KEY_NONE);
-        TEST_CHECK(population.actor.birth_seconds[row] == again.actor.birth_seconds[row]);
+        TEST_CHECK(agent->is_child == 0);
+        TEST_CHECK_S32(agent->mother_id, AGENT_ID_NONE);
+        TEST_CHECK(agent->birth_seconds == other->birth_seconds);
     }
     TEST_TALLY_END();
 
@@ -132,25 +110,17 @@ test_life_ages(void)
     population_quit(&again);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_life_children
-// Purpose:  Checks births and growing up. Given years enough at one look, every woman
-//           who can has a child by a man of her tribe: a newborn child of her nation,
-//           small, wearing nothing, named, with a task row of its own. She has no
-//           other within LIFE_BIRTH_SPACING_YEARS. A child only rests and is given no
-//           calling; at LIFE_ADULT_AGE it grows up, its feet where they were, and puts
-//           on the shield.
-// Params:   none
-// Returns:  nothing
-// Reads:    the code under test
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks births and growing up. Given years enough at one look, every woman who can has a child by
+// a man of her tribe: a newborn child of her nation, small, wearing nothing, named, with a task
+// list of its own. She has no other within LIFE_BIRTH_SPACING_YEARS. A child only rests and is
+// given no calling; at LIFE_ADULT_AGE it grows up, its feet where they were, and puts on the
+// shield.
 static void
 test_life_children(void)
 {
     static Population population;
     const s64 start = test_life_start();
-    ActorTable *actor = &population.actor;
+    AgentList *agents = &population.agents;
 
     memset(&population, 0, sizeof(population));
     test_init_population(&population);
@@ -158,60 +128,54 @@ test_life_children(void)
 
     s32 women = 0;
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < agents->count; ++index)
     {
         women += (
-            actor->actor_type[row] == ACTOR_TYPE_AGENT &&
-            actor->gender[row] == (u8)GENDER_FEMALE
+            agents->agent[index].role == AGENT_ROLE_MEMBER &&
+            agents->agent[index].gender == (u8)GENDER_FEMALE
         );
     }
 
-    const s32 before = actor->row_count;
+    const s32 before = agents->count;
 
     // A hundred years at one look make every chance a certainty; ages are taken at
     // the look, so nobody grows older.
     life_update(&population, start, 100 * LIFE_YEAR_SECONDS);
 
-    TEST_CHECK_S32(actor->row_count, before + women);
+    TEST_CHECK_S32(agents->count, before + women);
 
     TEST_TALLY_BEGIN();
-    for (s32 row = before; row < actor->row_count; ++row)
+    for (s32 index = before; index < agents->count; ++index)
     {
-        const s32 mother = actor_table_find_row(actor, actor->mother_id[row]);
-        const s32 father = actor_table_find_row(actor, actor->father_id[row]);
-        const s32 equipment_row = equipment_table_find_row(
-            &population.equipment,
-            actor->actor_id[row]);
+        const Agent *agent = &agents->agent[index];
+        const Agent *mother = agent_list_find(agents, agent->mother_id);
+        const Agent *father = agent_list_find(agents, agent->father_id);
 
-        TEST_CHECK_S32(actor->actor_type[row], ACTOR_TYPE_AGENT);
-        TEST_CHECK_S32(actor->is_child[row], 1);
-        TEST_CHECK_S32(life_get_age(&population, row, start), 0);
-        TEST_CHECK(mother != TABLE_ROW_NONE && father != TABLE_ROW_NONE);
+        TEST_CHECK_S32(agent->role, AGENT_ROLE_MEMBER);
+        TEST_CHECK_S32(agent->is_child, 1);
+        TEST_CHECK_S32(life_get_age(&population, agent, start), 0);
+        TEST_CHECK(mother != NULL && father != NULL);
         TEST_CHECK(
-            mother != TABLE_ROW_NONE &&
-            actor->gender[mother] == (u8)GENDER_FEMALE &&
-            actor->nation_type[mother] == actor->nation_type[row]);
+            mother != NULL &&
+            mother->gender == (u8)GENDER_FEMALE &&
+            mother->nation_type == agent->nation_type);
         TEST_CHECK(
-            father != TABLE_ROW_NONE &&
-            actor->gender[father] == (u8)GENDER_MALE &&
-            actor->nation_type[father] == actor->nation_type[row]);
-        TEST_CHECK(mother != TABLE_ROW_NONE && actor->last_birth_seconds[mother] == start);
-        TEST_CHECK_F32(actor->collider_radius[AXIS_Z][row], LIFE_CHILD_HALF_HEIGHT, 0.0f);
-        TEST_CHECK(
-            equipment_table_get_worn(
-                &population.equipment,
-                equipment_row,
-                EQUIPMENT_SLOT_WAIST) == NULL);
-        TEST_CHECK(nation_get_personal_name(actor->nation_type[row], actor->name[row]) != NULL);
-        TEST_CHECK(task_table_find_row(&population.tasks, actor->actor_id[row]) != TABLE_ROW_NONE);
-        TEST_CHECK_S32(survival_choose_activity(&population, row), ACTIVITY_REST);
-        TEST_CHECK_S32(actor->specialization[row], SPECIALIZATION_NONE);
+            father != NULL &&
+            father->gender == (u8)GENDER_MALE &&
+            father->nation_type == agent->nation_type);
+        TEST_CHECK(mother != NULL && mother->last_birth_seconds == start);
+        TEST_CHECK_F32(agent->collider_radius.z, LIFE_CHILD_HALF_HEIGHT, 0.0f);
+        TEST_CHECK(equipment_get_worn(agent, EQUIPMENT_SLOT_WAIST) == NULL);
+        TEST_CHECK(nation_get_personal_name(agent->nation_type, agent->name) != NULL);
+        TEST_CHECK(agent_has_tasks(agent));
+        TEST_CHECK_S32(survival_choose_activity(&population, agent), ACTIVITY_REST);
+        TEST_CHECK_S32(agent->specialization, SPECIALIZATION_NONE);
     }
     TEST_TALLY_END();
 
     // No woman has another within the year, and no child is given a calling.
     life_update(&population, start, 100 * LIFE_YEAR_SECONDS);
-    TEST_CHECK_S32(actor->row_count, before + women);
+    TEST_CHECK_S32(agents->count, before + women);
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
@@ -225,101 +189,79 @@ test_life_children(void)
     }
 
     TEST_TALLY_BEGIN();
-    for (s32 row = before; row < actor->row_count; ++row)
+    for (s32 index = before; index < agents->count; ++index)
     {
-        TEST_CHECK_S32(actor->specialization[row], SPECIALIZATION_NONE);
+        TEST_CHECK_S32(agents->agent[index].specialization, SPECIALIZATION_NONE);
     }
     TEST_TALLY_END();
 
     // Grown at LIFE_ADULT_AGE: an agent's collider, the feet where they were, and the
     // shield on.
-    const s32 child = before;
-    const f32 feet = actor->position[AXIS_Z][child] - actor->collider_radius[AXIS_Z][child];
+    const Agent *child = &agents->agent[before];
+    const f32 feet = child->position.z - child->collider_radius.z;
 
     life_update(&population, start + (s64)LIFE_ADULT_AGE * LIFE_YEAR_SECONDS, 1);
 
-    TEST_CHECK_S32(actor->is_child[child], 0);
-    TEST_CHECK_F32(actor->collider_radius[AXIS_Z][child], LIFE_ADULT_HALF_HEIGHT, 0.0f);
-    TEST_CHECK_F32(
-        actor->position[AXIS_Z][child] - actor->collider_radius[AXIS_Z][child],
-        feet,
-        1e-5f);
-    TEST_CHECK(
-        equipment_table_get_worn(
-            &population.equipment,
-            equipment_table_find_row(&population.equipment, actor->actor_id[child]),
-            EQUIPMENT_SLOT_WAIST) != NULL
-    );
+    TEST_CHECK_S32(child->is_child, 0);
+    TEST_CHECK_F32(child->collider_radius.z, LIFE_ADULT_HALF_HEIGHT, 0.0f);
+    TEST_CHECK_F32(child->position.z - child->collider_radius.z, feet, 1e-5f);
+    TEST_CHECK(equipment_get_worn(child, EQUIPMENT_SLOT_WAIST) != NULL);
 
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_life_old_age
-// Purpose:  Checks old age: it never takes anyone younger than LIFE_OLD_AGE_START,
-//           and takes one past LIFE_OLD_AGE_END within the year, leaving no row of it.
-// Params:   none
-// Returns:  nothing
-// Reads:    the code under test
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks old age: it never takes anyone younger than LIFE_OLD_AGE_START, and takes one past
+// LIFE_OLD_AGE_END within the year, leaving nothing of it.
 static void
 test_life_old_age(void)
 {
     static Population population;
     const s64 start = test_life_start();
-    ActorTable *actor = &population.actor;
+    AgentList *agents = &population.agents;
 
     memset(&population, 0, sizeof(population));
     test_init_population(&population);
 
-    s32 elder = TABLE_ROW_NONE;
-    s32 younger = TABLE_ROW_NONE;
+    Agent *elder = NULL;
+    Agent *younger = NULL;
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < agents->count; ++index)
     {
-        if (actor->actor_type[row] == ACTOR_TYPE_AGENT && actor->gender[row] == (u8)GENDER_MALE)
+        Agent *agent = &agents->agent[index];
+
+        if (agent->role == AGENT_ROLE_MEMBER && agent->gender == (u8)GENDER_MALE)
         {
-            younger = elder != TABLE_ROW_NONE && younger == TABLE_ROW_NONE ? row : younger;
-            elder = elder == TABLE_ROW_NONE ? row : elder;
+            younger = elder != NULL && younger == NULL ? agent : younger;
+            elder = elder == NULL ? agent : elder;
         }
     }
 
-    TEST_CHECK(elder != TABLE_ROW_NONE && younger != TABLE_ROW_NONE);
+    TEST_CHECK(elder != NULL && younger != NULL);
 
-    const s32 elder_id = actor->actor_id[elder];
-    const s32 younger_id = actor->actor_id[younger];
+    const s32 elder_id = elder->id;
+    const s32 younger_id = younger->id;
 
-    actor->birth_seconds[elder] = start - (s64)(LIFE_OLD_AGE_END + 5) * LIFE_YEAR_SECONDS;
-    actor->birth_seconds[younger] = start - (s64)(LIFE_OLD_AGE_START - 1) * LIFE_YEAR_SECONDS;
+    elder->birth_seconds = start - (s64)(LIFE_OLD_AGE_END + 5) * LIFE_YEAR_SECONDS;
+    younger->birth_seconds = start - (s64)(LIFE_OLD_AGE_START - 1) * LIFE_YEAR_SECONDS;
 
     // A whole year at once: no women may have children here, so that only old age acts.
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < agents->count; ++index)
     {
-        actor->last_birth_seconds[row] = start;
+        agents->agent[index].last_birth_seconds = start;
     }
 
     life_update(&population, start, LIFE_YEAR_SECONDS);
 
-    TEST_CHECK_S32(actor_table_find_row(actor, elder_id), TABLE_ROW_NONE);
-    TEST_CHECK_S32(task_table_find_row(&population.tasks, elder_id), TABLE_ROW_NONE);
-    TEST_CHECK(actor_table_find_row(actor, younger_id) != TABLE_ROW_NONE);
+    TEST_CHECK(agent_list_find(agents, elder_id) == NULL);
+    TEST_CHECK(agent_list_find(agents, younger_id) != NULL);
 
     population_quit(&population);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_life_century
-// Purpose:  Runs a century and more of lives, every tribe under one focus, its
-//           people kept well, for each focus in turn. Everyone of the first
-//           generation is gone by the end and nobody outlives LIFE_OLD_AGE_END by
-//           far. Stability holds the tribes near the number they started with,
-//           Devotion grows them, and Expansion grows them most of all.
-// Params:   none
-// Returns:  nothing
-// Reads:    the code under test
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Runs a century and more of lives, every tribe under one focus, its people kept well, for each
+// focus in turn. Everyone of the first generation is gone by the end and nobody outlives
+// LIFE_OLD_AGE_END by far. Stability holds the tribes near the number they started with, Devotion
+// grows them, and Expansion grows them most of all.
 static void
 test_life_century(void)
 {
@@ -350,13 +292,15 @@ test_life_century(void)
         living[focus] = test_life_count_living(&population, NULL);
 
         TEST_TALLY_BEGIN();
-        for (s32 row = 0; row < population.actor.row_count; ++row)
+        for (s32 index = 0; index < population.agents.count; ++index)
         {
-            if (population.actor.actor_type[row] == ACTOR_TYPE_AGENT)
+            const Agent *agent = &population.agents.agent[index];
+
+            if (agent->role == AGENT_ROLE_MEMBER)
             {
                 // Born in the game, and not far past the end of old age.
-                TEST_CHECK(population.actor.birth_seconds[row] >= start);
-                TEST_CHECK(life_get_age(&population, row, now) <= LIFE_OLD_AGE_END + 2);
+                TEST_CHECK(agent->birth_seconds >= start);
+                TEST_CHECK(life_get_age(&population, agent, now) <= LIFE_OLD_AGE_END + 2);
             }
         }
         TEST_TALLY_END();
@@ -374,16 +318,9 @@ test_life_century(void)
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_life_bodies_decay
-// Purpose:  Kills one agent and lets time pass: its body, with what it carried, lies
-//           until LIFE_BODY_DECAY_SECONDS after its death and is gone at the first
-//           look after; the living are untouched.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Kills one agent and lets time pass: its body, with what it carried, lies until
+// LIFE_BODY_DECAY_SECONDS after its death and is gone at the first look after; the living are
+// untouched.
 static void
 test_life_bodies_decay(void)
 {
@@ -391,30 +328,32 @@ test_life_bodies_decay(void)
     const s64 start = test_life_start();
     // A minute of world time.
     const s64 look = CALENDAR_SECONDS_PER_MINUTE;
-    ActorTable *actor = &population.actor;
+    AgentList *agents = &population.agents;
 
     memset(&population, 0, sizeof(population));
     test_init_population(&population);
 
-    s32 body = TABLE_ROW_NONE;
-    s32 living = TABLE_ROW_NONE;
+    Agent *body = NULL;
+    Agent *living = NULL;
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < agents->count; ++index)
     {
-        if (actor->actor_type[row] == ACTOR_TYPE_AGENT)
+        Agent *agent = &agents->agent[index];
+
+        if (agent->role == AGENT_ROLE_MEMBER)
         {
-            living = body != TABLE_ROW_NONE && living == TABLE_ROW_NONE ? row : living;
-            body = body == TABLE_ROW_NONE ? row : body;
+            living = body != NULL && living == NULL ? agent : living;
+            body = body == NULL ? agent : body;
         }
     }
 
-    TEST_CHECK(body != TABLE_ROW_NONE && living != TABLE_ROW_NONE);
+    TEST_CHECK(body != NULL && living != NULL);
 
-    const s32 body_id = actor->actor_id[body];
-    const s32 living_id = actor->actor_id[living];
+    const s32 body_id = body->id;
+    const s32 living_id = living->id;
 
     combat_kill(&population, body, start);
-    TEST_CHECK(actor->death_seconds[body] == start);
+    TEST_CHECK(body->death_seconds == start);
 
     // A moment short of three months it still lies there, with all it had.
     life_update(
@@ -422,22 +361,19 @@ test_life_bodies_decay(void)
         start + LIFE_BODY_DECAY_SECONDS - look,
         LIFE_BODY_DECAY_SECONDS - look);
 
-    TEST_CHECK(actor_table_find_row(actor, body_id) != TABLE_ROW_NONE);
-    TEST_CHECK(inventory_table_find_row(&population.inventory, body_id) != TABLE_ROW_NONE);
-    TEST_CHECK(equipment_table_find_row(&population.equipment, body_id) != TABLE_ROW_NONE);
+    TEST_CHECK(agent_list_find(agents, body_id) != NULL);
 
     // At three months it is gone, and what it had with it.
     life_update(&population, start + LIFE_BODY_DECAY_SECONDS, look);
 
-    TEST_CHECK_S32(actor_table_find_row(actor, body_id), TABLE_ROW_NONE);
-    TEST_CHECK_S32(inventory_table_find_row(&population.inventory, body_id), TABLE_ROW_NONE);
-    TEST_CHECK_S32(equipment_table_find_row(&population.equipment, body_id), TABLE_ROW_NONE);
-    TEST_CHECK(actor_table_find_row(actor, living_id) != TABLE_ROW_NONE);
+    TEST_CHECK(agent_list_find(agents, body_id) == NULL);
+    TEST_CHECK(agent_list_find(agents, living_id) != NULL);
 
     population_quit(&population);
 }
 
-// Documented in tests/test.h.
+// Runs the checks of the actors' lives: their ages at the start, children born, growing up and only
+// resting, old age, and how many a tribe grows or holds to over a century under each focus.
 void
 test_life_run(void)
 {

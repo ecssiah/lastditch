@@ -16,6 +16,7 @@
 #include "app/trade.h"
 #include "app/world.h"
 
+// How each nation's judge starts its nation off when the player does not embody it.
 const JudgeTemperamentRecord JUDGE_TEMPERAMENT_TABLE[NATION_TYPE_COUNT] =
 {
     // first floor, first focus
@@ -29,22 +30,10 @@ const JudgeTemperamentRecord JUDGE_TEMPERAMENT_TABLE[NATION_TYPE_COUNT] =
     { 10, FOCUS_STABILITY }
 };
 
-// ----------------------------------------------------------------------------
-// Function: judge_move_measures
-// Purpose:  Moves a nation's devotion and stability over the minutes a look stands
-//           for. Devotion grows with the share of its agents at worship and loses a
-//           share of itself, so it settles where the two balance. Stability moves a
-//           share of the way toward the stability the nation settles at: one half,
-//           raised or lowered by its agents' wellbeing, its devotion and its focus.
-// Params:   population  - population database
-//           nation      - nation to move
-//           minutes     - minutes of game time since the last look
-//           worshippers - living agents of the nation at worship
-//           wellbeing   - average of each living agent's lowest need, 0.0 to 1.0
-// Returns:  nothing
-// Reads:    population.nation_focus, FOCUS_TABLE, population.nation_agent_count
-// Writes:   population.nation_devotion, population.nation_stability
-// ----------------------------------------------------------------------------
+// Moves a nation's devotion and stability over the minutes a look stands for. Devotion grows with
+// the share of its agents at worship and loses a share of itself, so it settles where the two
+// balance. Stability moves a share of the way toward the stability the nation settles at: one half,
+// raised or lowered by its agents' wellbeing, its devotion and its focus.
 static void
 judge_move_measures(Population *population,
                     const NationType nation,
@@ -81,43 +70,45 @@ judge_move_measures(Population *population,
     );
 }
 
-// Documented in src/app/judge.h.
+// Every judge's turn to look over its nation: refreshes what each nation's piles and the blocks its
+// agents hold are worth, whether its yard has room, how many of its agents live and worship, and
+// how long it waits before it looks for somewhere new to build; agents decide what to do from these
+// (app/survival.h). Then it moves each nation's devotion with the share of its agents at worship, a
+// slow decay and its focus, and its stability with its agents' wellbeing, its devotion and its
+// focus. Each nation, the player's too, then takes a step toward the split of callings its focus
+// aims for.
 void
 judge_update(World *world,
              Population *population,
              const s32 steps)
 {
-    const ActorTable *actor = &population->actor;
-    const NeedTable *need = &population->need;
     s32 worshippers[NATION_TYPE_COUNT] = { 0 };
     f32 wellbeing[NATION_TYPE_COUNT] = { 0.0f };
 
     memset(population->nation_agent_count, 0, sizeof(population->nation_agent_count));
     memset(population->nation_held_value, 0, sizeof(population->nation_held_value));
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
+        const Agent *agent = &population->agents.agent[index];
+
         if (
-            actor->actor_type[row] != ACTOR_TYPE_AGENT ||
-            actor->condition[row] != ACTOR_CONDITION_ALIVE
+            agent->role != AGENT_ROLE_MEMBER ||
+            agent->condition != AGENT_CONDITION_ALIVE
         )
         {
             continue;
         }
 
-        const NationType nation = actor->nation_type[row];
-        const s32 need_row = need_table_find_row(need, actor->actor_id[row]);
+        const NationType nation = agent->nation_type;
 
         ++population->nation_agent_count[nation];
-        population->nation_held_value[nation] += block_get_components(actor->held_block[row]);
-        worshippers[nation] += actor->activity[row] == (u8)ACTIVITY_WORSHIP;
+        population->nation_held_value[nation] += block_get_components(agent->held_block);
+        worshippers[nation] += agent->activity == (u8)ACTIVITY_WORSHIP;
 
-        if (need_row != TABLE_ROW_NONE)
+        if (agent_has_needs(agent))
         {
-            wellbeing[nation] += f32_min(
-                need->food[need_row],
-                f32_min(need->water[need_row], need->energy[need_row])
-            );
+            wellbeing[nation] += f32_min(agent->food, f32_min(agent->water, agent->energy));
         }
     }
 

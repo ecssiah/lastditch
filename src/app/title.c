@@ -9,10 +9,7 @@
 
 #include "core/geometry.h"
 
-// ----------------------------------------------------------------------------
-// Constants: title layout
-// Purpose:   Proportions of the window, in screen pixels.
-// ----------------------------------------------------------------------------
+// Proportions of the window, in screen pixels.
 // Width of the window.
 #define TITLE_WIDTH 640.0f
 // Distance of the window's elements from its left and right edges.
@@ -38,10 +35,7 @@
 // Top of Back, below every saved game's row.
 #define TITLE_BACK_TOP (TITLE_CONTENT_TOP + (f32)SAVE_LIST_CAPACITY * TITLE_SAVE_PITCH + 12.0f)
 
-// ----------------------------------------------------------------------------
-// Macro:   TITLE_SYMBOL, TITLE_SAVE
-// Purpose: Write the row of a tribe's symbol, and of a saved game.
-// ----------------------------------------------------------------------------
+// Writes the row of a tribe's symbol, and of a saved game.
 #define TITLE_SYMBOL(nation) \
     { \
         TITLE_VIEW_MAIN, TITLE_ELEMENT_SYMBOL, "", TITLE_ACTION_CHOOSE_TRIBE, (nation), \
@@ -53,6 +47,7 @@
         TITLE_CONTENT_TOP + (f32)(row) * TITLE_SAVE_PITCH, TITLE_SAVE_HEIGHT, 0, 1 \
     }
 
+// The elements of the window. Adding an element is adding a row.
 const TitleElementRecord TITLE_ELEMENT_TABLE[TITLE_ELEMENT_COUNT] =
 {
     {
@@ -87,21 +82,18 @@ const TitleElementRecord TITLE_ELEMENT_TABLE[TITLE_ELEMENT_COUNT] =
     },
 };
 
-// ----------------------------------------------------------------------------
-// Type:    TitleSaveRowCheck
-// Purpose: Fails to compile unless TITLE_ELEMENT_TABLE has a row written for every
-//          saved game the list holds: change the TITLE_SAVE rows with
-//          SAVE_LIST_CAPACITY.
-// ----------------------------------------------------------------------------
+// Fails to compile unless TITLE_ELEMENT_TABLE has a row written for every saved game the list
+// holds: change the TITLE_SAVE rows with SAVE_LIST_CAPACITY.
 typedef char TitleSaveRowCheck[SAVE_LIST_CAPACITY == 6 ? 1 : -1];
 
+// Height of the window in each view, in pixels.
 const f32 TITLE_VIEW_HEIGHT[TITLE_VIEW_COUNT] =
 {
     TITLE_EXIT_TOP + TITLE_BUTTON_HEIGHT + TITLE_INSET,
     TITLE_BACK_TOP + TITLE_BUTTON_HEIGHT + TITLE_INSET
 };
 
-// Documented in src/app/title.h.
+// Opens the window on its main choices, with the Bear chosen.
 void
 title_init(Title *title)
 {
@@ -111,13 +103,13 @@ title_init(Title *title)
     // The Bear is chosen to start with, so that New Game is ready at once.
     title->tribe = NATION_TYPE_BEAR;
     title->save_count = 0;
-    title->hover_element = TABLE_ROW_NONE;
-    title->pressed_element = TABLE_ROW_NONE;
+    title->hover_element = INDEX_NONE;
+    title->pressed_element = INDEX_NONE;
     title->action = TITLE_ACTION_NONE;
     title->action_index = 0;
 }
 
-// Documented in src/app/title.h.
+// Opens the window on the list of saved games.
 void
 title_show_saves(Title *title,
                  const s32 save_count,
@@ -127,11 +119,11 @@ title_show_saves(Title *title,
     title->is_in_game = is_in_game;
     title->view = TITLE_VIEW_LOAD;
     title->save_count = save_count;
-    title->hover_element = TABLE_ROW_NONE;
-    title->pressed_element = TABLE_ROW_NONE;
+    title->hover_element = INDEX_NONE;
+    title->pressed_element = INDEX_NONE;
 }
 
-// Documented in src/app/title.h.
+// Computes where the window lies on a screen: centered, as tall as its view.
 MenuRect
 title_get_frame(const TitleView view,
                 const f32 width,
@@ -147,7 +139,8 @@ title_get_frame(const TitleView view,
     return frame;
 }
 
-// Documented in src/app/title.h.
+// Computes where an element lies on a screen: in its column of its row, inside the window of its
+// view.
 MenuRect
 title_get_element_rect(const s32 element,
                        const f32 width,
@@ -170,7 +163,8 @@ title_get_element_rect(const s32 element,
     return rect;
 }
 
-// Documented in src/app/title.h.
+// Tests whether an element is in the view shown and has something to show: a saved game's row only
+// while there is a game in it.
 int
 title_element_is_shown(const Title *title,
                        const s32 element)
@@ -183,7 +177,8 @@ title_element_is_shown(const Title *title,
     );
 }
 
-// Documented in src/app/title.h.
+// Tests whether a shown element can be pressed: one that asks for something, and New Game only once
+// a tribe is chosen.
 int
 title_element_is_enabled(const Title *title,
                          const s32 element)
@@ -196,15 +191,8 @@ title_element_is_enabled(const Title *title,
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: title_find_hover_element
-// Purpose:  Finds the element under the pointer that can be pressed.
-// Params:   title    - title state
-//           platform - source of the pointer position and window size
-// Returns:  The row of TITLE_ELEMENT_TABLE, or TABLE_ROW_NONE.
-// Reads:    title, platform: pointer position, window size; TITLE_ELEMENT_TABLE
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds the element under the pointer that can be pressed. Returns the row of TITLE_ELEMENT_TABLE,
+// or INDEX_NONE.
 static s32
 title_find_hover_element(const Title *title,
                          const Platform *platform)
@@ -229,10 +217,13 @@ title_find_hover_element(const Title *title,
         }
     }
 
-    return TABLE_ROW_NONE;
+    return INDEX_NONE;
 }
 
-// Documented in src/app/title.h.
+// Runs one frame of the window: the mouse works the elements of the view shown, each firing when
+// the mouse is released over the element the press began on. Choosing a tribe and going back are
+// done here, back to the main choices or, in play, out of the window; what else an element asks for
+// is left in action for the application.
 void
 title_update(Title *title,
              const Platform *platform)
@@ -252,9 +243,9 @@ title_update(Title *title,
 
     const s32 element = title->pressed_element;
 
-    title->pressed_element = TABLE_ROW_NONE;
+    title->pressed_element = INDEX_NONE;
 
-    if (element == TABLE_ROW_NONE || element != title->hover_element)
+    if (element == INDEX_NONE || element != title->hover_element)
     {
         return;
     }

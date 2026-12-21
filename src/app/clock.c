@@ -10,10 +10,7 @@
 
 #include "app/constants.h"
 
-// ----------------------------------------------------------------------------
-// Record:  DaylightMomentRecord
-// Purpose: Row type of CLOCK_DAYLIGHT_TABLE: the daylight of one moment.
-// ----------------------------------------------------------------------------
+// A row of CLOCK_DAYLIGHT_TABLE: the daylight of one moment.
 typedef struct DaylightMomentRecord
 {
     // How far through the day the moment is.
@@ -26,29 +23,17 @@ typedef struct DaylightMomentRecord
     Color cloud_dark;
 } DaylightMomentRecord;
 
-// ----------------------------------------------------------------------------
-// Constants: daylight moments
-// Purpose:   Size of CLOCK_DAYLIGHT_TABLE.
-// ----------------------------------------------------------------------------
+// Size of CLOCK_DAYLIGHT_TABLE.
 #define CLOCK_DAYLIGHT_MOMENT_COUNT 6
 
-// ----------------------------------------------------------------------------
-// Constants: clock start
-// Purpose:   Where in the day the game begins.
-// ----------------------------------------------------------------------------
+// Where in the day the game begins.
 // Steps from midnight to the beginning of the game, at CALENDAR_START_HOUR.
 #define CLOCK_START_STEPS ((u64)CALENDAR_START_HOUR * (u64)DAY_STEPS / (u64)CALENDAR_HOURS_PER_DAY)
 
-// ----------------------------------------------------------------------------
-// Reference: CLOCK_DAYLIGHT_TABLE
-// Purpose:   The moments of the day whose daylight is set, by how far through the
-//            day from midnight they are. The light in between blends from one to
-//            the next, and after the last moment back to the first. The night
-//            is cooler and dimmer, but leaves the world well in sight.
-// Key:       row number
-// Order:     by share, ascending; the first is at 0.0
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// The moments of the day whose daylight is set, by how far through the day from midnight they are.
+// The light in between blends from one to the next, and after the last moment back to the first.
+// The night is cooler and dimmer, but leaves the world well in sight. Rows are by share, ascending,
+// and the first is at 0.0.
 static const DaylightMomentRecord CLOCK_DAYLIGHT_TABLE[CLOCK_DAYLIGHT_MOMENT_COUNT] =
 {
     // Each row gives, in order: share, light, cloud_bright, cloud_dark.
@@ -96,16 +81,7 @@ static const DaylightMomentRecord CLOCK_DAYLIGHT_TABLE[CLOCK_DAYLIGHT_MOMENT_COU
     }
 };
 
-// ----------------------------------------------------------------------------
-// Function: clock_blend_color
-// Purpose:  Blends two colors.
-// Params:   from   - color at amount 0
-//           to     - color at amount 1
-//           amount - how far from from to to, 0 to 1
-// Returns:  The blended color.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Blends two colors, from the first at amount 0 to the second at amount 1.
 static Color
 clock_blend_color(const Color from,
                   const Color to,
@@ -119,35 +95,39 @@ clock_blend_color(const Color from,
     );
 }
 
-// Documented in src/app/clock.h.
+// Starts the clock at the beginning of the game.
 void
 clock_init(Clock *clock)
 {
     clock->step = 0;
 }
 
-// Documented in src/app/clock.h.
+// Moves the clock on by one simulation step.
 void
 clock_advance(Clock *clock)
 {
     ++clock->step;
 }
 
-// Documented in src/app/clock.h.
+// Tells the time of the world as seconds since it began, by the calendar: at CALENDAR_START_HOUR of
+// the first day when the game begins, and a day of CALENDAR_SECONDS_PER_DAY for every DAY_STEPS
+// steps after.
 u64
 clock_get_world_seconds(const Clock *clock)
 {
     return (CLOCK_START_STEPS + clock->step) * (u64)CALENDAR_SECONDS_PER_DAY / (u64)DAY_STEPS;
 }
 
-// Documented in src/app/clock.h.
+// Tells the date and time of day of the world.
 CalendarDate
 clock_get_date(const Clock *clock)
 {
     return calendar_from_seconds(clock_get_world_seconds(clock));
 }
 
-// Documented in src/app/clock.h.
+// Finds the simulation step at which the world reaches a time given in seconds since it began.
+// Returns the first step at which clock_get_world_seconds is at least that, or 0 for a time before
+// the game began.
 u64
 clock_get_step_at(const u64 seconds)
 {
@@ -159,7 +139,8 @@ clock_get_step_at(const u64 seconds)
     return from_world_start > CLOCK_START_STEPS ? from_world_start - CLOCK_START_STEPS : 0u;
 }
 
-// Documented in src/app/clock.h.
+// Moves the clock on to the next time the day reaches a share, from 0.0 at midnight up to 1.0. The
+// clock only ever goes forward.
 void
 clock_move_to_day_share(Clock *clock,
                         const f32 share)
@@ -176,21 +157,24 @@ clock_move_to_day_share(Clock *clock,
     clock->step = target - CLOCK_START_STEPS;
 }
 
-// Documented in src/app/clock.h.
+// Tells how far through its day the world is, from 0.0 at midnight up to, but not including, 1.0 at
+// the next.
 f32
 clock_get_day_share(const Clock *clock)
 {
     return (f32)((clock->step + CLOCK_START_STEPS) % (u64)DAY_STEPS) / (f32)DAY_STEPS;
 }
 
-// Documented in src/app/clock.h.
+// Tells how long the game has run in simulated time, in seconds as they pass when it runs in real
+// time.
 f64
 clock_get_seconds(const Clock *clock)
 {
     return (f64)clock->step * FIXED_FRAME_TIME_64;
 }
 
-// Documented in src/app/clock.h.
+// Gives the daylight of a moment of the day, blending smoothly between the moments of
+// CLOCK_DAYLIGHT_TABLE. The share, as clock_get_day_share gives it, is wrapped into [0, 1).
 Daylight
 clock_get_daylight(f32 share)
 {

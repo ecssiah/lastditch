@@ -11,12 +11,8 @@
 
 #include "app/constants.h"
 #include "app/direction.h"
-#include "core/table.h"
 
-// ----------------------------------------------------------------------------
-// Constants: editor layout
-// Purpose:   Proportions of the editor, in screen pixels.
-// ----------------------------------------------------------------------------
+// Proportions of the editor, in screen pixels.
 // Gap between the editor's bands and the edges of the screen.
 #define EDITOR_MARGIN 24.0f
 // Gap between the editor's bands.
@@ -75,6 +71,7 @@
 // Farthest the camera's view reaches, in cells.
 #define EDITOR_CAMERA_FAR_PLANE 50.0f
 
+// The buttons of the editor. Adding a button is adding a row.
 const EditorButtonRecord EDITOR_BUTTON_TABLE[EDITOR_BUTTON_COUNT] =
 {
     // text            action                        place                       pattern voxel
@@ -89,16 +86,7 @@ const EditorButtonRecord EDITOR_BUTTON_TABLE[EDITOR_BUTTON_COUNT] =
     { "Reset Colors", EDITOR_ACTION_RESET_PALETTE,  EDITOR_BUTTON_PLACE_PICKER, 1, 1 }
 };
 
-// ----------------------------------------------------------------------------
-// Function: editor_rect_contains
-// Purpose:  Tests whether a point lies in a rectangle.
-// Params:   rect - the rectangle
-//           x    - the point, from the left edge of the screen
-//           y    - the point, from the top edge of the screen
-// Returns:  true inside the rectangle.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tests whether a point lies in a rectangle.
 static int
 editor_rect_contains(const MenuRect rect,
                      const f32 x,
@@ -107,29 +95,14 @@ editor_rect_contains(const MenuRect rect,
     return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_touch
-// Purpose:  Records that something drawn on the canvas changed.
-// Params:   editor - editor state
-// Returns:  nothing
-// Reads:    editor.view_revision
-// Writes:   editor.view_revision
-// ----------------------------------------------------------------------------
+// Records that something drawn on the canvas changed.
 static void
 editor_touch(Editor *editor)
 {
     editor->view_revision += 1;
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_change
-// Purpose:  Records that the copy of the design changed.
-// Params:   editor - editor state
-// Returns:  nothing
-// Reads:    editor.revision
-// Writes:   editor.revision, editor.view_revision, editor.is_modified,
-//           editor.has_unkept_change
-// ----------------------------------------------------------------------------
+// Records that the copy of the design changed.
 static void
 editor_change(Editor *editor)
 {
@@ -140,16 +113,7 @@ editor_change(Editor *editor)
     editor_touch(editor);
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_history_copy
-// Purpose:  Copies the copy of the design to or from a state of the history.
-// Params:   editor   - editor state
-//           position - position of the state, counted from the oldest
-//           is_store - true to keep the copy in the state, false to show the state
-// Returns:  nothing
-// Reads:    editor: history_first, the copy or the state, the target's kind
-// Writes:   editor: the state or the copy
-// ----------------------------------------------------------------------------
+// Copies the copy of the design to or from a state of the history.
 static void
 editor_history_copy(Editor *editor,
                     const s32 position,
@@ -179,16 +143,8 @@ editor_history_copy(Editor *editor,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_keep
-// Purpose:  Keeps the copy's state in the history after a change, in place of
-//           whatever undo had gone back over, dropping the oldest state when the
-//           history is full.
-// Params:   editor - editor state
-// Returns:  nothing
-// Reads:    editor's history
-// Writes:   editor's history, editor.has_unkept_change
-// ----------------------------------------------------------------------------
+// Keeps the copy's state in the history after a change, in place of whatever undo had gone back
+// over. The oldest state is dropped when the history is full.
 static void
 editor_keep(Editor *editor)
 {
@@ -208,15 +164,7 @@ editor_keep(Editor *editor)
     editor_history_copy(editor, editor->history_cursor, true);
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_show_history
-// Purpose:  Makes one state of the history the copy of the design.
-// Params:   editor   - editor state
-//           position - position of the state, counted from the oldest
-// Returns:  nothing
-// Reads:    editor's history
-// Writes:   editor: the copy, history_cursor, revision, view_revision, is_modified
-// ----------------------------------------------------------------------------
+// Makes one state of the history the copy of the design.
 static void
 editor_show_history(Editor *editor,
                     const s32 position)
@@ -231,7 +179,7 @@ editor_show_history(Editor *editor,
     editor_touch(editor);
 }
 
-// Documented in src/app/editor.h.
+// Takes the copy back to the state it had before its last change.
 int
 editor_undo(Editor *editor)
 {
@@ -251,7 +199,7 @@ editor_undo(Editor *editor)
     return true;
 }
 
-// Documented in src/app/editor.h.
+// Makes again the last change undone, if no new change came since.
 int
 editor_redo(Editor *editor)
 {
@@ -265,7 +213,7 @@ editor_redo(Editor *editor)
     return true;
 }
 
-// Documented in src/app/editor.h.
+// Converts a hue, saturation and brightness to red, green and blue.
 void
 editor_hsv_to_rgb(const f32 hue,
                   const f32 saturation,
@@ -296,15 +244,8 @@ editor_hsv_to_rgb(const f32 hue,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_find_hsv
-// Purpose:  Finds the hue, saturation and brightness of the color in hand. A gray
-//           has no hue of its own, so it keeps the one the picker had.
-// Params:   editor - editor state
-// Returns:  nothing
-// Reads:    editor.color, editor.hue
-// Writes:   editor.hue, editor.saturation, editor.value
-// ----------------------------------------------------------------------------
+// Finds the hue, saturation and brightness of the color in hand. A gray has no hue of its own, so
+// it keeps the one the picker had.
 static void
 editor_find_hsv(Editor *editor)
 {
@@ -330,22 +271,14 @@ editor_find_hsv(Editor *editor)
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_set_color
-// Purpose:  Puts a color in hand, and finds the swatch it is, if any.
-// Params:   editor - editor state
-//           color  - red, green and blue
-// Returns:  nothing
-// Reads:    editor.palette
-// Writes:   editor: color, swatch, hue, saturation, value, view_revision
-// ----------------------------------------------------------------------------
+// Puts a color in hand, and finds the swatch it is, if any.
 static void
 editor_set_color(Editor *editor,
                  const u8 *color)
 {
     memmove(editor->color, color, DESIGN_COLOR_CHANNELS);
 
-    editor->swatch = TABLE_ROW_NONE;
+    editor->swatch = INDEX_NONE;
 
     for (s32 row = 0; row < DESIGN_PALETTE_COUNT; ++row)
     {
@@ -360,7 +293,8 @@ editor_set_color(Editor *editor,
     editor_touch(editor);
 }
 
-// Documented in src/app/editor.h.
+// Puts the color of a hue, saturation and brightness in hand, and gives it to the swatch in hand,
+// if there is one.
 void
 editor_mix_color(Editor *editor,
                  const f32 hue,
@@ -373,7 +307,7 @@ editor_mix_color(Editor *editor,
 
     editor_hsv_to_rgb(editor->hue, editor->saturation, editor->value, editor->color);
 
-    if (editor->swatch != TABLE_ROW_NONE)
+    if (editor->swatch != INDEX_NONE)
     {
         memcpy(editor->palette[editor->swatch], editor->color, DESIGN_COLOR_CHANNELS);
         editor->is_palette_modified = true;
@@ -382,7 +316,8 @@ editor_mix_color(Editor *editor,
     editor_touch(editor);
 }
 
-// Documented in src/app/editor.h.
+// Reads the player's palette: one line of "<red> <green> <blue>" per swatch, in order. Returns true
+// when the file held a color for every swatch; otherwise the palette is left as it was.
 int
 editor_load_palette(Editor *editor,
                     const char *path)
@@ -432,7 +367,7 @@ editor_load_palette(Editor *editor,
     return true;
 }
 
-// Documented in src/app/editor.h.
+// Writes the player's palette in the format editor_load_palette reads.
 int
 editor_save_palette(Editor *editor,
                     const char *path)
@@ -461,15 +396,7 @@ editor_save_palette(Editor *editor,
     return is_written;
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_set_tool
-// Purpose:  Puts a tool in hand.
-// Params:   editor - editor state
-//           tool   - the tool
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   editor.tool, editor.view_revision
-// ----------------------------------------------------------------------------
+// Puts a tool in hand.
 static void
 editor_set_tool(Editor *editor,
                 const EditorTool tool)
@@ -479,16 +406,16 @@ editor_set_tool(Editor *editor,
     editor_touch(editor);
 }
 
-// Documented in src/app/editor.h.
+// Closes the editor and gives the palette the colors of DESIGN_PALETTE.
 void
 editor_init(Editor *editor)
 {
     memset(editor, 0, sizeof(*editor));
 
     editor->is_open = false;
-    editor->swatch = TABLE_ROW_NONE;
-    editor->hover_button = TABLE_ROW_NONE;
-    editor->pressed_button = TABLE_ROW_NONE;
+    editor->swatch = INDEX_NONE;
+    editor->hover_button = INDEX_NONE;
+    editor->pressed_button = INDEX_NONE;
     editor->action = EDITOR_ACTION_NONE;
     editor->view_matrix = mat4_diagonal(1.0f);
     editor->projection_matrix = mat4_diagonal(1.0f);
@@ -496,7 +423,9 @@ editor_init(Editor *editor)
     memcpy(editor->palette, DESIGN_PALETTE, sizeof(editor->palette));
 }
 
-// Documented in src/app/editor.h.
+// Opens the editor on a copy of the design a nation has for a target, with the first swatch's
+// color, the Paint tool, the camera in front of the design and a history of only the state it
+// opened in.
 void
 editor_open(Editor *editor,
             const DesignTarget target,
@@ -535,8 +464,8 @@ editor_open(Editor *editor,
     editor->camera_pitch = EDITOR_CAMERA_PITCH_START;
     editor->camera_distance = EDITOR_CAMERA_DISTANCE_START;
     editor->has_hover = false;
-    editor->hover_button = TABLE_ROW_NONE;
-    editor->pressed_button = TABLE_ROW_NONE;
+    editor->hover_button = INDEX_NONE;
+    editor->pressed_button = INDEX_NONE;
     editor->is_stroking = false;
     editor->has_erase_hover = false;
     editor->has_face = false;
@@ -555,14 +484,14 @@ editor_open(Editor *editor,
     editor_set_color(editor, editor->palette[0]);
 }
 
-// Documented in src/app/editor.h.
+// Finds what the open design is made of.
 DesignKind
 editor_get_kind(const Editor *editor)
 {
     return DESIGN_TARGET_TABLE[editor->target].kind;
 }
 
-// Documented in src/app/editor.h.
+// Tests whether a button is shown for the open design.
 int
 editor_button_is_shown(const Editor *editor,
                        const s32 button)
@@ -572,7 +501,7 @@ editor_button_is_shown(const Editor *editor,
         : EDITOR_BUTTON_TABLE[button].is_for_pattern != 0;
 }
 
-// Documented in src/app/editor.h.
+// Computes where the parts of the editor lie on a screen.
 EditorLayout
 editor_get_layout(const f32 width,
                   const f32 height)
@@ -637,7 +566,8 @@ editor_get_layout(const f32 width,
     return layout;
 }
 
-// Documented in src/app/editor.h.
+// Computes where a swatch of the palette lies on a screen, in a grid of EDITOR_SWATCH_COLUMNS below
+// the current color.
 MenuRect
 editor_get_swatch_rect(const s32 swatch,
                        const f32 width,
@@ -657,7 +587,8 @@ editor_get_swatch_rect(const s32 swatch,
     return rect;
 }
 
-// Documented in src/app/editor.h.
+// Computes where a button lies on a screen: a tool after the tools before it in the table, or a
+// footer button after those before it from the right. Buttons that are not shown take no room.
 MenuRect
 editor_get_button_rect(const Editor *editor,
                        const s32 button,
@@ -724,7 +655,7 @@ editor_get_button_rect(const Editor *editor,
     return rect;
 }
 
-// Documented in src/app/editor.h.
+// Finds the action of the button that selects a tool.
 EditorAction
 editor_get_tool_action(const EditorTool tool)
 {
@@ -741,7 +672,9 @@ editor_get_tool_action(const EditorTool tool)
     }
 }
 
-// Documented in src/app/editor.h.
+// Follows a ray through the voxels of a design, voxel by voxel, to the first filled voxel or voxel
+// of the wearer's head it meets. A ray that leaves the volume before it meets anything meets
+// nothing, and nothing is placed against the outside of the volume.
 EditorRayHit
 editor_cast_ray(const VoxelDesign *design,
                 const Vec3 origin,
@@ -897,18 +830,8 @@ editor_cast_ray(const VoxelDesign *design,
     return hit;
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_update_camera
-// Purpose:  Turns the camera and moves it nearer or farther as the input says,
-//           then recomputes its position and matrices for the work area.
-// Params:   editor   - editor state
-//           platform - source of button, pointer and wheel input and frame time
-//           layout   - where the work area lies
-// Returns:  nothing
-// Reads:    platform; editor's camera columns
-// Writes:   editor: camera_yaw, camera_pitch, camera_distance, camera_position,
-//           view_matrix, projection_matrix
-// ----------------------------------------------------------------------------
+// Turns the camera and moves it nearer or farther as the input says, then recomputes its position
+// and matrices for the work area.
 static void
 editor_update_camera(Editor *editor,
                      const Platform *platform,
@@ -964,18 +887,7 @@ editor_update_camera(Editor *editor,
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_find_hover
-// Purpose:  Finds the pixel or voxel the tool would act on under the pointer.
-// Params:   editor   - editor state
-//           platform - source of the pointer position
-//           layout   - where the work area and canvas lie
-// Returns:  nothing
-// Reads:    platform: pointer position; editor: the copy, tool, camera
-// Writes:   editor.has_hover, editor.hover, editor.has_erase_hover,
-//           editor.erase_hover, editor.has_face, editor.face_cell,
-//           editor.face_direction, editor.view_revision
-// ----------------------------------------------------------------------------
+// Finds the pixel or voxel the tool would act on under the pointer.
 static void
 editor_find_hover(Editor *editor,
                   const Platform *platform,
@@ -1068,14 +980,7 @@ editor_find_hover(Editor *editor,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_use_tool
-// Purpose:  Uses the tool in hand on the pixel or voxel pointed at.
-// Params:   editor - editor state
-// Returns:  nothing
-// Reads:    editor: has_hover, hover, tool, color, the copy
-// Writes:   editor: the copy, color, swatch, tool, revisions, is_modified
-// ----------------------------------------------------------------------------
+// Uses the tool in hand on the pixel or voxel pointed at.
 static void
 editor_use_tool(Editor *editor)
 {
@@ -1146,15 +1051,7 @@ editor_use_tool(Editor *editor)
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_find_hover_button
-// Purpose:  Finds the shown button under the pointer.
-// Params:   editor   - editor state
-//           platform - source of the pointer position and drawable size
-// Returns:  The row of the button, or TABLE_ROW_NONE.
-// Reads:    platform; EDITOR_BUTTON_TABLE
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds the shown button under the pointer and returns its row, or INDEX_NONE if there is none.
 static s32
 editor_find_hover_button(const Editor *editor,
                          const Platform *platform)
@@ -1177,17 +1074,11 @@ editor_find_hover_button(const Editor *editor,
         }
     }
 
-    return TABLE_ROW_NONE;
+    return INDEX_NONE;
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_find_swatch
-// Purpose:  Finds the swatch under the pointer.
-// Params:   platform - source of the pointer position and drawable size
-// Returns:  The row of DESIGN_PALETTE, or TABLE_ROW_NONE.
-// Reads:    platform
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds the swatch under the pointer and returns its row of DESIGN_PALETTE, or INDEX_NONE if
+// there is none.
 static s32
 editor_find_swatch(const Platform *platform)
 {
@@ -1205,20 +1096,10 @@ editor_find_swatch(const Platform *platform)
         }
     }
 
-    return TABLE_ROW_NONE;
+    return INDEX_NONE;
 }
 
-// ----------------------------------------------------------------------------
-// Function: editor_carry_out
-// Purpose:  Does what a button asked for, apart from saving, which is for the
-//           application.
-// Params:   editor          - editor state
-//           action          - what the button asked for
-//           asset_directory - the assets directory, where the templates are
-// Returns:  nothing
-// Reads:    the template files, DESIGN_PALETTE
-// Writes:   editor
-// ----------------------------------------------------------------------------
+// Does what a button asked for, apart from saving, which is for the application.
 static void
 editor_carry_out(Editor *editor,
                  const EditorAction action,
@@ -1250,7 +1131,7 @@ editor_carry_out(Editor *editor,
             memcpy(editor->palette, DESIGN_PALETTE, sizeof(editor->palette));
             editor->is_palette_modified = true;
 
-            if (editor->swatch != TABLE_ROW_NONE)
+            if (editor->swatch != INDEX_NONE)
             {
                 editor_set_color(editor, editor->palette[editor->swatch]);
             }
@@ -1275,7 +1156,7 @@ editor_carry_out(Editor *editor,
             editor->is_open = false;
             editor->is_stroking = false;
             editor->is_erasing = false;
-            editor->pressed_button = TABLE_ROW_NONE;
+            editor->pressed_button = INDEX_NONE;
             break;
 
         default:
@@ -1283,7 +1164,13 @@ editor_carry_out(Editor *editor,
     }
 }
 
-// Documented in src/app/editor.h.
+// Runs one frame of the editor while it is open. The tab button or Back leaves it, the mouse works
+// the swatches and buttons and the color picker, the right mouse button dragged (or W A S D) turns
+// the camera around a voxel design and the wheel moves it nearer or farther. The left mouse button
+// uses the tool on the design: on a pattern, holding it paints a stroke, and on a voxel design each
+// press acts once, while a short right click erases the voxel it was pressed on. Undo and Redo, or
+// Control (Command) with Z, and with Shift and Z or with Y, step through the history, a whole
+// stroke being one step. Template starts the copy over from the tribe's template.
 void
 editor_update(Editor *editor,
               const Platform *platform,
@@ -1316,7 +1203,7 @@ editor_update(Editor *editor,
 
         editor->pressed_button = editor->hover_button;
 
-        if (swatch != TABLE_ROW_NONE)
+        if (swatch != INDEX_NONE)
         {
             editor_set_color(editor, editor->palette[swatch]);
 
@@ -1331,7 +1218,7 @@ editor_update(Editor *editor,
         {
             editor->mix = EDITOR_MIX_HUE;
         }
-        else if (editor->hover_button == TABLE_ROW_NONE && editor->has_hover)
+        else if (editor->hover_button == INDEX_NONE && editor->has_hover)
         {
             editor->is_stroking = true;
 
@@ -1417,14 +1304,14 @@ editor_update(Editor *editor,
     if (platform_button_is_released(platform, BUTTON_TYPE_MOUSE_1))
     {
         if (
-            editor->pressed_button != TABLE_ROW_NONE &&
+            editor->pressed_button != INDEX_NONE &&
             editor->pressed_button == editor->hover_button
         )
         {
             editor->action = EDITOR_BUTTON_TABLE[editor->pressed_button].action;
         }
 
-        editor->pressed_button = TABLE_ROW_NONE;
+        editor->pressed_button = INDEX_NONE;
         editor->is_stroking = false;
         editor->mix = EDITOR_MIX_NONE;
     }

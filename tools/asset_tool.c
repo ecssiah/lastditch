@@ -19,17 +19,8 @@
 
 #include "asset_data.h"
 
-// ----------------------------------------------------------------------------
-// Function: asset_tool_is_asked_for
-// Purpose:  Tests whether an asset is to be written: every one is when no names
-//           are given.
-// Params:   name       - name of the asset
-//           name_count - number of names given
-//           names      - the names given
-// Returns:  true when it is to be written.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tests whether an asset is to be written: every one is when no names are given. Returns true when
+// it is to be written.
 static int
 asset_tool_is_asked_for(const char *name,
                         const int name_count,
@@ -45,17 +36,8 @@ asset_tool_is_asked_for(const char *name,
     return is_asked_for;
 }
 
-// ----------------------------------------------------------------------------
-// Function: main
-// Purpose:  Writes every asset asked for, from every table in turn.
-// Params:   argc - number of arguments
-//           argv - the assets directory, then the names of the assets to write
-// Returns:  EXIT_SUCCESS, or EXIT_FAILURE on a bad command line or a name that is
-//           no asset; the tool stops on any other error.
-// Reads:    BOX_MODEL_TABLE, ACTOR_BODY_TABLE, ACTOR_LOOK_TABLE, TILE_PATTERN_TABLE,
-//           RECOLOR_TABLE
-// Writes:   the assets directory
-// ----------------------------------------------------------------------------
+// Writes every asset asked for, from every table in turn. Returns EXIT_SUCCESS, or EXIT_FAILURE on
+// a bad command line or a name that is no asset; the tool stops on any other error.
 int
 main(int argc,
      char **argv)

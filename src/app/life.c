@@ -8,199 +8,155 @@
 
 #include <SDL3/SDL.h>
 
+#include "app/agent.h"
 #include "app/combat.h"
 #include "app/constants.h"
 #include "app/population.h"
 #include "app/rule.h"
 #include "core/geometry.h"
 
-// ----------------------------------------------------------------------------
-// Function: life_get_lowest_need
-// Purpose:  Finds an agent's lowest need.
-// Params:   population - population database
-//           actor_id   - the agent
-// Returns:  Its food, water or rest, whichever is lowest; 0 with no need row.
-// Reads:    population.need
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds an agent's lowest need. Returns its food, water or rest, whichever is lowest; 0 for an
+// agent without needs.
 static f32
-life_get_lowest_need(const Population *population,
-                     const s32 actor_id)
+life_get_lowest_need(const Agent *agent)
 {
-    const NeedTable *need = &population->need;
-    const s32 row = need_table_find_row(need, actor_id);
-
-    if (row == TABLE_ROW_NONE)
+    if (!agent_has_needs(agent))
     {
         return 0.0f;
     }
 
-    return f32_min(need->food[row], f32_min(need->water[row], need->energy[row]));
+    return f32_min(agent->food, f32_min(agent->water, agent->energy));
 }
 
-// ----------------------------------------------------------------------------
-// Function: life_is_players
-// Purpose:  Tests whether an actor is of the nation of the judge the player is.
-// Params:   population - population database
-//           row        - row of the actor in the actor table
-// Returns:  true when it is.
-// Reads:    population.judge_id, actor.nation_type
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tests whether an agent is of the nation of the judge the player is. Returns true when it is.
 static int
 life_is_players(const Population *population,
-                const s32 row)
+                const Agent *agent)
 {
-    const s32 judge_row = actor_table_find_row(&population->actor, population->judge_id);
+    const Agent *judge = agent_list_find(&population->agents, population->judge_id);
 
     return (
-        judge_row != TABLE_ROW_NONE &&
-        population->actor.nation_type[judge_row] == population->actor.nation_type[row]
+        judge != NULL &&
+        judge->nation_type == agent->nation_type
     );
 }
 
-// Documented in src/app/life.h.
+// Gives an agent born before the game its age at the start: a whole number of years in its role's
+// range and a time within the year, drawn from a stream of its own seeded with LIFE_SEED and its
+// id, so that it shifts no other draw. Members are in their twenties, judges in their early forties
+// and traders between LIFE_TRADER_AGE_MIN and LIFE_TRADER_AGE_MAX. Raiders, who come and go, are
+// given no age.
 void
 life_init_age(Population *population,
-              const s32 row,
+              Agent *agent,
               const s64 now)
 {
-    ActorTable *actor = &population->actor;
-    const ActorType type = (ActorType)actor->actor_type[row];
+    const AgentRole role = agent->role;
     Random stream;
     s32 age_min = LIFE_AGENT_AGE_MIN;
     s32 age_max = LIFE_AGENT_AGE_MAX;
 
-    if (type == ACTOR_TYPE_JUDGE)
+    (void)population;
+
+    if (role == AGENT_ROLE_JUDGE)
     {
         age_min = LIFE_JUDGE_AGE_MIN;
         age_max = LIFE_JUDGE_AGE_MAX;
     }
-    else if (type == ACTOR_TYPE_TRADER)
+    else if (role == AGENT_ROLE_TRADER)
     {
         age_min = LIFE_TRADER_AGE_MIN;
         age_max = LIFE_TRADER_AGE_MAX;
     }
 
-    random_seed(&stream, LIFE_SEED + (u32)actor->actor_id[row] * 2654435761u);
+    random_seed(&stream, LIFE_SEED + (u32)agent->id * 2654435761u);
 
     const s64 years = (s64)random_uniform_s32(&stream, age_min, age_max);
     const s64 into_year = (s64)random_uniform_s32(&stream, 0, (s32)(LIFE_YEAR_SECONDS - 1));
 
-    actor->birth_seconds[row] = now - years * LIFE_YEAR_SECONDS - into_year;
-    actor->last_birth_seconds[row] = actor->birth_seconds[row];
+    agent->birth_seconds = now - years * LIFE_YEAR_SECONDS - into_year;
+    agent->last_birth_seconds = agent->birth_seconds;
 }
 
-// Documented in src/app/life.h.
+// Tells an agent's age in whole years.
 s32
 life_get_age(const Population *population,
-             const s32 row,
+             const Agent *agent,
              const s64 now)
 {
-    const s64 lived = now - population->actor.birth_seconds[row];
+    const s64 lived = now - agent->birth_seconds;
+
+    (void)population;
 
     return lived <= 0 ? 0 : (s32)(lived / LIFE_YEAR_SECONDS);
 }
 
-// Documented in src/app/life.h.
+// Makes an agent a child: smaller, its collider shrunk to the child's body with its feet where they
+// were, and wearing nothing.
 void
 life_make_child(Population *population,
-                const s32 row)
+                Agent *agent)
 {
-    ActorTable *actor = &population->actor;
-    const s32 equipment_row =
-        equipment_table_find_row(&population->equipment, actor->actor_id[row]);
+    (void)population;
 
     // The feet stay where they were as the middle comes down.
-    actor->position[AXIS_Z][row] -= actor->collider_radius[AXIS_Z][row] - LIFE_CHILD_HALF_HEIGHT;
-    actor->collider_radius[AXIS_X][row] = LIFE_CHILD_RADIUS;
-    actor->collider_radius[AXIS_Y][row] = LIFE_CHILD_RADIUS;
-    actor->collider_radius[AXIS_Z][row] = LIFE_CHILD_HALF_HEIGHT;
-    actor->is_child[row] = 1;
+    agent->position.z -= agent->collider_radius.z - LIFE_CHILD_HALF_HEIGHT;
+    agent->collider_radius.x = LIFE_CHILD_RADIUS;
+    agent->collider_radius.y = LIFE_CHILD_RADIUS;
+    agent->collider_radius.z = LIFE_CHILD_HALF_HEIGHT;
+    agent->is_child = 1;
 
-    for (s32 slot = 0; slot < EQUIPMENT_SLOT_COUNT && equipment_row != TABLE_ROW_NONE; ++slot)
+    for (s32 slot = 0; slot < EQUIPMENT_SLOT_COUNT; ++slot)
     {
-        equipment_table_take_off(&population->equipment, equipment_row, (EquipmentSlot)slot);
+        equipment_take_off(agent, (EquipmentSlot)slot);
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: life_grow_up
-// Purpose:  Makes a child grown: its collider an agent's, its feet where they were,
-//           and wearing the personal shield.
-// Params:   population - population database
-//           row        - row of the actor in the actor table
-// Returns:  nothing
-// Reads:    actor.collider_radius
-// Writes:   actor.is_child, actor.collider_radius, actor.position, population.equipment
-// ----------------------------------------------------------------------------
+// Makes a child grown: its collider an agent's, its feet where they were, and wearing the personal
+// shield.
 static void
-life_grow_up(Population *population,
-             const s32 row)
+life_grow_up(Agent *agent)
 {
-    ActorTable *actor = &population->actor;
-    const s32 equipment_row =
-        equipment_table_find_row(&population->equipment, actor->actor_id[row]);
+    agent->position.z += LIFE_ADULT_HALF_HEIGHT - agent->collider_radius.z;
+    agent->collider_radius.x = LIFE_ADULT_RADIUS;
+    agent->collider_radius.y = LIFE_ADULT_RADIUS;
+    agent->collider_radius.z = LIFE_ADULT_HALF_HEIGHT;
+    agent->is_child = 0;
 
-    actor->position[AXIS_Z][row] += LIFE_ADULT_HALF_HEIGHT - actor->collider_radius[AXIS_Z][row];
-    actor->collider_radius[AXIS_X][row] = LIFE_ADULT_RADIUS;
-    actor->collider_radius[AXIS_Y][row] = LIFE_ADULT_RADIUS;
-    actor->collider_radius[AXIS_Z][row] = LIFE_ADULT_HALF_HEIGHT;
-    actor->is_child[row] = 0;
-
-    if (equipment_row != TABLE_ROW_NONE)
-    {
-        equipment_table_wear(
-            &population->equipment,
-            equipment_row,
-            combat_make_shield(COMBAT_TRIBAL_LEVEL)
-        );
-    }
+    equipment_wear(agent, combat_make_shield(COMBAT_TRIBAL_LEVEL));
 }
 
-// ----------------------------------------------------------------------------
-// Function: life_bear_child
-// Purpose:  Brings a child of a mother and father into their tribe, at its home: a
-//           new agent, of the gender the tribe has fewer of, named, born now, a child.
-//           The player hears of it if it is its own tribe.
-// Params:   population - population database
-//           mother     - row of the mother in the actor table
-//           father     - row of the father in the actor table
-//           now        - world time, in seconds since the world began
-// Returns:  nothing
-// Reads:    actor, NATION_DIRECTION
-// Writes:   actor, population.message; see population_spawn_agent
-// ----------------------------------------------------------------------------
+// Brings a child of a mother and father into their tribe, at its home: a new agent, of the gender
+// the tribe has fewer of, named, born now, a child. The player hears of it if it is its own tribe.
 static void
 life_bear_child(Population *population,
-                const s32 mother,
-                const s32 father,
+                Agent *mother,
+                const Agent *father,
                 const s64 now)
 {
-    ActorTable *actor = &population->actor;
-    const NationType nation = actor->nation_type[mother];
+    const NationType nation = mother->nation_type;
     const IVec3 home = nation_get_home(nation);
-    const s32 row = population_spawn_agent(
+    Agent *agent = population_spawn_agent(
         population,
         nation,
         vec3_make((f32)home.x + 0.5f, (f32)home.y + 0.5f, (f32)home.z),
         0.0f
     );
 
-    life_make_child(population, row);
+    life_make_child(population, agent);
 
-    actor->birth_seconds[row] = now;
-    actor->last_birth_seconds[row] = now;
-    actor->mother_id[row] = actor->actor_id[mother];
-    actor->father_id[row] = actor->actor_id[father];
-    actor->last_birth_seconds[mother] = now;
+    agent->birth_seconds = now;
+    agent->last_birth_seconds = now;
+    agent->mother_id = mother->id;
+    agent->father_id = father->id;
+    mother->last_birth_seconds = now;
 
-    if (life_is_players(population, row))
+    if (life_is_players(population, agent))
     {
         char text[MESSAGE_TEXT_CAPACITY];
-        const char *child = nation_get_personal_name(nation, actor->name[row]);
-        const char *mother_name = nation_get_personal_name(nation, actor->name[mother]);
-        const char *father_name = nation_get_personal_name(nation, actor->name[father]);
+        const char *child = nation_get_personal_name(nation, agent->name);
+        const char *mother_name = nation_get_personal_name(nation, mother->name);
+        const char *father_name = nation_get_personal_name(nation, father->name);
 
         SDL_snprintf(
             text,
@@ -210,49 +166,60 @@ life_bear_child(Population *population,
             mother_name != NULL ? mother_name : "a mother",
             father_name != NULL ? father_name : "a father"
         );
-        message_table_send(&population->message, text);
+        message_log_send(&population->message, text);
     }
 }
 
-// Documented in src/app/life.h.
+// Runs the agents' lives over the world time since the last look. Children of LIFE_ADULT_AGE grow
+// up: their collider grows to an agent's, their feet where they were, and they put on the personal
+// shield. Old age may take a tribe's agent of LIFE_OLD_AGE_START or more, its chance in a year
+// rising with the square of its years past it to certainty at LIFE_OLD_AGE_END; it is gone, as one
+// buried. A tribe's woman of LIFE_FERTILE_AGE_MIN to LIFE_MOTHER_AGE_MAX who is well, whose last
+// child was at least LIFE_BIRTH_SPACING_YEARS ago, and who has a man of LIFE_FERTILE_AGE_MIN to
+// LIFE_FATHER_AGE_MAX in her tribe, may have a child by him, as often as her focus's
+// births_per_woman over her fertile years, while there is room for another agent. The player hears
+// of each birth and death in its own tribe. Last, every body that has lain LIFE_BODY_DECAY_SECONDS
+// since its death has decayed, and is gone with what it carried.
 void
 life_update(Population *population,
             const s64 now,
             const s64 seconds)
 {
-    static s32 taken[ACTOR_CAPACITY];
-    static s32 decayed[ACTOR_CAPACITY];
-    static s32 men[NATION_TYPE_COUNT][ACTOR_CAPACITY];
+    static s32 taken[AGENT_CAPACITY];
+    static s32 decayed[AGENT_CAPACITY];
+    static Agent *men[NATION_TYPE_COUNT][AGENT_CAPACITY];
 
-    ActorTable *actor = &population->actor;
-    const s32 row_count = actor->row_count;
+    AgentList *agents = &population->agents;
+    const s32 agent_count = agents->count;
     const f32 years = (f32)seconds / (f32)LIFE_YEAR_SECONDS;
     s32 taken_count = 0;
     s32 decayed_count = 0;
     s32 man_count[NATION_TYPE_COUNT] = { 0 };
 
-    // The bodies that have lain long enough have decayed. They go at the end, by key.
-    for (s32 row = 0; row < row_count; ++row)
+    // The bodies that have lain long enough have decayed. They go at the end, by id.
+    for (s32 index = 0; index < agent_count; ++index)
     {
+        const Agent *agent = &agents->agent[index];
         const int has_decayed = (
-            actor->condition[row] == ACTOR_CONDITION_DEAD &&
-            now - actor->death_seconds[row] >= LIFE_BODY_DECAY_SECONDS
+            agent->condition == AGENT_CONDITION_DEAD &&
+            now - agent->death_seconds >= LIFE_BODY_DECAY_SECONDS
         );
 
         if (has_decayed)
         {
-            decayed[decayed_count++] = actor->actor_id[row];
+            decayed[decayed_count++] = agent->id;
         }
     }
 
     // Children grow up, old age takes whom it takes, and the men who could father a
-    // child are found.
-    for (s32 row = 0; row < row_count; ++row)
+    // child are found. The ids of those taken are kept, since the list shifts as each goes.
+    for (s32 index = 0; index < agent_count; ++index)
     {
+        Agent *agent = &agents->agent[index];
         const int is_living_agent = (
-            actor->actor_type[row] == ACTOR_TYPE_AGENT &&
-            actor->condition[row] == ACTOR_CONDITION_ALIVE &&
-            actor->nation_type[row] < NATION_TYPE_COUNT
+            agent->role == AGENT_ROLE_MEMBER &&
+            agent->condition == AGENT_CONDITION_ALIVE &&
+            agent->nation_type < NATION_TYPE_COUNT
         );
 
         if (!is_living_agent)
@@ -260,11 +227,11 @@ life_update(Population *population,
             continue;
         }
 
-        const s32 age = life_get_age(population, row, now);
+        const s32 age = life_get_age(population, agent, now);
 
-        if (actor->is_child[row] && age >= LIFE_ADULT_AGE)
+        if (agent->is_child && age >= LIFE_ADULT_AGE)
         {
-            life_grow_up(population, row);
+            life_grow_up(agent);
         }
 
         if (age >= LIFE_OLD_AGE_START)
@@ -276,33 +243,34 @@ life_update(Population *population,
 
             if (random_uniform_f32(&population->life_random, 0.0f, 1.0f) < past * past * years)
             {
-                taken[taken_count++] = row;
+                taken[taken_count++] = agent->id;
                 continue;
             }
         }
 
         const int is_father = (
-            !actor->is_child[row] &&
-            actor->gender[row] == (u8)GENDER_MALE &&
+            !agent->is_child &&
+            agent->gender == (u8)GENDER_MALE &&
             age >= LIFE_FERTILE_AGE_MIN &&
             age <= LIFE_FATHER_AGE_MAX
         );
 
         if (is_father)
         {
-            men[actor->nation_type[row]][man_count[actor->nation_type[row]]++] = row;
+            men[agent->nation_type][man_count[agent->nation_type]++] = agent;
         }
     }
 
     // Women who can have a child may.
-    for (s32 row = 0; row < row_count; ++row)
+    for (s32 index = 0; index < agent_count; ++index)
     {
+        Agent *agent = &agents->agent[index];
         const int is_living_woman = (
-            actor->actor_type[row] == ACTOR_TYPE_AGENT &&
-            actor->condition[row] == ACTOR_CONDITION_ALIVE &&
-            actor->nation_type[row] < NATION_TYPE_COUNT &&
-            !actor->is_child[row] &&
-            actor->gender[row] == (u8)GENDER_FEMALE
+            agent->role == AGENT_ROLE_MEMBER &&
+            agent->condition == AGENT_CONDITION_ALIVE &&
+            agent->nation_type < NATION_TYPE_COUNT &&
+            !agent->is_child &&
+            agent->gender == (u8)GENDER_FEMALE
         );
 
         if (!is_living_woman)
@@ -310,13 +278,13 @@ life_update(Population *population,
             continue;
         }
 
-        const NationType nation = actor->nation_type[row];
-        const s32 age = life_get_age(population, row, now);
+        const NationType nation = agent->nation_type;
+        const s32 age = life_get_age(population, agent, now);
         int is_taken = false;
 
-        for (s32 index = 0; index < taken_count && !is_taken; ++index)
+        for (s32 taken_index = 0; taken_index < taken_count && !is_taken; ++taken_index)
         {
-            is_taken = taken[index] == row;
+            is_taken = taken[taken_index] == agent->id;
         }
 
         if (
@@ -324,9 +292,9 @@ life_update(Population *population,
             age < LIFE_FERTILE_AGE_MIN ||
             age > LIFE_MOTHER_AGE_MAX ||
             man_count[nation] == 0 ||
-            now - actor->last_birth_seconds[row] <
+            now - agent->last_birth_seconds <
                 (s64)LIFE_BIRTH_SPACING_YEARS * LIFE_YEAR_SECONDS ||
-            life_get_lowest_need(population, actor->actor_id[row]) < NEED_WEAK_BELOW ||
+            life_get_lowest_need(agent) < NEED_WEAK_BELOW ||
             !population_has_room_for_actor(population)
         )
         {
@@ -344,35 +312,30 @@ life_update(Population *population,
                 0,
                 man_count[nation] - 1
             );
-            const s32 father = men[nation][father_index];
+            const Agent *father = men[nation][father_index];
 
-            life_bear_child(population, row, father, now);
+            life_bear_child(population, agent, father, now);
         }
     }
 
-    // Those old age took are gone. Rows move as each is removed, so they go by key.
+    // Those old age took are gone. The list shifts as each is removed, so they go by id.
     for (s32 index = 0; index < taken_count; ++index)
     {
-        taken[index] = actor->actor_id[taken[index]];
-    }
+        const Agent *agent = agent_list_find(agents, taken[index]);
 
-    for (s32 index = 0; index < taken_count; ++index)
-    {
-        const s32 row = actor_table_find_row(actor, taken[index]);
-
-        if (life_is_players(population, row))
+        if (life_is_players(population, agent))
         {
             char text[MESSAGE_TEXT_CAPACITY];
-            const char *name = nation_get_personal_name(actor->nation_type[row], actor->name[row]);
+            const char *name = nation_get_personal_name(agent->nation_type, agent->name);
 
             SDL_snprintf(
                 text,
                 sizeof(text),
                 "%s has died of old age, at %d.",
                 name != NULL ? name : "One of your people",
-                (int)life_get_age(population, row, now)
+                (int)life_get_age(population, agent, now)
             );
-            message_table_send(&population->message, text);
+            message_log_send(&population->message, text);
         }
 
         population_remove_actor(population, taken[index]);

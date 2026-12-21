@@ -33,8 +33,7 @@ DETERMINISM_FLAGS := -ffp-contract=off -fno-fast-math
 # Flags of the optimised build that `make release` makes in $(BUILD_DIR)/release.
 RELEASE_CFLAGS := -O2 -g
 
-SIMULATION_SOURCES := src/core/table.c	\
-	src/core/memory.c					\
+SIMULATION_SOURCES := src/core/memory.c	\
 	src/core/log.c						\
 	src/core/random.c					\
 	src/core/snapshot.c					\
@@ -56,7 +55,7 @@ SIMULATION_SOURCES := src/core/table.c	\
 	src/app/ladder.c					\
 	src/app/blueprint.c					\
 	src/app/design.c					\
-	src/app/actor.c						\
+	src/app/agent.c						\
 	src/app/actor_grid.c				\
 	src/app/world.c						\
 	src/app/population.c				\

@@ -6,6 +6,7 @@
 
 #include "core/color.h"
 
+// The primary and secondary colors, fully opaque.
 const Color COLOR_BLACK   = { 0.0f, 0.0f, 0.0f, 1.0f };
 const Color COLOR_WHITE   = { 1.0f, 1.0f, 1.0f, 1.0f };
 const Color COLOR_RED     = { 1.0f, 0.0f, 0.0f, 1.0f };
@@ -15,7 +16,7 @@ const Color COLOR_YELLOW  = { 1.0f, 1.0f, 0.0f, 1.0f };
 const Color COLOR_CYAN    = { 0.0f, 1.0f, 1.0f, 1.0f };
 const Color COLOR_MAGENTA = { 1.0f, 0.0f, 1.0f, 1.0f };
 
-// Documented in src/core/color.h.
+// Builds a color from its four channels. Returns the color (r, g, b, a).
 Color
 color_make(const f32 r,
            const f32 g,

@@ -14,28 +14,15 @@
 
 #include "core/log.h"
 
-// ----------------------------------------------------------------------------
-// State:   lastditch_app
-// Purpose: The one instance of the application. It has static storage
-//          because it is far too large for the stack and lives for the
-//          whole run; static storage also zero-initialises it, which
-//          app_init requires.
-// ----------------------------------------------------------------------------
+// The one instance of the application. It has static storage because it is far too large for the
+// stack and lives for the whole run; static storage also zero-initialises it, which app_init
+// requires.
 static App lastditch_app;
 
-// ----------------------------------------------------------------------------
-// Function: lastditch_run_headless
-// Purpose:  Runs the simulation headless, as the command line's options say, in the
-//           application's own storage for the world, population and schedule, and
-//           writes its reports to standard output. The log's messages go to its
-//           files, and only warnings and worse to the console.
-// Params:   argc - number of arguments, the program's name among them
-//           argv - the arguments
-// Returns:  EXIT_SUCCESS, or EXIT_FAILURE for options it does not understand.
-// Reads:    argv
-// Writes:   lastditch_app.world, lastditch_app.population, lastditch_app.action,
-//           standard output, the log
-// ----------------------------------------------------------------------------
+// Runs the simulation headless, as the command line's options say, in the application's own storage
+// for the world, population and schedule, and writes its reports to standard output. The log's
+// messages go to its files, and only warnings and worse to the console. Returns EXIT_SUCCESS, or
+// EXIT_FAILURE for options it does not understand.
 static int
 lastditch_run_headless(const int argc,
                        char **argv)
@@ -71,16 +58,8 @@ lastditch_run_headless(const int argc,
     return EXIT_SUCCESS;
 }
 
-// ----------------------------------------------------------------------------
-// Function: main
-// Purpose:  Runs the application, or a headless run if the command line asks
-//           for one with --headless.
-// Params:   argc - number of arguments, the program's name among them
-//           argv - the arguments
-// Returns:  0 when the application exits normally; see lastditch_run_headless.
-// Reads:    argv
-// Writes:   lastditch_app
-// ----------------------------------------------------------------------------
+// Runs the application, or a headless run if the command line asks for one with --headless. Returns
+// 0 when the application exits normally; see lastditch_run_headless.
 int
 main(int argc,
      char **argv)

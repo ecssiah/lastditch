@@ -8,6 +8,7 @@
 
 #include <string.h>
 
+#include "app/agent.h"
 #include "app/combat.h"
 #include "app/constants.h"
 #include "app/construction.h"
@@ -22,6 +23,8 @@
 #include "core/geometry.h"
 #include "core/log.h"
 
+// How many simulation steps each phase lasts (SHIP_PHASE_STEPS), and what it is called when shown
+// to the player (SHIP_PHASE_NAME), in ShipPhase order.
 const s32 SHIP_PHASE_STEPS[SHIP_PHASE_COUNT] =
 {
     SHIP_AWAY_STEPS,
@@ -42,65 +45,15 @@ const char *const SHIP_PHASE_NAME[SHIP_PHASE_COUNT] =
     "leaving"
 };
 
-// Documented in src/app/trade.h.
-void
-ship_table_init(ShipTable *table,
-                MemoryArena *arena,
-                const s32 capacity)
+// Tests whether the ships have been set up by trade_init_ships. A ship that has been set up
+// always has steps left in its phase. Returns true when they have.
+static int
+trade_has_ships(const Population *population)
 {
-    memset(table, 0, sizeof(*table));
-
-    table->phase = (u8 *)column_reserve(arena, sizeof(u8), capacity);
-    table->steps_left = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->ration_stock = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->water_stock = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->next_ticket = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-    table->yaw = (f32 *)column_reserve(arena, sizeof(f32), capacity);
-    table->trader_id = (s32 *)column_reserve(arena, sizeof(s32), capacity);
-
-    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-    {
-        table->position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
-        table->previous_position[axis] = (f32 *)column_reserve(arena, sizeof(f32), capacity);
-    }
-
-    table->row_capacity = capacity;
+    return population->ship[0].steps_left > 0;
 }
 
-// Documented in src/app/trade.h.
-s32
-ship_table_insert(ShipTable *table,
-                  const s32 steps_left,
-                  const f32 yaw)
-{
-    const s32 row = table->row_count;
-
-    table_require_room("ship", row + 1, table->row_capacity);
-
-    table->phase[row] = (u8)SHIP_PHASE_AWAY;
-    table->steps_left[row] = steps_left;
-    table->ration_stock[row] = 0;
-    table->water_stock[row] = 0;
-    table->next_ticket[row] = 0;
-    table->yaw[row] = yaw;
-    table->trader_id[row] = TABLE_KEY_NONE;
-
-    for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-    {
-        table->position[axis][row] = 0.0f;
-        table->previous_position[axis][row] = 0.0f;
-    }
-
-    table->row_count = row + 1;
-
-    return row;
-}
-
-// ----------------------------------------------------------------------------
-// Constants: trading layout
-// Purpose:   Where agents wait on the platform, in the layout of
-//            nation_get_layout_bounds.
-// ----------------------------------------------------------------------------
+// Where agents wait on the platform, in the layout of nation_get_layout_bounds.
 // Nearest row agents wait on, out from the tower edge.
 #define TRADE_WAIT_DEPTH_MIN 1
 // Farthest row agents wait on: one short of the trader.
@@ -108,17 +61,11 @@ ship_table_insert(ShipTable *table,
 // Farthest to either side of the trader that agents wait.
 #define TRADE_WAIT_ALONG_MAX 5
 
-// ----------------------------------------------------------------------------
-// Constants: ship warnings
-// Purpose:   Row count of SHIP_WARNING_TABLE.
-// ----------------------------------------------------------------------------
+// Row count of SHIP_WARNING_TABLE.
 // Rows of SHIP_WARNING_TABLE.
 #define SHIP_WARNING_COUNT 3
 
-// ----------------------------------------------------------------------------
-// Record:  ShipWarningRecord
-// Purpose: Row type of SHIP_WARNING_TABLE.
-// ----------------------------------------------------------------------------
+// Row type of SHIP_WARNING_TABLE.
 typedef struct ShipWarningRecord
 {
     // Simulation steps before the ship docks at which the warning is given.
@@ -127,14 +74,8 @@ typedef struct ShipWarningRecord
     const char *text;
 } ShipWarningRecord;
 
-// ----------------------------------------------------------------------------
-// Reference: SHIP_WARNING_TABLE
-// Purpose:   What the player is told as its nation's ship draws near. Adding a
-//            warning is adding a row.
-// Key:       steps_before
-// Order:     soonest given first
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// What the player is told as its nation's ship draws near. Adding a warning is adding a row. Rows
+// are in the order given, soonest first.
 static const ShipWarningRecord SHIP_WARNING_TABLE[SHIP_WARNING_COUNT] =
 {
     { 30 * (s32)FRAMES_PER_SECOND, "Trading ship 30 seconds away" },
@@ -142,42 +83,34 @@ static const ShipWarningRecord SHIP_WARNING_TABLE[SHIP_WARNING_COUNT] =
     { 0,                           "Trading ship arriving" }
 };
 
-// ----------------------------------------------------------------------------
-// Function: trade_warn_player
-// Purpose:  Tells the player when the ship of its own nation is a warning's distance
-//           from docking. Coming in is the phases before docking; the moment it docks
-//           is the first step of unloading. Before the player has chosen a tribe,
-//           as in a headless run with none, there is no one to warn.
-// Params:   population - population database
-// Returns:  nothing
-// Reads:    population.ship, population.judge_id, SHIP_WARNING_TABLE
-// Writes:   population.message
-// ----------------------------------------------------------------------------
+// Tells the player when the ship of its own nation is a warning's distance from docking. Coming in
+// is the phases before docking; the moment it docks is the first step of unloading. Before the
+// player has chosen a tribe, as in a headless run with none, there is no one to warn.
 static void
 trade_warn_player(Population *population)
 {
-    if (population->judge_id == TABLE_KEY_NONE)
+    if (population->judge_id == AGENT_ID_NONE)
     {
         return;
     }
 
-    const ShipTable *ship = &population->ship;
     const NationType nation = rule_get_judge_nation(population);
+    const Ship *ship = &population->ship[nation];
     s32 steps_before = -1;
 
-    switch ((ShipPhase)ship->phase[nation])
+    switch ((ShipPhase)ship->phase)
     {
         case SHIP_PHASE_AWAY:
-            steps_before = ship->steps_left[nation] + SHIP_PHASE_STEPS[SHIP_PHASE_ARRIVING];
+            steps_before = ship->steps_left + SHIP_PHASE_STEPS[SHIP_PHASE_ARRIVING];
             break;
 
         case SHIP_PHASE_ARRIVING:
-            steps_before = ship->steps_left[nation];
+            steps_before = ship->steps_left;
             break;
 
         case SHIP_PHASE_UNLOADING:
             steps_before = (
-                ship->steps_left[nation] == SHIP_PHASE_STEPS[SHIP_PHASE_UNLOADING] ? 0 : -1
+                ship->steps_left == SHIP_PHASE_STEPS[SHIP_PHASE_UNLOADING] ? 0 : -1
             );
             break;
 
@@ -190,21 +123,12 @@ trade_warn_player(Population *population)
         // A ship is never 0 steps from docking while it is still flying.
         if (steps_before == SHIP_WARNING_TABLE[row].steps_before)
         {
-            message_table_send(&population->message, SHIP_WARNING_TABLE[row].text);
+            message_log_send(&population->message, SHIP_WARNING_TABLE[row].text);
         }
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_get_platform_point
-// Purpose:  Finds a point out from the middle of a nation's stretch of tower edge.
-// Params:   nation - nation served
-//           depth  - distance out from the tower edge
-//           z      - height of the point
-// Returns:  The point.
-// Reads:    NATION_DIRECTION, DIRECTION_NORMAL
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds a point out from the middle of a nation's stretch of tower edge. Returns the point.
 static Vec3
 trade_get_platform_point(const NationType nation,
                          const s32 depth,
@@ -220,31 +144,18 @@ trade_get_platform_point(const NationType nation,
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_place_ship
-// Purpose:  Sets where a ship and its trader are, from the ship's phase and how
-//           far along it is. A ship flies parallel to the tower edge: it comes down
-//           from one side to the dock beside the platform and carries on to the
-//           other side when it leaves, slowing as it docks and picking up speed as
-//           it goes. Its trader rides standing in the middle of its hold, and once it
-//           docks walks out through the door to its post, facing the tower. To go back
-//           it turns round at its post, over TRADER_TURN_SHARE of the walk, and walks
-//           back aboard facing the ship, as it rides away.
-// Params:   population - population database
-//           row        - row of the ship, which is the nation served
-// Returns:  nothing
-// Reads:    ship.phase, ship.steps_left, ship.trader_id, SHIP_PHASE_STEPS
-// Writes:   ship.position; the trader's actor.position, actor.movement_yaw and
-//           actor.rotation_target
-// ----------------------------------------------------------------------------
+// Sets where a ship and its trader are, from the ship's phase and how far along it is. A ship flies
+// parallel to the tower edge: it comes down from one side to the dock beside the platform and
+// carries on to the other side when it leaves, slowing as it docks and picking up speed as it goes.
+// Its trader rides standing in the middle of its hold, and once it docks walks out through the door
+// to its post, facing the tower. To go back it turns round at its post, over TRADER_TURN_SHARE of
+// the walk, and walks back aboard facing the ship, as it rides away.
 static void
 trade_place_ship(Population *population,
-                 const s32 row)
+                 const NationType nation)
 {
-    ShipTable *ship = &population->ship;
-    ActorTable *actor = &population->actor;
-    const NationType nation = (NationType)row;
-    const ShipPhase phase = (ShipPhase)ship->phase[row];
+    Ship *ship = &population->ship[nation];
+    const ShipPhase phase = (ShipPhase)ship->phase;
     const Vec3 dock = trade_get_platform_point(nation, SHIP_DOCK_DEPTH, (f32)ROOF_Z);
     const IBounds2 post = nation_get_layout_bounds(
         nation,
@@ -261,7 +172,7 @@ trade_place_ship(Population *population,
     const s32 *normal = DIRECTION_NORMAL[NATION_DIRECTION[nation]];
     const f32 along_x = (f32)-normal[AXIS_Y];
     const f32 along_y = (f32)normal[AXIS_X];
-    const f32 done = 1.0f - (f32)ship->steps_left[row] / (f32)SHIP_PHASE_STEPS[phase];
+    const f32 done = 1.0f - (f32)ship->steps_left / (f32)SHIP_PHASE_STEPS[phase];
 
     // How far along its flight the ship is, from -1.0 where it comes into sight,
     // through 0.0 at the dock, to 1.0 where it goes out of sight.
@@ -311,56 +222,41 @@ trade_place_ship(Population *population,
 
     const f32 height = flight < 0.0f ? -flight : flight;
 
-    ship->position[AXIS_X][row] = dock.x + along_x * SHIP_FLIGHT_DISTANCE * flight;
-    ship->position[AXIS_Y][row] = dock.y + along_y * SHIP_FLIGHT_DISTANCE * flight;
-    ship->position[AXIS_Z][row] = dock.z + SHIP_FLIGHT_HEIGHT * height;
+    ship->position.x = dock.x + along_x * SHIP_FLIGHT_DISTANCE * flight;
+    ship->position.y = dock.y + along_y * SHIP_FLIGHT_DISTANCE * flight;
+    ship->position.z = dock.z + SHIP_FLIGHT_HEIGHT * height;
 
-    const s32 trader_row = actor_table_find_row(actor, ship->trader_id[row]);
+    Agent *trader = agent_list_find(&population->agents, ship->trader_id);
 
-    if (trader_row == TABLE_ROW_NONE)
+    if (trader == NULL)
     {
         return;
     }
 
-    actor->position[AXIS_X][trader_row] = (
-        ship->position[AXIS_X][row] + (stand.x - ship->position[AXIS_X][row]) * out
-    );
-    actor->position[AXIS_Y][trader_row] = (
-        ship->position[AXIS_Y][row] + (stand.y - ship->position[AXIS_Y][row]) * out
-    );
-    actor->position[AXIS_Z][trader_row] = ship->position[AXIS_Z][row] + 1.0f + TRADER_CENTER_HEIGHT;
+    trader->position.x = ship->position.x + (stand.x - ship->position.x) * out;
+    trader->position.y = ship->position.y + (stand.y - ship->position.y) * out;
+    trader->position.z = ship->position.z + 1.0f + TRADER_CENTER_HEIGHT;
 
     // Facing the tower is facing away from the way the ship looks; it turns round
     // through the half circle to face the ship. Its target heading goes with it, so
     // that nothing turns it back.
-    const f32 trader_yaw = ship->yaw[row] + 180.0f + 180.0f * turn;
+    const f32 trader_yaw = ship->yaw + 180.0f + 180.0f * turn;
 
-    actor->movement_yaw[trader_row] = trader_yaw >= 360.0f ? trader_yaw - 360.0f : trader_yaw;
-    actor->rotation_target[AXIS_Z][trader_row] = actor->movement_yaw[trader_row];
+    trader->movement_yaw = trader_yaw >= 360.0f ? trader_yaw - 360.0f : trader_yaw;
+    trader->rotation_target.z = trader->movement_yaw;
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_add_trader
-// Purpose:  Adds a nation's trader: one of its people, named from its list, in its
-//           look, a merchant in the merchant's cap of the nation's design, in the
-//           personal shield every one of them wears. It is not an agent, so it has no
-//           tasks, route or needs; the ship system moves it, so physics leaves it
-//           alone, and it never collides.
-// Params:   population - population database
-//           nation     - nation the trader serves
-//           yaw        - heading it starts with, in degrees
-// Returns:  The key of the trader.
-// Reads:    NATION_TYPE_NAME
-// Writes:   population.actor, population.inventory, population.equipment
-// ----------------------------------------------------------------------------
+// Adds a nation's trader: one of its people, named from its list, in its look, a merchant in the
+// merchant's cap of the nation's design, in the personal shield every one of them wears. It is not
+// an agent that steers itself, so it has no tasks, route or needs; the ship system moves it, so
+// physics leaves it alone, and it never collides. Returns the id of the trader.
 static s32
 trade_add_trader(Population *population,
                  const NationType nation,
                  const f32 yaw)
 {
-    ActorRecord trader;
-    trader.actor_id = sequence_next(&population->actor.id_sequence);
-    trader.actor_type = ACTOR_TYPE_TRADER;
+    AgentRecord trader;
+    trader.role = AGENT_ROLE_TRADER;
     trader.nation_type = nation;
     trader.move_speed = 0.0f;
     trader.turn_speed = 0.0f;
@@ -373,29 +269,23 @@ trade_add_trader(Population *population,
     trader.collider_radius = vec3_make(0.30f, 0.30f, TRADER_CENTER_HEIGHT);
     trader.is_grounded = true;
 
-    const s32 row = actor_table_insert(&population->actor, &trader);
+    Agent *agent = agent_list_add(&population->agents, &trader);
 
-    population->actor.is_kinematic[row] = 1;
-    population_assign_gender(population, row);
-    population_name_actor(population, row);
+    agent->is_kinematic = 1;
+    population_assign_gender(population, agent);
+    population_name_actor(population, agent);
 
-    inventory_table_insert(&population->inventory, trader.actor_id);
+    equipment_wear(agent, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+    population_set_specialization(population, agent, SPECIALIZATION_ECONOMIC);
 
-    const s32 equipment_row = equipment_table_insert(&population->equipment, trader.actor_id);
+    LOG_INFO("Generated %s trader, ID: %i", NATION_TYPE_NAME[nation], (int)agent->id);
 
-    equipment_table_wear(
-        &population->equipment,
-        equipment_row,
-        combat_make_shield(COMBAT_TRIBAL_LEVEL)
-    );
-    population_set_specialization(population, row, SPECIALIZATION_ECONOMIC);
-
-    LOG_INFO("Generated %s trader, ID: %i", NATION_TYPE_NAME[nation], (int)trader.actor_id);
-
-    return trader.actor_id;
+    return agent->id;
 }
 
-// Documented in src/app/trade.h.
+// Puts every nation's ship into its round, each at a different point so that they do not all dock
+// at once, with its trader aboard: one of the nation's people, in its look, a merchant in the
+// merchant's cap of the nation's design, in a personal shield.
 void
 trade_init_ships(Population *population)
 {
@@ -406,76 +296,78 @@ trade_init_ships(Population *population)
 
         yaw = yaw < 0.0f ? yaw + 360.0f : yaw;
 
-        const s32 row = ship_table_insert(
-            &population->ship,
-            SHIP_FIRST_ARRIVAL_STEPS + nation * SHIP_ARRIVAL_STAGGER_STEPS,
-            yaw
-        );
-        ShipTable *ship = &population->ship;
-        ActorTable *actor = &population->actor;
+        Ship *ship = &population->ship[nation];
 
-        ship->trader_id[row] = trade_add_trader(population, (NationType)nation, yaw);
+        memset(ship, 0, sizeof(*ship));
 
-        trade_place_ship(population, row);
+        ship->phase = (u8)SHIP_PHASE_AWAY;
+        ship->steps_left = SHIP_FIRST_ARRIVAL_STEPS + nation * SHIP_ARRIVAL_STAGGER_STEPS;
+        ship->yaw = yaw;
+        ship->trader_id = trade_add_trader(population, (NationType)nation, yaw);
+
+        trade_place_ship(population, (NationType)nation);
 
         // They are drawn where they are until the first step moves them.
-        const s32 trader_row = actor_table_find_row(actor, ship->trader_id[row]);
+        Agent *trader = agent_list_find(&population->agents, ship->trader_id);
 
-        for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
-        {
-            ship->previous_position[axis][row] = ship->position[axis][row];
-            actor->previous_position[axis][trader_row] = actor->position[axis][trader_row];
-        }
+        ship->previous_position = ship->position;
 
-        actor->previous_yaw[trader_row] = actor->movement_yaw[trader_row];
+        trader->previous_position = trader->position;
+        trader->previous_yaw = trader->movement_yaw;
     }
 }
 
-// Documented in src/app/trade.h.
+// Advances every ship and trader by one simulation step. A ship restocks while it is away, comes
+// down from one side to dock beside its nation's platform; its trader walks out of the hold, waits
+// to trade and walks back, and the ship carries on out the other side. The player is warned as the
+// ship of its own nation draws near.
 void
 trade_update_ships(Population *population)
 {
-    ShipTable *ship = &population->ship;
-
-    for (s32 row = 0; row < ship->row_count; ++row)
+    if (!trade_has_ships(population))
     {
-        if (--ship->steps_left[row] <= 0)
-        {
-            const ShipPhase next = (ShipPhase)((ship->phase[row] + 1) % SHIP_PHASE_COUNT);
+        return;
+    }
 
-            ship->phase[row] = (u8)next;
-            ship->steps_left[row] = SHIP_PHASE_STEPS[next];
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        Ship *ship = &population->ship[nation];
+
+        if (--ship->steps_left <= 0)
+        {
+            const ShipPhase next = (ShipPhase)((ship->phase + 1) % SHIP_PHASE_COUNT);
+
+            ship->phase = (u8)next;
+            ship->steps_left = SHIP_PHASE_STEPS[next];
 
             if (next == SHIP_PHASE_ARRIVING)
             {
-                ship->ration_stock[row] = SHIP_RATION_STOCK;
-                ship->water_stock[row] = SHIP_WATER_STOCK;
+                ship->ration_stock = SHIP_RATION_STOCK;
+                ship->water_stock = SHIP_WATER_STOCK;
             }
         }
 
-        trade_place_ship(population, row);
+        trade_place_ship(population, (NationType)nation);
     }
 
-    if (ship->row_count > 0)
-    {
-        trade_warn_player(population);
-    }
+    trade_warn_player(population);
 }
 
-// Documented in src/app/trade.h.
+// Finds how long a nation has until its trader is ready. Returns the simulation steps left, or 0
+// while the trader is trading. A ship that has closed counts the steps to its next visit.
 s32
 trade_steps_until_open(const Population *population,
                        const NationType nation)
 {
-    const ShipTable *ship = &population->ship;
-    const ShipPhase phase = (ShipPhase)ship->phase[nation];
+    const Ship *ship = &population->ship[nation];
+    const ShipPhase phase = (ShipPhase)ship->phase;
 
     if (phase == SHIP_PHASE_OPEN)
     {
         return 0;
     }
 
-    s32 steps = ship->steps_left[nation];
+    s32 steps = ship->steps_left;
 
     for (
         s32 next = (phase + 1) % SHIP_PHASE_COUNT;
@@ -489,7 +381,8 @@ trade_steps_until_open(const Population *population,
     return steps;
 }
 
-// Documented in src/app/trade.h.
+// Adds up the components of the server blocks a nation has to trade: those in its stash piles and
+// those standing on its platform.
 s32
 trade_get_pile_value(const World *world,
                      const NationType nation)
@@ -530,36 +423,23 @@ trade_get_pile_value(const World *world,
     return value;
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_item_is_provision
-// Purpose:  Tests whether an item belongs in the storage block.
-// Params:   item - the item
-// Returns:  true for a ration or water.
-// Reads:    item.type
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Tests whether an item belongs in the storage block. Returns true for a ration or water.
 static int
 trade_item_is_provision(const Item *item)
 {
     return item->type == ITEM_TYPE_RATION || item->type == ITEM_TYPE_WATER;
 }
 
-// Documented in src/app/trade.h.
+// Tests whether an agent carries rations or water. Returns true when it has provisions to store.
 int
 trade_agent_carries_provisions(const Population *population,
-                               const s32 actor_id)
+                               const Agent *agent)
 {
-    const InventoryTable *inventory = &population->inventory;
-    const s32 row = inventory_table_find_row(inventory, actor_id);
+    (void)population;
 
-    if (row == TABLE_ROW_NONE)
+    for (s32 index = 0; index < agent->item_count; ++index)
     {
-        return false;
-    }
-
-    for (s32 index = 0; index < inventory->item_count[row]; ++index)
-    {
-        if (trade_item_is_provision(&inventory->item[row * INVENTORY_CAPACITY + index]))
+        if (trade_item_is_provision(&agent->item[index]))
         {
             return true;
         }
@@ -568,22 +448,22 @@ trade_agent_carries_provisions(const Population *population,
     return false;
 }
 
-// Documented in src/app/trade.h.
+// Gives an agent the tasks that take its provisions to the storage block.
 void
 trade_append_store_tasks(const World *world,
                          Population *population,
-                         const s32 row,
-                         const s32 actor_row)
+                         Agent *agent)
 {
-    const IVec3 storage = nation_get_storage_cell(population->actor.nation_type[actor_row]);
+    const IVec3 storage = nation_get_storage_cell(agent->nation_type);
+
+    (void)population;
 
     s32 beside_x;
     s32 beside_y;
     if (
         scavenge_find_beside(
             world,
-            &population->actor,
-            actor_row,
+            agent,
             storage.x,
             storage.y,
             ROOF_FLOOR_NUMBER,
@@ -592,18 +472,16 @@ trade_append_store_tasks(const World *world,
         )
     )
     {
-        task_table_append(
-            &population->tasks,
-            row,
+        task_append(
+            agent,
             TASK_TYPE_WALK,
             beside_x,
             beside_y,
             ROOF_FLOOR_NUMBER,
             0
         );
-        task_table_append(
-            &population->tasks,
-            row,
+        task_append(
+            agent,
             TASK_TYPE_STORE_PROVISIONS,
             storage.x,
             storage.y,
@@ -613,19 +491,10 @@ trade_append_store_tasks(const World *world,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_append_walk_to_platform
-// Purpose:  Adds a walk to a random place in front of the trader.
-// Params:   population - population database
-//           row        - row of the agent in the task table
-//           nation     - nation of the agent
-// Returns:  nothing
-// Reads:    NATION_DIRECTION
-// Writes:   population.tasks, population.random
-// ----------------------------------------------------------------------------
+// Adds a walk to a random place in front of the trader.
 static void
 trade_append_walk_to_platform(Population *population,
-                              const s32 row,
+                              Agent *agent,
                               const NationType nation)
 {
     const s32 depth = TOWER_SIZE / 2 + random_uniform_s32(
@@ -640,9 +509,8 @@ trade_append_walk_to_platform(Population *population,
     );
     const IBounds2 cell = nation_get_layout_bounds(nation, depth, depth + 1, along, along + 1);
 
-    task_table_append(
-        &population->tasks,
-        row,
+    task_append(
+        agent,
         TASK_TYPE_WALK,
         cell.min.x,
         cell.min.y,
@@ -651,7 +519,8 @@ trade_append_walk_to_platform(Population *population,
     );
 }
 
-// Documented in src/app/trade.h.
+// Finds a column of server blocks standing on a nation's platform: the stock it starts with, a few
+// steps from the trader. Returns false when none is left.
 int
 trade_find_platform_stock(const World *world,
                           const NationType nation,
@@ -677,18 +546,8 @@ trade_find_platform_stock(const World *world,
     return false;
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_find_pile
-// Purpose:  Finds the stash pile of a nation whose top block is worth the most, so
-//           that agents bring what buys the most for one trip.
-// Params:   world   - the world to read
-//           nation  - nation whose yard is meant
-//           found_x - receives the spot along X
-//           found_y - receives the spot along Y
-// Returns:  false when the nation has no server blocks in its piles.
-// Reads:    world.cell.block_type
-// Writes:   found_x, found_y
-// ----------------------------------------------------------------------------
+// Finds the stash pile of a nation whose top block is worth the most, so that agents bring what
+// buys the most for one trip. Returns false when the nation has no server blocks in its piles.
 static int
 trade_find_pile(const World *world,
                 const NationType nation,
@@ -719,43 +578,38 @@ trade_find_pile(const World *world,
     return best > 0;
 }
 
-// Documented in src/app/trade.h.
+// The next step of trading for an agent with no tasks: store the provisions it carries, or else
+// join the trader's line with its held block or, when the nation can still pay for something,
+// empty-handed, or else fetch a block, from the platform's stock while it lasts and then from a
+// pile. An agent with nothing to offer waits on the platform.
 void
 trade_plan(World *world,
            Population *population,
-           const s32 row,
-           const s32 actor_row)
+           Agent *agent)
 {
-    ActorTable *actor = &population->actor;
-    const NationType nation = actor->nation_type[actor_row];
-    const InventoryTable *inventory = &population->inventory;
-    const s32 inventory_row = inventory_table_find_row(inventory, actor->actor_id[actor_row]);
-    const int has_room = (
-        inventory_row != TABLE_ROW_NONE &&
-        inventory_table_count_quantity(inventory, inventory_row) < INVENTORY_CAPACITY
-    );
+    const NationType nation = agent->nation_type;
+    const int has_room = inventory_count_quantity(agent) < INVENTORY_CAPACITY;
 
     // Plating left over from building goes back to the nation's.
-    construction_return_load(population, row, actor_row);
+    construction_return_load(population, agent);
 
-    if (trade_agent_carries_provisions(population, actor->actor_id[actor_row]))
+    if (trade_agent_carries_provisions(population, agent))
     {
-        trade_append_store_tasks(world, population, row, actor_row);
+        trade_append_store_tasks(world, population, agent);
         return;
     }
 
     // With credit in hand there is no need to fetch another block.
     // A block with no components in it is no use to the trader, so it goes home.
     if (
-        actor->held_block[actor_row] != BLOCK_TYPE_NONE &&
-        block_get_components(actor->held_block[actor_row]) == 0
+        agent->held_block != BLOCK_TYPE_NONE &&
+        block_get_components(agent->held_block) == 0
     )
     {
-        if (!scavenge_append_stash_tasks(world, population, row, actor_row))
+        if (!scavenge_append_stash_tasks(world, population, agent))
         {
-            task_table_append(
-                &population->tasks,
-                row,
+            task_append(
+                agent,
                 TASK_TYPE_PAUSE,
                 0,
                 0,
@@ -770,12 +624,12 @@ trade_plan(World *world,
     if (
         has_room &&
         (
-            actor->held_block[actor_row] != BLOCK_TYPE_NONE ||
+            agent->held_block != BLOCK_TYPE_NONE ||
             population->nation_components[nation] >= TRADE_PRICE_WATER
         )
     )
     {
-        task_table_append(&population->tasks, row, TASK_TYPE_OFFER, 0, 0, ROOF_FLOOR_NUMBER, 0);
+        task_append(agent, TASK_TYPE_OFFER, 0, 0, ROOF_FLOOR_NUMBER, 0);
         return;
     }
 
@@ -791,8 +645,7 @@ trade_plan(World *world,
         ) &&
         scavenge_find_beside(
             world,
-            actor,
-            actor_row,
+            agent,
             x,
             y,
             ROOF_FLOOR_NUMBER,
@@ -801,18 +654,16 @@ trade_plan(World *world,
         )
     )
     {
-        task_table_append(
-            &population->tasks,
-            row,
+        task_append(
+            agent,
             TASK_TYPE_WALK,
             beside_x,
             beside_y,
             ROOF_FLOOR_NUMBER,
             0
         );
-        task_table_append(
-            &population->tasks,
-            row,
+        task_append(
+            agent,
             TASK_TYPE_TAKE_BLOCK,
             x,
             y,
@@ -822,56 +673,44 @@ trade_plan(World *world,
         return;
     }
 
-    trade_append_walk_to_platform(population, row, nation);
-    task_table_append(
-        &population->tasks, row, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER,
+    trade_append_walk_to_platform(population, agent, nation);
+    task_append(
+        agent, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER,
         random_uniform_s32(&population->random, WANDER_PAUSE_STEPS_MIN, WANDER_PAUSE_STEPS_MAX)
     );
 }
 
-// Documented in src/app/trade.h.
+// Takes the top server block of a pile into an agent's hands. Returns DONE, whether the block was
+// taken or someone else was first.
 TaskStatus
 trade_update_take_block(World *world,
                         Population *population,
-                        const s32 row,
-                        const s32 actor_row)
+                        Agent *agent)
 {
-    const TaskTable *tasks = &population->tasks;
-    const s32 offset = row * TASK_CAPACITY;
-    const s32 x = tasks->x[offset];
-    const s32 y = tasks->y[offset];
+    const s32 x = agent->task[0].x;
+    const s32 y = agent->task[0].y;
     const s32 z = scavenge_find_top_resource(world, x, y, ROOF_FLOOR_NUMBER);
+
+    (void)population;
 
     if (z >= 0)
     {
-        held_block_pick_up(world, &population->actor, actor_row, x, y, z);
+        held_block_pick_up(world, agent, x, y, z);
     }
 
     return TASK_STATUS_DONE;
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_buy_one
-// Purpose:  Buys one provision of a type for an agent's nation, if the trader has
-//           it and the nation can pay.
-// Params:   population    - population database
-//           nation        - nation of the agent; also the row of its ship
-//           inventory_row - row of the agent in the inventory table
-//           type          - ITEM_TYPE_RATION or ITEM_TYPE_WATER
-// Returns:  true when it was bought.
-// Reads:    population.ship, population.nation_components
-// Writes:   population.ship, population.nation_components, population.inventory
-// ----------------------------------------------------------------------------
+// Buys one provision of a type for an agent's nation, if the trader has it and the nation can pay.
+// Returns true when it was bought.
 static int
 trade_buy_one(Population *population,
               const NationType nation,
-              const s32 inventory_row,
+              Agent *agent,
               const ItemType type)
 {
-    ShipTable *ship = &population->ship;
-    s32 *stock = (
-        type == ITEM_TYPE_RATION ? &ship->ration_stock[nation] : &ship->water_stock[nation]
-    );
+    Ship *ship = &population->ship[nation];
+    s32 *stock = type == ITEM_TYPE_RATION ? &ship->ration_stock : &ship->water_stock;
     const s32 price = type == ITEM_TYPE_RATION ? TRADE_PRICE_RATION : TRADE_PRICE_WATER;
 
     if (*stock <= 0 || population->nation_components[nation] < price)
@@ -881,7 +720,7 @@ trade_buy_one(Population *population,
 
     const Item item = item_make(type, ITEM_AMOUNT_START, ITEM_QUALITY_START);
 
-    if (!inventory_table_add(&population->inventory, inventory_row, item))
+    if (!inventory_add(agent, item))
     {
         return false;
     }
@@ -892,28 +731,27 @@ trade_buy_one(Population *population,
     return true;
 }
 
-// Documented in src/app/trade.h.
+// Finds an agent's place in its trader's line: how many of its nation's agents in line hold a lower
+// ticket. An agent that leaves the line for any reason, an interruption included, stops counting,
+// so those behind it move up. Returns the place, 0 for the front of the line.
 s32
 trade_get_line_place(const Population *population,
-                     const s32 row,
+                     const Agent *agent,
                      const NationType nation)
 {
-    const TaskTable *tasks = &population->tasks;
-    const s32 ticket = tasks->x[row * TASK_CAPACITY];
+    const s32 ticket = agent->task[0].x;
     s32 place = 0;
 
-    for (s32 other = 0; other < tasks->row_count; ++other)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        const s32 offset = other * TASK_CAPACITY;
+        const Agent *other = &population->agents.agent[index];
 
         if (
-            tasks->task_count[other] > 0 &&
-            tasks->type[offset] == TASK_TYPE_OFFER &&
-            tasks->phase[offset] != 0 &&
-            tasks->x[offset] < ticket &&
-            population->actor.nation_type[
-                actor_table_find_row(&population->actor, tasks->actor_id[other])
-            ] == nation
+            other->task_count > 0 &&
+            other->task[0].type == TASK_TYPE_OFFER &&
+            other->task[0].phase != 0 &&
+            other->task[0].x < ticket &&
+            other->nation_type == nation
         )
         {
             ++place;
@@ -923,7 +761,8 @@ trade_get_line_place(const Population *population,
     return place;
 }
 
-// Documented in src/app/trade.h.
+// Finds where a place in a trader's line stands. The line runs straight back from the trader
+// towards the tower.
 IVec2
 trade_get_line_spot(const NationType nation,
                     const s32 place)
@@ -935,45 +774,31 @@ trade_get_line_spot(const NationType nation,
     return cell.min;
 }
 
-// ----------------------------------------------------------------------------
-// Function: trade_deal
-// Purpose:  Completes a deal with the trader: credits an agent's held block to its
-//           nation and sells it all it can carry of whichever provision the nation has
-//           least of.
-// Params:   population    - population database
-//           actor_row     - row of the agent in the actor table
-//           inventory_row - row of the agent in the inventory table
-// Returns:  nothing
-// Reads:    population.ship, the nation's store, population.inventory
-// Writes:   population.ship, population.nation_components, population.inventory,
-//           actor.held_block
-// ----------------------------------------------------------------------------
+// Completes a deal with the trader: credits an agent's held block to its nation and sells it all it
+// can carry of whichever provision the nation has least of.
 static void
 trade_deal(Population *population,
-           const s32 actor_row,
-           const s32 inventory_row)
+           Agent *agent)
 {
-    ActorTable *actor = &population->actor;
-    const NationType nation = actor->nation_type[actor_row];
+    const NationType nation = agent->nation_type;
 
-    population->nation_components[nation] += block_get_components(actor->held_block[actor_row]);
-    actor->held_block[actor_row] = BLOCK_TYPE_NONE;
+    population->nation_components[nation] += block_get_components(agent->held_block);
+    agent->held_block = BLOCK_TYPE_NONE;
 
     int bought = true;
 
     while (
         bought &&
-        inventory_table_count_quantity(&population->inventory, inventory_row) < INVENTORY_CAPACITY
+        inventory_count_quantity(agent) < INVENTORY_CAPACITY
     )
     {
         // Counting what this agent already carries spreads one trip across both.
         s32 carried_rations = population->nation_rations[nation];
         s32 carried_water = population->nation_water[nation];
 
-        for (s32 index = 0; index < population->inventory.item_count[inventory_row]; ++index)
+        for (s32 index = 0; index < agent->item_count; ++index)
         {
-            const Item *item =
-                &population->inventory.item[inventory_row * INVENTORY_CAPACITY + index];
+            const Item *item = &agent->item[index];
 
             carried_rations += item->type == ITEM_TYPE_RATION ? item->quantity : 0;
             carried_water += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
@@ -984,95 +809,95 @@ trade_deal(Population *population,
         );
         const ItemType second = first == ITEM_TYPE_WATER ? ITEM_TYPE_RATION : ITEM_TYPE_WATER;
         bought = (
-            trade_buy_one(population, nation, inventory_row, first) ||
-            trade_buy_one(population, nation, inventory_row, second)
+            trade_buy_one(population, nation, agent, first) ||
+            trade_buy_one(population, nation, agent, second)
         );
     }
 }
 
-// Documented in src/app/trade.h.
+// One step of standing in the trader's line. The agent takes a ticket, walks to its place and faces
+// the trader, moving up as those ahead finish. The trader deals with one agent at a time: at the
+// front, once the trader is at its post, it takes TRADE_DEAL_STEPS to hand over the held block for
+// its components and to buy all the agent can carry of whichever provision the nation has least of.
+// Everyone waits while a sold out trader is there, for the next ship. Returns DONE after dealing,
+// or when it reaches the front with nothing to pay with, FAILED when there is no way to its place,
+// else RUNNING.
 TaskStatus
 trade_update_offer(World *world,
                    Population *population,
-                   const s32 row,
-                   const s32 actor_row)
+                   Agent *agent)
 {
-    TaskTable *tasks = &population->tasks;
-    ActorTable *actor = &population->actor;
-    ShipTable *ship = &population->ship;
-    const s32 offset = row * TASK_CAPACITY;
-    const s32 actor_id = tasks->actor_id[row];
-    const NationType nation = actor->nation_type[actor_row];
-    const s32 inventory_row = inventory_table_find_row(&population->inventory, actor_id);
+    Ship *ship = &population->ship[agent->nation_type];
+    Task *task = &agent->task[0];
+    const NationType nation = agent->nation_type;
 
     (void)world;
 
     // Joining the line takes the next ticket.
-    if (tasks->phase[offset] == 0)
+    if (task->phase == 0)
     {
-        tasks->phase[offset] = 1;
-        tasks->x[offset] = ship->next_ticket[nation]++;
+        task->phase = 1;
+        task->x = ship->next_ticket++;
     }
 
-    const s32 place = trade_get_line_place(population, row, nation);
+    const s32 place = trade_get_line_place(population, agent, nation);
     const IVec2 spot = trade_get_line_spot(nation, place);
-    const s32 path_row = path_table_find_row(&population->path, actor_id);
-    const PathTable *path = &population->path;
-    const int at_spot = path->status[path_row] == PATH_STATUS_IDLE &&
-        path->goal_x[path_row] == spot.x &&
-        path->goal_y[path_row] == spot.y &&
-        path->goal_floor[path_row] == ROOF_FLOOR_NUMBER;
+    const Path *path = &agent->path;
+    const int at_spot = path->status == PATH_STATUS_IDLE &&
+        path->goal_x == spot.x &&
+        path->goal_y == spot.y &&
+        path->goal_floor == ROOF_FLOOR_NUMBER;
 
     if (!at_spot)
     {
-        tasks->counter[offset] = 0;
+        task->counter = 0;
 
-        if (path->status[path_row] == PATH_STATUS_UNREACHABLE)
+        if (path->status == PATH_STATUS_UNREACHABLE)
         {
             return TASK_STATUS_FAILED;
         }
 
         // Moving up means a new route; one on a ladder finishes climbing first.
         if (
-            !actor->is_kinematic[actor_row] &&
+            !agent->is_kinematic &&
             (
-                path->goal_x[path_row] != spot.x ||
-                path->goal_y[path_row] != spot.y ||
-                path->goal_floor[path_row] != ROOF_FLOOR_NUMBER
+                path->goal_x != spot.x ||
+                path->goal_y != spot.y ||
+                path->goal_floor != ROOF_FLOOR_NUMBER
             )
         )
         {
-            navigation_request(population, actor_id, spot.x, spot.y, ROOF_FLOOR_NUMBER);
+            navigation_request(population, agent, spot.x, spot.y, ROOF_FLOOR_NUMBER);
         }
 
         return TASK_STATUS_RUNNING;
     }
 
     // Everyone in line faces the trader.
-    actor->rotation_target[AXIS_Z][actor_row] = ship->yaw[nation];
+    agent->rotation_target.z = ship->yaw;
 
     // Only the front of the line deals, and only with the trader at its post.
-    if (place > 0 || ship->phase[nation] != SHIP_PHASE_OPEN)
+    if (place > 0 || ship->phase != SHIP_PHASE_OPEN)
     {
-        tasks->counter[offset] = 0;
+        task->counter = 0;
         return TASK_STATUS_RUNNING;
     }
 
-    const int is_sold_out = ship->ration_stock[nation] <= 0 && ship->water_stock[nation] <= 0;
+    const int is_sold_out = ship->ration_stock <= 0 && ship->water_stock <= 0;
 
     // A sold out trader has no use for anything: the line waits for the next ship.
     if (is_sold_out)
     {
-        tasks->counter[offset] = 0;
+        task->counter = 0;
         return TASK_STATUS_RUNNING;
     }
 
     const s32 components = (
         population->nation_components[nation] +
-        block_get_components(actor->held_block[actor_row])
+        block_get_components(agent->held_block)
     );
-    const int can_buy = (ship->ration_stock[nation] > 0 && components >= TRADE_PRICE_RATION) ||
-        (ship->water_stock[nation] > 0 && components >= TRADE_PRICE_WATER);
+    const int can_buy = (ship->ration_stock > 0 && components >= TRADE_PRICE_RATION) ||
+        (ship->water_stock > 0 && components >= TRADE_PRICE_WATER);
 
     // Others ahead spent the credit it came with. It steps out rather than hold up the
     // line, and goes to fetch a block.
@@ -1081,32 +906,30 @@ trade_update_offer(World *world,
         return TASK_STATUS_DONE;
     }
 
-    if (++tasks->counter[offset] < TRADE_DEAL_STEPS)
+    if (++task->counter < TRADE_DEAL_STEPS)
     {
         return TASK_STATUS_RUNNING;
     }
 
-    trade_deal(population, actor_row, inventory_row);
+    trade_deal(population, agent);
 
     return TASK_STATUS_DONE;
 }
 
-// Documented in src/app/trade.h.
+// Moves all the provisions an agent carries into its nation's store. This task finishes when the
+// agent is interrupted, so bought provisions always reach the store.
 TaskStatus
 trade_update_store(World *world,
                    Population *population,
-                   const s32 row,
-                   const s32 actor_row)
+                   Agent *agent)
 {
-    InventoryTable *inventory = &population->inventory;
-    const NationType nation = population->actor.nation_type[actor_row];
-    const s32 inventory_row = inventory_table_find_row(inventory, population->tasks.actor_id[row]);
+    const NationType nation = agent->nation_type;
 
     (void)world;
 
-    for (s32 index = inventory->item_count[inventory_row] - 1; index >= 0; --index)
+    for (s32 index = agent->item_count - 1; index >= 0; --index)
     {
-        const Item *item = &inventory->item[inventory_row * INVENTORY_CAPACITY + index];
+        const Item *item = &agent->item[index];
 
         if (trade_item_is_provision(item))
         {
@@ -1115,7 +938,7 @@ trade_update_store(World *world,
             );
             population->nation_water[nation] += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
 
-            inventory_table_remove(inventory, inventory_row, index);
+            inventory_remove(agent, index);
         }
     }
 

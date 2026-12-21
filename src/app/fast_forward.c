@@ -11,15 +11,7 @@
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 
-// ----------------------------------------------------------------------------
-// Function: fast_forward_wrap
-// Purpose:  Wraps a value into a range starting at 0.
-// Params:   value - the value
-//           count - length of the range; positive
-// Returns:  The value, from 0 up to count.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Wraps a value into a range starting at 0.
 static s32
 fast_forward_wrap(const s32 value,
                   const s32 count)
@@ -27,15 +19,8 @@ fast_forward_wrap(const s32 value,
     return ((value % count) + count) % count;
 }
 
-// ----------------------------------------------------------------------------
-// Function: fast_forward_fit_day
-// Purpose:  Moves the day of the target to the last day of its month, if it lies
-//           past it, and finds the day of the week it falls on.
-// Params:   fast_forward - state to change
-// Returns:  nothing
-// Reads:    fast_forward.target
-// Writes:   fast_forward.target.day, fast_forward.target.week_day
-// ----------------------------------------------------------------------------
+// Moves the day of the target to the last day of its month, if it lies past it, and finds the day
+// of the week it falls on.
 static void
 fast_forward_fit_day(FastForward *fast_forward)
 {
@@ -54,7 +39,7 @@ fast_forward_fit_day(FastForward *fast_forward)
     );
 }
 
-// Documented in src/app/fast_forward.h.
+// Sets no run under way, with the target one day ahead of the clock, on the hour.
 void
 fast_forward_init(FastForward *fast_forward,
                   const Clock *clock)
@@ -74,7 +59,9 @@ fast_forward_init(FastForward *fast_forward,
     );
 }
 
-// Documented in src/app/fast_forward.h.
+// Moves one field of the target up or down by one. The hour, day and month wrap around within the
+// day, month and year; the year goes no lower than the first. A day past the end of a shorter month
+// moves to its last day.
 void
 fast_forward_adjust_target(FastForward *fast_forward,
                            const FastForwardField field,
@@ -114,7 +101,8 @@ fast_forward_adjust_target(FastForward *fast_forward,
     fast_forward_fit_day(fast_forward);
 }
 
-// Documented in src/app/fast_forward.h.
+// Begins a run to the target, if it lies ahead of the clock. Returns false, beginning nothing, when
+// the target is not ahead of the clock.
 int
 fast_forward_start(FastForward *fast_forward,
                    const Clock *clock)
@@ -136,7 +124,9 @@ fast_forward_start(FastForward *fast_forward,
     return true;
 }
 
-// Documented in src/app/fast_forward.h.
+// Takes the simulation steps of one frame of a run: as many as the pace allows for the frame's
+// length and as fit in the budget, and never past the target. The run ends when the clock reaches
+// the target.
 s32
 fast_forward_run(FastForward *fast_forward,
                  Action *action,
@@ -192,14 +182,14 @@ fast_forward_run(FastForward *fast_forward,
     return step_count;
 }
 
-// Documented in src/app/fast_forward.h.
+// Ends a run where it is.
 void
 fast_forward_stop(FastForward *fast_forward)
 {
     fast_forward->is_running = false;
 }
 
-// Documented in src/app/fast_forward.h.
+// Tells how much of a run is done, from 0.0 at its start to 1.0 at its target.
 f32
 fast_forward_get_progress(const FastForward *fast_forward,
                           const Clock *clock)
@@ -217,7 +207,10 @@ fast_forward_get_progress(const FastForward *fast_forward,
     return done > 1.0 ? 1.0f : (f32)done;
 }
 
-// Documented in src/app/fast_forward.h.
+// Writes the lines of the screen shown during a run: the day now, its day, month and year only, on
+// its own; then the target, its time, day, month and year; the speed, as a multiple of real time;
+// and the share of the run complete, rounded down. The time of day now is not shown: it changes too
+// fast to read.
 void
 fast_forward_format_status(
     const FastForward *fast_forward,

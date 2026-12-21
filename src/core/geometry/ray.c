@@ -10,7 +10,9 @@
 
 #include "core/geometry/scalar.h"
 
-// Documented in src/core/geometry/ray.h.
+// Finds how far along a ray it enters an axis-aligned box. Returns the distance from origin to
+// where the ray enters the box, 0.0 when origin is inside it, or RAY_MISS when the ray never meets
+// it.
 f32
 ray_hit_box(const Vec3 origin,
             const Vec3 direction,

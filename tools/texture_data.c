@@ -8,7 +8,8 @@
 
 #include "asset_data.h"
 
-// Documented in tools/asset_data.h.
+// The name of each nation, as its files are named, in the order of the rows of
+// data/nation_types.def.
 const char *const NATION_NAME_TABLE[NATION_TYPE_COUNT] =
 {
 #define NATION(id, name, texture, direction) #name,
@@ -16,7 +17,8 @@ const char *const NATION_NAME_TABLE[NATION_TYPE_COUNT] =
 #undef NATION
 };
 
-// Documented in tools/asset_data.h.
+// The color of each nation, worn on its crown and carved into its insignia, in the order of the
+// rows of data/nation_types.def.
 const ToolColor NATION_COLOR_TABLE[NATION_TYPE_COUNT] =
 {
     [NATION_TYPE_BEAR] = { 60, 160, 96 },
@@ -25,19 +27,13 @@ const ToolColor NATION_COLOR_TABLE[NATION_TYPE_COUNT] =
     [NATION_TYPE_WOLF] = { 204, 64, 76 },
 };
 
-// ----------------------------------------------------------------------------
-// Macro:   TILE_COLOR, TILE_NATION, TILE_NONE
-// Purpose: Write a TileColorRecord: a color of its own, the nation's color scaled
-//          by a factor, or no color, for a band that needs only one.
-// ----------------------------------------------------------------------------
+// Write a TileColorRecord: a color of its own, the nation's color scaled by a factor, or no color,
+// for a band that needs only one.
 #define TILE_COLOR(red, green, blue) { { (red), (green), (blue) }, 0, 1.0 }
 #define TILE_NATION(factor) { { 0, 0, 0 }, 1, (factor) }
 #define TILE_NONE TILE_COLOR(0, 0, 0)
 
-// ----------------------------------------------------------------------------
-// Constants: insignia colors
-// Purpose:   The stone the insignia is carved in, and the bone set into it.
-// ----------------------------------------------------------------------------
+// The stone the insignia is carved in, and the bone set into it.
 // The stone.
 #define INSIGNIA_STONE TILE_COLOR(92, 88, 82)
 // The stone in shadow, cut deep.
@@ -45,16 +41,9 @@ const ToolColor NATION_COLOR_TABLE[NATION_TYPE_COUNT] =
 // The bone.
 #define INSIGNIA_BONE TILE_COLOR(214, 204, 178)
 
-// ----------------------------------------------------------------------------
-// Reference: INSIGNIA_BANDS
-// Purpose:   The pattern of the insignia, a carved stone tile: a frame, a band of
-//            teeth inside it and a stepped diamond at the center with an eye, in
-//            the nation's color. The faces of the totems in front of each temple
-//            show it.
-// Key:       row number
-// Order:     the first band a pixel falls in colors it; the last covers all
-// Lifetime:  compiled in; read-only
-// ----------------------------------------------------------------------------
+// The pattern of the insignia, a carved stone tile: a frame, a band of teeth inside it and a
+// stepped diamond at the center with an eye, in the nation's color. The faces of the totems in
+// front of each temple show it. The first band a pixel falls in colors it, and the last covers all.
 static const TileBandRecord INSIGNIA_BANDS[] =
 {
     // The frame: a dark rim, a band of the nation's color and a dark groove.
@@ -75,16 +64,16 @@ static const TileBandRecord INSIGNIA_BANDS[] =
     { TILE_MEASURE_ANY, 0, 0, TILE_FILL_SOLID, INSIGNIA_STONE, TILE_NONE, 0 },
 };
 
-// Documented in tools/asset_data.h.
+// Every banded block face generated for each nation: the template of its insignia.
 const TilePatternRecord TILE_PATTERN_TABLE[] =
 {
     { "insignia", "block", FACE_TEXTURE_SIZE, INSIGNIA_BANDS, ARRAY_COUNT(INSIGNIA_BANDS), 11 },
 };
 
-// Documented in tools/asset_data.h.
+// The number of rows of TILE_PATTERN_TABLE.
 const s32 TILE_PATTERN_COUNT = ARRAY_COUNT(TILE_PATTERN_TABLE);
 
-// Documented in tools/asset_data.h.
+// Every texture made by recoloring another: the raiders' look.
 const RecolorRecord RECOLOR_TABLE[] =
 {
     // The raiders' look, for each body: the wolf's actor texture, its colors turned to
@@ -123,5 +112,5 @@ const RecolorRecord RECOLOR_TABLE[] =
     },
 };
 
-// Documented in tools/asset_data.h.
+// The number of rows of RECOLOR_TABLE.
 const s32 RECOLOR_COUNT = ARRAY_COUNT(RECOLOR_TABLE);

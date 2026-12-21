@@ -6,11 +6,7 @@
 
 #include "app/menu.h"
 
-// ----------------------------------------------------------------------------
-// Constants: menu layout
-// Purpose:   Proportions of the primary menu, in screen pixels unless a name
-//            says otherwise.
-// ----------------------------------------------------------------------------
+// Proportions of the primary menu, in screen pixels unless a name says otherwise.
 // Gap around the menu, as a fraction of the screen size.
 #define MENU_MARGIN        0.12f
 // Width of the menu's frame.
@@ -30,6 +26,7 @@
 // Gap between the columns of a page.
 #define MENU_COLUMN_GAP    28.0f
 
+// The pages of the primary menu. Adding a page is adding a row.
 const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
 {
     // name     tab text       button
@@ -40,6 +37,7 @@ const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
     { "System", "5  System",   BUTTON_TYPE_5 }
 };
 
+// The buttons of the primary menu. Adding a button is adding a row.
 const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
 {
     // page             column  slot                    text        action
@@ -78,7 +76,8 @@ const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
     { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_WHOLE, "Fast Forward", MENU_ACTION_FAST_FORWARD }
 };
 
-// Documented in src/app/menu.h.
+// Finds the design a button of the Design page opens, or DESIGN_TARGET_COUNT for an action that
+// opens none.
 DesignTarget
 menu_get_design_target(const MenuAction action)
 {
@@ -107,7 +106,7 @@ menu_get_design_target(const MenuAction action)
     }
 }
 
-// Documented in src/app/menu.h.
+// Finds the focus a button of the Rule page gives, or FOCUS_COUNT for an action that gives none.
 FocusType
 menu_get_focus(const MenuAction action)
 {
@@ -127,7 +126,8 @@ menu_get_focus(const MenuAction action)
     }
 }
 
-// Documented in src/app/menu.h.
+// Finds which field of the fast forward target a button of the Time page moves, and which way. The
+// field is FAST_FORWARD_FIELD_COUNT for an action that moves none.
 FastForwardField
 menu_get_target_change(const MenuAction action,
                        s32 *change)
@@ -173,19 +173,19 @@ menu_get_target_change(const MenuAction action,
     }
 }
 
-// Documented in src/app/menu.h.
+// Closes the menu and selects its first page.
 void
 menu_init(Menu *menu)
 {
     menu->is_open = false;
     menu->page = MENU_PAGE_JUDGE;
-    menu->hover_button = TABLE_ROW_NONE;
-    menu->pressed_button = TABLE_ROW_NONE;
-    menu->hover_tab = TABLE_ROW_NONE;
+    menu->hover_button = INDEX_NONE;
+    menu->pressed_button = INDEX_NONE;
+    menu->hover_tab = INDEX_NONE;
     menu->action = MENU_ACTION_NONE;
 }
 
-// Documented in src/app/menu.h.
+// Computes where the parts of the menu lie on a screen.
 MenuLayout
 menu_get_layout(const f32 width,
                 const f32 height)
@@ -210,7 +210,8 @@ menu_get_layout(const f32 width,
     return layout;
 }
 
-// Documented in src/app/menu.h.
+// Computes where a page's tab lies on a screen: its share of the row of tabs, the pages' tabs side
+// by side in MENU_PAGE_TABLE order.
 MenuRect
 menu_get_tab_rect(const s32 page,
                   const f32 width,
@@ -228,14 +229,8 @@ menu_get_tab_rect(const s32 page,
     return rect;
 }
 
-// ----------------------------------------------------------------------------
-// Function: menu_find_hover_tab
-// Purpose:  Finds the page whose tab is under the pointer.
-// Params:   platform - source of the pointer position and drawable size
-// Returns:  The row of MENU_PAGE_TABLE, or TABLE_ROW_NONE.
-// Reads:    platform: pointer position, drawable size
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds the page whose tab is under the pointer and returns its row of MENU_PAGE_TABLE, or
+// INDEX_NONE.
 static s32
 menu_find_hover_tab(const Platform *platform)
 {
@@ -254,18 +249,11 @@ menu_find_hover_tab(const Platform *platform)
         }
     }
 
-    return TABLE_ROW_NONE;
+    return INDEX_NONE;
 }
 
-// ----------------------------------------------------------------------------
-// Function: menu_slot_ends_row
-// Purpose:  Says whether a button of this slot is the last of its row, so that the
-//           next button goes on the row below.
-// Params:   slot - slot of the button
-// Returns:  true for a whole row, a right half and the third button of a rule.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Says whether a button of this slot is the last of its row, so that the next button goes on the
+// row below.
 static int
 menu_slot_ends_row(const MenuButtonSlot slot)
 {
@@ -276,7 +264,8 @@ menu_slot_ends_row(const MenuButtonSlot slot)
     );
 }
 
-// Documented in src/app/menu.h.
+// Computes where a button lies on a screen: below the page's first line, after the rows before it
+// in the same column of the same page. A button of a pair is a square as tall as a row.
 MenuRect
 menu_get_button_rect(const s32 button,
                      const f32 width,
@@ -333,16 +322,7 @@ menu_get_button_rect(const s32 button,
     return rect;
 }
 
-// ----------------------------------------------------------------------------
-// Function: menu_find_hover_button
-// Purpose:  Finds the button of the current page under the pointer.
-// Params:   menu     - menu state
-//           platform - source of the pointer position and drawable size
-// Returns:  The row of the button, or TABLE_ROW_NONE.
-// Reads:    menu.page; platform: pointer position, drawable size;
-//           MENU_BUTTON_TABLE
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds the button of the current page under the pointer and returns its row, or INDEX_NONE.
 static s32
 menu_find_hover_button(const Menu *menu,
                        const Platform *platform)
@@ -365,10 +345,13 @@ menu_find_hover_button(const Menu *menu,
         }
     }
 
-    return TABLE_ROW_NONE;
+    return INDEX_NONE;
 }
 
-// Documented in src/app/menu.h.
+// Runs one frame of the menu: BUTTON_TYPE_TAB opens or closes it and, while it is open, a page's
+// key or a click on its tab selects that page and the mouse works the buttons of the page. A tab is
+// selected as soon as it is pressed. A button fires when the mouse is released over the button the
+// press began on, so a press can be abandoned by moving off it.
 void
 menu_update(Menu *menu,
             const Platform *platform)
@@ -382,9 +365,9 @@ menu_update(Menu *menu,
 
     if (!menu->is_open)
     {
-        menu->hover_button = TABLE_ROW_NONE;
-        menu->pressed_button = TABLE_ROW_NONE;
-        menu->hover_tab = TABLE_ROW_NONE;
+        menu->hover_button = INDEX_NONE;
+        menu->pressed_button = INDEX_NONE;
+        menu->hover_tab = INDEX_NONE;
 
         return;
     }
@@ -403,7 +386,7 @@ menu_update(Menu *menu,
         if ((is_pressed || is_clicked) && menu->page != (MenuPageType)page)
         {
             menu->page = (MenuPageType)page;
-            menu->pressed_button = TABLE_ROW_NONE;
+            menu->pressed_button = INDEX_NONE;
         }
     }
 
@@ -416,11 +399,11 @@ menu_update(Menu *menu,
 
     if (platform_button_is_released(platform, BUTTON_TYPE_MOUSE_1))
     {
-        if (menu->pressed_button != TABLE_ROW_NONE && menu->pressed_button == menu->hover_button)
+        if (menu->pressed_button != INDEX_NONE && menu->pressed_button == menu->hover_button)
         {
             menu->action = MENU_BUTTON_TABLE[menu->pressed_button].action;
         }
 
-        menu->pressed_button = TABLE_ROW_NONE;
+        menu->pressed_button = INDEX_NONE;
     }
 }

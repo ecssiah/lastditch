@@ -12,21 +12,16 @@
 
 #include "core/types.h"
 
-// ----------------------------------------------------------------------------
-// Constants: tolerances
-// Purpose:   Thresholds below which a floating point quantity counts as zero.
-// ----------------------------------------------------------------------------
+// Thresholds below which a floating point quantity counts as zero.
+
 // Tolerance for lengths and input deltas.
 #define EPSILON 1e-5f
 // Tolerance for squared lengths.
 #define EPSILON_SQUARED 1e-10f
 
-// ----------------------------------------------------------------------------
-// Constants: random seeds
-// Purpose:   Seeds of the independent random streams. Every stream derives
-//            from PRIMARY_SEED, so changing that one value reseeds the whole
-//            simulation.
-// ----------------------------------------------------------------------------
+// Seeds of the independent random streams. Every stream derives from PRIMARY_SEED, so changing that
+// one value reseeds the whole simulation.
+
 // Root seed of the simulation.
 #define PRIMARY_SEED 1388u
 // Seed of World.random (world generation).
@@ -52,11 +47,8 @@
 // Population.life_random.
 #define LIFE_SEED (PRIMARY_SEED + 7u)
 
-// ----------------------------------------------------------------------------
-// Constants: timing
-// Purpose:   The simulation advances in fixed steps that are decoupled from
-//            the rendering frame rate.
-// ----------------------------------------------------------------------------
+// The simulation advances in fixed steps that are decoupled from the rendering frame rate.
+
 // Simulation steps per second, a whole number. Every duration below is written in
 // seconds and turned into steps by STEPS_FROM_SECONDS or STEPS_FROM_MILLISECONDS, and
 // every rate per step is a rate per second divided by it, so that the game runs the
@@ -71,48 +63,33 @@
 // Length of one simulation step, in seconds, as f32.
 #define FIXED_FRAME_TIME_32 ((f32)FIXED_FRAME_TIME_64)
 
-// ----------------------------------------------------------------------------
-// Macro:   STEPS_FROM_SECONDS, STEPS_FROM_MILLISECONDS
-// Purpose: Turn a duration into whole simulation steps: whole seconds exactly, and
-//          milliseconds to the nearest step. Both are integer arithmetic only, so a
-//          duration comes to the same number of steps with every compiler, and either
-//          can size an array or label a case.
-// ----------------------------------------------------------------------------
+// Turn a duration into whole simulation steps: whole seconds exactly, and milliseconds to the
+// nearest step. Both are integer arithmetic only, so a duration comes to the same number of steps
+// with every compiler, and either can size an array or label a case.
 #define STEPS_FROM_SECONDS(seconds) ((seconds) * SIMULATION_STEPS_PER_SECOND)
 #define STEPS_FROM_MILLISECONDS(milliseconds) \
     (((milliseconds) * SIMULATION_STEPS_PER_SECOND + 500) / 1000)
 
-// ----------------------------------------------------------------------------
-// Constants: decisions
-// Purpose:   The slower clock an actor decides on. What an actor does is carried out
-//            every step, but what it means to do next while it is busy, such as
-//            whether somewhere better has come into view, is decided only on its own
-//            decision steps, every DECISION_STEPS. Each actor's fall on a step set by
-//            its key, so the decisions are spread evenly across the steps; see
-//            population_is_deciding.
-// ----------------------------------------------------------------------------
+// The slower clock an actor decides on. What an actor does is carried out every step, but what it
+// means to do next while it is busy, such as whether somewhere better has come into view, is
+// decided only on its own decision steps, every DECISION_STEPS. Each actor's fall on a step set by
+// its key, so the decisions are spread evenly across the steps; see population_is_deciding.
+
 // Simulation steps between two of an actor's decisions: half a second.
 #define DECISION_STEPS STEPS_FROM_MILLISECONDS(500)
 
-// ----------------------------------------------------------------------------
-// Constants: day
-// Purpose:   How long the world's day lasts when the simulation runs in real
-//            time.
-// ----------------------------------------------------------------------------
+// How long the world's day lasts when the simulation runs in real time.
+
 // Length of a whole day and night, in seconds: 10 minutes.
 #define DAY_LENGTH_SECONDS 600
 // Simulation steps in a whole day and night.
 #define DAY_STEPS STEPS_FROM_SECONDS(DAY_LENGTH_SECONDS)
 
-// ----------------------------------------------------------------------------
-// Constants: calendar
-// Purpose:   How the world counts its time. A day has hours, minutes and
-//            seconds as usual. A week has 7 days and a month 4 weeks, 28 days,
-//            so that every month starts on the first day of a week. A year has
-//            13 such months and then the New Year Month, its 14th: one day long,
-//            two in a leap year, standing outside the weeks. A year is 365 days,
-//            366 in a leap year.
-// ----------------------------------------------------------------------------
+// How the world counts its time. A day has hours, minutes and seconds as usual. A week has 7 days
+// and a month 4 weeks, 28 days, so that every month starts on the first day of a week. A year has
+// 13 such months and then the New Year Month, its 14th: one day long, two in a leap year, standing
+// outside the weeks. A year is 365 days, 366 in a leap year.
+
 // Seconds in a minute.
 #define CALENDAR_SECONDS_PER_MINUTE 60
 // Minutes in an hour.
@@ -147,14 +124,11 @@
 // overcast morning.
 #define CALENDAR_START_HOUR 7
 
-// ----------------------------------------------------------------------------
-// Constants: debug view
-// Purpose:   Settings of the debug overlay and of the free-flying camera. These
-//            are tools for development, not part of the game: they show the player
-//            what nobody in the world has seen. Every one of them is reached only
-//            through DEBUG_TOOLS_ENABLED, so setting it to zero leaves the game
-//            exactly as a player should get it.
-// ----------------------------------------------------------------------------
+// Settings of the debug overlay and of the free-flying camera. These are tools for development, not
+// part of the game: they show the player what nobody in the world has seen. Every one of them is
+// reached only through DEBUG_TOOLS_ENABLED, so setting it to zero leaves the game exactly as a
+// player should get it.
+
 // Non-zero lets the ~ key enter and leave debug mode (app/debug.h). Which debug
 // options are on when the game starts is in DEBUG_OPTION_TABLE.
 #define DEBUG_TOOLS_ENABLED 1
@@ -163,10 +137,8 @@
 // Free camera speed, in cells per second.
 #define DEBUG_CONTROL_SPEED 10.0f
 
-// ----------------------------------------------------------------------------
-// Constants: camera
-// Purpose:   Mouse look tuning.
-// ----------------------------------------------------------------------------
+// Mouse look tuning.
+
 // Degrees of yaw per unit of horizontal pointer motion.
 #define CAMERA_SENSITIVITY_X 0.22f
 // Degrees of pitch per unit of vertical pointer motion.
@@ -174,10 +146,8 @@
 // Largest pitch, in degrees, up or down.
 #define CAMERA_PITCH_LIMIT 89.0f
 
-// ----------------------------------------------------------------------------
-// Constants: population
-// Purpose:   Initial population layout.
-// ----------------------------------------------------------------------------
+// Initial population layout.
+
 // Agents spawned per nation.
 #define INITIAL_POPULATION_SIZE (1 << 3)
 // Distance of each nation's home from the world center.
@@ -256,11 +226,9 @@
 // Quality a new item has, from 0.0 to 1.0.
 #define ITEM_QUALITY_START 1.0f
 
-// ----------------------------------------------------------------------------
-// Constants: needs
-// Purpose:   How food, water and rest run down and what they do to an agent. A need
-//            runs from 0.0, nothing left, to 1.0, full.
-// ----------------------------------------------------------------------------
+// How food, water and rest run down and what they do to an agent. A need runs from 0.0, nothing
+// left, to 1.0, full.
+
 // Simulation steps for a full stomach to run empty: 40 minutes.
 #define NEED_FOOD_EMPTY_STEPS STEPS_FROM_SECONDS(2400)
 // Simulation steps for full water to run out: 30 minutes.
@@ -288,11 +256,9 @@
 // Water one water gives.
 #define NEED_WATER_DRINK 0.50f
 
-// ----------------------------------------------------------------------------
-// Constants: interaction
-// Purpose:   How far the judge's line of sight reaches for something to interact
-//            with, and how far it may walk off before a conversation ends.
-// ----------------------------------------------------------------------------
+// How far the judge's line of sight reaches for something to interact with, and how far it may walk
+// off before a conversation ends.
+
 // Length of the ray cast from the judge's eyes along its view, in cells: the
 // farthest a thing it looks at can be for it to interact with it.
 #define INTERACT_RANGE 2.5f
@@ -303,10 +269,8 @@
 // Need below which an agent says it is desperate.
 #define INTERACT_NEED_DESPERATE_BELOW 0.10f
 
-// ----------------------------------------------------------------------------
-// Constants: nation stores
-// Purpose:   What a nation starts with.
-// ----------------------------------------------------------------------------
+// What a nation starts with.
+
 // Rations in a nation's storage block at the start.
 #define NATION_RATIONS_START 16
 // Water in a nation's storage block at the start.
@@ -326,11 +290,8 @@
 // Blocks in a totem: a stone shaft with the insignia block on top.
 #define TOTEM_HEIGHT 3
 
-// ----------------------------------------------------------------------------
-// Constants: trade
-// Purpose:   The trading ships' round and what they sell. Depths are measured out
-//            from the tower edge.
-// ----------------------------------------------------------------------------
+// The trading ships' round and what they sell. Depths are measured out from the tower edge.
+
 // Components a ration costs.
 #define TRADE_PRICE_RATION 2
 // Components a water costs.
@@ -378,14 +339,11 @@
 // Height of a standing trader's center above the floor it stands on: 58 pixels.
 #define TRADER_CENTER_HEIGHT 0.90625f
 
-// ----------------------------------------------------------------------------
-// Constants: construction
-// Purpose:   What a nation's plating station takes and gives, how an agent works
-//            with it and the shape of the buildings a nation raises. Exchange
-//            rates are generous, so that a little scavenging goes a long way: the
-//            server blocks of the two floors below the roof are enough to raise
-//            sizeable buildings early in the game.
-// ----------------------------------------------------------------------------
+// What a nation's plating station takes and gives, how an agent works with it and the shape of the
+// buildings a nation raises. Exchange rates are generous, so that a little scavenging goes a long
+// way: the server blocks of the two floors below the roof are enough to raise sizeable buildings
+// early in the game.
+
 // Distance from the world center of the row of a nation's plating station, in its yard.
 #define PLATING_STATION_DEPTH 100
 // Position of a nation's plating station along its yard: past the first stash column,
@@ -500,11 +458,9 @@
 // Cells of wall below a window, between it and the floor.
 #define CONSTRUCTION_WINDOW_SILL 1
 
-// ----------------------------------------------------------------------------
-// Constants: survival
-// Purpose:   What an agent left to itself does to keep going, apart from what its
-//            judge's focus sets (FOCUS_TABLE).
-// ----------------------------------------------------------------------------
+// What an agent left to itself does to keep going, apart from what its judge's focus sets
+// (FOCUS_TABLE).
+
 // How long before its trader opens an economic agent heads to the platform:
 // 45 seconds.
 #define SURVIVAL_TRADE_LEAD_STEPS STEPS_FROM_SECONDS(45)
@@ -515,12 +471,9 @@
 // Tries at finding a free spot in the temple before a worshipper takes its middle.
 #define WORSHIP_SPOT_TRIES 8
 
-// ----------------------------------------------------------------------------
-// Constants: life
-// Purpose:   How the actors' lives run, in calendar years: the ages the first of them
-//            have, when children grow up, when women and men can have children, how
-//            often a woman may, and how old age takes them.
-// ----------------------------------------------------------------------------
+// How the actors' lives run, in calendar years: the ages the first of them have, when children grow
+// up, when women and men can have children, how often a woman may, and how old age takes them.
+
 // Simulation steps between the looks at the actors' lives: a minute of play.
 #define LIFE_STEPS STEPS_FROM_SECONDS(60)
 // Seconds of world time in a year of age: an ordinary calendar year.
@@ -561,11 +514,9 @@
 // three months.
 #define LIFE_BODY_DECAY_SECONDS ((s64)3 * CALENDAR_DAYS_PER_MONTH * (s64)CALENDAR_SECONDS_PER_DAY)
 
-// ----------------------------------------------------------------------------
-// Constants: stability and devotion
-// Purpose:   How a nation's stability and devotion, each from 0.0 to 1.0, move with
-//            its agents' lives and its judge's focus, and what low stability does.
-// ----------------------------------------------------------------------------
+// How a nation's stability and devotion, each from 0.0 to 1.0, move with its agents' lives and its
+// judge's focus, and what low stability does.
+
 // Stability a nation starts with.
 #define STABILITY_START 0.70f
 // Devotion a nation starts with.
@@ -596,20 +547,15 @@
 // Devotion below which a well agent tells its judge its faith is fading.
 #define DEVOTION_FADING 0.30f
 
-// ----------------------------------------------------------------------------
-// Constants: judges
-// Purpose:   How often the judges look over their nations.
-// ----------------------------------------------------------------------------
+// How often the judges look over their nations.
+
 // Simulation steps between a judge's looks over its nation.
 #define JUDGE_DECISION_STEPS STEPS_FROM_SECONDS(5)
 
-// ----------------------------------------------------------------------------
-// Constants: world dimensions
-// Purpose:   Size of the voxel grid. The world is a square of sectors; a
-//            sector is a column of cells that is meshed and drawn as one
-//            unit. All sizes are powers of two so that coordinates can be
-//            split with shifts and masks.
-// ----------------------------------------------------------------------------
+// Size of the voxel grid. The world is a square of sectors; a sector is a column of cells that is
+// meshed and drawn as one unit. All sizes are powers of two so that coordinates can be split with
+// shifts and masks.
+
 // Edge length of a cell in world units.
 #define CELL_SIZE 1.0f
 // log2 of the sector edge length.
@@ -649,11 +595,9 @@
 // Center coordinate along X and Y, as f32.
 #define WORLD_CENTER_F32 ((f32)WORLD_SIZE_IN_CELLS / 2.0f)
 
-// ----------------------------------------------------------------------------
-// Constants: floors
-// Purpose:   The world is divided vertically into floors of equal height.
-//            Floor numbers key the floor index of the area table.
-// ----------------------------------------------------------------------------
+// The world is divided vertically into floors of equal height. Floor numbers key the floor index of
+// the area table.
+
 // Cells of open height on a floor, from the slab it stands on up to the slab above it.
 #define FLOOR_HEIGHT 5
 // Distance between two floors: the open height and the one slab that is the ceiling of
@@ -662,13 +606,10 @@
 // Number of floors in the world.
 #define FLOOR_COUNT (SECTOR_HEIGHT_IN_CELLS / FLOOR_SIZE_Z)
 
-// ----------------------------------------------------------------------------
-// Constants: tower
-// Purpose:   Layout of the tower, the building that occupies the lower
-//            floors. Each tower floor is a grid of five bands per axis: an
-//            outer hall, a quadrant of rooms, the center hall, a second
-//            quadrant and the opposite outer hall.
-// ----------------------------------------------------------------------------
+// Layout of the tower, the building that occupies the lower floors. Each tower floor is a grid of
+// five bands per axis: an outer hall, a quadrant of rooms, the center hall, a second quadrant and
+// the opposite outer hall.
+
 // Gap between the world edge and the tower.
 #define TOWER_BORDER 16
 // Number of floors inside the tower.
@@ -686,11 +627,9 @@
 // Shortest edge a room may have and still be split.
 #define AREA_EXPANSION_SIZE_MIN 8
 
-// ----------------------------------------------------------------------------
-// Constants: roof
-// Purpose:   Layout of the roof, the open floor on top of the tower where
-//            the nations have their temples and platforms.
-// ----------------------------------------------------------------------------
+// Layout of the roof, the open floor on top of the tower where the nations have their temples and
+// platforms.
+
 // Z coordinate of the roof floor.
 #define ROOF_Z (TOWER_FLOOR_COUNT * FLOOR_SIZE_Z)
 // Number of floors from the roof upwards.
@@ -752,14 +691,11 @@
 // Width of the aisle between two rows of racks, in cells.
 #define ROOM_RACK_AISLE_WIDTH 2
 
-// ----------------------------------------------------------------------------
-// Constants: skyline
-// Purpose:   The city around the tower: eight towers on a three by three grid with
-//            the tower in its middle square, and the streets between them. They
-//            dwarf the tower above and below and hide the distance. They are only
-//            ever seen: nothing stands on them, runs into them or knows of them.
-//            Distances along X and Y are from the edge of the tower, in cells.
-// ----------------------------------------------------------------------------
+// The city around the tower: eight towers on a three by three grid with the tower in its middle
+// square, and the streets between them. They dwarf the tower above and below and hide the distance.
+// They are only ever seen: nothing stands on them, runs into them or knows of them. Distances along
+// X and Y are from the edge of the tower, in cells.
+
 // Width of the streets between the tower and the towers around it: room enough for a
 // ship docked at a platform and for the ships flying in along them.
 #define SKYLINE_STREET_WIDTH 48
@@ -776,11 +712,8 @@
 // Distance from the eye at which the haze hides everything in the color of the sky.
 #define SKYLINE_HAZE_END 1100.0f
 
-// ----------------------------------------------------------------------------
-// Constants: walkability
-// Purpose:   What navigation requires of the cells an agent stands in and of
-//            the borders it passes through.
-// ----------------------------------------------------------------------------
+// What navigation requires of the cells an agent stands in and of the borders it passes through.
+
 // Empty cells an agent needs above the floor it stands on.
 #define WALK_CLEARANCE_Z 2
 // Shortest shared border through which a room door opens into both areas.
@@ -788,10 +721,8 @@
 // Horizontal half extent of the collider a route must leave room for.
 #define WALK_RADIUS 0.40f
 
-// ----------------------------------------------------------------------------
-// Constants: navigation
-// Purpose:   Tuning of the route search and of movement between floors.
-// ----------------------------------------------------------------------------
+// Tuning of the route search and of movement between floors.
+
 // Search nodes the route searches may take in a second of game time.
 #define NAVIGATION_EXPANSION_BUDGET_PER_SECOND 600000
 // Search nodes after which no new search starts in a simulation step.
@@ -808,10 +739,8 @@
 // room for an agent to pass through it.
 #define NAVIGATION_CROSSING_CLEARANCE 1
 
-// ----------------------------------------------------------------------------
-// Constants: actors
-// Purpose:   Default movement tuning of actors.
-// ----------------------------------------------------------------------------
+// Default movement tuning of actors.
+
 // Agent walking speed, in cells per second.
 #define ACTOR_DEFAULT_MOVE_SPEED 3.0f
 // Agent turning rate (exponential smoothing rate).
@@ -825,10 +754,8 @@
 // Judge turning rate (exponential smoothing rate).
 #define JUDGE_DEFAULT_TURN_SPEED 12.0f
 
-// ----------------------------------------------------------------------------
-// Constants: textures and voxel geometry
-// Purpose:   Fixed properties of the art assets and of cube geometry.
-// ----------------------------------------------------------------------------
+// Fixed properties of the art assets and of cube geometry.
+
 // Edge length of a block face texture, in pixels.
 #define FACE_TEXTURE_SIZE 64
 // Pixels along one edge of a cell: the grid that the shape and the texture of every
@@ -852,15 +779,11 @@
 // Coordinates of a corner.
 #define COORDINATES_PER_VERTEX 3
 
-// ----------------------------------------------------------------------------
-// Constants: combat
-// Purpose:   How the fighting in the tower goes. Every fighter carries a firearm that
-//            fires projectiles, and wears a personal shield that takes the hits and
-//            loses a little of its charge to each. Once the charge is gone, the next
-//            hit kills. What a fighter carries is made at a level: the higher it is,
-//            the harder a firearm hits, the truer it shoots and the more a shield
-//            takes.
-// ----------------------------------------------------------------------------
+// How the fighting in the tower goes. Every fighter carries a firearm that fires projectiles, and
+// wears a personal shield that takes the hits and loses a little of its charge to each. Once the
+// charge is gone, the next hit kills. What a fighter carries is made at a level: the higher it is,
+// the harder a firearm hits, the truer it shoots and the more a shield takes.
+
 // Level of the firearms and shields the tribes are issued.
 #define COMBAT_TRIBAL_LEVEL 3
 // Damage a projectile of a level 1 firearm does.
@@ -910,18 +833,13 @@
 // to work: 20 seconds.
 #define FLEE_REST_STEPS STEPS_FROM_SECONDS(20)
 
-// ----------------------------------------------------------------------------
-// Constants: raiders
-// Purpose:   The unaffiliated raiders of the tower's floors. Each keeps to the
-//            floor it arrived on. The near floors, just below the roof, hold a few
-//            weak ones, far below the tribes' level, so that a young tribe can
-//            scavenge them, build and learn to fight; below them each floor holds
-//            more and stronger ones, so that the tribes meet serious opposition only
-//            as they push down the tower. Each stays a while and then leaves on a hoverbike
-//            from a breach in the outer walls, and hoverbikes bring new ones to the
-//            breaches in waves, so that every floor keeps close to the number it
-//            holds.
-// ----------------------------------------------------------------------------
+// The unaffiliated raiders of the tower's floors. Each keeps to the floor it arrived on. The near
+// floors, just below the roof, hold a few weak ones, far below the tribes' level, so that a young
+// tribe can scavenge them, build and learn to fight; below them each floor holds more and stronger
+// ones, so that the tribes meet serious opposition only as they push down the tower. Each stays a
+// while and then leaves on a hoverbike from a breach in the outer walls, and hoverbikes bring new
+// ones to the breaches in waves, so that every floor keeps close to the number it holds.
+
 // Floors just below the roof that are near: each holds RAIDER_FLOOR_QUOTA_BASE
 // raiders of RAIDER_LEVEL_BASE.
 #define RAIDER_NEAR_FLOOR_COUNT 8
@@ -994,20 +912,16 @@
 // Projectiles in flight at once, at most.
 #define PROJECTILE_CAPACITY 256
 
-// ----------------------------------------------------------------------------
-// Constants: memory
-// Purpose:   The room every table of the simulation is given when its database
-//            starts. Each database takes one block for all of its tables, and no
-//            table grows after that, so these are set well above what a long game
-//            needs: a game of hours on end raises a few dozen buildings, carves a
-//            few hundred areas and sees a few hundred raiders come and die. A
-//            full table is a fault of its capacity, logged before the game exits,
-//            except where play itself can fill it, as raiders arriving can fill
-//            the actor table; there, the arrivals stop.
-// ----------------------------------------------------------------------------
+// The room every table of the simulation is given when its database starts. Each database takes one
+// block for all of its tables, and no table grows after that, so these are set well above what a
+// long game needs: a game of hours on end raises a few dozen buildings, carves a few hundred areas
+// and sees a few hundred raiders come and die. A full table is a fault of its capacity, logged
+// before the game exits, except where play itself can fill it, as raiders arriving can fill the
+// actor table; there, the arrivals stop.
+
 // Most actors there are ever: judges, agents, raiders, living and dead. The tables
 // keyed by actor_id hold as many.
-#define ACTOR_CAPACITY 4096
+#define AGENT_CAPACITY 4096
 // Most projects the nations ever plan, together.
 #define STRUCTURE_CAPACITY 4096
 // Most vertical slices the projects are ever made of.
@@ -1034,10 +948,8 @@
 // buildings, and the scratch storage of the path searches, which take about 44 MB.
 #define POPULATION_MEMORY_BYTES ((size_t)52 << 20)
 
-// ----------------------------------------------------------------------------
-// Constants: physics
-// Purpose:   Tuning of actor motion under gravity.
-// ----------------------------------------------------------------------------
+// Tuning of actor motion under gravity.
+
 // Largest vertical speed, in cells per second.
 #define MAX_VELOCITY 200.0f
 // Vertical acceleration, in cells per second squared.

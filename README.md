@@ -392,9 +392,9 @@ storage block or plating station does is still tied to the one in each nation's 
 ## Documentation
 
 - `docs/build.md`: How the project is built and tested.
-- `docs/data_model.md`: How the simulation's data is organised: tables, keys, indexes, reference
+- `docs/data_model.md`: How the simulation's data is organised: the structs, their ids, the indexes, the reference
   tables and the systems that work on them.
 - `docs/documentation_standard.md`: The rules every source comment follows.
 - `docs/style_guide.md`: How the C code is laid out and named.
-- `docs/behavior.md`: The design of agent behavior and the Rule system, not built yet.
+- `docs/behavior.md`: Agent behavior. Not designed yet.
 - `docs/design.md`: The game's overview and its intentions.

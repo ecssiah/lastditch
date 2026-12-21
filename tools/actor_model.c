@@ -12,10 +12,7 @@
 #include "app/constants.h"
 #include "image.h"
 
-// ----------------------------------------------------------------------------
-// Enum:    ActorFaceDirection
-// Purpose: Which way a face of a body looks.
-// ----------------------------------------------------------------------------
+// Which way a face of a body looks.
 typedef enum ActorFaceDirection
 {
     // The front.
@@ -34,10 +31,7 @@ typedef enum ActorFaceDirection
     ACTOR_FACE_DIRECTION_COUNT
 } ActorFaceDirection;
 
-// ----------------------------------------------------------------------------
-// Record:  ActorFaceDirectionRecord
-// Purpose: Row type of ACTOR_FACE_DIRECTION_TABLE.
-// ----------------------------------------------------------------------------
+// Row type of ACTOR_FACE_DIRECTION_TABLE.
 typedef struct ActorFaceDirectionRecord
 {
     // Axis the face looks along.
@@ -63,15 +57,9 @@ typedef struct ActorFaceDirectionRecord
     f64 light;
 } ActorFaceDirectionRecord;
 
-// ----------------------------------------------------------------------------
-// Reference: ACTOR_FACE_DIRECTION_TABLE
-// Purpose:   The axes of each direction's faces, chosen so that U crossed with V
-//            points out of the face, which winds its corners counter-clockwise
-//            seen from outside, and the light it is painted with.
-// Key:       ActorFaceDirection
-// Order:     rows in ActorFaceDirection order
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// The axes and light of each direction's faces, in ActorFaceDirection order. The axes are chosen so
+// that U crossed with V points out of the face, which winds its corners counter-clockwise seen from
+// outside.
 static const ActorFaceDirectionRecord ACTOR_FACE_DIRECTION_TABLE[ACTOR_FACE_DIRECTION_COUNT] =
 {
     // normal, U, V, light
@@ -83,10 +71,7 @@ static const ActorFaceDirectionRecord ACTOR_FACE_DIRECTION_TABLE[ACTOR_FACE_DIRE
     { 2, -1, 0, 1, 1, -1, 0.62 }
 };
 
-// ----------------------------------------------------------------------------
-// Constants: actor painting
-// Purpose:   How a body's texture is painted.
-// ----------------------------------------------------------------------------
+// How a body's texture is painted.
 // Light at the feet, against the top of the head at 1.0 more.
 #define ACTOR_MODEL_FOOT_LIGHT 0.94
 // How much lighter the top of the head is than the feet.
@@ -100,14 +85,7 @@ static const ActorFaceDirectionRecord ACTOR_FACE_DIRECTION_TABLE[ACTOR_FACE_DIRE
 // Distance of the right eye's near edge right of the middle of the face, in pixels.
 #define ACTOR_MODEL_EYE_RIGHT 5
 
-// ----------------------------------------------------------------------------
-// Reference: ACTOR_MODEL_EYE
-// Purpose:   An eye, from its bottom row up: W the white, d the pupil, and . the
-//            face showing through.
-// Key:       row, from the bottom
-// Order:     bottom row first
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// An eye, from its bottom row up: W the white, d the pupil, and . the face showing through.
 static const char *const ACTOR_MODEL_EYE[ACTOR_MODEL_EYE_HEIGHT] =
 {
     "..WWWW..",
@@ -123,10 +101,7 @@ static const ToolColor ACTOR_MODEL_EYE_WHITE = { 236, 238, 240 };
 // The pupil of an eye.
 static const ToolColor ACTOR_MODEL_EYE_PUPIL = { 26, 28, 34 };
 
-// ----------------------------------------------------------------------------
-// Record:  ActorFace
-// Purpose: One face of a body that shows, and where its swatch lies.
-// ----------------------------------------------------------------------------
+// One face of a body that shows, and where its swatch lies.
 typedef struct ActorFace
 {
     // ActorFaceDirection the face looks.
@@ -151,10 +126,7 @@ typedef struct ActorFace
     int has_eyes;
 } ActorFace;
 
-// ----------------------------------------------------------------------------
-// Value:   ActorLayout
-// Purpose: Every face of a body and the reach of the body in height.
-// ----------------------------------------------------------------------------
+// Every face of a body and the reach of the body in height.
 typedef struct ActorLayout
 {
     // The faces.
@@ -170,22 +142,9 @@ typedef struct ActorLayout
     s32 z_max;
 } ActorLayout;
 
-// ----------------------------------------------------------------------------
-// Function: actor_model_add_face
-// Purpose:  Adds a face of a direction covering a rectangle of a plane: from a0 to
-//           a1 along the first of the other two axes and b0 to b1 along the second,
-//           taken in axis order. Its origin is the corner where U and V are least.
-// Params:   layout    - layout to add to
-//           body      - body, for the tool's errors
-//           direction - ActorFaceDirection of the face
-//           plane     - its coordinate along its normal, in pixels
-//           a0, a1    - its reach along the lower of the other two axes
-//           b0, b1    - its reach along the higher of the other two axes
-//           has_eyes  - non-zero to paint the eyes on it
-// Returns:  nothing; an empty rectangle adds nothing.
-// Reads:    ACTOR_FACE_DIRECTION_TABLE
-// Writes:   layout.face, layout.face_count
-// ----------------------------------------------------------------------------
+// Adds a face of a direction covering a rectangle of a plane: from a0 to a1 along the first of the
+// other two axes and b0 to b1 along the second, taken in axis order. Its origin is the corner where
+// U and V are least.
 static void
 actor_model_add_face(ActorLayout *layout,
                      const ActorBodyRecord *body,
@@ -241,20 +200,8 @@ actor_model_add_face(ActorLayout *layout,
     face->origin[record->v_axis] = record->v_sign > 0 ? low[record->v_axis] : high[record->v_axis];
 }
 
-// ----------------------------------------------------------------------------
-// Function: actor_model_add_ledge
-// Purpose:  Adds the ledge between two layers that meet at a height: the frame of
-//           the larger one that the smaller does not cover, looking up when the
-//           larger is below and down when it is above, as strips.
-// Params:   layout - layout to add to
-//           body   - body, for the tool's errors
-//           below  - the lower layer
-//           above  - the upper layer
-// Returns:  nothing; the tool stops on layers that cross, larger along one axis
-//           and smaller along the other.
-// Reads:    below, above
-// Writes:   layout.face, layout.face_count
-// ----------------------------------------------------------------------------
+// Adds the ledge between two layers that meet at a height: the frame of the larger one that the
+// smaller does not cover, looking up when the larger is below and down when it is above, as strips.
 static void
 actor_model_add_ledge(ActorLayout *layout,
                       const ActorBodyRecord *body,
@@ -327,17 +274,9 @@ actor_model_add_ledge(ActorLayout *layout,
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: actor_model_lay_out
-// Purpose:  Finds every face of a body that shows: the four sides of each layer,
-//           the ledges between layers, and the bottom and top of the stack; then
-//           lays their swatches out in the texture in shelves, tallest first.
-// Params:   body   - the body
-//           layout - receives the faces
-// Returns:  nothing; the tool stops on a body whose swatches do not fit.
-// Reads:    body
-// Writes:   layout
-// ----------------------------------------------------------------------------
+// Finds every face of a body that shows: the four sides of each layer, the ledges between layers,
+// and the bottom and top of the stack; then lays their swatches out in the texture in shelves,
+// tallest first.
 static void
 actor_model_lay_out(const ActorBodyRecord *body,
                     ActorLayout *layout)
@@ -484,18 +423,8 @@ actor_model_lay_out(const ActorBodyRecord *body,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: actor_model_write_obj
-// Purpose:  Writes a body's model: four corners and two triangles a face, in cells,
-//           each corner with its texture coordinates and normal, as the models of
-//           tools/box_model.h are written.
-// Params:   body   - the body
-//           layout - its faces
-//           path   - path of the file
-// Returns:  nothing
-// Reads:    layout, ACTOR_FACE_DIRECTION_TABLE
-// Writes:   the file
-// ----------------------------------------------------------------------------
+// Writes a body's model: four corners and two triangles a face, in cells, each corner with its
+// texture coordinates and normal, as the models of tools/box_model.h are written.
 static void
 actor_model_write_obj(const ActorBodyRecord *body,
                       const ActorLayout *layout,
@@ -593,18 +522,8 @@ actor_model_write_obj(const ActorBodyRecord *body,
     fclose(file);
 }
 
-// ----------------------------------------------------------------------------
-// Function: actor_model_eye_texel
-// Purpose:  Finds what of an eye, if anything, covers a texel of the front of the
-//           head.
-// Params:   body   - the body, for the height of its eyes
-//           face   - the face, which must hold the eyes
-//           column - texel's distance along the face from its origin
-//           height - texel's height, in pixels from the actor's center
-// Returns:  'W' for the white, 'd' for the pupil, or '.' for none.
-// Reads:    ACTOR_MODEL_EYE
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Finds what of an eye, if anything, covers a texel of the front of the head. Returns 'W' for the
+// white, 'd' for the pupil, or '.' for none.
 static char
 actor_model_eye_texel(const ActorBodyRecord *body,
                       const ActorFace *face,
@@ -633,21 +552,9 @@ actor_model_eye_texel(const ActorBodyRecord *body,
     return '.';
 }
 
-// ----------------------------------------------------------------------------
-// Function: actor_model_paint
-// Purpose:  Paints a body's texture in a look: every swatch the look's color in
-//           the light of its face's direction, a little lighter the higher the
-//           texel, with the textures' wobble, and the eyes on the front of the head.
-//           What no face uses stays black.
-// Params:   body   - the body
-//           layout - its faces
-//           look   - the look
-//           seed   - seed of the wobble
-//           image  - receives the texture
-// Returns:  nothing
-// Reads:    layout, look, ACTOR_FACE_DIRECTION_TABLE
-// Writes:   image
-// ----------------------------------------------------------------------------
+// Paints a body's texture in a look: every swatch the look's color in the light of its face's
+// direction, a little lighter the higher the texel, with the textures' wobble, and the eyes on the
+// front of the head. What no face uses stays black.
 static void
 actor_model_paint(const ActorBodyRecord *body,
                   const ActorLayout *layout,
@@ -709,7 +616,7 @@ actor_model_paint(const ActorBodyRecord *body,
     }
 }
 
-// Documented in tools/actor_model.h.
+// Writes a body's model and its texture of every look.
 void
 actor_model_generate(const ActorBodyRecord *body,
                      const ActorLookRecord *looks,

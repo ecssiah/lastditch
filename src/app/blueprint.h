@@ -20,11 +20,7 @@
 #include "core/geometry.h"
 #include "core/types.h"
 
-// ----------------------------------------------------------------------------
-// Constants: blueprint table sizes
-// Purpose:   Row counts of the blueprint reference tables whose size is not
-//            given by an enum.
-// ----------------------------------------------------------------------------
+// Row counts of the blueprint reference tables whose size is not given by an enum.
 // Rows of AREA_STRUCTURE_TABLE.
 #define AREA_STRUCTURE_COUNT 23
 // Rows of TERRITORY_TABLE.
@@ -34,12 +30,8 @@
 // Rows of CONTENT_BLOCK_TABLE.
 #define CONTENT_BLOCK_COUNT 13
 
-// ----------------------------------------------------------------------------
-// Enum:    SectionType
-// Purpose: Key of SECTION_TABLE. A tower floor is a 5 x 5 grid of sections:
-//          the center, four center halls, four room quadrants and sixteen
-//          pieces of the outer hall.
-// ----------------------------------------------------------------------------
+// Key of SECTION_TABLE. A tower floor is a 5 x 5 grid of sections: the center, four center halls,
+// four room quadrants and sixteen pieces of the outer hall.
 typedef enum SectionType
 {
     // Middle of the floor, around the elevator.
@@ -96,11 +88,8 @@ typedef enum SectionType
     SECTION_TYPE_COUNT
 } SectionType;
 
-// ----------------------------------------------------------------------------
-// Enum:    StructureShape
-// Purpose: Domain of the shape column of the blueprint tables: which cells
-//          of a box-shaped region an operation writes.
-// ----------------------------------------------------------------------------
+// Which cells of a box-shaped region an operation writes. The domain of the shape column of the
+// blueprint tables.
 typedef enum StructureShape
 {
     // Every cell of the region.
@@ -119,10 +108,7 @@ typedef enum StructureShape
     STRUCTURE_SHAPE_COUNT
 } StructureShape;
 
-// ----------------------------------------------------------------------------
-// Record:  SectionRecord
-// Purpose: Row type of SECTION_TABLE.
-// ----------------------------------------------------------------------------
+// One row of SECTION_TABLE.
 typedef struct SectionRecord
 {
     // Lower corner of the section, in cells.
@@ -133,13 +119,9 @@ typedef struct SectionRecord
     AreaType area_type;
 } SectionRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  AreaStructureRecord
-// Purpose: Row type of AREA_STRUCTURE_TABLE: one block-writing operation,
-//          positioned and sized relative to the area it is applied to. The
-//          size of the written region along X is
-//          scale_x * (area size along X) + extent_x, and likewise along Y.
-// ----------------------------------------------------------------------------
+// One row of AREA_STRUCTURE_TABLE: one block-writing operation, positioned and sized relative to
+// the area it is applied to. The size of the written region along X is scale_x * (area size along
+// X) + extent_x, and likewise along Y.
 typedef struct AreaStructureRecord
 {
     // Area type the operation belongs to.
@@ -176,11 +158,8 @@ typedef struct AreaStructureRecord
     BlockType block_type;
 } AreaStructureRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  TerritoryRecord
-// Purpose: Row type of TERRITORY_TABLE: which blocks a nation's temple and
-//          totems are made of. Where it stands follows from the nation's direction.
-// ----------------------------------------------------------------------------
+// One row of TERRITORY_TABLE: which blocks a nation's temple and totems are made of. Where it
+// stands follows from the nation's direction.
 typedef struct TerritoryRecord
 {
     // Nation that owns the territory.
@@ -193,13 +172,9 @@ typedef struct TerritoryRecord
     BlockType insignia_block_type;
 } TerritoryRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  PlatformStampRecord
-// Purpose: Row type of PLATFORM_STAMP_TABLE: a solid box of blocks in the frame
-//          of a nation's platform: depth runs outward from the tower edge and
-//          along runs from the platform's first end, as in
-//          nation_get_layout_bounds.
-// ----------------------------------------------------------------------------
+// One row of PLATFORM_STAMP_TABLE: a solid box of blocks in the frame of a nation's platform: depth
+// runs outward from the tower edge and along runs from the platform's first end, as in
+// nation_get_layout_bounds.
 typedef struct PlatformStampRecord
 {
     // Start of the box outward from the tower edge.
@@ -224,11 +199,8 @@ typedef struct PlatformStampRecord
     BlockType block_type;
 } PlatformStampRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  ContentBlockRecord
-// Purpose: Row type of CONTENT_BLOCK_TABLE: one block type that room content
-//          of a given content level may be made of.
-// ----------------------------------------------------------------------------
+// One row of CONTENT_BLOCK_TABLE: one block type that room content of a given content level may be
+// made of.
 typedef struct ContentBlockRecord
 {
     // Content level the block belongs to; see world_get_content_level.
@@ -237,10 +209,7 @@ typedef struct ContentBlockRecord
     BlockType block_type;
 } ContentBlockRecord;
 
-// ----------------------------------------------------------------------------
-// Record:  ElevatorAccessRecord
-// Purpose: Row type of ELEVATOR_ACCESS_TABLE.
-// ----------------------------------------------------------------------------
+// One row of ELEVATOR_ACCESS_TABLE.
 typedef struct ElevatorAccessRecord
 {
     // Column of the access point along X.
@@ -252,68 +221,16 @@ typedef struct ElevatorAccessRecord
     u8 direction;
 } ElevatorAccessRecord;
 
-// ----------------------------------------------------------------------------
-// Reference: ELEVATOR_ACCESS_TABLE
-// Purpose:   The access points of the elevator shaft, one on each side. Each is a
-//            quarter turn of the one before about the center of the world, so the
-//            shaft looks the same from every side.
-// Key:       row number
-// Order:     south, east, north, west; the south row is ELEVATOR_LINK_X and
-//            ELEVATOR_LINK_Y
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const ElevatorAccessRecord ELEVATOR_ACCESS_TABLE[ELEVATOR_ACCESS_COUNT];
 
-// ----------------------------------------------------------------------------
-// Reference: SECTION_TABLE
-// Purpose:   Position, size and area type of every section of a tower
-//            floor. The room quadrants are the sections of type
-//            AREA_TYPE_ROOM; world generation splits those into rooms.
-// Key:       SectionType
-// Order:     rows in SectionType order
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const SectionRecord SECTION_TABLE[SECTION_TYPE_COUNT];
 
-// ----------------------------------------------------------------------------
-// Reference: AREA_STRUCTURE_TABLE
-// Purpose:   The blocks built for an area of each type. Building an area is
-//            a join: every row whose area_type matches the area is applied,
-//            in table order, relative to the area's bounds and floor.
-// Key:       (area_type, position of the row within its area type)
-// Order:     grouped by area_type; within a group, in application order,
-//            which matters because later rows overwrite earlier ones
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT];
 
-// ----------------------------------------------------------------------------
-// Reference: TERRITORY_TABLE
-// Purpose:   The blocks of each nation's temple on the roof.
-// Key:       nation_type
-// Order:     the order in which world generation lays the territories out;
-//            it determines the area keys they receive
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT];
 
-// ----------------------------------------------------------------------------
-// Reference: PLATFORM_STAMP_TABLE
-// Purpose:   The blocks of a trading platform, the same for every nation and
-//            rotated to face its direction.
-// Key:       row number
-// Order:     application order
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const PlatformStampRecord PLATFORM_STAMP_TABLE[PLATFORM_STAMP_COUNT];
 
-// ----------------------------------------------------------------------------
-// Reference: CONTENT_BLOCK_TABLE
-// Purpose:   Block types available to room content at each content level.
-// Key:       (content_level, block_type)
-// Order:     grouped by content_level, ascending
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
 extern const ContentBlockRecord CONTENT_BLOCK_TABLE[CONTENT_BLOCK_COUNT];
 
 #endif

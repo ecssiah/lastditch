@@ -21,13 +21,12 @@
 #include "core/geometry.h"
 #include "core/log.h"
 
-// ----------------------------------------------------------------------------
-// Constants: population roles
-// Purpose:   Choices private to spawning.
-// ----------------------------------------------------------------------------
+// Choices private to spawning.
 // Height above a nation's home at which its judge starts falling.
 #define POPULATION_JUDGE_DROP 1
 
+// What an agent of each class wears on its head, so that its class can be seen: a cap for a
+// soldier, a merchant's cap for a dealer, a wrap for one of the faith.
 const ItemType SPECIALIZATION_HAT[SPECIALIZATION_COUNT] =
 {
     ITEM_TYPE_MILITARY_CAP,
@@ -35,51 +34,45 @@ const ItemType SPECIALIZATION_HAT[SPECIALIZATION_COUNT] =
     ITEM_TYPE_MERCHANT_CAP
 };
 
-// Documented in src/app/population.h.
+// Gives an agent a class, or takes its class away, and changes its hat to match: the hat of its old
+// class comes off, and that of its new one, if it has one, goes on. Every change of class goes
+// through here, so an agent always wears the hat of its class. A new soldier with its hands free is
+// issued a firearm, and one who leaves the Military hands it back. Only what is worn on the head as
+// a class hat is taken off, so a judge's crown is never lost this way.
 void
 population_set_specialization(Population *population,
-                              const s32 actor_row,
+                              Agent *agent,
                               const SpecializationType specialization)
 {
-    ActorTable *actor = &population->actor;
-    EquipmentTable *equipment = &population->equipment;
-    const s32 equipment_row = equipment_table_find_row(equipment, actor->actor_id[actor_row]);
-    const int was_military = actor->specialization[actor_row] == (u8)SPECIALIZATION_MILITARY;
+    const int was_military = agent->specialization == (u8)SPECIALIZATION_MILITARY;
 
-    actor->specialization[actor_row] = (u8)specialization;
+    (void)population;
 
-    if (equipment_row == TABLE_ROW_NONE)
-    {
-        return;
-    }
+    agent->specialization = (u8)specialization;
 
-    const Item *worn = equipment_table_get_worn(equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
+    const Item *worn = equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD);
 
     for (s32 kind = 0; kind < SPECIALIZATION_COUNT && worn != NULL; ++kind)
     {
         if (worn->type == SPECIALIZATION_HAT[kind])
         {
-            equipment_table_take_off(equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
+            equipment_take_off(agent, EQUIPMENT_SLOT_HEAD);
             worn = NULL;
         }
     }
 
     if (specialization < SPECIALIZATION_COUNT)
     {
-        equipment_table_wear(
-            equipment,
-            equipment_row,
-            item_make(SPECIALIZATION_HAT[specialization], 1.0f, 1.0f)
-        );
+        equipment_wear(agent, item_make(SPECIALIZATION_HAT[specialization], 1.0f, 1.0f));
     }
 
     // A soldier is issued a firearm, if its hands are free, and hands it back when it
     // is a soldier no longer.
-    const Item *held = equipment_table_get_worn(equipment, equipment_row, EQUIPMENT_SLOT_HAND);
+    const Item *held = equipment_get_worn(agent, EQUIPMENT_SLOT_HAND);
 
     if (specialization == SPECIALIZATION_MILITARY && held == NULL)
     {
-        equipment_table_wear(equipment, equipment_row, combat_make_firearm(COMBAT_TRIBAL_LEVEL));
+        equipment_wear(agent, combat_make_firearm(COMBAT_TRIBAL_LEVEL));
     }
     else if (
         specialization != SPECIALIZATION_MILITARY &&
@@ -88,86 +81,56 @@ population_set_specialization(Population *population,
         held->type == ITEM_TYPE_FIREARM
     )
     {
-        equipment_table_take_off(equipment, equipment_row, EQUIPMENT_SLOT_HAND);
+        equipment_take_off(agent, EQUIPMENT_SLOT_HAND);
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: population_init_judge
-// Purpose:  Inserts a judge above the roof, named from its nation's list, wearing the
-//           crown of its nation and a personal shield.
-// Params:   population  - population to extend
-//           nation_type - nation the judge rules
-//           position    - where the judge starts
-//           yaw         - heading of the judge, in degrees
-// Returns:  The key of the judge.
-// Reads:    NATION_TYPE_NAME
-// Writes:   population.actor, population.inventory, population.equipment
-// ----------------------------------------------------------------------------
+// Inserts a judge above the roof, named from its nation's list, wearing the crown of its nation and
+// a personal shield.
 static s32
 population_init_judge(Population *population,
                       const NationType nation_type,
                       const Vec3 position,
                       const f32 yaw)
 {
-    ActorRecord judge;
-    judge.actor_id = sequence_next(&population->actor.id_sequence);
-    judge.actor_type = ACTOR_TYPE_JUDGE;
-    judge.nation_type = nation_type;
-    judge.move_speed = JUDGE_DEFAULT_MOVE_SPEED;
-    judge.turn_speed = JUDGE_DEFAULT_TURN_SPEED;
-    judge.position = position;
-    judge.position_target = judge.position;
-    judge.rotation_target = vec3_make(0.0f, 0.0f, yaw);
-    judge.movement_yaw = yaw;
-    judge.velocity = vec3_make(0.0f, 0.0f, 0.0f);
-    judge.collision_enabled = true;
-    judge.collider_radius = vec3_make(0.30f, 0.30f, 0.90f);
-    judge.is_grounded = false;
+    AgentRecord record;
+    record.role = AGENT_ROLE_JUDGE;
+    record.nation_type = nation_type;
+    record.move_speed = JUDGE_DEFAULT_MOVE_SPEED;
+    record.turn_speed = JUDGE_DEFAULT_TURN_SPEED;
+    record.position = position;
+    record.position_target = record.position;
+    record.rotation_target = vec3_make(0.0f, 0.0f, yaw);
+    record.movement_yaw = yaw;
+    record.velocity = vec3_make(0.0f, 0.0f, 0.0f);
+    record.collision_enabled = true;
+    record.collider_radius = vec3_make(0.30f, 0.30f, 0.90f);
+    record.is_grounded = false;
 
-    const s32 row = actor_table_insert(&population->actor, &judge);
+    Agent *judge = agent_list_add(&population->agents, &record);
 
-    population_assign_gender(population, row);
-    population_name_actor(population, row);
+    population_assign_gender(population, judge);
+    population_name_actor(population, judge);
 
-    inventory_table_insert(&population->inventory, judge.actor_id);
-
-    s32 equipment_row = equipment_table_insert(&population->equipment, judge.actor_id);
-    equipment_table_wear(
-        &population->equipment,
-        equipment_row,
-        item_make_judge_crown(judge.nation_type)
-    );
-    equipment_table_wear(
-        &population->equipment,
-        equipment_row,
-        combat_make_shield(COMBAT_TRIBAL_LEVEL)
-    );
+    equipment_wear(judge, item_make_judge_crown(judge->nation_type));
+    equipment_wear(judge, combat_make_shield(COMBAT_TRIBAL_LEVEL));
 
     LOG_INFO(
         "Generated %s judge, ID: %i, at (%.1f %.1f %.1f)",
-        NATION_TYPE_NAME[judge.nation_type],
-        (int)judge.actor_id,
-        (double)judge.position.x,
-        (double)judge.position.y,
-        (double)judge.position.z
+        NATION_TYPE_NAME[judge->nation_type],
+        (int)judge->id,
+        (double)judge->position.x,
+        (double)judge->position.y,
+        (double)judge->position.z
     );
 
-    return judge.actor_id;
+    return judge->id;
 }
 
-// ----------------------------------------------------------------------------
-// Function: population_init_nation_judges
-// Purpose:  Inserts the judge of every nation, at its nation's home and facing the
-//           tower. Home is never a stash spot, so no pile buries a judge there.
-//           Judges have no tasks, so they stand still until the player takes one.
-// Params:   population - population to extend
-// Returns:  nothing
-// Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, DIRECTION_NORMAL
-// Writes:   population.actor, population.inventory, population.equipment
-// Notes:    Runs after the agents and draws no random numbers, so the agents' keys
-//           and positions do not depend on it.
-// ----------------------------------------------------------------------------
+// Inserts the judge of every nation, at its nation's home and facing the tower. Home is never a
+// stash spot, so no pile buries a judge there. Judges have no tasks, so they stand still until the
+// player takes one. Runs after the agents and draws no random numbers, so the agents' keys and
+// positions do not depend on it.
 static void
 population_init_nation_judges(Population *population)
 {
@@ -192,30 +155,23 @@ population_init_nation_judges(Population *population)
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: population_init_specializations
-// Purpose:  Gives each nation's agents the split its judge's first focus aims for,
-//           in key order. The player's judge starts from the same table and can change
-//           it from the menu.
-// Params:   population - population to edit; its agents are already in place
-// Returns:  nothing
-// Reads:    JUDGE_TEMPERAMENT_TABLE, FOCUS_TABLE, actor.actor_type, actor.nation_type
-// Writes:   actor.specialization, population.equipment: each agent's hat
-// ----------------------------------------------------------------------------
+// Gives each nation's agents the split its judge's first focus aims for, in key order. The player's
+// judge starts from the same table and can change it from the menu.
 static void
 population_init_specializations(Population *population)
 {
-    ActorTable *actor = &population->actor;
     s32 given[NATION_TYPE_COUNT] = { 0 };
 
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        if (actor->actor_type[row] != ACTOR_TYPE_AGENT)
+        Agent *agent = &population->agents.agent[index];
+
+        if (agent->role != AGENT_ROLE_MEMBER)
         {
             continue;
         }
 
-        const NationType nation = actor->nation_type[row];
+        const NationType nation = agent->nation_type;
         s32 first = given[nation]++;
 
         for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
@@ -225,7 +181,7 @@ population_init_specializations(Population *population)
 
             if (first < count)
             {
-                population_set_specialization(population, row, (SpecializationType)kind);
+                population_set_specialization(population, agent, (SpecializationType)kind);
                 break;
             }
 
@@ -234,67 +190,30 @@ population_init_specializations(Population *population)
     }
 }
 
-// Documented in src/app/population.h.
+// Tells whether one more actor fits: the agent list holds AGENT_CAPACITY agents.
 int
 population_has_room_for_actor(const Population *population)
 {
-    return population->actor.row_count < population->actor.row_capacity;
+    return population->agents.count < population->agents.capacity;
 }
 
-// Documented in src/app/population.h.
+// Takes an actor out of the population altogether, as when a raider leaves the tower, so that its
+// room is free for another. Whatever still names it, an enemy's target or a projectile's shooter,
+// finds no one.
 void
 population_remove_actor(Population *population,
                         const s32 actor_id)
 {
-    const s32 actor_row = actor_table_find_row(&population->actor, actor_id);
-    const s32 task_row = task_table_find_row(&population->tasks, actor_id);
-    const s32 path_row = path_table_find_row(&population->path, actor_id);
-    const s32 inventory_row = inventory_table_find_row(&population->inventory, actor_id);
-    const s32 equipment_row = equipment_table_find_row(&population->equipment, actor_id);
-    const s32 need_row = need_table_find_row(&population->need, actor_id);
+    Agent *agent = agent_list_find(&population->agents, actor_id);
 
-    if (task_row != TABLE_ROW_NONE)
+    if (agent != NULL)
     {
-        task_table_delete_row(&population->tasks, task_row);
-    }
-
-    if (path_row != TABLE_ROW_NONE)
-    {
-        path_table_delete_row(&population->path, path_row);
-    }
-
-    if (inventory_row != TABLE_ROW_NONE)
-    {
-        inventory_table_delete_row(&population->inventory, inventory_row);
-    }
-
-    if (equipment_row != TABLE_ROW_NONE)
-    {
-        equipment_table_delete_row(&population->equipment, equipment_row);
-    }
-
-    if (need_row != TABLE_ROW_NONE)
-    {
-        need_table_delete_row(&population->need, need_row);
-    }
-
-    if (actor_row != TABLE_ROW_NONE)
-    {
-        actor_table_delete_row(&population->actor, actor_row);
+        agent_list_remove(&population->agents, agent);
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: population_seed_stream
-// Purpose:  Starts the stream of one actor's own draw of something: seeded with a
-//           seed and the actor's key, spread over the seeds by a large odd factor.
-// Params:   stream   - stream to start
-//           seed     - seed of what is drawn
-//           actor_id - key of the actor
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   stream
-// ----------------------------------------------------------------------------
+// Starts the stream of one actor's own draw of something: seeded with a seed and the actor's key,
+// spread over the seeds by a large odd factor.
 static void
 population_seed_stream(Random *stream,
                        const u32 seed,
@@ -303,33 +222,37 @@ population_seed_stream(Random *stream,
     random_seed(stream, seed + (u32)actor_id * 2654435761u);
 }
 
-// Documented in src/app/population.h.
+// Gives an actor its gender, keeping each nation's living people about half men and half women: it
+// is whichever its nation has fewer of, and when the two are even, a draw from a stream of its own,
+// seeded with GENDER_SEED and the actor's key, so that it shifts no other draw. An actor of no
+// nation is a draw alone.
 void
 population_assign_gender(Population *population,
-                         const s32 row)
+                         Agent *agent)
 {
-    ActorTable *actor = &population->actor;
-    const NationType nation = actor->nation_type[row];
+    const NationType nation = agent->nation_type;
     s32 count[GENDER_COUNT] = { 0 };
     Random stream;
 
-    population_seed_stream(&stream, GENDER_SEED, actor->actor_id[row]);
+    population_seed_stream(&stream, GENDER_SEED, agent->id);
 
-    for (s32 other = 0; other < actor->row_count && nation < NATION_TYPE_COUNT; ++other)
+    for (s32 index = 0; index < population->agents.count && nation < NATION_TYPE_COUNT; ++index)
     {
+        const Agent *other = &population->agents.agent[index];
+
         if (
-            other != row &&
-            actor->nation_type[other] == nation &&
-            actor->condition[other] == ACTOR_CONDITION_ALIVE
+            other != agent &&
+            other->nation_type == nation &&
+            other->condition == AGENT_CONDITION_ALIVE
         )
         {
-            ++count[actor->gender[other]];
+            ++count[other->gender];
         }
     }
 
     if (count[GENDER_MALE] != count[GENDER_FEMALE])
     {
-        actor->gender[row] = (u8)(
+        agent->gender = (u8)(
             count[GENDER_MALE] < count[GENDER_FEMALE]
                 ? GENDER_MALE
                 : GENDER_FEMALE
@@ -337,114 +260,103 @@ population_assign_gender(Population *population,
         return;
     }
 
-    actor->gender[row] = (u8)random_uniform_s32(&stream, 0, GENDER_COUNT - 1);
+    agent->gender = (u8)random_uniform_s32(&stream, 0, GENDER_COUNT - 1);
 }
 
-// Documented in src/app/population.h.
+// Gives an actor of a nation a name of its gender from its nation's list: from a place in the list
+// drawn from a stream of its own, seeded with NAME_SEED and the actor's key, so that naming shifts
+// no other draw and an actor keeps its name however many others there are, the first name on from
+// there of its gender that no living actor of its nation has. An actor of no nation keeps
+// ACTOR_NAME_NONE. Its gender is given first.
 void
 population_name_actor(Population *population,
-                      const s32 row)
+                      Agent *agent)
 {
-    ActorTable *actor = &population->actor;
-    const NationType nation = actor->nation_type[row];
+    const NationType nation = agent->nation_type;
 
     if (nation >= NATION_TYPE_COUNT)
     {
-        actor->name[row] = ACTOR_NAME_NONE;
+        agent->name = ACTOR_NAME_NONE;
         return;
     }
 
     Random stream;
-    population_seed_stream(&stream, NAME_SEED, actor->actor_id[row]);
+    population_seed_stream(&stream, NAME_SEED, agent->id);
 
     const s32 count = NATION_PERSONAL_NAME_COUNT[nation];
     const s32 start = random_uniform_s32(&stream, 0, count - 1);
-    s32 fallback = TABLE_ROW_NONE;
+    s32 fallback = INDEX_NONE;
 
     for (s32 step = 0; step < count; ++step)
     {
         const s32 name = (start + step) % count;
         int is_taken = false;
 
-        if (NATION_PERSONAL_NAME_GENDER[nation][name] != actor->gender[row])
+        if (NATION_PERSONAL_NAME_GENDER[nation][name] != agent->gender)
         {
             continue;
         }
 
-        fallback = fallback == TABLE_ROW_NONE ? name : fallback;
+        fallback = fallback == INDEX_NONE ? name : fallback;
 
-        for (s32 other = 0; other < actor->row_count && !is_taken; ++other)
+        for (s32 index = 0; index < population->agents.count && !is_taken; ++index)
         {
-            is_taken = other != row && actor->nation_type[other] == nation &&
-                actor->condition[other] == ACTOR_CONDITION_ALIVE && actor->name[other] == (u16)name;
+            const Agent *other = &population->agents.agent[index];
+
+            is_taken = other != agent && other->nation_type == nation &&
+                other->condition == AGENT_CONDITION_ALIVE && other->name == (u16)name;
         }
 
         if (!is_taken)
         {
-            actor->name[row] = (u16)name;
+            agent->name = (u16)name;
             return;
         }
     }
 
     // Every name of its gender is taken: it shares the first one.
-    actor->name[row] = fallback == TABLE_ROW_NONE ? ACTOR_NAME_NONE : (u16)fallback;
+    agent->name = fallback == INDEX_NONE ? ACTOR_NAME_NONE : (u16)fallback;
 }
 
-// Documented in src/app/population.h.
-s32
+// Adds an agent of a nation, a man or a woman as keeps its nation about even, named from its
+// nation's list, with no class yet and wearing a personal shield.
+Agent *
 population_spawn_agent(Population *population,
                        const NationType nation_type,
                        const Vec3 position,
                        const f32 yaw)
 {
-    ActorRecord agent;
+    AgentRecord record;
 
-    agent.actor_id = sequence_next(&population->actor.id_sequence);
-    agent.actor_type = ACTOR_TYPE_AGENT;
-    agent.nation_type = nation_type;
-    agent.move_speed = ACTOR_DEFAULT_MOVE_SPEED;
-    agent.turn_speed = ACTOR_DEFAULT_TURN_SPEED;
-    agent.position = position;
-    agent.position_target = agent.position;
-    agent.rotation_target = vec3_make(0.0f, 0.0f, yaw);
-    agent.movement_yaw = yaw;
-    agent.velocity = vec3_make(0.0f, 0.0f, 0.0f);
-    agent.collision_enabled = true;
-    agent.collider_radius = vec3_make(LIFE_ADULT_RADIUS, LIFE_ADULT_RADIUS, LIFE_ADULT_HALF_HEIGHT);
-    agent.is_grounded = false;
-
-    const s32 row = actor_table_insert(&population->actor, &agent);
-
-    population_assign_gender(population, row);
-    population_name_actor(population, row);
-    task_table_insert(&population->tasks, agent.actor_id);
-    path_table_insert(&population->path, agent.actor_id);
-    inventory_table_insert(&population->inventory, agent.actor_id);
-    need_table_insert(&population->need, agent.actor_id);
-
-    const s32 equipment_row = equipment_table_insert(&population->equipment, agent.actor_id);
-
-    equipment_table_wear(
-        &population->equipment,
-        equipment_row,
-        combat_make_shield(COMBAT_TRIBAL_LEVEL)
+    record.role = AGENT_ROLE_MEMBER;
+    record.nation_type = nation_type;
+    record.move_speed = ACTOR_DEFAULT_MOVE_SPEED;
+    record.turn_speed = ACTOR_DEFAULT_TURN_SPEED;
+    record.position = position;
+    record.position_target = record.position;
+    record.rotation_target = vec3_make(0.0f, 0.0f, yaw);
+    record.movement_yaw = yaw;
+    record.velocity = vec3_make(0.0f, 0.0f, 0.0f);
+    record.collision_enabled = true;
+    record.collider_radius = vec3_make(
+        LIFE_ADULT_RADIUS,
+        LIFE_ADULT_RADIUS,
+        LIFE_ADULT_HALF_HEIGHT
     );
+    record.is_grounded = false;
 
-    return row;
+    Agent *agent = agent_list_add(&population->agents, &record);
+
+    population_assign_gender(population, agent);
+    population_name_actor(population, agent);
+
+    equipment_wear(agent, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+
+    return agent;
 }
 
-// ----------------------------------------------------------------------------
-// Function: population_init_agents
-// Purpose:  Inserts the agents of every nation at random cells around the
-//           nation's home, facing random headings, each wearing a personal shield,
-//           and registers each in
-//           the task, path, inventory and equipment tables.
-// Params:   population - population to extend
-// Returns:  nothing
-// Reads:    NATION_SPAWN_ORDER, NATION_DIRECTION, NATION_TYPE_NAME
-// Writes:   population.actor, population.tasks, population.path,
-//           population.inventory, population.equipment, population.random
-// ----------------------------------------------------------------------------
+// Inserts the agents of every nation at random cells around the nation's home, facing random
+// headings, each wearing a personal shield.
 static void
 population_init_agents(Population *population)
 {
@@ -466,27 +378,28 @@ population_init_agents(Population *population)
             rotation.z = random_uniform_s32(&population->random, 0, 360);
 
             const Vec3 rotation_degrees = vec3_from_ivec3(rotation);
-            const s32 row = population_spawn_agent(
+            const Agent *agent = population_spawn_agent(
                 population,
                 nation_type,
                 vec3_from_ivec3(position),
                 rotation_degrees.z
             );
-            const s32 actor_id = population->actor.actor_id[row];
 
             LOG_INFO(
                 "Generated %s agent, ID: %i, at (%.1f %.1f %.1f)",
                 NATION_TYPE_NAME[nation_type],
-                (int)actor_id,
-                (double)population->actor.position[AXIS_X][row],
-                (double)population->actor.position[AXIS_Y][row],
-                (double)population->actor.position[AXIS_Z][row]
+                (int)agent->id,
+                (double)agent->position.x,
+                (double)agent->position.y,
+                (double)agent->position.z
             );
         }
     }
 }
 
-// Documented in src/app/population.h.
+// Takes the population's one block of POPULATION_MEMORY_BYTES and sets up every table of the
+// population from it, empty, each with the room it will ever need. population_init starts with it;
+// a test that puts its own actors in place calls it alone.
 void
 population_init_tables(Population *population)
 {
@@ -494,21 +407,22 @@ population_init_tables(Population *population)
 
     memory_arena_init(memory, "population", POPULATION_MEMORY_BYTES);
 
-    actor_table_init(&population->actor, memory, ACTOR_CAPACITY);
-    actor_grid_init(&population->actor_grid, memory, ACTOR_CAPACITY);
-    task_table_init(&population->tasks, memory, ACTOR_CAPACITY);
-    path_table_init(&population->path, memory, ACTOR_CAPACITY);
-    inventory_table_init(&population->inventory, memory, ACTOR_CAPACITY);
-    equipment_table_init(&population->equipment, memory, ACTOR_CAPACITY);
-    need_table_init(&population->need, memory, ACTOR_CAPACITY);
-    ship_table_init(&population->ship, memory, NATION_TYPE_COUNT);
-    structure_table_init(&population->structure, memory, STRUCTURE_CAPACITY);
-    structure_slice_table_init(&population->structure_slice, memory, STRUCTURE_SLICE_CAPACITY);
+    agent_list_init(&population->agents, memory, AGENT_CAPACITY);
+    actor_grid_init(&population->actor_grid, memory, AGENT_CAPACITY);
+    structure_list_init(
+        &population->structures, memory, STRUCTURE_CAPACITY, STRUCTURE_SLICE_CAPACITY
+    );
     structure_grid_init(&population->structure_grid, memory, STRUCTURE_CAPACITY);
     navigation_search_init(&population->search, memory, LINK_CAPACITY);
 }
 
-// Documented in src/app/population.h.
+// Spawns the initial population: INITIAL_POPULATION_SIZE agents around each nation's home, in
+// NATION_SPAWN_ORDER order, then every nation's judge at its home, everyone in a personal shield.
+// Every judge rules for itself, and judge_id is AGENT_ID_NONE, until the player chooses a tribe
+// with population_choose_nation. It also sets up each nation's ship, store, lowest floor, first
+// focus and the projects that lets it build, stability, devotion and count of agents, and gives
+// everyone an age (life_init_age). The raiders come with the first simulation step (see
+// raider_update). Deterministic: the result depends only on POPULATION_SEED.
 void
 population_init(Population *population)
 {
@@ -522,7 +436,7 @@ population_init(Population *population)
     population->raiders_are_enabled = 1;
 
     // No one is the player's judge until the player chooses a tribe.
-    population->judge_id = TABLE_KEY_NONE;
+    population->judge_id = AGENT_ID_NONE;
 
     population_init_agents(population);
     population_init_nation_judges(population);
@@ -536,9 +450,13 @@ population_init(Population *population)
 
         clock_init(&start);
 
-        for (s32 row = 0; row < population->actor.row_count; ++row)
+        for (s32 index = 0; index < population->agents.count; ++index)
         {
-            life_init_age(population, row, (s64)clock_get_world_seconds(&start));
+            life_init_age(
+                population,
+                &population->agents.agent[index],
+                (s64)clock_get_world_seconds(&start)
+            );
         }
     }
 
@@ -565,11 +483,13 @@ population_init(Population *population)
         );
     }
 
-    for (s32 row = 0; row < population->actor.row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        if (population->actor.actor_type[row] == ACTOR_TYPE_AGENT)
+        const Agent *agent = &population->agents.agent[index];
+
+        if (agent->role == AGENT_ROLE_MEMBER)
         {
-            ++population->nation_agent_count[population->actor.nation_type[row]];
+            ++population->nation_agent_count[agent->nation_type];
         }
     }
 
@@ -580,7 +500,8 @@ population_init(Population *population)
     );
 }
 
-// Documented in src/app/population.h.
+// Tests whether a step is one of an actor's decision steps: every DECISION_STEPS, on a step set by
+// its key, so that the actors' decisions are spread evenly across the steps.
 int
 population_is_deciding(const u64 step,
                        const s32 actor_id)
@@ -588,29 +509,30 @@ population_is_deciding(const u64 step,
     return (step + (u64)actor_id) % (u64)DECISION_STEPS == 0;
 }
 
-// Documented in src/app/population.h.
+// Gives the player a tribe: its judge becomes the one the player embodies and stops ruling for
+// itself, and its agents start scavenging from the floor a player's tribe starts at.
 void
 population_choose_nation(Population *population,
                          const NationType nation)
 {
-    const ActorTable *actor = &population->actor;
-
-    for (s32 row = 0; row < actor->row_count; ++row)
+    for (s32 index = 0; index < population->agents.count; ++index)
     {
-        if (actor->actor_type[row] == ACTOR_TYPE_JUDGE && actor->nation_type[row] == nation)
+        const Agent *agent = &population->agents.agent[index];
+
+        if (agent->role == AGENT_ROLE_JUDGE && agent->nation_type == nation)
         {
-            population->judge_id = actor->actor_id[row];
+            population->judge_id = agent->id;
             break;
         }
     }
 
-    assert(population->judge_id != TABLE_KEY_NONE);
+    assert(population->judge_id != AGENT_ID_NONE);
 
     population->nation_judge_is_ai[nation] = 0;
     population->nation_scavenge_floor[nation] = ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
 }
 
-// Documented in src/app/population.h.
+// Releases every table of the population, returning its block.
 void
 population_quit(Population *population)
 {
@@ -618,5 +540,5 @@ population_quit(Population *population)
 
     memset(population, 0, sizeof(*population));
 
-    population->judge_id = TABLE_KEY_NONE;
+    population->judge_id = AGENT_ID_NONE;
 }

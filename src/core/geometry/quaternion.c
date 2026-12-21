@@ -9,7 +9,7 @@
 
 #include "core/geometry/scalar.h"
 
-// Documented in src/core/geometry/quaternion.h.
+// Builds a quaternion from its four components.
 Quaternion
 quaternion_make(const f32 x,
                 const f32 y,
@@ -26,14 +26,15 @@ quaternion_make(const f32 x,
     return quaternion;
 }
 
-// Documented in src/core/geometry/quaternion.h.
+// Produces the rotation that leaves every vector unchanged.
 Quaternion
 quaternion_identity(void)
 {
     return quaternion_make(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-// Documented in src/core/geometry/quaternion.h.
+// Scales a quaternion to unit length so that it is a rotation. Returns the unit quaternion, or the
+// identity when value is too close to zero to have a direction.
 Quaternion
 quaternion_normalize(const Quaternion value)
 {
@@ -55,7 +56,8 @@ quaternion_normalize(const Quaternion value)
     );
 }
 
-// Documented in src/core/geometry/quaternion.h.
+// Computes the four dimensional dot product of two quaternions, the cosine of half the angle
+// between two rotations.
 f32
 quaternion_dot(const Quaternion left,
                const Quaternion right)
@@ -67,14 +69,16 @@ quaternion_dot(const Quaternion left,
         left.w * right.w;
 }
 
-// Documented in src/core/geometry/quaternion.h.
+// Negates every component. The result is the same rotation, expressed on the opposite side of the
+// quaternion sphere.
 Quaternion
 quaternion_negate(const Quaternion value)
 {
     return quaternion_make(-value.x, -value.y, -value.z, -value.w);
 }
 
-// Documented in src/core/geometry/quaternion.h.
+// Composes two rotations with the Hamilton product. Returns the rotation equal to right followed by
+// left.
 Quaternion
 quaternion_multiply(const Quaternion left,
                     const Quaternion right)
@@ -87,7 +91,9 @@ quaternion_multiply(const Quaternion left,
     return quaternion_make(x, y, z, w);
 }
 
-// Documented in src/core/geometry/quaternion.h.
+// Builds an orientation from Euler angles. Roll about X is applied first, then pitch about Y, then
+// yaw about Z. Positive pitch raises the forward direction. Returns the unit quaternion for the
+// combined rotation.
 Quaternion
 quaternion_from_euler_radians(const f32 pitch,
                               const f32 roll,
@@ -107,7 +113,8 @@ quaternion_from_euler_radians(const f32 pitch,
     return quaternion_normalize(quaternion);
 }
 
-// Documented in src/core/geometry/quaternion.h.
+// Builds an orientation from Euler angles given in degrees; see quaternion_from_euler_radians for
+// the rotation order. Returns the unit quaternion for the combined rotation.
 Quaternion
 quaternion_from_euler_degrees(const f32 pitch,
                               const f32 roll,

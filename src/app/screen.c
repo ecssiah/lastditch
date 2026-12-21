@@ -17,10 +17,7 @@
 #include "app/trade.h"
 #include "app/world.h"
 
-// ----------------------------------------------------------------------------
-// Constants: menu text
-// Purpose:   Where text sits inside the menu's panels, in screen pixels.
-// ----------------------------------------------------------------------------
+// Where text sits inside the menu's panels, in screen pixels.
 // Gap around each tab.
 #define SCREEN_MENU_TAB_GAP 3.0f
 // Distance of text from the top edge of a tab or button.
@@ -42,10 +39,7 @@
 // Thickness of each bar of the sign on a + or - button, in pixels.
 #define SCREEN_MENU_SIGN_THICKNESS 6.0f
 
-// ----------------------------------------------------------------------------
-// Constants: fast forward screen
-// Purpose:   Where the status of a fast forward run sits, in screen pixels.
-// ----------------------------------------------------------------------------
+// Where the status of a fast forward run sits, in screen pixels.
 // Width of the column of status lines, which is centered on the screen.
 #define SCREEN_FAST_FORWARD_WIDTH 760.0f
 // Distance between the status lines.
@@ -53,10 +47,7 @@
 // Distance from the top of the date, in the large font, to the first line below it.
 #define SCREEN_FAST_FORWARD_DATE_LINE 96.0f
 
-// ----------------------------------------------------------------------------
-// Constants: messages
-// Purpose:   Where the player's messages sit, in screen pixels.
-// ----------------------------------------------------------------------------
+// Where the player's messages sit, in screen pixels.
 // Distance of the messages from the right edge of the screen.
 #define SCREEN_MESSAGE_MARGIN_X 24.0f
 // Distance of the newest message's top edge from the bottom edge of the screen.
@@ -64,12 +55,8 @@
 // Distance between the lines of the messages.
 #define SCREEN_MESSAGE_LINE 28.0f
 
-// ----------------------------------------------------------------------------
-// Constants: text panels
-// Purpose:   How the dialog and debug mode's command line sit around their text, in
-//            screen pixels unless a name says otherwise. Both panels are sized from
-//            the measured text, so that the text always lies inside them.
-// ----------------------------------------------------------------------------
+// How the dialog and debug mode's command line sit around their text, in screen pixels unless a
+// name says otherwise.
 // Gap between a text panel and the edges of the screen.
 #define SCREEN_TEXT_PANEL_MARGIN 16.0f
 // Gap between a text panel's edges and the text inside it.
@@ -83,14 +70,9 @@
 // Narrowest the command line's panel gets.
 #define SCREEN_DEBUG_WIDTH_MIN 420.0f
 
-// ----------------------------------------------------------------------------
-// Constants: crosshair
-// Purpose:   The size of the crosshair at the middle of the screen, in screen
-//            pixels: four short arms about an open center, each on a slightly
-//            larger, darker backing so that it shows against sky and wall alike.
-//            SCREEN_CROSSHAIR_PANEL_COUNT, in src/app/screen.h, is how many panels
-//            it takes.
-// ----------------------------------------------------------------------------
+// The size of the crosshair at the middle of the screen, in screen pixels: four short arms about an
+// open center, each on a slightly larger, darker backing so that it shows against sky and wall
+// alike.
 // Length of each arm.
 #define SCREEN_CROSSHAIR_ARM 6.0f
 // Gap between the middle of the screen and the start of each arm.
@@ -100,11 +82,7 @@
 // How far the backing reaches past an arm on every side.
 #define SCREEN_CROSSHAIR_OUTLINE 1.0f
 
-// ----------------------------------------------------------------------------
-// Constants: title window
-// Purpose:   How the window at the start of a session is drawn, in screen pixels.
-//            Where its elements lie is app/title.h's.
-// ----------------------------------------------------------------------------
+// How the window at the start of a session is drawn, in screen pixels.
 // Height of the band at the top of the window its heading is centered in.
 #define SCREEN_TITLE_HEADING_HEIGHT 76.0f
 // Width of the square's edge left showing about a tribe's symbol.
@@ -112,13 +90,7 @@
 // Distance of a saved game's text from the top of its row.
 #define SCREEN_TITLE_SAVE_TEXT_INSET 9.0f
 
-// ----------------------------------------------------------------------------
-// Reference: menu colors
-// Purpose:   Colors of the primary menu's panels.
-// Key:       name
-// Order:     none
-// Lifetime:  compiled in, read-only
-// ----------------------------------------------------------------------------
+// Colors of the primary menu's panels.
 static const Color SCREEN_COLOR_MENU_FRAME = { 0.03f, 0.04f, 0.05f, 0.96f };
 static const Color SCREEN_COLOR_MENU_TAB = { 0.11f, 0.13f, 0.16f, 1.0f };
 // A tab other than the current page's, under the pointer.
@@ -136,11 +108,7 @@ static const Color SCREEN_COLOR_CROSSHAIR = { 0.92f, 0.90f, 0.84f, 0.60f };
 // The backing of the crosshair's arms.
 static const Color SCREEN_COLOR_CROSSHAIR_OUTLINE = { 0.03f, 0.04f, 0.05f, 0.30f };
 
-// ----------------------------------------------------------------------------
-// Constants: design text
-// Purpose:   Where the text of the Design page and the editor sits, in screen
-//            pixels.
-// ----------------------------------------------------------------------------
+// Where the text of the Design page and the editor sits, in screen pixels.
 // Distance of the editor's text from the edges of its bands.
 #define SCREEN_EDITOR_PADDING 20.0f
 // Distance between the lines of the editor's header.
@@ -150,18 +118,7 @@ static const Color SCREEN_COLOR_CROSSHAIR_OUTLINE = { 0.03f, 0.04f, 0.05f, 0.30f
 // Distance of the label of the tools above the first tool.
 #define SCREEN_EDITOR_TOOL_LABEL_GAP 40.0f
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_text
-// Purpose:  Appends a label to the label table.
-// Params:   screen - screen state
-//           text   - label text; truncated to fit SCREEN_LABEL_TEXT_CAPACITY
-//           x      - left edge of the label, in screen pixels
-//           y      - top edge of the label, in screen pixels
-// Returns:  nothing
-// Reads:    text
-// Writes:   screen.label
-// Notes:    A label beyond SCREEN_LABEL_CAPACITY is dropped.
-// ----------------------------------------------------------------------------
+// Appends a label to the label table. A label beyond SCREEN_LABEL_CAPACITY is dropped.
 static void
 screen_draw_text(Screen *screen,
                  const char *text,
@@ -188,18 +145,8 @@ screen_draw_text(Screen *screen,
     label->row_count = row + 1;
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_large_text
-// Purpose:  Appends a label drawn in the large font, the main line of a screen.
-// Params:   screen - screen state
-//           text   - label text; truncated to fit SCREEN_LABEL_TEXT_CAPACITY
-//           x      - left edge of the label, in screen pixels
-//           y      - top edge of the label, in screen pixels
-// Returns:  nothing
-// Reads:    text
-// Writes:   screen.label
-// Notes:    A label beyond SCREEN_LABEL_CAPACITY is dropped.
-// ----------------------------------------------------------------------------
+// Appends a label drawn in the large font, the main line of a screen. A label beyond
+// SCREEN_LABEL_CAPACITY is dropped.
 static void
 screen_draw_large_text(Screen *screen,
                        const char *text,
@@ -216,15 +163,7 @@ screen_draw_large_text(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_debug_info
-// Purpose:  Adds the labels that report where the camera is.
-// Params:   screen  - screen state
-//           control - source of the camera position
-// Returns:  nothing
-// Reads:    control.position
-// Writes:   screen.label
-// ----------------------------------------------------------------------------
+// Adds the labels that report where the camera is.
 static void
 screen_draw_debug_info(Screen *screen,
                        const Control *control)
@@ -289,20 +228,7 @@ screen_draw_debug_info(Screen *screen,
     screen_draw_text(screen, floor_text, 20.0f, 86.0f);
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_panel
-// Purpose:  Appends a panel to the panel table.
-// Params:   screen - screen state
-//           x      - left edge of the panel, in screen pixels
-//           y      - top edge of the panel, in screen pixels
-//           width  - width of the panel, in screen pixels
-//           height - height of the panel, in screen pixels
-//           color  - color of the panel, with opacity
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   screen.panel
-// Notes:    A panel beyond SCREEN_PANEL_CAPACITY is dropped.
-// ----------------------------------------------------------------------------
+// Appends a panel to the panel table. A panel beyond SCREEN_PANEL_CAPACITY is dropped.
 static void
 screen_draw_panel(Screen *screen,
                   const f32 x,
@@ -335,18 +261,8 @@ screen_draw_panel(Screen *screen,
     panel->row_count = row + 1;
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_gradient_panel
-// Purpose:  Appends a panel whose color blends between its corners.
-// Params:   screen - screen state
-//           rect   - where the panel lies
-//           corner - color at each corner: top left, top right, bottom right,
-//                    bottom left
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   screen.panel
-// Notes:    A panel beyond SCREEN_PANEL_CAPACITY is dropped.
-// ----------------------------------------------------------------------------
+// Appends a panel whose color blends between its corners. A panel beyond SCREEN_PANEL_CAPACITY is
+// dropped.
 static void
 screen_draw_gradient_panel(Screen *screen,
                            const MenuRect rect,
@@ -362,7 +278,7 @@ screen_draw_gradient_panel(Screen *screen,
     }
 }
 
-// Documented in src/app/screen.h.
+// Finds how big a label is drawn.
 void
 screen_measure_text(const Screen *screen,
                     const char *text,
@@ -380,18 +296,8 @@ screen_measure_text(const Screen *screen,
     *height = SCREEN_TEXT_ESTIMATE_HEIGHT;
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_fit_text
-// Purpose:  Shortens a text, a byte at a time, until it is drawn no wider than a
-//           width: from its start, so that the end stays, or from its end.
-// Params:   screen    - screen state, for measuring
-//           text      - the text; shortened in place
-//           width     - widest the text may be drawn, in screen pixels
-//           keeps_end - true to drop bytes from the start
-// Returns:  nothing
-// Reads:    text
-// Writes:   text
-// ----------------------------------------------------------------------------
+// Shortens a text, a byte at a time, until it is drawn no wider than a width: from its start, so
+// that the end stays, or from its end.
 static void
 screen_fit_text(const Screen *screen,
                 char *text,
@@ -421,26 +327,9 @@ screen_fit_text(const Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_text_panel
-// Purpose:  Adds a panel with lines of text stacked in it, sized to hold them: as
-//           wide as the widest line, within the bounds given, and as tall as the
-//           lines. Lines too wide for the widest panel are shortened to fit.
-// Params:   screen     - screen state
-//           line       - the lines, top first; shortened in place to fit
-//           line_count - number of lines
-//           keeps_end  - for each line, true to shorten it from its start
-//           x          - left edge of the panel, in screen pixels, or below zero
-//                        to center the panel across the screen
-//           y          - top edge of the panel, or below zero to put its bottom
-//                        edge SCREEN_TEXT_PANEL_MARGIN above the bottom of the screen
-//           width_min  - narrowest the panel may be
-//           screen_width  - width of the screen, in pixels
-//           screen_height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    the lines
-// Writes:   screen.label, screen.panel, the lines
-// ----------------------------------------------------------------------------
+// Adds a panel with lines of text stacked in it, sized to hold them: as wide as the widest line,
+// within the bounds given, and as tall as the lines. Lines too wide for the widest panel are
+// shortened to fit.
 static void
 screen_draw_text_panel(Screen *screen,
                        char line[][SCREEN_LABEL_TEXT_CAPACITY],
@@ -493,32 +382,18 @@ screen_draw_text_panel(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_judge_page
-// Purpose:  Adds what the player's judge wears, slot by slot, its shield with the
-//           charge it has left, and what it carries, entry by entry, showing the
-//           empty ones.
-// Params:   screen     - screen state
-//           layout     - where the page lies
-//           population - source of the judge's equipment and inventory
-// Returns:  nothing
-// Reads:    population.judge_id, population.equipment, population.inventory,
-//           EQUIPMENT_SLOT_NAME
-// Writes:   screen.label
-// ----------------------------------------------------------------------------
+// Adds what the player's judge wears, slot by slot, its shield with the charge it has left, and
+// what it carries, entry by entry, showing the empty ones.
 static void
 screen_draw_judge_page(Screen *screen,
                        const MenuLayout *layout,
                        const Population *population)
 {
-    const InventoryTable *inventory = &population->inventory;
-    const EquipmentTable *equipment = &population->equipment;
-    const s32 inventory_row = inventory_table_find_row(inventory, population->judge_id);
-    const s32 equipment_row = equipment_table_find_row(equipment, population->judge_id);
+    const Agent *judge = agent_list_find(&population->agents, population->judge_id);
     const f32 x = layout->page.x + SCREEN_MENU_PADDING;
     f32 y = layout->page.y + SCREEN_MENU_JUDGE_TOP;
 
-    assert(inventory_row != TABLE_ROW_NONE && equipment_row != TABLE_ROW_NONE);
+    assert(judge != NULL);
 
     screen_draw_text(screen, "Equipment", x, y);
     y += SCREEN_MENU_JUDGE_LINE;
@@ -526,7 +401,7 @@ screen_draw_judge_page(Screen *screen,
     char text[SCREEN_LABEL_TEXT_CAPACITY];
     for (s32 index = 0; index < EQUIPMENT_SLOT_COUNT; ++index)
     {
-        const Item *worn = equipment_table_get_worn(equipment, equipment_row, (EquipmentSlot)index);
+        const Item *worn = equipment_get_worn(judge, (EquipmentSlot)index);
 
         // A shield shows the charge it has left, as its wearer can feel.
         if (worn != NULL && worn->type == ITEM_TYPE_SHIELD)
@@ -561,7 +436,7 @@ screen_draw_judge_page(Screen *screen,
         text,
         sizeof(text),
         "Inventory (%i/%i)",
-        (int)inventory->item_count[inventory_row],
+        (int)judge->item_count,
         INVENTORY_CAPACITY
     );
 
@@ -570,9 +445,9 @@ screen_draw_judge_page(Screen *screen,
 
     for (s32 index = 0; index < INVENTORY_CAPACITY; ++index)
     {
-        if (index < inventory->item_count[inventory_row])
+        if (index < judge->item_count)
         {
-            const Item *item = &inventory->item[inventory_row * INVENTORY_CAPACITY + index];
+            const Item *item = &judge->item[index];
 
             if (item->quantity > 1)
             {
@@ -605,18 +480,7 @@ screen_draw_judge_page(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_pair_label
-// Purpose:  Adds a label to the right of a pair of buttons, on its row.
-// Params:   screen - screen state
-//           action - action of the pair's right button
-//           text   - the label
-//           width  - width of the screen, in pixels
-//           height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    MENU_BUTTON_TABLE
-// Writes:   screen.label
-// ----------------------------------------------------------------------------
+// Adds a label to the right of a pair of buttons, on its row.
 static void
 screen_draw_pair_label(Screen *screen,
                        const MenuAction action,
@@ -640,18 +504,8 @@ screen_draw_pair_label(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_time_page
-// Purpose:  Adds the Time page: the date now, and each field of the fast forward
-//           target beside the buttons that move it.
-// Params:   screen - screen state
-//           layout - where the page lies
-//           width  - width of the screen, in pixels
-//           height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    screen.clock, screen.fast_forward, CALENDAR_MONTH_NAME
-// Writes:   screen.label
-// ----------------------------------------------------------------------------
+// Adds the Time page: the date now, and each field of the fast forward target beside the buttons
+// that move it.
 static void
 screen_draw_time_page(Screen *screen,
                       const MenuLayout *layout,
@@ -705,18 +559,9 @@ screen_draw_time_page(Screen *screen,
 
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_sign
-// Purpose:  Draws the sign of a button whose text is a lone + or -, as bars in its
-//           middle: one across for -, and one down as well for +.
-// Params:   screen - screen state
-//           text   - text of the button
-//           rect   - where the button lies
-// Returns:  true when the text was a sign and was drawn, false when it is to be
-//           written out instead.
-// Reads:    nothing
-// Writes:   screen.panel
-// ----------------------------------------------------------------------------
+// Draws the sign of a button whose text is a lone + or -, as bars in its middle: one across for -,
+// and one down as well for +. Returns true when the text was a sign and was drawn, false when it is
+// to be written out instead.
 static int
 screen_draw_sign(Screen *screen,
                  const char *text,
@@ -753,23 +598,9 @@ screen_draw_sign(Screen *screen,
     return true;
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_menu
-// Purpose:  Adds the primary menu: a frame centered on the screen, a row of
-//           tabs with the current page's tab highlighted and joined to the page
-//           below it, the page itself and its buttons. The page's name is on its
-//           tab alone. A + or - button shows a large sign.
-// Params:   screen - screen state
-//           menu   - state of the primary menu
-//           population - source of what the judge knows of its nation, and of
-//                        what the judge wears and carries
-//           width  - width of the screen, in pixels
-//           height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    menu, MENU_PAGE_TABLE, MENU_BUTTON_TABLE, the judge's nation's
-//           population.nation_* columns, population.equipment, population.inventory
-// Writes:   screen.label, screen.panel
-// ----------------------------------------------------------------------------
+// Adds the primary menu: a frame centered on the screen, a row of tabs with the current page's tab
+// highlighted and joined to the page below it, the page itself and its buttons. The page's name is
+// on its tab alone. A + or - button shows a large sign.
 static void
 screen_draw_menu(Screen *screen,
                  const Menu *menu,
@@ -864,7 +695,7 @@ screen_draw_menu(Screen *screen,
             // The focus the judge's nation has stays lit, as a pressed button.
             const int is_current_focus = (
                 focus != FOCUS_COUNT &&
-                population->judge_id != TABLE_KEY_NONE &&
+                population->judge_id != AGENT_ID_NONE &&
                 population->nation_focus[rule_get_judge_nation(population)] == (u8)focus
             );
             const int is_pressed = (is_hover && menu->pressed_button == button) || is_current_focus;
@@ -904,30 +735,14 @@ screen_draw_menu(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_color_from_bytes
-// Purpose:  Converts a color of a design to the color of a panel.
-// Params:   color - red, green and blue, from 0 to 255
-// Returns:  The color, fully opaque.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
+// Converts a color of a design to the color of a panel.
 static Color
 screen_color_from_bytes(const u8 *color)
 {
     return color_make((f32)color[0] / 255.0f, (f32)color[1] / 255.0f, (f32)color[2] / 255.0f, 1.0f);
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_centered_text
-// Purpose:  Adds a label centered in a rectangle.
-// Params:   screen - screen state
-//           text   - the label
-//           rect   - the rectangle
-// Returns:  nothing
-// Reads:    text
-// Writes:   screen.label
-// ----------------------------------------------------------------------------
+// Adds a label centered in a rectangle.
 static void
 screen_draw_centered_text(Screen *screen,
                           const char *text,
@@ -946,16 +761,7 @@ screen_draw_centered_text(Screen *screen,
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_format_tribe
-// Purpose:  Writes the name of a tribe as it is shown: "Lion".
-// Params:   text     - receives the name
-//           capacity - size of text, in bytes
-//           nation   - the tribe
-// Returns:  nothing
-// Reads:    NATION_TYPE_NAME
-// Writes:   text
-// ----------------------------------------------------------------------------
+// Writes the name of a tribe as it is shown: "Lion".
 static void
 screen_format_tribe(char *text,
                     const size_t capacity,
@@ -969,19 +775,7 @@ screen_format_tribe(char *text,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_symbol
-// Purpose:  Appends a tribe's symbol to the symbol table.
-// Params:   screen - screen state
-//           x      - left edge, in screen pixels
-//           y      - top edge, in screen pixels
-//           size   - width and height, in screen pixels
-//           nation - the tribe
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   screen.symbol
-// Notes:    A symbol beyond the table's capacity is dropped.
-// ----------------------------------------------------------------------------
+// Appends a tribe's symbol to the symbol table. A symbol beyond the table's capacity is dropped.
 static void
 screen_draw_symbol(Screen *screen,
                    const f32 x,
@@ -1004,22 +798,10 @@ screen_draw_symbol(Screen *screen,
     symbol->row_count = row + 1;
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_title
-// Purpose:  Adds the window at the start of a session: centered, with its heading
-//           and the elements of its view. A button is lit under the pointer and
-//           dimmed while it cannot be pressed; each tribe's symbol stands on a
-//           square, lit when it is the one chosen, and the line below names it;
-//           each saved game shows its tribe and the date in its world.
-// Params:   screen - screen state
-//           title  - the window's state
-//           saves  - the saved games listed, or NULL for none
-//           width  - width of the screen, in pixels
-//           height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    title, saves, TITLE_ELEMENT_TABLE
-// Writes:   screen.label, screen.panel, screen.symbol
-// ----------------------------------------------------------------------------
+// Adds the window at the start of a session: centered, with its heading and the elements of its
+// view. A button is lit under the pointer and dimmed while it cannot be pressed; each tribe's
+// symbol stands on a square, lit when it is the one chosen, and the line below names it; each saved
+// game shows its tribe and the date in its world.
 static void
 screen_draw_title(Screen *screen,
                   const Title *title,
@@ -1145,23 +927,11 @@ screen_draw_title(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_editor
-// Purpose:  Adds the design editor around the design: a header that says what the
-//           design is and what the tribe does with it, a column with the color in
-//           hand, the palette and the tools, a column with the color picker, and a
-//           footer with what the pointer is on and the buttons that undo, redo, save, start
-//           over and leave. For a pattern, the room around
-//           the canvas and a frame for it, which the canvas is drawn over; for a
-//           voxel design, the work area is left open for the renderer's view.
-// Params:   screen - screen state
-//           editor - the editor
-//           width  - width of the screen, in pixels
-//           height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    editor, DESIGN_TARGET_TABLE, EDITOR_BUTTON_TABLE, NATION_TYPE_NAME
-// Writes:   screen.label, screen.panel
-// ----------------------------------------------------------------------------
+// Adds the design editor around the design: a header that says what the design is and what the
+// tribe does with it, a column with the color in hand, the palette and the tools, a column with the
+// color picker, and a footer with what the pointer is on and the buttons that undo, redo, save,
+// start over and leave. For a pattern, the room around the canvas and a frame for it, which the
+// canvas is drawn over; for a voxel design, the work area is left open for the renderer's view.
 static void
 screen_draw_editor(Screen *screen,
                    const Editor *editor,
@@ -1511,34 +1281,24 @@ screen_draw_editor(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_messages
-// Purpose:  Adds the player's messages at the bottom right of the screen. The newest
-//           is lowest, and each one sent pushes the others up a line.
-// Params:   screen   - screen state
-//           messages - what to show
-//           width    - width of the screen, in pixels
-//           height   - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    messages
-// Writes:   screen.label
-// ----------------------------------------------------------------------------
+// Adds the player's messages at the bottom right of the screen. The newest is lowest, and each one
+// sent pushes the others up a line.
 static void
 screen_draw_messages(Screen *screen,
-                     const MessageTable *messages,
+                     const MessageLog *messages,
                      const f32 width,
                      const f32 height)
 {
-    const f32 scroll = message_table_get_scroll(messages) * SCREEN_MESSAGE_LINE;
+    const f32 scroll = message_log_get_scroll(messages) * SCREEN_MESSAGE_LINE;
 
-    for (s32 row = 0; row < messages->row_count; ++row)
+    for (s32 i = 0; i < messages->count; ++i)
     {
-        const s32 rank = messages->row_count - 1 - row;
+        const s32 rank = messages->count - 1 - i;
         const s32 label_row = screen->label.row_count;
 
         screen_draw_text(
             screen,
-            messages->text[row],
+            messages->message[i].text,
             width - SCREEN_MESSAGE_MARGIN_X,
             height - SCREEN_MESSAGE_MARGIN_Y - (f32)rank * SCREEN_MESSAGE_LINE + scroll
         );
@@ -1547,18 +1307,8 @@ screen_draw_messages(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_dialog
-// Purpose:  Adds the dialog, if it is open: a panel low in the middle of the screen
-//           with who is speaking above what they said, sized to hold them.
-// Params:   screen - screen state
-//           dialog - what to show
-//           width  - width of the screen, in pixels
-//           height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    dialog
-// Writes:   screen.label, screen.panel
-// ----------------------------------------------------------------------------
+// Adds the dialog, if it is open: a panel low in the middle of the screen with who is speaking
+// above what they said, sized to hold them.
 static void
 screen_draw_dialog(Screen *screen,
                    const Dialog *dialog,
@@ -1589,19 +1339,9 @@ screen_draw_dialog(Screen *screen,
     );
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_debug_command_line
-// Purpose:  Adds debug mode's command line at the bottom left of the screen: the
-//           last answer, if there is one, above the command being typed, or above
-//           how to start typing one, on a panel sized to hold them.
-// Params:   screen - screen state
-//           debug  - debug mode
-//           width  - width of the screen, in pixels
-//           height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    debug.is_typing, debug.command, debug.reply
-// Writes:   screen.label, screen.panel
-// ----------------------------------------------------------------------------
+// Adds debug mode's command line at the bottom left of the screen: the last answer, if there is
+// one, above the command being typed, or above how to start typing one, on a panel sized to hold
+// them.
 static void
 screen_draw_debug_command_line(Screen *screen,
                                const Debug *debug,
@@ -1640,7 +1380,8 @@ screen_draw_debug_command_line(Screen *screen,
     );
 }
 
-// Documented in src/app/screen.h.
+// Rebuilds the labels for a frame of a fast forward run: its status, alone on the screen, a little
+// left of the middle and centered from top to bottom.
 void
 screen_update_fast_forward(Screen *screen,
                            const FastForward *fast_forward,
@@ -1676,19 +1417,9 @@ screen_update_fast_forward(Screen *screen,
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: screen_draw_crosshair
-// Purpose:  Adds the crosshair at the middle of the screen, where the camera looks:
-//           what the player's judge talks to and what the debug command line
-//           spawns are both found along that line. It is snapped to whole pixels
-//           so that it stays sharp.
-// Params:   screen - screen state
-//           width  - width of the screen, in pixels
-//           height - height of the screen, in pixels
-// Returns:  nothing
-// Reads:    the crosshair constants
-// Writes:   screen.panel
-// ----------------------------------------------------------------------------
+// Adds the crosshair at the middle of the screen, where the camera looks: what the player's judge
+// talks to and what the debug command line spawns are both found along that line. It is snapped to
+// whole pixels so that it stays sharp.
 static void
 screen_draw_crosshair(Screen *screen,
                       const f32 width,
@@ -1733,7 +1464,13 @@ screen_draw_crosshair(Screen *screen,
     }
 }
 
-// Documented in src/app/screen.h.
+// Rebuilds the labels, panels and symbols for this frame: while the window at the start of a
+// session is open, it alone, with the messages; while the design editor is open, the editor around
+// the design (the design itself is drawn by the renderer); while the menu is open, its panels, tabs
+// and current page; otherwise the dialog, if the judge is in a conversation, and, if the debug text
+// is shown, the camera position and the cell, sector and floor that contain it. In debug mode the
+// command line is shown at the bottom left, unless the menu is open and no command is being typed.
+// The player's messages are always shown, at the bottom right of the screen, newest lowest.
 void
 screen_update(Screen *screen,
               const Control *control,

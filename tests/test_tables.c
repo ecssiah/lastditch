@@ -9,7 +9,7 @@
 #include <string.h>
 
 #include "app/action.h"
-#include "app/actor.h"
+#include "app/agent.h"
 #include "app/actor_grid.h"
 #include "app/area.h"
 #include "app/blueprint.h"
@@ -25,69 +25,60 @@
 
 #include "test.h"
 
-// ----------------------------------------------------------------------------
-// Constants: data test sizes
-// Purpose:   How much the table tests of this file put in.
-// ----------------------------------------------------------------------------
+// How much the table tests of this file put in.
+
 // Areas the area table test adds, three times over, after its first few.
 #define TEST_DATA_AREA_BATCH 16
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_messages
-// Purpose:  Checks the message table: messages arrive newest last, scroll into place,
-//           disappear when their time is up, and the oldest is dropped when it is full.
-// Params:   none
-// Returns:  nothing
-// Reads:    arguments only
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the message log: messages arrive newest last, scroll into place, disappear when their
+// time is up, and the oldest is dropped when it is full.
 static void
 test_tables_messages(void)
 {
-    static MessageTable table;
+    static MessageLog log;
 
-    memset(&table, 0, sizeof(table));
+    memset(&log, 0, sizeof(log));
 
-    TEST_CHECK_F32(message_table_get_scroll(&table), 0.0f, 0.0f);
+    TEST_CHECK_F32(message_log_get_scroll(&log), 0.0f, 0.0f);
 
-    message_table_send(&table, "first");
-    TEST_CHECK_S32(table.row_count, 1);
-    TEST_CHECK(strcmp(table.text[0], "first") == 0);
+    message_log_send(&log, "first");
+    TEST_CHECK_S32(log.count, 1);
+    TEST_CHECK(strcmp(log.message[0].text, "first") == 0);
 
     // Just sent: a line below its place, then settling.
-    TEST_CHECK_F32(message_table_get_scroll(&table), 1.0f, 0.0f);
+    TEST_CHECK_F32(message_log_get_scroll(&log), 1.0f, 0.0f);
 
     TEST_TALLY_BEGIN();
     for (s32 step = 0; step < MESSAGE_SCROLL_STEPS; ++step)
     {
-        const f32 scroll = message_table_get_scroll(&table);
+        const f32 scroll = message_log_get_scroll(&log);
 
-        message_table_update(&table);
+        message_log_update(&log);
 
-        TEST_CHECK(message_table_get_scroll(&table) < scroll);
+        TEST_CHECK(message_log_get_scroll(&log) < scroll);
     }
     TEST_TALLY_END();
 
-    TEST_CHECK_F32(message_table_get_scroll(&table), 0.0f, 0.0f);
+    TEST_CHECK_F32(message_log_get_scroll(&log), 0.0f, 0.0f);
 
-    message_table_send(&table, "second");
+    message_log_send(&log, "second");
 
     TEST_TALLY_BEGIN();
     // Each stays until its time is up and then is gone, oldest first.
-    while (table.age[0] < MESSAGE_LIFETIME_STEPS - 1)
+    while (log.message[0].age < MESSAGE_LIFETIME_STEPS - 1)
     {
-        message_table_update(&table);
+        message_log_update(&log);
 
-        TEST_CHECK_S32(table.row_count, 2);
+        TEST_CHECK_S32(log.count, 2);
     }
     TEST_TALLY_END();
 
-    message_table_update(&table);
+    message_log_update(&log);
 
-    TEST_CHECK_S32(table.row_count, 1);
-    TEST_CHECK(strcmp(table.text[0], "second") == 0);
+    TEST_CHECK_S32(log.count, 1);
+    TEST_CHECK(strcmp(log.message[0].text, "second") == 0);
 
-    // A full table drops the oldest, and long text is cut short and terminated.
+    // A full log drops the oldest, and long text is cut short and terminated.
     char longest[MESSAGE_TEXT_CAPACITY * 2];
 
     memset(longest, 'x', sizeof(longest) - 1);
@@ -95,28 +86,16 @@ test_tables_messages(void)
 
     for (s32 row = 0; row < MESSAGE_CAPACITY; ++row)
     {
-        message_table_send(&table, row == MESSAGE_CAPACITY - 1 ? longest : "filler");
+        message_log_send(&log, row == MESSAGE_CAPACITY - 1 ? longest : "filler");
     }
 
-    TEST_CHECK_S32(table.row_count, MESSAGE_CAPACITY);
-    TEST_CHECK(strcmp(table.text[0], "filler") == 0);
-    TEST_CHECK_S32((s32)strlen(table.text[MESSAGE_CAPACITY - 1]), MESSAGE_TEXT_CAPACITY - 1);
+    TEST_CHECK_S32(log.count, MESSAGE_CAPACITY);
+    TEST_CHECK(strcmp(log.message[0].text, "filler") == 0);
+    TEST_CHECK_S32((s32)strlen(log.message[MESSAGE_CAPACITY - 1].text), MESSAGE_TEXT_CAPACITY - 1);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_make_area
-// Purpose:  Builds an area record for the table checks.
-// Params:   area_id      - key of the area
-//           floor_number - floor of the area
-//           min_x        - lower X of the bounds
-//           min_y        - lower Y of the bounds
-//           max_x        - upper X of the bounds
-//           max_y        - upper Y of the bounds
-// Returns:  A free area with the given key, floor and bounds.
-// Reads:    arguments only
-// Writes:   nothing
-// ----------------------------------------------------------------------------
-static AreaRecord
+// Builds an area record for the table checks.
+static Area
 test_tables_make_area(const s32 area_id,
                     const s32 floor_number,
                     const s32 min_x,
@@ -124,7 +103,7 @@ test_tables_make_area(const s32 area_id,
                     const s32 max_x,
                     const s32 max_y)
 {
-    AreaRecord record;
+    Area record;
 
     record.area_id = area_id;
     record.area_type = AREA_TYPE_FREE;
@@ -134,26 +113,18 @@ test_tables_make_area(const s32 area_id,
     return record;
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_area_table
-// Purpose:  Checks that the area table stays clustered on its key through
-//           out-of-order inserts and deletes, and that its revision counts
-//           every change.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that the area list stays in the order of its key through out-of-order inserts and
+// deletes, and that its revision counts every change.
 static void
-test_tables_area_table(void)
+test_tables_area_list(void)
 {
     static const s32 insert_order[6] = { 5, 1, 9, 3, 7, 0 };
 
     MemoryArena *arena = test_get_arena();
-    AreaTable table;
-    area_table_init(&table, arena, 5 + 3 * TEST_DATA_AREA_BATCH);
+    AreaList table;
+    area_list_init(&table, arena, 5 + 3 * TEST_DATA_AREA_BATCH);
 
-    AreaRecord record;
+    Area record;
     for (s32 index = 0; index < 6; ++index)
     {
         const s32 area_id = insert_order[index];
@@ -167,25 +138,25 @@ test_tables_area_table(void)
             2 * area_id + 6);
         record.area_type = area_id == 9 ? AREA_TYPE_ROOM : AREA_TYPE_FREE;
 
-        area_table_insert(&table, &record);
+        area_list_insert(&table, &record);
     }
 
-    TEST_CHECK_S32(table.row_count, 6);
+    TEST_CHECK_S32(table.count, 6);
 
     TEST_TALLY_BEGIN();
-    for (s32 index = 1; index < table.row_count; ++index)
+    for (s32 index = 1; index < table.count; ++index)
     {
-        TEST_CHECK(table.area_id[index - 1] < table.area_id[index]);
+        TEST_CHECK(table.area[index - 1].area_id < table.area[index].area_id);
     }
     TEST_TALLY_END();
 
     TEST_TALLY_BEGIN();
-    // Every column moved together with its key.
-    for (s32 index = 0; index < table.row_count; ++index)
+    // Every member moved together with its key.
+    for (s32 index = 0; index < table.count; ++index)
     {
-        const s32 area_id = table.area_id[index];
+        const s32 area_id = table.area[index].area_id;
 
-        record = area_table_get_record(&table, index);
+        record = table.area[index];
 
         TEST_CHECK_S32(record.area_id, area_id);
         TEST_CHECK_S32(record.floor_number, area_id % 3);
@@ -194,67 +165,60 @@ test_tables_area_table(void)
         TEST_CHECK_S32(record.bounds.max.x, area_id + 4);
         TEST_CHECK_S32(record.bounds.max.y, 2 * area_id + 6);
         TEST_CHECK_S32(record.area_type, area_id == 9 ? AREA_TYPE_ROOM : AREA_TYPE_FREE);
-        TEST_CHECK_S32(area_table_find_row(&table, area_id), index);
+        TEST_CHECK(area_list_find(&table, area_id) == &table.area[index]);
+        TEST_CHECK_S32(area_list_get_index(&table, area_list_find(&table, area_id)), index);
     }
     TEST_TALLY_END();
 
-    TEST_CHECK_S32(area_table_find_row(&table, 4), TABLE_ROW_NONE);
+    TEST_CHECK(area_list_find(&table, 4) == NULL);
 
     u32 revision;
     revision = table.revision;
-    area_table_delete(&table, 3);
+    area_list_delete(&table, 3);
 
     TEST_CHECK(table.revision != revision);
-    TEST_CHECK_S32(table.row_count, 5);
-    TEST_CHECK_S32(area_table_find_row(&table, 3), TABLE_ROW_NONE);
-    TEST_CHECK_S32(area_table_find_row(&table, 5), 2);
-    TEST_CHECK_S32(area_table_get_bounds(&table, 2).max.x, 9);
-    TEST_CHECK_S32(table.area_id[4], 9);
-    TEST_CHECK_S32(table.area_type[4], AREA_TYPE_ROOM);
+    TEST_CHECK_S32(table.count, 5);
+    TEST_CHECK(area_list_find(&table, 3) == NULL);
+    TEST_CHECK_S32(area_list_get_index(&table, area_list_find(&table, 5)), 2);
+    TEST_CHECK_S32(table.area[2].bounds.max.x, 9);
+    TEST_CHECK_S32(table.area[4].area_id, 9);
+    TEST_CHECK_S32(table.area[4].area_type, AREA_TYPE_ROOM);
 
     // Growing past the initial capacity keeps the rows.
     for (s32 index = 100; index < 100 + 3 * TEST_DATA_AREA_BATCH; ++index)
     {
         record = test_tables_make_area(index, 0, index, index, index + 1, index + 1);
-        area_table_insert(&table, &record);
+        area_list_insert(&table, &record);
     }
 
-    TEST_CHECK_S32(table.row_count, 5 + 3 * TEST_DATA_AREA_BATCH);
-    TEST_CHECK_S32(table.area_id[0], 0);
-    TEST_CHECK_S32(table.area_id[4], 9);
+    TEST_CHECK_S32(table.count, 5 + 3 * TEST_DATA_AREA_BATCH);
+    TEST_CHECK_S32(table.area[0].area_id, 0);
+    TEST_CHECK_S32(table.area[4].area_id, 9);
     TEST_CHECK_S32(
-        table.bounds_min[AXIS_X][table.row_count - 1],
+        table.area[table.count - 1].bounds.min.x,
         100 + 3 * TEST_DATA_AREA_BATCH - 1);
 
-    area_table_clear(&table);
+    area_list_clear(&table);
 
-    TEST_CHECK_S32(table.row_count, 0);
+    TEST_CHECK_S32(table.count, 0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_change_set
-// Purpose:  Checks that a change set applies its deletes and inserts as one
-//           batch and is empty afterwards.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that a change set applies its deletes and inserts as one batch and is empty afterwards.
 static void
 test_tables_change_set(void)
 {
     MemoryArena *arena = test_get_arena();
-    AreaTable table;
-    area_table_init(&table, arena, 64);
+    AreaList table;
+    area_list_init(&table, arena, 64);
     AreaChangeSet change_set;
     area_change_set_init(&change_set, arena, 64);
 
-    AreaRecord record;
+    Area record;
     s32 area_id;
     for (area_id = 0; area_id < 4; ++area_id)
     {
         record = test_tables_make_area(area_id, 0, area_id, 0, area_id + 1, 1);
-        area_table_insert(&table, &record);
+        area_list_insert(&table, &record);
     }
 
     record = test_tables_make_area(11, 0, 20, 0, 21, 1);
@@ -265,76 +229,68 @@ test_tables_change_set(void)
     area_change_set_stage_delete(&change_set, 0);
 
     // Nothing changes until the batch is applied.
-    TEST_CHECK_S32(table.row_count, 4);
+    TEST_CHECK_S32(table.count, 4);
 
     area_change_set_apply(&change_set, &table);
 
-    TEST_CHECK_S32(table.row_count, 4);
-    TEST_CHECK_S32(table.area_id[0], 1);
-    TEST_CHECK_S32(table.area_id[1], 3);
-    TEST_CHECK_S32(table.area_id[2], 10);
-    TEST_CHECK_S32(table.area_id[3], 11);
-    TEST_CHECK_S32(table.bounds_min[AXIS_X][2], 30);
+    TEST_CHECK_S32(table.count, 4);
+    TEST_CHECK_S32(table.area[0].area_id, 1);
+    TEST_CHECK_S32(table.area[1].area_id, 3);
+    TEST_CHECK_S32(table.area[2].area_id, 10);
+    TEST_CHECK_S32(table.area[3].area_id, 11);
+    TEST_CHECK_S32(table.area[2].bounds.min.x, 30);
     TEST_CHECK_S32(change_set.delete_count, 0);
-    TEST_CHECK_S32(change_set.insert.row_count, 0);
+    TEST_CHECK_S32(change_set.insert.count, 0);
 
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_link_table_and_indexes
-// Purpose:  Checks the link table and both indexes on a small layout:
-//           three areas on floor 2 joined in a chain and one area on
-//           floor 5.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the link list and both indexes on a small layout: three areas on floor 2 joined in a
+// chain and one area on floor 5.
 static void
-test_tables_link_table_and_indexes(void)
+test_tables_link_list_and_indexes(void)
 {
     MemoryArena *arena = test_get_arena();
-    AreaTable area;
-    area_table_init(&area, arena, 64);
-    LinkTable link;
-    link_table_init(&link, arena, 64);
+    AreaList area;
+    area_list_init(&area, arena, 64);
+    LinkList link;
+    link_list_init(&link, arena, 64);
     AreaFloorIndex floor_index;
     area_floor_index_init(&floor_index, arena, 64);
     AreaLinkIndex link_index;
     area_link_index_init(&link_index, arena, 64, 64);
 
-    AreaRecord area_record = test_tables_make_area(40, 5, 0, 0, 8, 8);
-    area_table_insert(&area, &area_record);
+    Area area_record = test_tables_make_area(40, 5, 0, 0, 8, 8);
+    area_list_insert(&area, &area_record);
     area_record = test_tables_make_area(10, 2, 0, 0, 8, 8);
-    area_table_insert(&area, &area_record);
+    area_list_insert(&area, &area_record);
     area_record = test_tables_make_area(30, 2, 16, 0, 24, 8);
-    area_table_insert(&area, &area_record);
+    area_list_insert(&area, &area_record);
     area_record = test_tables_make_area(20, 2, 8, 0, 16, 8);
-    area_table_insert(&area, &area_record);
+    area_list_insert(&area, &area_record);
     // An area on floor 3 reaching into six squares.
     area_record = test_tables_make_area(50, 3, 4, 4, 20, 12);
-    area_table_insert(&area, &area_record);
+    area_list_insert(&area, &area_record);
 
     area_floor_index_build(&floor_index, &area);
 
     s32 row_count;
-    const s32 *row_array = area_floor_index_get_rows(&floor_index, &area, 2, &row_count);
+    const s32 *row_array = area_floor_index_get_indices(&floor_index, &area, 2, &row_count);
 
     TEST_CHECK_S32(row_count, 3);
-    TEST_CHECK_S32(area.area_id[row_array[0]], 10);
-    TEST_CHECK_S32(area.area_id[row_array[1]], 20);
-    TEST_CHECK_S32(area.area_id[row_array[2]], 30);
+    TEST_CHECK_S32(area.area[row_array[0]].area_id, 10);
+    TEST_CHECK_S32(area.area[row_array[1]].area_id, 20);
+    TEST_CHECK_S32(area.area[row_array[2]].area_id, 30);
 
-    row_array = area_floor_index_get_rows(&floor_index, &area, 5, &row_count);
+    row_array = area_floor_index_get_indices(&floor_index, &area, 5, &row_count);
 
     TEST_CHECK_S32(row_count, 1);
-    TEST_CHECK_S32(area.area_id[row_array[0]], 40);
+    TEST_CHECK_S32(area.area[row_array[0]].area_id, 40);
 
-    area_floor_index_get_rows(&floor_index, &area, 0, &row_count);
+    area_floor_index_get_indices(&floor_index, &area, 0, &row_count);
 
     TEST_CHECK_S32(row_count, 0);
 
-    area_floor_index_get_rows(&floor_index, &area, FLOOR_COUNT - 1, &row_count);
+    area_floor_index_get_indices(&floor_index, &area, FLOOR_COUNT - 1, &row_count);
 
     TEST_CHECK_S32(row_count, 0);
 
@@ -342,7 +298,7 @@ test_tables_link_table_and_indexes(void)
     // either side of it; within one area, that one alone; and an area reaching into
     // many squares, once.
     {
-        s32 overlap[8];
+        Area *overlap[8];
         s32 count = area_floor_index_find_overlapping(
             &floor_index,
             &area,
@@ -352,8 +308,8 @@ test_tables_link_table_and_indexes(void)
             8);
 
         TEST_CHECK_S32(count, 2);
-        TEST_CHECK_S32(area.area_id[overlap[0]], 10);
-        TEST_CHECK_S32(area.area_id[overlap[1]], 20);
+        TEST_CHECK_S32(overlap[0]->area_id, 10);
+        TEST_CHECK_S32(overlap[1]->area_id, 20);
 
         count = area_floor_index_find_overlapping(
             &floor_index,
@@ -363,7 +319,7 @@ test_tables_link_table_and_indexes(void)
             overlap,
             8);
         TEST_CHECK_S32(count, 1);
-        TEST_CHECK_S32(area.area_id[overlap[0]], 30);
+        TEST_CHECK_S32(overlap[0]->area_id, 30);
 
         // A rectangle that only touches an area's edge does not overlap it.
         count = area_floor_index_find_overlapping(
@@ -383,10 +339,10 @@ test_tables_link_table_and_indexes(void)
             overlap,
             8);
         TEST_CHECK_S32(count, 1);
-        TEST_CHECK_S32(area.area_id[overlap[0]], 50);
+        TEST_CHECK_S32(overlap[0]->area_id, 50);
     }
 
-    LinkRecord link_record;
+    Link link_record;
     // Links 1 (areas 20-30) and 0 (areas 10-20), inserted out of key order.
     link_record.link_type = LINK_TYPE_WALK;
     link_record.link_id = 1;
@@ -394,95 +350,121 @@ test_tables_link_table_and_indexes(void)
     link_record.area_2_id = 30;
     link_record.axis = AXIS_Y;
     link_record.position = ivec2_make(15, 4);
-    link_table_insert(&link, &link_record);
+    link_list_insert(&link, &link_record);
 
     link_record.link_id = 0;
     link_record.area_1_id = 10;
     link_record.area_2_id = 20;
     link_record.position = ivec2_make(7, 4);
-    link_table_insert(&link, &link_record);
+    link_list_insert(&link, &link_record);
 
-    TEST_CHECK_S32(link.row_count, 2);
-    TEST_CHECK_S32(link.link_id[0], 0);
-    TEST_CHECK_S32(link.link_id[1], 1);
-    TEST_CHECK_S32(link_table_find_row(&link, 1), 1);
-    TEST_CHECK_S32(link_table_find_row(&link, 2), TABLE_ROW_NONE);
-    TEST_CHECK_S32(link_table_get_record(&link, 1).area_2_id, 30);
-    TEST_CHECK_S32(link_table_get_record(&link, 0).position.x, 7);
-    TEST_CHECK_S32(link_table_get_record(&link, 0).axis, AXIS_Y);
+    TEST_CHECK_S32(link.count, 2);
+    TEST_CHECK_S32(link.link[0].link_id, 0);
+    TEST_CHECK_S32(link.link[1].link_id, 1);
+    TEST_CHECK_S32(link_list_get_index(&link, link_list_find(&link, 1)), 1);
+    TEST_CHECK(link_list_find(&link, 2) == NULL);
+    TEST_CHECK_S32(link.link[1].area_2_id, 30);
+    TEST_CHECK_S32(link.link[0].position.x, 7);
+    TEST_CHECK_S32(link.link[0].axis, AXIS_Y);
 
     area_link_index_build(&link_index, &area, &link);
 
     // Area 20 (row 1) touches both links; its neighbours touch one each;
     // the area on the other floor touches none.
-    row_array = area_link_index_get_rows(
+    row_array = area_link_index_get_indices(
         &link_index,
         &area,
         &link,
-        area_table_find_row(&area, 20),
+        area_list_find(&area, 20),
         &row_count);
 
     TEST_CHECK_S32(row_count, 2);
-    TEST_CHECK_S32(link.link_id[row_array[0]], 0);
-    TEST_CHECK_S32(link.link_id[row_array[1]], 1);
+    TEST_CHECK_S32(link.link[row_array[0]].link_id, 0);
+    TEST_CHECK_S32(link.link[row_array[1]].link_id, 1);
 
-    row_array = area_link_index_get_rows(
+    row_array = area_link_index_get_indices(
         &link_index,
         &area,
         &link,
-        area_table_find_row(&area, 10),
+        area_list_find(&area, 10),
         &row_count);
 
     TEST_CHECK_S32(row_count, 1);
-    TEST_CHECK_S32(link.link_id[row_array[0]], 0);
+    TEST_CHECK_S32(link.link[row_array[0]].link_id, 0);
 
-    row_array = area_link_index_get_rows(
+    row_array = area_link_index_get_indices(
         &link_index,
         &area,
         &link,
-        area_table_find_row(&area, 30),
+        area_list_find(&area, 30),
         &row_count);
 
     TEST_CHECK_S32(row_count, 1);
-    TEST_CHECK_S32(link.link_id[row_array[0]], 1);
+    TEST_CHECK_S32(link.link[row_array[0]].link_id, 1);
 
-    area_link_index_get_rows(&link_index, &area, &link, area_table_find_row(&area, 40), &row_count);
+    area_link_index_get_indices(&link_index, &area, &link, area_list_find(&area, 40), &row_count);
 
     TEST_CHECK_S32(row_count, 0);
 
     // Deleting a link and rebuilding removes it from the index.
-    link_table_delete(&link, 0);
+    link_list_delete(&link, 0);
 
-    TEST_CHECK_S32(link.row_count, 1);
-    TEST_CHECK_S32(link.link_id[0], 1);
+    TEST_CHECK_S32(link.count, 1);
+    TEST_CHECK_S32(link.link[0].link_id, 1);
     TEST_CHECK(link_index.link_revision != link.revision);
 
     area_link_index_build(&link_index, &area, &link);
-    area_link_index_get_rows(&link_index, &area, &link, area_table_find_row(&area, 10), &row_count);
+    area_link_index_get_indices(&link_index, &area, &link, area_list_find(&area, 10), &row_count);
 
     TEST_CHECK_S32(row_count, 0);
 
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_item_tables
-// Purpose:  Checks items moving from the world into an inventory: keys and order
-//           survive a delete, an inventory holds INVENTORY_CAPACITY items and no
-//           more, a refused item stays in the world, and the logged text says
-//           what an agent carries, a line per item.
-// Params:   none
-// Returns:  nothing
-// Reads:    ITEM_TYPE_NAME
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Adds an agent with no particular attributes to a list, as most tests of what an agent carries
+// need.
+static Agent *
+test_tables_add_bare_agent(AgentList *list)
+{
+    AgentRecord record;
+
+    memset(&record, 0, sizeof(record));
+    record.role = AGENT_ROLE_MEMBER;
+
+    return agent_list_add(list, &record);
+}
+
+// Checks that what item_format_inventory says of an agent is the text given for its items: the
+// header with the agent's id and count, then one line per item.
+static void
+test_tables_check_inventory_text(const Agent *agent,
+                                 const char *item_lines)
+{
+    char expected[320];
+    char line[320];
+
+    snprintf(
+        expected,
+        sizeof(expected),
+        "Agent %d inventory (%d/4)%s",
+        agent->id,
+        agent->item_count,
+        item_lines);
+    item_format_inventory(agent, line, sizeof(line));
+
+    TEST_CHECK(strcmp(line, expected) == 0);
+}
+
+// Checks items moving from the world into an inventory: keys and order survive a delete, an
+// inventory holds INVENTORY_CAPACITY items and no more, a refused item stays in the world, and the
+// logged text says what an agent carries, a line per item.
 static void
 test_tables_item_tables(void)
 {
     MemoryArena *arena = test_get_arena();
-    ItemTable items;
-    item_table_init(&items, arena, 64);
-    InventoryTable inventory;
-    inventory_table_init(&inventory, arena, 64);
+    WorldItemList items;
+    world_item_list_init(&items, arena, 64);
+    AgentList agents;
+    agent_list_init(&agents, arena, 8);
     Item item;
     memset(&item, 0, sizeof(item));
 
@@ -525,163 +507,132 @@ test_tables_item_tables(void)
     {
         item = item_make((ItemType)(row % 3), 0.1f + 0.1f * (f32)row, 1.0f);
 
-        TEST_CHECK_S32(
-            item_table_insert(&items, item, vec3_make((f32)row + 0.25f, 20.75f, 30.0f)),
-            row);
-        TEST_CHECK_S32(items.item_id[row], row);
+        WorldItem *added = world_item_list_add(
+            &items,
+            item,
+            vec3_make((f32)row + 0.25f, 20.75f, 30.0f));
+
+        TEST_CHECK(added == &items.entry[row]);
+        TEST_CHECK_S32(items.entry[row].item_id, row);
     }
     TEST_TALLY_END();
 
-    TEST_CHECK_S32(item_table_find_row(&items, 3), 3);
-    TEST_CHECK_S32(item_table_find_row(&items, 6), TABLE_ROW_NONE);
-    TEST_CHECK_F32(item_table_get_position(&items, 3).x, 3.25f, 0.0f);
-    TEST_CHECK_F32(item_table_get_position(&items, 3).y, 20.75f, 0.0f);
-    TEST_CHECK_F32(item_table_get_position(&items, 3).z, 30.0f, 0.0f);
+    TEST_CHECK(world_item_list_find(&items, 3) == &items.entry[3]);
+    TEST_CHECK(world_item_list_find(&items, 6) == NULL);
+    TEST_CHECK_F32(world_item_list_find(&items, 3)->position.x, 3.25f, 0.0f);
+    TEST_CHECK_F32(world_item_list_find(&items, 3)->position.y, 20.75f, 0.0f);
+    TEST_CHECK_F32(world_item_list_find(&items, 3)->position.z, 30.0f, 0.0f);
 
-    item_table_delete_row(&items, 1);
+    world_item_list_remove(&items, &items.entry[1]);
 
-    TEST_CHECK_S32(items.row_count, 5);
-    TEST_CHECK_S32(items.item_id[1], 2);
-    TEST_CHECK_F32(items.position[AXIS_X][1], 2.25f, 0.0f);
-    TEST_CHECK_F32(items.item[1].amount, 0.3f, 1e-5f);
+    TEST_CHECK_S32(items.count, 5);
+    TEST_CHECK_S32(items.entry[1].item_id, 2);
+    TEST_CHECK_F32(items.entry[1].position.x, 2.25f, 0.0f);
+    TEST_CHECK_F32(items.entry[1].item.amount, 0.3f, 1e-5f);
 
-    // A taken item can no longer be found by its key, and rows moved are found.
-    TEST_CHECK_S32(item_table_find_row(&items, 1), TABLE_ROW_NONE);
-    TEST_CHECK_S32(item_table_find_row(&items, 2), 1);
+    // A taken item can no longer be found by its id, and those moved are found.
+    TEST_CHECK(world_item_list_find(&items, 1) == NULL);
+    TEST_CHECK(world_item_list_find(&items, 2) == &items.entry[1]);
 
-    // A new key is never one that was used before.
+    // A new id is never one that was used before.
     item = item_make(ITEM_TYPE_WATER, 1.0f, 1.0f);
-    TEST_CHECK_S32(item_table_insert(&items, item, vec3_make(40.5f, 20.5f, 30.0f)), 5);
-    TEST_CHECK_S32(items.item_id[5], 6);
-    item_table_delete_row(&items, 5);
+    TEST_CHECK(
+        world_item_list_add(&items, item, vec3_make(40.5f, 20.5f, 30.0f)) == &items.entry[5]);
+    TEST_CHECK_S32(items.entry[5].item_id, 6);
+    world_item_list_remove(&items, &items.entry[5]);
 
-    s32 other_row = inventory_table_insert(&inventory, 3);
-    s32 agent_row = inventory_table_insert(&inventory, 17);
+    Agent *other = test_tables_add_bare_agent(&agents);
+    Agent *agent = test_tables_add_bare_agent(&agents);
 
-    TEST_CHECK_S32(inventory_table_find_row(&inventory, 17), agent_row);
-    TEST_CHECK_S32(inventory_table_find_row(&inventory, 4), TABLE_ROW_NONE);
+    TEST_CHECK(agent_list_find(&agents, agent->id) == agent);
+    TEST_CHECK(agent_list_find(&agents, agent->id + 5) == NULL);
 
-    char line[320];
-    item_format_inventory(&inventory, agent_row, line, sizeof(line));
-    TEST_CHECK(strcmp(line, "Agent 17 inventory (0/4)") == 0);
+    test_tables_check_inventory_text(agent, "");
 
     // Picking up moves the item by value, in order. What is left is {0, 2, 3, 4, 5}.
-    TEST_CHECK(item_pick_up(&items, &inventory, agent_row, 0));
-    TEST_CHECK_S32(items.row_count, 4);
-    TEST_CHECK_S32(items.item_id[0], 2);
+    TEST_CHECK(item_pick_up(&items, agent, &items.entry[0]));
+    TEST_CHECK_S32(items.count, 4);
+    TEST_CHECK_S32(items.entry[0].item_id, 2);
 
-    item_format_inventory(&inventory, agent_row, line, sizeof(line));
-    TEST_CHECK(
-        strcmp(line, "Agent 17 inventory (1/4)\n    Ration: amount 0.10, quality 1.00") == 0);
+    test_tables_check_inventory_text(agent, "\n    Ration: amount 0.10, quality 1.00");
 
-    TEST_CHECK(item_pick_up(&items, &inventory, agent_row, 0));
+    TEST_CHECK(item_pick_up(&items, agent, &items.entry[0]));
 
-    item_format_inventory(&inventory, agent_row, line, sizeof(line));
-    TEST_CHECK(
-        strcmp(
-            line,
-            "Agent 17 inventory (2/4)\n    Ration: amount 0.10, quality 1.00\n    Fuel: "
-            "amount 0.30, quality 1.00") == 0);
+    test_tables_check_inventory_text(
+        agent,
+        "\n    Ration: amount 0.10, quality 1.00\n    Fuel: amount 0.30, quality 1.00");
 
-    TEST_CHECK(item_pick_up(&items, &inventory, agent_row, 0));
-    TEST_CHECK(item_pick_up(&items, &inventory, agent_row, 0));
-    TEST_CHECK_S32(inventory.item_count[agent_row], INVENTORY_CAPACITY);
-    TEST_CHECK_S32(items.row_count, 1);
+    TEST_CHECK(item_pick_up(&items, agent, &items.entry[0]));
+    TEST_CHECK(item_pick_up(&items, agent, &items.entry[0]));
+    TEST_CHECK_S32(agent->item_count, INVENTORY_CAPACITY);
+    TEST_CHECK_S32(items.count, 1);
 
     // A fifth item has no room and stays where it is.
-    TEST_CHECK(!item_pick_up(&items, &inventory, agent_row, 0));
-    TEST_CHECK_S32(items.row_count, 1);
-    TEST_CHECK_S32(items.item_id[0], 5);
-    TEST_CHECK_S32(inventory.item_count[agent_row], INVENTORY_CAPACITY);
+    TEST_CHECK(!item_pick_up(&items, agent, &items.entry[0]));
+    TEST_CHECK_S32(items.count, 1);
+    TEST_CHECK_S32(items.entry[0].item_id, 5);
+    TEST_CHECK_S32(agent->item_count, INVENTORY_CAPACITY);
 
-    item_format_inventory(&inventory, agent_row, line, sizeof(line));
-    TEST_CHECK(
-        strcmp(
-            line,
-            "Agent 17 inventory (4/4)\n    Ration: amount 0.10, quality 1.00\n    Fuel: "
-            "amount 0.30, quality 1.00\n    Ration: amount 0.40, quality 1.00\n    Water: "
-            "amount 0.50, quality 1.00") == 0);
+    test_tables_check_inventory_text(
+        agent,
+        "\n    Ration: amount 0.10, quality 1.00\n    Fuel: amount 0.30, quality 1.00"
+        "\n    Ration: amount 0.40, quality 1.00\n    Water: amount 0.50, quality 1.00");
 
     // Two of a kind with different stats stay apart, each with an entry of its own.
-    TEST_CHECK_S32(inventory.item[agent_row * INVENTORY_CAPACITY].type, ITEM_TYPE_RATION);
-    TEST_CHECK_S32(inventory.item[agent_row * INVENTORY_CAPACITY + 2].type, ITEM_TYPE_RATION);
-    TEST_CHECK_F32(inventory.item[agent_row * INVENTORY_CAPACITY].amount, 0.1f, 1e-5f);
-    TEST_CHECK_F32(inventory.item[agent_row * INVENTORY_CAPACITY + 2].amount, 0.4f, 1e-5f);
+    TEST_CHECK_S32(agent->item[0].type, ITEM_TYPE_RATION);
+    TEST_CHECK_S32(agent->item[2].type, ITEM_TYPE_RATION);
+    TEST_CHECK_F32(agent->item[0].amount, 0.1f, 1e-5f);
+    TEST_CHECK_F32(agent->item[2].amount, 0.4f, 1e-5f);
 
     // Items alike stack, in one entry, however many there are, and show how many.
     {
-        s32 stack_row = inventory_table_insert(&inventory, 900);
+        Agent *stack = test_tables_add_bare_agent(&agents);
         Item plating = item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f);
 
         TEST_CHECK_S32(plating.quantity, 1);
 
         plating.quantity = 5;
 
-        TEST_CHECK(inventory_table_add(&inventory, stack_row, plating));
-        TEST_CHECK(
-            inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f)));
-        TEST_CHECK(
-            inventory_table_add(&inventory, stack_row, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
-        TEST_CHECK_S32(inventory.item_count[stack_row], 2);
-        TEST_CHECK_S32(inventory_table_find_type(&inventory, stack_row, ITEM_TYPE_PLATING), 0);
-        TEST_CHECK_S32(
-            inventory_table_find_type(&inventory, stack_row, ITEM_TYPE_WATER),
-            TABLE_ROW_NONE);
-        TEST_CHECK_S32(inventory.item[stack_row * INVENTORY_CAPACITY].quantity, 6);
-        TEST_CHECK_S32(inventory_table_count_quantity(&inventory, stack_row), 7);
+        TEST_CHECK(inventory_add(stack, plating));
+        TEST_CHECK(inventory_add(stack, item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f)));
+        TEST_CHECK(inventory_add(stack, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
+        TEST_CHECK_S32(stack->item_count, 2);
+        TEST_CHECK_S32(inventory_find_type(stack, ITEM_TYPE_PLATING), 0);
+        TEST_CHECK_S32(inventory_find_type(stack, ITEM_TYPE_WATER), INDEX_NONE);
+        TEST_CHECK_S32(stack->item[0].quantity, 6);
+        TEST_CHECK_S32(inventory_count_quantity(stack), 7);
 
         // What is worn never stacks: each one is put on by itself.
-        TEST_CHECK(
-            inventory_table_add(
-                &inventory,
-                stack_row,
-                item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
-        TEST_CHECK(
-            inventory_table_add(
-                &inventory,
-                stack_row,
-                item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
-        TEST_CHECK_S32(inventory.item_count[stack_row], 4);
-        TEST_CHECK_S32(inventory.item[stack_row * INVENTORY_CAPACITY + 2].quantity, 1);
+        TEST_CHECK(inventory_add(stack, item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
+        TEST_CHECK(inventory_add(stack, item_make(ITEM_TYPE_MERCHANT_CAP, 1.0f, 1.0f)));
+        TEST_CHECK_S32(stack->item_count, 4);
+        TEST_CHECK_S32(stack->item[2].quantity, 1);
 
-        inventory_table_remove(&inventory, stack_row, 3);
-        inventory_table_remove(&inventory, stack_row, 2);
+        inventory_remove(stack, 3);
+        inventory_remove(stack, 2);
 
-        item_format_inventory(&inventory, stack_row, line, sizeof(line));
-        TEST_CHECK(
-            strcmp(
-                line,
-                "Agent 900 inventory (2/4)\n    Metal Plating x6: amount 1.00, quality 1.00\n "
-                "   Ration: amount 1.00, quality 1.00") == 0);
+        test_tables_check_inventory_text(
+            stack,
+            "\n    Metal Plating x6: amount 1.00, quality 1.00"
+            "\n    Ration: amount 1.00, quality 1.00");
     }
 
-    // The neighbouring row's inventory is untouched, and a short buffer is safe.
-    TEST_CHECK_S32(inventory.item_count[other_row], 0);
+    // The neighbouring agent's inventory is untouched, and a short buffer is safe.
+    TEST_CHECK_S32(other->item_count, 0);
 
     char short_line[12];
-    item_format_inventory(&inventory, agent_row, short_line, sizeof(short_line));
+    item_format_inventory(agent, short_line, sizeof(short_line));
     TEST_CHECK(strlen(short_line) < sizeof(short_line));
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_equipment
-// Purpose:  Checks equipment: which items are equipment, the color of a judge's
-//           crown, a slot holding one item at a time, taking an item off, and an
-//           item moving from an inventory onto the body, which frees its inventory
-//           entry.
-// Params:   none
-// Returns:  nothing
-// Reads:    ITEM_CATEGORY, ITEM_EQUIPMENT_SLOT, ITEM_TEXTURE_NAME
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks equipment: which items are equipment, the color of a judge's crown, a slot holding one
+// item at a time, taking an item off, and an item moving from an inventory onto the body, which
+// frees its inventory entry.
 static void
 test_tables_equipment(void)
 {
-    MemoryArena *arena = test_get_arena();
-    InventoryTable inventory;
-    inventory_table_init(&inventory, arena, 64);
-    EquipmentTable equipment;
-    equipment_table_init(&equipment, arena, 64);
+    AgentList agents;
+    agent_list_init(&agents, test_get_arena(), 8);
 
     TEST_TALLY_BEGIN();
     // A type is equipment exactly when it has a slot, and only the headwear is.
@@ -745,41 +696,33 @@ test_tables_equipment(void)
     }
     TEST_TALLY_END();
 
-    s32 inventory_row = inventory_table_insert(&inventory, 17);
-    s32 equipment_row = equipment_table_insert(&equipment, 17);
-    s32 other_row = equipment_table_insert(&equipment, 18);
+    Agent *agent = test_tables_add_bare_agent(&agents);
+    Agent *other = test_tables_add_bare_agent(&agents);
 
-    TEST_CHECK_S32(equipment_table_find_row(&equipment, 18), other_row);
-    TEST_CHECK_S32(equipment_table_find_row(&equipment, 19), TABLE_ROW_NONE);
-    TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
+    TEST_CHECK(agent_list_find(&agents, other->id) == other);
+    TEST_CHECK(agent_list_find(&agents, other->id + 1) == NULL);
+    TEST_CHECK(equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD) == NULL);
 
     // A usable item cannot be worn: it stays where it is.
-    TEST_CHECK(
-        !equipment_table_wear(&equipment, equipment_row, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
-    TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
+    TEST_CHECK(!equipment_wear(agent, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
+    TEST_CHECK(equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD) == NULL);
 
-    TEST_CHECK(
-        inventory_table_add(&inventory, inventory_row, item_make(ITEM_TYPE_RATION, 0.1f, 1.0f)));
-    TEST_CHECK(
-        inventory_table_add(&inventory, inventory_row, item_make_judge_crown(NATION_TYPE_WOLF)));
-    TEST_CHECK(
-        inventory_table_add(&inventory, inventory_row, item_make(ITEM_TYPE_FUEL, 0.3f, 1.0f)));
-    TEST_CHECK(
-        inventory_table_add(&inventory, inventory_row, item_make_judge_crown(NATION_TYPE_BEAR)));
+    TEST_CHECK(inventory_add(agent, item_make(ITEM_TYPE_RATION, 0.1f, 1.0f)));
+    TEST_CHECK(inventory_add(agent, item_make_judge_crown(NATION_TYPE_WOLF)));
+    TEST_CHECK(inventory_add(agent, item_make(ITEM_TYPE_FUEL, 0.3f, 1.0f)));
+    TEST_CHECK(inventory_add(agent, item_make_judge_crown(NATION_TYPE_BEAR)));
 
-    TEST_CHECK(!item_equip(&inventory, inventory_row, 0, &equipment, equipment_row));
-    TEST_CHECK_S32(inventory.item_count[inventory_row], 4);
+    TEST_CHECK(!item_equip(agent, 0));
+    TEST_CHECK_S32(agent->item_count, 4);
 
     // Wearing the hat frees its entry and keeps the order of the rest.
-    TEST_CHECK(item_equip(&inventory, inventory_row, 1, &equipment, equipment_row));
-    TEST_CHECK_S32(inventory.item_count[inventory_row], 3);
-    TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY].type, ITEM_TYPE_RATION);
-    TEST_CHECK_S32(inventory.item[inventory_row * INVENTORY_CAPACITY + 1].type, ITEM_TYPE_FUEL);
-    TEST_CHECK_S32(
-        inventory.item[inventory_row * INVENTORY_CAPACITY + 2].type,
-        ITEM_TYPE_JUDGE_CROWN);
+    TEST_CHECK(item_equip(agent, 1));
+    TEST_CHECK_S32(agent->item_count, 3);
+    TEST_CHECK_S32(agent->item[0].type, ITEM_TYPE_RATION);
+    TEST_CHECK_S32(agent->item[1].type, ITEM_TYPE_FUEL);
+    TEST_CHECK_S32(agent->item[2].type, ITEM_TYPE_JUDGE_CROWN);
 
-    const Item *worn = equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
+    const Item *worn = equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD);
 
     TEST_CHECK(worn != NULL);
 
@@ -790,166 +733,143 @@ test_tables_equipment(void)
     }
 
     // The slot is taken, so a second hat stays in the inventory, and the first stays on.
-    TEST_CHECK(!item_equip(&inventory, inventory_row, 2, &equipment, equipment_row));
-    TEST_CHECK_S32(inventory.item_count[inventory_row], 3);
+    TEST_CHECK(!item_equip(agent, 2));
+    TEST_CHECK_S32(agent->item_count, 3);
     TEST_CHECK_S32(
-        equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD)->nation_type,
+        equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD)->nation_type,
         NATION_TYPE_WOLF);
 
-    // The neighbouring actor wears nothing.
-    TEST_CHECK(equipment_table_get_worn(&equipment, other_row, EQUIPMENT_SLOT_HEAD) == NULL);
+    // The neighbouring agent wears nothing.
+    TEST_CHECK(equipment_get_worn(other, EQUIPMENT_SLOT_HEAD) == NULL);
 
     // Taking it off empties the slot, so another can go on.
-    equipment_table_take_off(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD);
-    TEST_CHECK(equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD) == NULL);
-    TEST_CHECK(
-        equipment_table_wear(
-            &equipment,
-            equipment_row,
-            item_make(ITEM_TYPE_HEAD_WRAP, 1.0f, 1.0f)));
-    TEST_CHECK_S32(
-        equipment_table_get_worn(&equipment, equipment_row, EQUIPMENT_SLOT_HEAD)->type,
-        ITEM_TYPE_HEAD_WRAP);
+    equipment_take_off(agent, EQUIPMENT_SLOT_HEAD);
+    TEST_CHECK(equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD) == NULL);
+    TEST_CHECK(equipment_wear(agent, item_make(ITEM_TYPE_HEAD_WRAP, 1.0f, 1.0f)));
+    TEST_CHECK_S32(equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD)->type, ITEM_TYPE_HEAD_WRAP);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_ladder_table
-// Purpose:  Checks ladders: spans that meet in a column make one ladder, others
-//           make their own, and a box touches a ladder only by overlapping it.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks ladders: spans that meet in a column make one ladder, others make their own, and a box
+// touches a ladder only by overlapping it.
 static void
-test_tables_ladder_table(void)
+test_tables_ladder_list(void)
 {
-    LadderTable table;
+    LadderList table;
 
-    ladder_table_init(&table, test_get_arena(), 64);
+    ladder_list_init(&table, test_get_arena(), 64);
 
-    TEST_CHECK_S32(
-        ladder_table_find_touching(&table, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f),
-        TABLE_ROW_NONE);
+    TEST_CHECK(ladder_list_find_touching(&table, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f) == NULL);
 
-    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 10, 20, DIRECTION_SOUTH), 0);
+    TEST_CHECK(ladder_list_add_span(&table, 5, 6, 10, 20, DIRECTION_SOUTH) == &table.ladder[0]);
 
     // Touching spans and overlapping spans grow it, in either direction.
-    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 20, 30, DIRECTION_SOUTH), 0);
-    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 8, 12, DIRECTION_SOUTH), 0);
-    TEST_CHECK_S32(table.row_count, 1);
-    TEST_CHECK_S32(table.z_min[0], 8);
-    TEST_CHECK_S32(table.z_max[0], 30);
+    TEST_CHECK(ladder_list_add_span(&table, 5, 6, 20, 30, DIRECTION_SOUTH) == &table.ladder[0]);
+    TEST_CHECK(ladder_list_add_span(&table, 5, 6, 8, 12, DIRECTION_SOUTH) == &table.ladder[0]);
+    TEST_CHECK_S32(table.count, 1);
+    TEST_CHECK_S32(table.ladder[0].z_min, 8);
+    TEST_CHECK_S32(table.ladder[0].z_max, 30);
 
     // A gap, or another column, is another ladder.
-    TEST_CHECK_S32(ladder_table_add_span(&table, 5, 6, 40, 50, DIRECTION_SOUTH), 1);
-    TEST_CHECK_S32(ladder_table_add_span(&table, 6, 6, 10, 20, DIRECTION_EAST), 2);
-    TEST_CHECK_S32(table.row_count, 3);
-    TEST_CHECK_S32(table.direction[0], DIRECTION_SOUTH);
-    TEST_CHECK_S32(table.direction[2], DIRECTION_EAST);
+    TEST_CHECK(ladder_list_add_span(&table, 5, 6, 40, 50, DIRECTION_SOUTH) == &table.ladder[1]);
+    TEST_CHECK(ladder_list_add_span(&table, 6, 6, 10, 20, DIRECTION_EAST) == &table.ladder[2]);
+    TEST_CHECK_S32(table.count, 3);
+    TEST_CHECK_S32(table.ladder[0].direction, DIRECTION_SOUTH);
+    TEST_CHECK_S32(table.ladder[2].direction, DIRECTION_EAST);
 
-    TEST_CHECK_S32(ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 9.0f, 11.0f), 0);
-    TEST_CHECK_S32(ladder_table_find_touching(&table, 4.8f, 5.1f, 6.2f, 6.8f, 9.0f, 11.0f), 0);
-    TEST_CHECK_S32(ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 45.0f, 46.0f), 1);
+    TEST_CHECK(
+        ladder_list_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 9.0f, 11.0f) ==
+        &table.ladder[0]);
+    TEST_CHECK(
+        ladder_list_find_touching(&table, 4.8f, 5.1f, 6.2f, 6.8f, 9.0f, 11.0f) ==
+        &table.ladder[0]);
+    TEST_CHECK(
+        ladder_list_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 45.0f, 46.0f) ==
+        &table.ladder[1]);
 
     // Against a face is not overlapping; nor is above or below it.
-    TEST_CHECK_S32(
-        ladder_table_find_touching(&table, 4.0f, 5.0f, 6.2f, 6.8f, 9.0f, 11.0f),
-        TABLE_ROW_NONE);
-    TEST_CHECK_S32(
-        ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 30.0f, 32.0f),
-        TABLE_ROW_NONE);
-    TEST_CHECK_S32(
-        ladder_table_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 6.0f, 8.0f),
-        TABLE_ROW_NONE);
+    TEST_CHECK(
+        ladder_list_find_touching(&table, 4.0f, 5.0f, 6.2f, 6.8f, 9.0f, 11.0f) == NULL);
+    TEST_CHECK(
+        ladder_list_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 30.0f, 32.0f) == NULL);
+    TEST_CHECK(
+        ladder_list_find_touching(&table, 5.2f, 5.8f, 6.2f, 6.8f, 6.0f, 8.0f) == NULL);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_task_table
-// Purpose:  Checks the order of an agent's list of tasks as they are added and
-//           removed at both ends, and that agents' lists stay separate.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the order of an agent's list of tasks as they are added and removed at both ends, and that
+// agents' lists stay separate.
 static void
-test_tables_task_table(void)
+test_tables_task_list(void)
 {
-    TaskTable tasks;
-    task_table_init(&tasks, test_get_arena(), 64);
+    AgentList agents;
+    agent_list_init(&agents, test_get_arena(), 64);
 
-    s32 row;
     TEST_TALLY_BEGIN();
-    for (row = 0; row < 20; ++row)
+    for (s32 index = 0; index < 20; ++index)
     {
-        TEST_CHECK_S32(task_table_insert(&tasks, row * 2 + 1), row);
+        TEST_CHECK_S32(agent_list_get_index(&agents, test_tables_add_bare_agent(&agents)), index);
     }
     TEST_TALLY_END();
 
-    row = task_table_find_row(&tasks, 11);
-    s32 other = task_table_find_row(&tasks, 13);
+    Agent *agent = agent_list_find(&agents, 5);
+    Agent *other = agent_list_find(&agents, 6);
 
-    TEST_CHECK_S32(row, 5);
-    TEST_CHECK_S32(other, 6);
-    TEST_CHECK_S32(task_table_find_row(&tasks, 12), TABLE_ROW_NONE);
-    TEST_CHECK_S32(tasks.task_count[row], 0);
+    TEST_CHECK(agent != NULL && other != NULL);
+    TEST_CHECK(agent_list_find(&agents, 20) == NULL);
+    TEST_CHECK_S32(agent->task_count, 0);
 
-    task_table_append(&tasks, row, TASK_TYPE_WALK, 1, 2, 3, 4);
-    task_table_append(&tasks, row, TASK_TYPE_PAUSE, 5, 6, 7, 8);
-    task_table_append(&tasks, other, TASK_TYPE_STASH_BLOCK, 9, 9, 9, 9);
+    task_append(agent, TASK_TYPE_WALK, 1, 2, 3, 4);
+    task_append(agent, TASK_TYPE_PAUSE, 5, 6, 7, 8);
+    task_append(other, TASK_TYPE_STASH_BLOCK, 9, 9, 9, 9);
 
     // A task pushed in front becomes current, ahead of the rest.
-    task_table_push_front(&tasks, row, TASK_TYPE_GATHER_BLOCK, 10, 11, 12, 13);
+    task_push_front(agent, TASK_TYPE_GATHER_BLOCK, 10, 11, 12, 13);
 
-    TEST_CHECK_S32(tasks.task_count[row], 3);
-    TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY], TASK_TYPE_GATHER_BLOCK);
-    TEST_CHECK_S32(tasks.x[row * TASK_CAPACITY], 10);
-    TEST_CHECK_S32(tasks.phase[row * TASK_CAPACITY], 0);
-    TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY + 1], TASK_TYPE_WALK);
-    TEST_CHECK_S32(tasks.counter[row * TASK_CAPACITY + 1], 4);
-    TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY + 2], TASK_TYPE_PAUSE);
-    TEST_CHECK_S32(tasks.floor_number[row * TASK_CAPACITY + 2], 7);
+    TEST_CHECK_S32(agent->task_count, 3);
+    TEST_CHECK_S32(agent->task[0].type, TASK_TYPE_GATHER_BLOCK);
+    TEST_CHECK_S32(agent->task[0].x, 10);
+    TEST_CHECK_S32(agent->task[0].phase, 0);
+    TEST_CHECK_S32(agent->task[1].type, TASK_TYPE_WALK);
+    TEST_CHECK_S32(agent->task[1].counter, 4);
+    TEST_CHECK_S32(agent->task[2].type, TASK_TYPE_PAUSE);
+    TEST_CHECK_S32(agent->task[2].floor_number, 7);
 
     // Removing the current task brings up the next, keeping its progress.
-    tasks.phase[row * TASK_CAPACITY + 1] = 1;
-    task_table_pop_front(&tasks, row);
+    agent->task[1].phase = 1;
+    task_pop_front(agent);
 
-    TEST_CHECK_S32(tasks.task_count[row], 2);
-    TEST_CHECK_S32(tasks.type[row * TASK_CAPACITY], TASK_TYPE_WALK);
-    TEST_CHECK_S32(tasks.phase[row * TASK_CAPACITY], 1);
-    TEST_CHECK_S32(tasks.y[row * TASK_CAPACITY + 1], 6);
+    TEST_CHECK_S32(agent->task_count, 2);
+    TEST_CHECK_S32(agent->task[0].type, TASK_TYPE_WALK);
+    TEST_CHECK_S32(agent->task[0].phase, 1);
+    TEST_CHECK_S32(agent->task[1].y, 6);
 
     // The other agent's list was never touched.
-    TEST_CHECK_S32(tasks.task_count[other], 1);
-    TEST_CHECK_S32(tasks.type[other * TASK_CAPACITY], TASK_TYPE_STASH_BLOCK);
+    TEST_CHECK_S32(other->task_count, 1);
+    TEST_CHECK_S32(other->task[0].type, TASK_TYPE_STASH_BLOCK);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_actor_tables
-// Purpose:  Checks that the actor table stores every attribute of a record
-//           in its own column.
-// Params:   none
-// Returns:  nothing
-// Reads:    nothing
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that the agent list stores every attribute of a record, finds agents by id, never reuses
+// an id once issued, keeps the order of the rest when an agent is removed, and holds as many
+// agents as its capacity.
 static void
-test_tables_actor_tables(void)
+test_tables_agent_list(void)
 {
-    ActorTable actor;
-    actor_table_init(&actor, test_get_arena(), 64);
-    ActorRecord record;
+    MemoryArena *arena = test_get_arena();
+    AgentList agents;
+    agent_list_init(&agents, arena, 64);
+    AgentRecord record;
     memset(&record, 0, sizeof(record));
 
-    TEST_TALLY_BEGIN();
-    for (s32 actor_id = 0; actor_id < 40; ++actor_id)
-    {
-        const f32 base = (f32)actor_id;
+    TEST_CHECK_S32(agents.count, 0);
+    TEST_CHECK_S32(agents.capacity, 64);
+    TEST_CHECK(agent_list_find(&agents, 0) == NULL);
 
-        record.actor_id = sequence_next(&actor.id_sequence);
-        record.actor_type = actor_id == 0 ? ACTOR_TYPE_JUDGE : ACTOR_TYPE_AGENT;
-        record.nation_type = (NationType)(actor_id % NATION_TYPE_COUNT);
+    TEST_TALLY_BEGIN();
+    for (s32 index = 0; index < 40; ++index)
+    {
+        const f32 base = (f32)index;
+
+        record.role = index == 0 ? AGENT_ROLE_JUDGE : AGENT_ROLE_MEMBER;
+        record.nation_type = (NationType)(index % NATION_TYPE_COUNT);
         record.move_speed = base + 0.25f;
         record.turn_speed = base + 0.5f;
         record.position = vec3_make(base + 1.0f, base + 2.0f, base + 3.0f);
@@ -957,49 +877,96 @@ test_tables_actor_tables(void)
         record.rotation_target = vec3_make(base + 7.0f, base + 8.0f, base + 9.0f);
         record.movement_yaw = base + 10.0f;
         record.velocity = vec3_make(base + 11.0f, base + 12.0f, base + 13.0f);
-        record.collision_enabled = actor_id % 2 == 0;
+        record.collision_enabled = index % 2 == 0;
         record.collider_radius = vec3_make(0.3f, 0.4f, 0.9f);
-        record.is_grounded = actor_id % 3 == 0;
+        record.is_grounded = index % 3 == 0;
 
-        TEST_CHECK_S32(actor_table_insert(&actor, &record), actor_id);
+        const Agent *added = agent_list_add(&agents, &record);
+
+        TEST_CHECK_S32(added->id, index);
+        TEST_CHECK_S32(agent_list_get_index(&agents, added), index);
     }
     TEST_TALLY_END();
 
-    TEST_CHECK_S32(actor.row_count, 40);
-    TEST_CHECK_S32(actor_table_find_row(&actor, 17), 17);
-    TEST_CHECK_S32(actor_table_find_row(&actor, 40), TABLE_ROW_NONE);
-    TEST_CHECK_S32(actor.actor_type[0], ACTOR_TYPE_JUDGE);
-    TEST_CHECK_S32(actor.actor_type[17], ACTOR_TYPE_AGENT);
-    TEST_CHECK_S32(actor.nation_type[17], 17 % NATION_TYPE_COUNT);
-    TEST_CHECK_F32(actor.move_speed[17], 17.25f, 0.0f);
-    TEST_CHECK_F32(actor.turn_speed[17], 17.5f, 0.0f);
-    TEST_CHECK_F32(actor.position[AXIS_X][17], 18.0f, 0.0f);
-    TEST_CHECK_F32(actor.position[AXIS_Y][17], 19.0f, 0.0f);
-    TEST_CHECK_F32(actor.position[AXIS_Z][17], 20.0f, 0.0f);
-    TEST_CHECK_F32(actor.position_target[AXIS_Z][17], 23.0f, 0.0f);
-    TEST_CHECK_F32(actor.rotation_target[AXIS_X][17], 24.0f, 0.0f);
-    TEST_CHECK_F32(actor.rotation_target[AXIS_Z][17], 26.0f, 0.0f);
-    TEST_CHECK_F32(actor.movement_yaw[17], 27.0f, 0.0f);
-    TEST_CHECK_F32(actor.velocity[AXIS_Y][17], 29.0f, 0.0f);
-    TEST_CHECK_F32(actor.collider_radius[AXIS_Y][17], 0.4f, 0.0f);
-    TEST_CHECK_S32(actor.collision_enabled[17], 0);
-    TEST_CHECK_S32(actor.collision_enabled[18], 1);
-    TEST_CHECK_S32(actor.is_grounded[18], 1);
-    TEST_CHECK_F32(actor_table_get_position(&actor, 5).y, 7.0f, 0.0f);
-    TEST_CHECK_F32(actor_table_get_rotation_target(&actor, 5).z, 14.0f, 0.0f);
-    TEST_CHECK_S32(actor.held_block[17], BLOCK_TYPE_NONE);
-    TEST_CHECK_S32(actor.technical_ability[17], AGENT_TECHNICAL_ABILITY);
+    TEST_CHECK_S32(agents.count, 40);
+    TEST_CHECK_S32(agents.next_id, 40);
+
+    const Agent *agent = agent_list_find(&agents, 17);
+
+    TEST_CHECK(agent != NULL);
+    TEST_CHECK_S32(agent_list_get_index(&agents, agent), 17);
+    TEST_CHECK(agent_list_find(&agents, 40) == NULL);
+    TEST_CHECK(agent_list_find(&agents, AGENT_ID_NONE) == NULL);
+    TEST_CHECK_S32(agents.agent[0].role, AGENT_ROLE_JUDGE);
+    TEST_CHECK_S32(agent->role, AGENT_ROLE_MEMBER);
+    TEST_CHECK_S32(agent->nation_type, 17 % NATION_TYPE_COUNT);
+    TEST_CHECK_F32(agent->move_speed, 17.25f, 0.0f);
+    TEST_CHECK_F32(agent->turn_speed, 17.5f, 0.0f);
+    TEST_CHECK_F32(agent->position.x, 18.0f, 0.0f);
+    TEST_CHECK_F32(agent->position.y, 19.0f, 0.0f);
+    TEST_CHECK_F32(agent->position.z, 20.0f, 0.0f);
+    TEST_CHECK_F32(agent->position_target.z, 23.0f, 0.0f);
+    TEST_CHECK_F32(agent->rotation_target.x, 24.0f, 0.0f);
+    TEST_CHECK_F32(agent->rotation_target.z, 26.0f, 0.0f);
+    TEST_CHECK_F32(agent->movement_yaw, 27.0f, 0.0f);
+    TEST_CHECK_F32(agent->velocity.y, 29.0f, 0.0f);
+    TEST_CHECK_F32(agent->collider_radius.y, 0.4f, 0.0f);
+    TEST_CHECK_S32(agent->collision_enabled, 0);
+    TEST_CHECK_S32(agents.agent[18].collision_enabled, 1);
+    TEST_CHECK_S32(agents.agent[18].is_grounded, 1);
+    TEST_CHECK_F32(agents.agent[5].position.y, 7.0f, 0.0f);
+    TEST_CHECK_F32(agents.agent[5].rotation_target.z, 14.0f, 0.0f);
+    TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_NONE);
+    TEST_CHECK_S32(agent->technical_ability, AGENT_TECHNICAL_ABILITY);
+
+    // A new agent starts at its position, with nothing carried, worn or planned.
+    TEST_CHECK_F32(agent->previous_position.x, 18.0f, 0.0f);
+    TEST_CHECK_S32(agent->item_count, 0);
+    TEST_CHECK_S32(agent->task_count, 0);
+    TEST_CHECK_S32(agent->target_id, AGENT_ID_NONE);
+
+    // A removed agent is no longer found, the rest keep their order and their ids, and an id is
+    // never issued twice.
+    agent_list_remove(&agents, agent_list_find(&agents, 17));
+
+    TEST_CHECK_S32(agents.count, 39);
+    TEST_CHECK(agent_list_find(&agents, 17) == NULL);
+    TEST_CHECK_S32(agents.agent[16].id, 16);
+    TEST_CHECK_S32(agents.agent[17].id, 18);
+    TEST_CHECK_S32(agent_list_get_index(&agents, agent_list_find(&agents, 18)), 17);
+    TEST_CHECK_S32(agent_list_get_index(&agents, agent_list_find(&agents, 39)), 38);
+    TEST_CHECK_F32(agent_list_find(&agents, 18)->move_speed, 18.25f, 0.0f);
+
+    const Agent *added = agent_list_add(&agents, &record);
+
+    TEST_CHECK_S32(added->id, 40);
+    TEST_CHECK(agent_list_find(&agents, 17) == NULL);
+    TEST_CHECK_S32(agent_list_get_index(&agents, added), 39);
+
+    agent_list_remove(&agents, &agents.agent[0]);
+    agent_list_remove(&agents, &agents.agent[agents.count - 1]);
+
+    TEST_CHECK_S32(agents.count, 38);
+    TEST_CHECK_S32(agents.agent[0].id, 1);
+    TEST_CHECK(agent_list_find(&agents, 0) == NULL);
+    TEST_CHECK(agent_list_find(&agents, 40) == NULL);
+    TEST_CHECK_S32(agents.next_id, 41);
+
+    // A list takes agents up to its capacity.
+    AgentList small;
+    agent_list_init(&small, arena, 4);
+
+    for (s32 index = 0; index < 4; ++index)
+    {
+        agent_list_add(&small, &record);
+    }
+
+    TEST_CHECK_S32(small.count, small.capacity);
+    TEST_CHECK_S32(agent_list_find(&small, 3)->id, 3);
+    TEST_CHECK(agent_list_find(&small, 4) == NULL);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_reference_tables
-// Purpose:  Checks the integrity of the reference tables: key order,
-//           mutual consistency and foreign keys.
-// Params:   none
-// Returns:  nothing
-// Reads:    every reference table
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the integrity of the reference tables: key order, mutual consistency and foreign keys.
 static void
 test_tables_reference_tables(void)
 {
@@ -1238,17 +1205,8 @@ test_tables_reference_tables(void)
     TEST_TALLY_END();
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_voxel_designs
-// Purpose:  Checks voxel designs: filling and emptying voxels, the volume and the
-//           wearer's head that bound them, the table of colors and how it makes
-//           room, and a file written and read back.
-// Params:   none
-// Returns:  nothing
-// Reads:    DESIGN_HEAD_BOX; writes and removes a scratch file in the working
-//           directory
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks voxel designs: filling and emptying voxels, the volume and the wearer's head that bound
+// them, the table of colors and how it makes room, and a file written and read back.
 static void
 test_tables_voxel_designs(void)
 {
@@ -1384,14 +1342,7 @@ test_tables_voxel_designs(void)
     TEST_CHECK(!voxel_design_load(&loaded, "no_such_directory/no_such_design.ldv"));
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_pattern_designs
-// Purpose:  Checks patterns: painting pixels and an image written and read back.
-// Params:   none
-// Returns:  nothing
-// Reads:    writes and removes a scratch file in the working directory
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks patterns: painting pixels and an image written and read back.
 static void
 test_tables_pattern_designs(void)
 {
@@ -1433,19 +1384,9 @@ test_tables_pattern_designs(void)
     TEST_CHECK(!pattern_design_load(&loaded, "no_such_directory/no_such_pattern.png"));
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_culture
-// Purpose:  Checks the tribes' cultures: every nation starts from the templates
-//           shipped with the game, the crown's template is the crown the judges
-//           wore before, in each nation's color, adopting a design counts up its
-//           revision, and a saved design is adopted again in a later game.
-// Params:   none
-// Returns:  nothing
-// Reads:    the asset directory, DESIGN_TARGET_TABLE, NATION_TYPE_NAME,
-//           FACE_TYPE_NAME, BLOCK_TYPE_NAME, BLOCK_FACE_TYPE; writes and removes
-//           scratch files in the working directory
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks the tribes' cultures: every nation starts from the templates shipped with the game, the
+// crown's template is the crown the judges wore before, in each nation's color, adopting a design
+// counts up its revision, and a saved design is adopted again in a later game.
 static void
 test_tables_culture(void)
 {
@@ -1670,18 +1611,9 @@ test_tables_culture(void)
     TEST_CHECK_S32(later.revision[DESIGN_TARGET_JUDGE_CROWN][NATION_TYPE_LION], 2);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_class_hat_designs
-// Purpose:  Checks that the class hats are designs of each tribe's own: every
-//           nation starts from the hat its agents wore before, a worn hat is
-//           found by the wearer's nation, and a hat one tribe adopts, or saves and
-//           takes on again in a later game, changes no other tribe's.
-// Params:   none
-// Returns:  nothing
-// Reads:    the asset directory, DESIGN_TARGET_TABLE, SPECIALIZATION_HAT; writes
-//           and removes scratch files in the working directory
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks that the class hats are designs of each tribe's own: every nation starts from the hat its
+// agents wore before, a worn hat is found by the wearer's nation, and a hat one tribe adopts, or
+// saves and takes on again in a later game, changes no other tribe's.
 static void
 test_tables_class_hat_designs(void)
 {
@@ -1846,24 +1778,24 @@ test_tables_class_hat_designs(void)
     remove(DESIGN_TARGET_TABLE[DESIGN_TARGET_MILITARY_CAP].save_name);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_structure_grid
-// Purpose:  Tests the structure grid: a search finds every project of its floor that
-//           a rectangle overlaps, however far back its corner lies, in ascending order,
-//           and none of another floor or far away.
-// Params:   none
-// Returns:  nothing
-// Reads:    the code under test
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Tests the structure grid: a search finds every project of its floor that a rectangle overlaps,
+// however far back its corner lies, in ascending order, and none of another floor or far away.
 static void
 test_tables_structure_grid(void)
 {
     MemoryArena *arena = test_get_arena();
     static StructureGridIndex grid;
-    s32 rows[STRUCTURE_CAPACITY];
+    static StructureList list;
+    Structure *found_list[STRUCTURE_CAPACITY];
 
     structure_grid_init(&grid, arena, 16);
+    structure_list_init(&list, arena, 16, 16);
+
+    // The grid names projects by id, so the list holds the five of them.
+    for (s32 id = 0; id < 5; ++id)
+    {
+        structure_list_add(&list, NATION_TYPE_LION, 0);
+    }
 
     // Added out of square order: a long hallway reaching far from its corner, two
     // rooms side by side, one on another floor and one far away.
@@ -1877,20 +1809,21 @@ test_tables_structure_grid(void)
     // hallway too, though its corner lies thirty cells back, in ascending order.
     s32 count = structure_grid_find(
         &grid,
+        &list,
         ROOF_FLOOR_NUMBER,
         ibounds2_make(38, 41, 44, 43),
-        rows,
+        found_list,
         STRUCTURE_CAPACITY);
     s32 found = 0;
 
     TEST_TALLY_BEGIN();
     for (s32 index = 0; index < count; ++index)
     {
-        found |= 1 << rows[index];
+        found |= 1 << found_list[index]->id;
 
         if (index > 0)
         {
-            TEST_CHECK(rows[index - 1] < rows[index]);
+            TEST_CHECK(found_list[index - 1]->id < found_list[index]->id);
         }
     }
     TEST_TALLY_END();
@@ -1903,54 +1836,48 @@ test_tables_structure_grid(void)
     // The floor above holds only its own.
     count = structure_grid_find(
         &grid,
+        &list,
         ROOF_FLOOR_NUMBER + 1,
         ibounds2_make(38, 41, 44, 43),
-        rows,
+        found_list,
         STRUCTURE_CAPACITY);
     TEST_CHECK_S32(count, 1);
-    TEST_CHECK_S32(rows[0], 3);
+    TEST_CHECK_S32(found_list[0]->id, 3);
 
     // Far from them all, only the one there; and a floor outside the tower holds none.
     count = structure_grid_find(
         &grid,
+        &list,
         ROOF_FLOOR_NUMBER,
         ibounds2_make(204, 204, 205, 205),
-        rows,
+        found_list,
         STRUCTURE_CAPACITY);
     TEST_CHECK_S32(count, 1);
-    TEST_CHECK_S32(rows[0], 4);
+    TEST_CHECK_S32(found_list[0]->id, 4);
     TEST_CHECK_S32(
         structure_grid_find(
             &grid,
+            &list,
             FLOOR_COUNT,
             ibounds2_make(0, 0, 64, 64),
-            rows,
+            found_list,
             STRUCTURE_CAPACITY),
         0);
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_actor_grid
-// Purpose:  Tests the actor grid: a search finds every actor near a place on its
-//           floor, square by square in ascending order, and none of another floor or
-//           far away; one below the first floor is put on it; and a build follows
-//           the actors where they have gone, emptying the squares they left. The
-//           ladder table's columns find the ladder of a cell without looking at
-//           others.
-// Params:   none
-// Returns:  nothing
-// Reads:    the code under test
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Tests the actor grid: a search finds every actor near a place on its floor, square by square in
+// ascending order, and none of another floor or far away; one below the first floor is put on it;
+// and a build follows the actors where they have gone, emptying the squares they left. The ladder
+// table's columns find the ladder of a cell without looking at others.
 static void
 test_tables_actor_grid(void)
 {
     MemoryArena *arena = test_get_arena();
-    static ActorTable actor;
+    static AgentList agents;
     static ActorGridIndex grid;
-    s32 rows[ACTOR_CAPACITY];
+    Agent *found[AGENT_CAPACITY];
 
-    actor_table_init(&actor, arena, 64);
+    agent_list_init(&agents, arena, 64);
     actor_grid_init(&grid, arena, 64);
 
     const f32 floor_two = (f32)(2 * FLOOR_SIZE_Z) + 1.9f;
@@ -1964,82 +1891,73 @@ test_tables_actor_grid(void)
 
     for (s32 index = 0; index < 5; ++index)
     {
-        ActorRecord record;
+        AgentRecord record;
 
         memset(&record, 0, sizeof(record));
-        record.actor_id = index;
         record.position = places[index];
-        actor_table_insert(&actor, &record);
+        agent_list_add(&agents, &record);
     }
 
-    actor_grid_build(&grid, &actor);
+    actor_grid_build(&grid, &agents);
 
     // Near the first two on their floor: those two, in order, and not the one above,
     // the one far away or the one that fell out of the world.
-    s32 count = actor_grid_find(&grid, 2, 8.0f, 8.0f, 14.0f, 14.0f, rows, ACTOR_CAPACITY);
+    s32 count = actor_grid_find(&grid, &agents, 2, 8.0f, 8.0f, 14.0f, 14.0f, found, AGENT_CAPACITY);
 
     TEST_CHECK_S32(count, 2);
-    TEST_CHECK_S32(rows[0], 0);
-    TEST_CHECK_S32(rows[1], 1);
+    TEST_CHECK_S32(found[0]->id, 0);
+    TEST_CHECK_S32(found[1]->id, 1);
 
-    count = actor_grid_find(&grid, 3, 8.0f, 8.0f, 14.0f, 14.0f, rows, ACTOR_CAPACITY);
+    count = actor_grid_find(&grid, &agents, 3, 8.0f, 8.0f, 14.0f, 14.0f, found, AGENT_CAPACITY);
     TEST_CHECK_S32(count, 1);
-    TEST_CHECK_S32(rows[0], 2);
+    TEST_CHECK_S32(found[0]->id, 2);
 
     // Below the first floor counts as on it.
-    count = actor_grid_find(&grid, 0, 8.0f, 8.0f, 14.0f, 14.0f, rows, ACTOR_CAPACITY);
+    count = actor_grid_find(&grid, &agents, 0, 8.0f, 8.0f, 14.0f, 14.0f, found, AGENT_CAPACITY);
     TEST_CHECK_S32(count, 1);
-    TEST_CHECK_S32(rows[0], 4);
+    TEST_CHECK_S32(found[0]->id, 4);
 
     // A rectangle off the edge of the world is held to it.
-    count = actor_grid_find(&grid, 2, -50.0f, -50.0f, 14.0f, 14.0f, rows, ACTOR_CAPACITY);
+    count = actor_grid_find(&grid, &agents, 2, -50.0f, -50.0f, 14.0f, 14.0f, found, AGENT_CAPACITY);
     TEST_CHECK_S32(count, 2);
 
     // Moved, and built again, the first is found where it went and not where it was.
-    actor.position[AXIS_X][0] = 101.5f;
-    actor.position[AXIS_Y][0] = 99.5f;
-    actor_grid_build(&grid, &actor);
+    agents.agent[0].position.x = 101.5f;
+    agents.agent[0].position.y = 99.5f;
+    actor_grid_build(&grid, &agents);
 
-    count = actor_grid_find(&grid, 2, 8.0f, 8.0f, 14.0f, 14.0f, rows, ACTOR_CAPACITY);
+    count = actor_grid_find(&grid, &agents, 2, 8.0f, 8.0f, 14.0f, 14.0f, found, AGENT_CAPACITY);
     TEST_CHECK_S32(count, 1);
-    TEST_CHECK_S32(rows[0], 1);
+    TEST_CHECK_S32(found[0]->id, 1);
 
-    count = actor_grid_find(&grid, 2, 96.0f, 96.0f, 104.0f, 104.0f, rows, ACTOR_CAPACITY);
+    count = actor_grid_find(&grid, &agents, 2, 96.0f, 96.0f, 104.0f, 104.0f, found, AGENT_CAPACITY);
     TEST_CHECK_S32(count, 2);
-    TEST_CHECK_S32(rows[0], 0);
-    TEST_CHECK_S32(rows[1], 3);
+    TEST_CHECK_S32(found[0]->id, 0);
+    TEST_CHECK_S32(found[1]->id, 3);
 
     // The ladder of a cell is found among many in other columns.
     {
-        LadderTable ladder;
+        LadderList ladder;
 
-        ladder_table_init(&ladder, test_get_arena(), 512);
+        ladder_list_init(&ladder, test_get_arena(), 512);
 
         for (s32 index = 0; index < 400; ++index)
         {
-            ladder_table_add_span(&ladder, index % 200, index / 200 * 3, 10, 20, DIRECTION_SOUTH);
+            ladder_list_add_span(&ladder, index % 200, index / 200 * 3, 10, 20, DIRECTION_SOUTH);
         }
 
-        TEST_CHECK_S32(ladder_table_find_at(&ladder, 150, 3, 12), 350);
-        TEST_CHECK_S32(ladder_table_find_at(&ladder, 150, 3, 20), TABLE_ROW_NONE);
-        TEST_CHECK_S32(ladder_table_find_at(&ladder, 150, 4, 12), TABLE_ROW_NONE);
-        TEST_CHECK_S32(
-            ladder_table_find_touching(&ladder, 149.8f, 150.2f, 2.5f, 3.5f, 11.0f, 12.0f),
-            349);
+        TEST_CHECK(ladder_list_find_at(&ladder, 150, 3, 12) == &ladder.ladder[350]);
+        TEST_CHECK(ladder_list_find_at(&ladder, 150, 3, 20) == NULL);
+        TEST_CHECK(ladder_list_find_at(&ladder, 150, 4, 12) == NULL);
+        TEST_CHECK(
+            ladder_list_find_touching(&ladder, 149.8f, 150.2f, 2.5f, 3.5f, 11.0f, 12.0f) ==
+            &ladder.ladder[349]);
     }
 }
 
-// ----------------------------------------------------------------------------
-// Function: test_tables_personal_names
-// Purpose:  Checks each nation's list of personal names: a long list, with many of
-//           both men's and women's names, every name a single capitalised word of
-//           plain letters short enough to fit the dialog, and no name twice in a
-//           list. Names past the end of a list, and of no nation, are none.
-// Params:   none
-// Returns:  nothing
-// Reads:    NATION_PERSONAL_NAME, NATION_PERSONAL_NAME_COUNT
-// Writes:   the check counters
-// ----------------------------------------------------------------------------
+// Checks each nation's list of personal names: a long list, with many of both men's and women's
+// names, every name a single capitalised word of plain letters short enough to fit the dialog, and
+// no name twice in a list. Names past the end of a list, and of no nation, are none.
 static void
 test_tables_personal_names(void)
 {
@@ -2085,21 +2003,21 @@ test_tables_personal_names(void)
     TEST_CHECK(nation_get_personal_name(NATION_TYPE_NONE, 0) == NULL);
 }
 
-// Documented in tests/test.h.
+// Runs the checks of the tables: the runtime tables, their indexes and the reference tables.
 void
 test_tables_run(void)
 {
     test_tables_messages();
-    test_tables_area_table();
+    test_tables_area_list();
     test_tables_change_set();
-    test_tables_link_table_and_indexes();
+    test_tables_link_list_and_indexes();
     test_tables_item_tables();
     test_tables_equipment();
-    test_tables_ladder_table();
+    test_tables_ladder_list();
     test_tables_actor_grid();
     test_tables_structure_grid();
-    test_tables_task_table();
-    test_tables_actor_tables();
+    test_tables_task_list();
+    test_tables_agent_list();
     test_tables_reference_tables();
     test_tables_personal_names();
     test_tables_voxel_designs();

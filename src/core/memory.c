@@ -13,13 +13,11 @@
 
 #include "core/log.h"
 
-// ----------------------------------------------------------------------------
-// State:   memory_block_count
-// Purpose: The number of blocks the arenas have taken from the system.
-// ----------------------------------------------------------------------------
+// The number of blocks the arenas have taken from the system.
 static u64 memory_block_count = 0;
 
-// Documented in src/core/memory.h.
+// Takes one block of memory from the system, zeroed, for an arena. Failing to get it is fatal.
+// arena must not hold a block. name must outlive it.
 void
 memory_arena_init(MemoryArena *arena,
                   const char *name,
@@ -45,7 +43,9 @@ memory_arena_init(MemoryArena *arena,
     ++memory_block_count;
 }
 
-// Documented in src/core/memory.h.
+// Hands out the next chunk of an arena, zeroed and aligned to MEMORY_ALIGNMENT, for count elements
+// of a size. Running out is fatal: an arena is sized for everything its database will ever hold.
+// Returns the chunk; never NULL.
 void *
 memory_arena_push(MemoryArena *arena,
                   const size_t element_size,
@@ -79,7 +79,22 @@ memory_arena_push(MemoryArena *arena,
     return arena->base + start;
 }
 
-// Documented in src/core/memory.h.
+// Checks that a fixed-capacity array has room for more entries. Every array is given room for all
+// it will ever hold when it is set up, so a full one is a fault of its capacity: it is logged and
+// the program exits.
+void
+memory_require_room(const char *name,
+                    const s32 required,
+                    const s32 capacity)
+{
+    if (required > capacity)
+    {
+        LOG_FATAL("The %s array is full: it holds %d entries", name, (int)capacity);
+    }
+}
+
+// Takes back every chunk of an arena at once, keeping its block, so that it can be handed out
+// again: zeroed, as new. arena must hold a block.
 void
 memory_arena_reset(MemoryArena *arena)
 {
@@ -90,7 +105,7 @@ memory_arena_reset(MemoryArena *arena)
     arena->used = 0;
 }
 
-// Documented in src/core/memory.h.
+// Returns an arena's block to the system, and with it every chunk handed out of it.
 void
 memory_arena_quit(MemoryArena *arena)
 {
@@ -99,7 +114,8 @@ memory_arena_quit(MemoryArena *arena)
     memset(arena, 0, sizeof(*arena));
 }
 
-// Documented in src/core/memory.h.
+// Counts the blocks the arenas have taken from the system since the program started, so that a test
+// can tell that something ran without taking any more.
 u64
 memory_get_block_count(void)
 {
