@@ -96,7 +96,9 @@ tile_pattern_generate(const TilePatternRecord *pattern,
     Image *image = &tile_pattern_image;
     char path[TOOL_PATH_CAPACITY];
 
-    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    const s32 tile_count = pattern->is_per_nation ? NATION_TYPE_COUNT : 1;
+
+    for (s32 nation = 0; nation < tile_count; ++nation)
     {
         const u32 seed = pattern->seed + (u32)nation;
 
@@ -127,16 +129,30 @@ tile_pattern_generate(const TilePatternRecord *pattern,
             }
         }
 
-        tool_make_path(
-            path,
-            "%s/textures/%s/%s_%s.png",
-            asset_directory,
-            pattern->directory,
-            pattern->name,
-            TOOL_NATION_NAME[nation]
-        );
+        if (pattern->is_per_nation)
+        {
+            tool_make_path(
+                path,
+                "%s/textures/%s/%s_%s.png",
+                asset_directory,
+                pattern->directory,
+                pattern->name,
+                TOOL_NATION_NAME[nation]
+            );
+        }
+        else
+        {
+            tool_make_path(
+                path,
+                "%s/textures/%s/%s.png",
+                asset_directory,
+                pattern->directory,
+                pattern->name
+            );
+        }
+
         image_save_png(image, path);
     }
 
-    printf("%s: %d tiles\n", pattern->name, (int)NATION_TYPE_COUNT);
+    printf("%s: %d tiles\n", pattern->name, (int)tile_count);
 }

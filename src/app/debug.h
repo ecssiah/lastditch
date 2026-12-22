@@ -35,7 +35,7 @@ typedef struct DebugSpawnRequest
     u8 kind;
     BlockType block_type;
     NationType nation;
-    u8 specialization;
+    u8 class_type;
     s32 level;
     u8 stays_put;
 } DebugSpawnRequest;
@@ -62,6 +62,8 @@ typedef struct Debug
 {
     DebugLineList line;
     s32 static_vertex_count;
+    u32 area_revision;
+    u32 link_revision;
     int is_visible;
     u8 option[DEBUG_OPTION_COUNT];
     int is_typing;

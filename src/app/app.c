@@ -5,7 +5,7 @@
 #include "app/construction.h"
 #include "app/constants.h"
 #include "app/interact.h"
-#include "app/rule.h"
+#include "app/judge.h"
 #include "core/log.h"
 
 static void
@@ -278,7 +278,7 @@ app_save_game(App *app)
     }
 
     const int is_saved = save_write_game(
-        app->save_path, rule_get_judge_nation(&app->population),
+        app->save_path, judge_get_nation(&app->population),
         &app->action, &app->world, &app->population, &app->culture
     );
 
@@ -461,16 +461,6 @@ app_update(App *app)
             title_show_saves(&app->title, app->saves.count, true);
             break;
 
-        case MENU_ACTION_FOCUS_EXPANSION:
-        case MENU_ACTION_FOCUS_DEVOTION:
-        case MENU_ACTION_FOCUS_STABILITY:
-            rule_set_focus(
-                &app->population,
-                rule_get_judge_nation(&app->population),
-                menu_get_focus(app->menu.action)
-            );
-            break;
-
         case MENU_ACTION_DESIGN_JUDGE_CROWN:
         case MENU_ACTION_DESIGN_MILITARY_CAP:
         case MENU_ACTION_DESIGN_MERCHANT_CAP:
@@ -480,7 +470,7 @@ app_update(App *app)
             editor_open(
                 &app->editor,
                 menu_get_design_target(app->menu.action),
-                rule_get_judge_nation(&app->population),
+                judge_get_nation(&app->population),
                 &app->culture
             );
             break;

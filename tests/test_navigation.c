@@ -8,7 +8,6 @@
 #include "app/held_block.h"
 #include "app/item.h"
 #include "app/navigation.h"
-#include "app/rule.h"
 #include "app/scavenge.h"
 #include "app/survival.h"
 #include "app/task.h"
@@ -21,7 +20,6 @@
 #define TEST_NAVIGATION_STEP_LIMIT 12000
 #define TEST_NAVIGATION_REPEAT_COUNT 40
 #define TEST_NAVIGATION_REPEAT_STEPS STEPS_FROM_MILLISECONDS(13333)
-#define TEST_NAVIGATION_DEBT 1000000
 
 static void
 test_navigation_give_lines(Debug *debug)
@@ -975,6 +973,11 @@ test_navigation_stash_choice(void)
     test_keep_tribes_home(&population);
     action_init(&action);
 
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        test_enrich_platform(&world, (NationType)nation);
+    }
+
     for (s32 index = 0; index < agents->count; ++index)
     {
         agents->agent[index].move_speed = TEST_NAVIGATION_SPEED;
@@ -1434,7 +1437,7 @@ test_navigation_interrupts(void)
         if (
             agent_has_tasks(candidate) &&
             (candidate->nation_type == nation) &&
-            (candidate->specialization != SPECIALIZATION_ECONOMIC))
+            (candidate->class_type != CLASS_ECONOMIC))
         {
             agent = candidate;
         }
@@ -1451,9 +1454,9 @@ test_navigation_interrupts(void)
     TEST_CHECK(!TASK_RECORD[TASK_TYPE_GATHER_BLOCK].finishes_when_interrupted);
     TEST_CHECK(TASK_RECORD[TASK_TYPE_STASH_BLOCK].finishes_when_interrupted);
 
-    population.nation_components[nation] = 0;
     test_clear_yard_stock(&world);
     population.nation_pile_value[nation] = trade_get_pile_value(&world, nation);
+    agent->component[COMPONENT_TYPE_1] = AGENT_COMPONENT_WANTED;
     task_interrupt(&world, &population, agent);
     TEST_CHECK_S32(agent->activity, ACTIVITY_SCAVENGE);
     TEST_CHECK_S32(agent->task[0].type, TASK_TYPE_WALK);
@@ -1480,7 +1483,6 @@ test_navigation_interrupts(void)
     TEST_CHECK_S32(agent->task[0].floor_number, ROOF_FLOOR_NUMBER);
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_NONE);
 
-    population.nation_components[nation] = 0;
     task_interrupt(&world, &population, agent);
 
     for (s32 step = 0;
@@ -1574,7 +1576,14 @@ test_navigation_scavenging(void)
     NationType judge_nation = agent_list_find(agents, population.judge_id)->nation_type;
 
     test_keep_tribes_home(&population);
-    population.nation_components[judge_nation] = -TEST_NAVIGATION_DEBT;
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        if (nation != (s32)judge_nation)
+        {
+            test_enrich_platform(&world, (NationType)nation);
+        }
+    }
 
     IBounds2 temple = nation_get_yard_bounds(judge_nation);
     IVec3 home = nation_get_home(judge_nation);

@@ -3,15 +3,13 @@
 
 #include "app/design.h"
 #include "app/fast_forward.h"
-#include "app/rule.h"
 #include "core/types.h"
 #include "platform/platform.h"
 
 typedef enum MenuPageType
 {
     MENU_PAGE_JUDGE,
-    MENU_PAGE_RULE,
-    MENU_PAGE_DESIGN,
+    MENU_PAGE_CULTURE,
     MENU_PAGE_TIME,
     MENU_PAGE_SYSTEM,
     MENU_PAGE_COUNT
@@ -32,9 +30,6 @@ typedef enum MenuAction
     MENU_ACTION_QUIT,
     MENU_ACTION_SAVE_GAME,
     MENU_ACTION_SHOW_SAVES,
-    MENU_ACTION_FOCUS_EXPANSION,
-    MENU_ACTION_FOCUS_DEVOTION,
-    MENU_ACTION_FOCUS_STABILITY,
     MENU_ACTION_DESIGN_JUDGE_CROWN,
     MENU_ACTION_DESIGN_MILITARY_CAP,
     MENU_ACTION_DESIGN_MERCHANT_CAP,
@@ -52,19 +47,13 @@ typedef enum MenuAction
     MENU_ACTION_FAST_FORWARD
 } MenuAction;
 
-#define MENU_RULE_NAME_WIDTH   200.0f
-#define MENU_RULE_BUTTON_WIDTH 180.0f
-
-#define MENU_BUTTON_COUNT 21
+#define MENU_BUTTON_COUNT 18
 
 typedef enum MenuButtonSlot
 {
     MENU_BUTTON_SLOT_WHOLE,
     MENU_BUTTON_SLOT_LEFT,
-    MENU_BUTTON_SLOT_RIGHT,
-    MENU_BUTTON_SLOT_RULE_FIRST,
-    MENU_BUTTON_SLOT_RULE_SECOND,
-    MENU_BUTTON_SLOT_RULE_THIRD
+    MENU_BUTTON_SLOT_RIGHT
 } MenuButtonSlot;
 
 typedef struct MenuButtonRecord
@@ -104,8 +93,6 @@ typedef struct Menu
 } Menu;
 
 DesignTarget menu_get_design_target(MenuAction action);
-
-FocusType menu_get_focus(MenuAction action);
 
 FastForwardField menu_get_target_change(MenuAction action,
                                         s32 *change);

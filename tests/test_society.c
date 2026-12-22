@@ -7,25 +7,36 @@
 #include "app/direction.h"
 #include "app/judge.h"
 #include "app/need.h"
-#include "app/rule.h"
+#include "app/item.h"
+#include "app/production.h"
+#include "app/life.h"
+#include "app/salvage.h"
 #include "app/scavenge.h"
 #include "app/survival.h"
 #include "app/trade.h"
 
-#define TEST_RULING_GAME_STEPS STEPS_FROM_SECONDS(2400)
-#define TEST_RULING_JUDGE_GAME_STEPS STEPS_FROM_SECONDS(7200)
-#define TEST_RULING_PLATFORM_VALUE (8 * 3 + 8 * 5)
+#define TEST_SOCIETY_GAME_STEPS STEPS_FROM_SECONDS(2400)
+#define TEST_SOCIETY_JUDGE_GAME_STEPS STEPS_FROM_SECONDS(7200)
+#define TEST_SOCIETY_PILE_COUNT 2
+#define TEST_SOCIETY_STRUCTURE_LIMIT 2
+#define TEST_SOCIETY_PLATFORM_VALUE (8 * 3 + 8 * 5)
 
 static void
-test_ruling_server_blocks(void)
+test_society_server_blocks(void)
 {
     TEST_TALLY_BEGIN();
     for (s32 i = 1; i < SERVER_BLOCK_COUNT; ++i)
     {
         TEST_CHECK(SERVER_BLOCK_RECORD[i].gather_cost > SERVER_BLOCK_RECORD[i - 1].gather_cost);
-        TEST_CHECK(SERVER_BLOCK_RECORD[i].components > SERVER_BLOCK_RECORD[i - 1].components);
+        TEST_CHECK(block_get_value((BlockType)(BLOCK_TYPE_SERVER1 + i)) >
+            block_get_value((BlockType)(BLOCK_TYPE_SERVER1 + i - 1)));
     }
     TEST_TALLY_END();
+
+    TEST_CHECK_S32(block_get_component_count(BLOCK_TYPE_SERVER1, COMPONENT_TYPE_1), 3);
+    TEST_CHECK_S32(block_get_component_count(BLOCK_TYPE_SERVER1, COMPONENT_TYPE_2), 0);
+    TEST_CHECK_S32(block_get_component_count(BLOCK_TYPE_SERVER7, COMPONENT_TYPE_8), 3);
+    TEST_CHECK_S32(block_get_component_count(BLOCK_TYPE_STORAGE, COMPONENT_TYPE_1), 0);
 
     TEST_TALLY_BEGIN();
     for (s32 floor_number = 1; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
@@ -42,10 +53,10 @@ test_ruling_server_blocks(void)
         block_get_gather_cost(BLOCK_TYPE_SERVER1));
     TEST_CHECK_S32(block_get_gather_work(BLOCK_TYPE_METAL2, 0), 0);
     TEST_CHECK_S32(
-        block_get_components(BLOCK_TYPE_SERVER7),
-        SERVER_BLOCK_RECORD[SERVER_BLOCK_COUNT - 1].components);
-    TEST_CHECK_S32(block_get_components(BLOCK_TYPE_NONE), 0);
-    TEST_CHECK_S32(block_get_components(BLOCK_TYPE_STORAGE), 0);
+        block_get_value(BLOCK_TYPE_SERVER7),
+        60);
+    TEST_CHECK_S32(block_get_value(BLOCK_TYPE_NONE), 0);
+    TEST_CHECK_S32(block_get_value(BLOCK_TYPE_STORAGE), 0);
     TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_STORAGE), 0);
     TEST_CHECK(
         world_get_content_level(world_get_height(0)) > world_get_content_level(
@@ -53,7 +64,7 @@ test_ruling_server_blocks(void)
 }
 
 static void
-test_ruling_needs(void)
+test_society_needs(void)
 {
     static Population population;
 
@@ -121,7 +132,7 @@ test_ruling_needs(void)
 }
 
 static void
-test_ruling_ships(void)
+test_society_ships(void)
 {
     static Population population;
     const Ship *ship = population.ship;
@@ -271,7 +282,7 @@ test_ruling_ships(void)
 }
 
 static void
-test_ruling_storage(void)
+test_society_storage(void)
 {
     const World *world = test_get_world();
 
@@ -279,25 +290,25 @@ test_ruling_storage(void)
     for (s32 i = 0; i < NATION_TYPE_COUNT; ++i)
     {
         const NationType nation = (NationType)i;
-        const IVec3 storage = nation_get_storage_cell(nation);
+        const IVec3 salvage = nation_get_salvage_cell(nation);
         const IBounds2 temple = nation_get_temple_bounds(nation);
         s32 open_side_count = 0;
 
         TEST_CHECK_S32(
-            world_get_block_type(world, storage.x, storage.y, storage.z),
-            BLOCK_TYPE_STORAGE);
+            world_get_block_type(world, salvage.x, salvage.y, salvage.z),
+            BLOCK_TYPE_SALVAGE_STATION);
         TEST_CHECK(
-            storage.x < temple.min.x ||
-            storage.x >= temple.max.x ||
-            storage.y < temple.min.y ||
-            storage.y >= temple.max.y);
+            salvage.x < temple.min.x ||
+            salvage.x >= temple.max.x ||
+            salvage.y < temple.min.y ||
+            salvage.y >= temple.max.y);
 
         for (s32 direction = 0; direction < DIRECTION_UP; ++direction)
         {
             open_side_count += world_is_standable(
                 world,
-                storage.x + DIRECTION_NORMAL[direction][AXIS_X],
-                storage.y + DIRECTION_NORMAL[direction][AXIS_Y],
+                salvage.x + DIRECTION_NORMAL[direction][AXIS_X],
+                salvage.y + DIRECTION_NORMAL[direction][AXIS_Y],
                 ROOF_FLOOR_NUMBER);
         }
 
@@ -309,14 +320,60 @@ test_ruling_storage(void)
             s32 y;
             scavenge_get_stash_spot(nation, spot, &x, &y);
 
-            TEST_CHECK(x != storage.x || y != storage.y);
+            TEST_CHECK(x != salvage.x || y != salvage.y);
         }
     }
     TEST_TALLY_END();
 }
 
 static void
-test_ruling_trade(void)
+test_society_remove_provision_stations(World *world,
+                                   const NationType nation)
+{
+    for (s32 provision = 0; provision < PROVISION_COUNT; ++provision)
+    {
+        const IVec3 cell = nation_get_provision_cell(nation, provision);
+
+        world_edit_block(world, cell.x, cell.y, cell.z, BLOCK_TYPE_NONE);
+    }
+}
+static void
+test_society_empty_packs(Population *population,
+                     const NationType nation)
+{
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        Agent *agent = &population->agents.agent[index];
+
+        if (agent->role == AGENT_ROLE_MEMBER && agent->nation_type == nation)
+        {
+            agent->item_count = 0;
+        }
+    }
+}
+
+static s32
+test_society_count_carried(const Population *population,
+                       const NationType nation,
+                       const ItemType type)
+{
+    s32 carried = 0;
+
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        const Agent *agent = &population->agents.agent[index];
+
+        if (agent->role == AGENT_ROLE_MEMBER && agent->nation_type == nation)
+        {
+            carried += inventory_count_type(agent, type);
+        }
+    }
+
+    return carried;
+}
+
+static void
+test_society_trade(void)
 {
     static World world;
     static Population population;
@@ -329,43 +386,39 @@ test_ruling_trade(void)
     test_init_population(&population);
     action_init(&action);
 
-    const NationType nation = rule_get_judge_nation(&population);
+    const NationType nation = judge_get_nation(&population);
     const Ship *ship = population.ship;
 
+    test_society_remove_provision_stations(&world, nation);
+
     population.nation_structure_limit[nation] = 0;
-    population.nation_rations[nation] = 0;
-    population.nation_water[nation] = 0;
+    test_society_empty_packs(&population, nation);
+    test_leave_homes(&population);
 
-    for (s32 index = 0; index < population.agents.count; ++index)
+    TEST_TALLY_BEGIN();
+    for (s32 spot = 0; spot < TEST_SOCIETY_PILE_COUNT; ++spot)
     {
-        Agent *agent = &population.agents.agent[index];
+        s32 x;
+        s32 y;
+        TEST_CHECK(scavenge_get_stash_spot(nation, spot, &x, &y));
 
-        if (agent->role == AGENT_ROLE_MEMBER)
+        for (s32 level = 0; level < STASH_HEIGHT_MAX; ++level)
         {
-            agent->specialization = (u8)SPECIALIZATION_ECONOMIC;
+            world_edit_block(&world, x, y, ROOF_Z + 1 + level, BLOCK_TYPE_SERVER7);
         }
     }
-
-    s32 x;
-    s32 y;
-    TEST_CHECK(scavenge_get_stash_spot(nation, 0, &x, &y));
-
-    for (s32 level = 0; level < STASH_HEIGHT_MAX; ++level)
-    {
-        world_edit_block(&world, x, y, ROOF_Z + 1 + level, BLOCK_TYPE_SERVER7);
-    }
+    TEST_TALLY_END();
 
     const s32 pile_value = trade_get_pile_value(&world, nation);
-    const s32 rations_before = population.nation_rations[nation];
-    const s32 water_before = population.nation_water[nation];
 
     TEST_CHECK_S32(
         pile_value,
-        STASH_HEIGHT_MAX * block_get_components(BLOCK_TYPE_SERVER7) + TEST_RULING_PLATFORM_VALUE);
+        TEST_SOCIETY_PILE_COUNT * STASH_HEIGHT_MAX * block_get_value(BLOCK_TYPE_SERVER7) +
+        TEST_SOCIETY_PLATFORM_VALUE);
 
     TEST_CHECK(
         pile_value >= (
-            FOCUS_RECORD[population.nation_focus[nation]].reserve_per_agent *
+            SURVIVAL_RESERVE_PER_AGENT *
             INITIAL_POPULATION_SIZE +
             SHIP_RATION_STOCK * TRADE_PRICE_RATION +
             SHIP_WATER_STOCK * TRADE_PRICE_WATER
@@ -377,7 +430,7 @@ test_ruling_trade(void)
 
     for (
         step = 0;
-        step < TEST_RULING_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
+        step < TEST_SOCIETY_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
         ++step)
     {
         action_update(&action, &world, &population);
@@ -396,41 +449,35 @@ test_ruling_trade(void)
 
     const s32 sold_rations = SHIP_RATION_STOCK - ship[nation].ration_stock;
     const s32 sold_water = SHIP_WATER_STOCK - ship[nation].water_stock;
-    s32 carried_rations = 0;
-    s32 carried_water = 0;
     s32 held_value = 0;
+    s32 money = 0;
+    s32 component_value = 0;
 
     for (s32 i = 0; i < population.agents.count; ++i)
     {
         const Agent *agent = &population.agents.agent[i];
 
-        if (agent->nation_type != nation)
+        if (agent->role == AGENT_ROLE_MEMBER && agent->nation_type == nation)
         {
-            continue;
-        }
-
-        held_value += block_get_components(agent->held_block);
-
-        for (s32 index = 0; index < agent->item_count; ++index)
-        {
-            const Item *item = &agent->item[index];
-
-            carried_rations += item->type == ITEM_TYPE_RATION ? item->quantity : 0;
-            carried_water += item->type == ITEM_TYPE_WATER ? item->quantity : 0;
+            held_value += block_get_value(agent->held_block);
+            money += agent->currency;
+            component_value += salvage_get_value(agent);
         }
     }
 
+    const s32 carried_rations = test_society_count_carried(&population, nation, ITEM_TYPE_RATION);
+    const s32 carried_water = test_society_count_carried(&population, nation, ITEM_TYPE_WATER);
+
     TEST_CHECK(sold_rations > 0);
     TEST_CHECK(sold_water > 0);
-    TEST_CHECK_S32(
-        population.nation_rations[nation] + carried_rations,
-        rations_before + sold_rations);
-    TEST_CHECK_S32(population.nation_water[nation] + carried_water, water_before + sold_water);
+    TEST_CHECK_S32(carried_rations, sold_rations);
+    TEST_CHECK_S32(carried_water, sold_water);
     TEST_CHECK(trade_get_pile_value(&world, nation) < pile_value);
     TEST_CHECK_S32(
-        trade_get_pile_value(&world, nation) + held_value + population.nation_components[nation] +
+        (trade_get_pile_value(&world, nation) + held_value) * SALVAGE_YIELD +
+        component_value + money +
         sold_rations * TRADE_PRICE_RATION + sold_water * TRADE_PRICE_WATER,
-        pile_value
+        pile_value * SALVAGE_YIELD
     );
 
     for (s32 i = 0; i < population.agents.count; ++i)
@@ -441,41 +488,25 @@ test_ruling_trade(void)
         {
             agent->food = 0.1f;
             agent->water = 0.1f;
+            task_interrupt(&world, &population, agent);
         }
     }
 
-    const s32 rations_stored = population.nation_rations[nation] + carried_rations;
-    const s32 water_stored = population.nation_water[nation] + carried_water;
-
-    TEST_CHECK(rations_stored > 0 && water_stored > 0);
-
-    for (step = 0; step < STEPS_FROM_SECONDS(120); ++step)
+    for (step = 0; step < STEPS_FROM_SECONDS(30); ++step)
     {
         action_update(&action, &world, &population);
     }
 
-    TEST_CHECK(population.nation_rations[nation] < rations_stored);
-    TEST_CHECK(population.nation_water[nation] < water_stored);
-
-    TEST_TALLY_BEGIN();
-    for (s32 i = 0; i < population.agents.count; ++i)
-    {
-        const Agent *agent = &population.agents.agent[i];
-
-        if (agent_has_needs(agent) && agent->nation_type == nation)
-        {
-            TEST_CHECK(agent->food > 0.2f);
-            TEST_CHECK(agent->water > 0.2f);
-        }
-    }
-    TEST_TALLY_END();
+    TEST_CHECK(
+        test_society_count_carried(&population, nation, ITEM_TYPE_RATION) < carried_rations);
+    TEST_CHECK(test_society_count_carried(&population, nation, ITEM_TYPE_WATER) < carried_water);
 
     population_quit(&population);
     world_quit(&world);
 }
 
 static void
-test_ruling_line(void)
+test_society_line(void)
 {
     static World world;
     static Population population;
@@ -505,23 +536,24 @@ test_ruling_line(void)
     }
     TEST_TALLY_END();
 
-    const NationType nation = rule_get_judge_nation(&population);
+    const NationType nation = judge_get_nation(&population);
     const Ship *ship = population.ship;
 
-    population.nation_rations[nation] = 0;
-    population.nation_water[nation] = 0;
+    test_society_remove_provision_stations(&world, nation);
+    test_society_empty_packs(&population, nation);
+    test_stock_components(&population, nation);
 
     s32 deal_count = 0;
     s32 most_dealing = 0;
     s32 most_in_line = 0;
     s32 sold = 0;
     s32 last_sale_step = -1;
-    s32 closest_sales = TEST_RULING_GAME_STEPS;
+    s32 closest_sales = TEST_SOCIETY_GAME_STEPS;
 
     TEST_TALLY_BEGIN();
     for (
         s32 step = 0;
-        step < TEST_RULING_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
+        step < TEST_SOCIETY_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
         ++step)
     {
         action_update(&action, &world, &population);
@@ -638,7 +670,7 @@ test_ruling_line(void)
 }
 
 static s32
-test_ruling_check_hats(const Population *population)
+test_society_check_hats(const Population *population)
 {
     s32 bare_count = 0;
 
@@ -652,11 +684,11 @@ test_ruling_check_hats(const Population *population)
         {
             TEST_CHECK(worn != NULL && worn->type == ITEM_TYPE_JUDGE_CROWN);
         }
-        else if (agent->specialization < SPECIALIZATION_COUNT)
+        else if (agent->class_type < CLASS_COUNT)
         {
             TEST_CHECK(
                 worn != NULL &&
-                worn->type == SPECIALIZATION_HAT[agent->specialization]);
+                worn->type == CLASS_HAT[agent->class_type]);
         }
         else
         {
@@ -670,7 +702,33 @@ test_ruling_check_hats(const Population *population)
 }
 
 static void
-test_ruling_specializations(void)
+test_society_check_balance(const Population *population)
+{
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        s32 fewest = population->agents.capacity;
+        s32 most = 0;
+
+        for (s32 kind = 0; kind < CLASS_COUNT; ++kind)
+        {
+            const s32 count = population_count_class(
+                population,
+                (NationType)nation,
+                (ClassType)kind);
+
+            fewest = s32_min(fewest, count);
+            most = s32_max(most, count);
+        }
+
+        TEST_CHECK(most - fewest <= 1);
+        TEST_CHECK_S32(
+            population_count_class(population, (NationType)nation, CLASS_NONE),
+            0);
+    }
+}
+
+static void
+test_society_classes(void)
 {
     static World world;
     static Population population;
@@ -683,66 +741,29 @@ test_ruling_specializations(void)
     action_init(&action);
 
     TEST_TALLY_BEGIN();
-    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
-    {
-        s32 total = 0;
-
-        for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
-        {
-            const s32 count = rule_count_specialization(
-                &population,
-                (NationType)nation,
-                (SpecializationType)kind);
-
-            TEST_CHECK_S32(
-                count,
-                FOCUS_RECORD[JUDGE_TEMPERAMENT_RECORD[nation].first_focus]
-                    .specialization_count[kind]);
-
-            total += count;
-        }
-
-        TEST_CHECK_S32(total, INITIAL_POPULATION_SIZE);
-        TEST_CHECK_S32(
-            rule_count_specialization(&population, (NationType)nation, SPECIALIZATION_NONE),
-            0);
-    }
+    test_society_check_balance(&population);
     TEST_TALLY_END();
 
     TEST_CHECK_S32(
-        agent_list_find(&population.agents, population.judge_id)->specialization,
-        SPECIALIZATION_NONE);
+        agent_list_find(&population.agents, population.judge_id)->class_type,
+        CLASS_NONE);
+    TEST_CHECK_S32(test_society_check_hats(&population), 0);
 
-    TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
+    const NationType nation = judge_get_nation(&population);
 
-    const NationType nation = rule_get_judge_nation(&population);
-    const s32 economic_start = rule_count_specialization(
-        &population,
-        nation,
-        SPECIALIZATION_ECONOMIC);
-    const s32 military_start = rule_count_specialization(
-        &population,
-        nation,
-        SPECIALIZATION_MILITARY);
+    TEST_TALLY_BEGIN();
+    for (s32 birth = 0; birth < CLASS_COUNT * 2; ++birth)
+    {
+        population_spawn_agent(
+            &population,
+            nation,
+            vec3_from_ivec3(nation_get_home(nation)),
+            0.0f);
+        test_society_check_balance(&population);
+    }
+    TEST_TALLY_END();
 
-    TEST_CHECK(!rule_add_specialization(&world, &population, nation, SPECIALIZATION_MILITARY));
-    TEST_CHECK_S32(
-        rule_count_specialization(&population, nation, SPECIALIZATION_MILITARY),
-        military_start);
-
-    TEST_CHECK(rule_remove_specialization(&world, &population, nation, SPECIALIZATION_ECONOMIC));
-    TEST_CHECK_S32(
-        rule_count_specialization(&population, nation, SPECIALIZATION_ECONOMIC),
-        economic_start - 1);
-    TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_NONE), 1);
-    TEST_CHECK_S32(test_ruling_check_hats(&population), 1);
-
-    TEST_CHECK(rule_add_specialization(&world, &population, nation, SPECIALIZATION_MILITARY));
-    TEST_CHECK_S32(
-        rule_count_specialization(&population, nation, SPECIALIZATION_MILITARY),
-        military_start + 1);
-    TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_NONE), 0);
-    TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
+    TEST_CHECK_S32(test_society_check_hats(&population), 0);
 
     {
         Agent *judge = agent_list_find(&population.agents, population.judge_id);
@@ -755,59 +776,34 @@ test_ruling_specializations(void)
             agent = candidate->role == AGENT_ROLE_MEMBER ? candidate : NULL;
         }
 
-        const SpecializationType kept = (SpecializationType)agent->specialization;
+        const ClassType kept = (ClassType)agent->class_type;
 
         TEST_TALLY_BEGIN();
-        for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+        for (s32 kind = 0; kind < CLASS_COUNT; ++kind)
         {
-            population_set_specialization(&population, agent, (SpecializationType)kind);
-            TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
+            population_set_class(&population, agent, (ClassType)kind);
+            TEST_CHECK_S32(test_society_check_hats(&population), 0);
         }
         TEST_TALLY_END();
 
-        population_set_specialization(&population, agent, SPECIALIZATION_NONE);
-        population_set_specialization(&population, agent, SPECIALIZATION_NONE);
-        TEST_CHECK_S32(test_ruling_check_hats(&population), 1);
+        population_set_class(&population, agent, CLASS_NONE);
+        population_set_class(&population, agent, CLASS_NONE);
+        TEST_CHECK_S32(test_society_check_hats(&population), 1);
 
-        population_set_specialization(&population, agent, kept);
+        population_set_class(&population, agent, kept);
 
-        population_set_specialization(&population, judge, SPECIALIZATION_NONE);
-        TEST_CHECK_S32(test_ruling_check_hats(&population), 0);
+        population_set_class(&population, judge, CLASS_NONE);
+        TEST_CHECK_S32(test_society_check_hats(&population), 0);
     }
 
-    while (rule_remove_specialization(&world, &population, nation, SPECIALIZATION_RELIGIOUS))
-    {
-    }
-
-    TEST_CHECK_S32(rule_count_specialization(&population, nation, SPECIALIZATION_RELIGIOUS), 0);
-    TEST_CHECK(!rule_remove_specialization(&world, &population, nation, SPECIALIZATION_RELIGIOUS));
-    TEST_CHECK_S32(
-        test_ruling_check_hats(&population),
-        rule_count_specialization(&population, nation, SPECIALIZATION_NONE));
-
-    population.nation_rations[nation] = 0;
-    population.nation_water[nation] = 0;
+    test_society_empty_packs(&population, nation);
     population.nation_structure_limit[nation] = 0;
 
-    s32 others_trading = 0;
-    s32 others_far_from_home = 0;
-    s32 economic_in_line = 0;
-    s32 tired_count = 0;
-    const IVec3 home = nation_get_home(nation);
-
-    for (s32 i = 0; i < population.agents.count; ++i)
-    {
-        Agent *agent = &population.agents.agent[i];
-
-        if (agent_has_needs(agent))
-        {
-            agent->energy = 0.5f;
-        }
-    }
+    s32 in_line[CLASS_COUNT] = { 0 };
 
     for (
         s32 step = 0;
-        step < SHIP_FIRST_ARRIVAL_STEPS + 2 * SHIP_ARRIVAL_STAGGER_STEPS + 600;
+        step < TEST_SOCIETY_GAME_STEPS;
         ++step)
     {
         action_update(&action, &world, &population);
@@ -816,63 +812,22 @@ test_ruling_specializations(void)
         {
             const Agent *agent = &population.agents.agent[i];
 
-            if (!agent_has_tasks(agent) || agent->nation_type != nation)
-            {
-                continue;
-            }
-
-            const int is_offering = (
+            if (
+                agent->role == AGENT_ROLE_MEMBER &&
+                agent->nation_type == nation &&
+                agent->class_type < CLASS_COUNT &&
                 agent->task_count > 0 &&
-                (
-                    agent->task[0].type == TASK_TYPE_OFFER ||
-                    agent->task[0].type == TASK_TYPE_TAKE_BLOCK
-                )
-            );
-
-            if (agent->specialization == SPECIALIZATION_ECONOMIC)
+                agent->task[0].type == TASK_TYPE_OFFER)
             {
-                economic_in_line += is_offering;
-            }
-            else
-            {
-                others_trading += is_offering || agent->held_block != BLOCK_TYPE_NONE;
-                others_far_from_home += f32_abs(agent->position.y - (f32)home.y) > 40.0f;
+                ++in_line[agent->class_type];
             }
         }
-    }
-
-    TEST_CHECK(economic_in_line > 0);
-    TEST_CHECK_S32(others_trading, 0);
-    TEST_CHECK_S32(others_far_from_home, 0);
-
-    for (s32 i = 0; i < population.agents.count; ++i)
-    {
-        const Agent *agent = &population.agents.agent[i];
-
-        if (
-            agent_has_needs(agent) &&
-            agent->nation_type == nation &&
-            agent->specialization != SPECIALIZATION_ECONOMIC)
-        {
-            tired_count += agent->energy < 0.5f;
-        }
-    }
-
-    TEST_CHECK_S32(tired_count, 0);
-
-    while (rule_remove_specialization(&world, &population, nation, SPECIALIZATION_ECONOMIC))
-    {
     }
 
     TEST_TALLY_BEGIN();
-    for (s32 i = 0; i < population.agents.count; ++i)
+    for (s32 kind = 0; kind < CLASS_COUNT; ++kind)
     {
-        const Agent *agent = &population.agents.agent[i];
-
-        if (agent_has_tasks(agent) && agent->nation_type == nation)
-        {
-            TEST_CHECK(agent->task_count == 0 || agent->task[0].type != TASK_TYPE_OFFER);
-        }
+        TEST_CHECK(in_line[kind] > 0);
     }
     TEST_TALLY_END();
 
@@ -881,7 +836,7 @@ test_ruling_specializations(void)
 }
 
 static void
-test_ruling_ship_warnings(void)
+test_society_ship_warnings(void)
 {
     static Population population;
     const Ship *ship = population.ship;
@@ -889,7 +844,7 @@ test_ruling_ship_warnings(void)
     memset(&population, 0, sizeof(population));
     test_init_population(&population);
 
-    const NationType nation = rule_get_judge_nation(&population);
+    const NationType nation = judge_get_nation(&population);
 
     TEST_CHECK_S32(population.message.count, 0);
 
@@ -952,7 +907,7 @@ test_ruling_ship_warnings(void)
 }
 
 static void
-test_ruling_platform_stock(void)
+test_society_platform_stock(void)
 {
     static World world;
     static Population population;
@@ -970,21 +925,18 @@ test_ruling_platform_stock(void)
     {
         const NationType nation = (NationType)i;
 
-        TEST_CHECK_S32(population.nation_components[nation], 0);
-        TEST_CHECK_S32(trade_get_pile_value(&world, nation), TEST_RULING_PLATFORM_VALUE);
+        TEST_CHECK_S32(trade_get_pile_value(&world, nation), TEST_SOCIETY_PLATFORM_VALUE);
 
-        population.nation_rations[nation] = 0;
-        population.nation_water[nation] = 0;
+        test_society_empty_packs(&population, nation);
     }
     TEST_TALLY_END();
 
-    const NationType nation = rule_get_judge_nation(&population);
-    const s32 before = population.nation_rations[nation] + population.nation_water[nation];
+    const NationType nation = judge_get_nation(&population);
     const Ship *ship = population.ship;
 
     for (
         s32 step = 0;
-        step < TEST_RULING_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
+        step < TEST_SOCIETY_GAME_STEPS && ship[nation].phase != SHIP_PHASE_LEAVING;
         ++step)
     {
         action_update(&action, &world, &population);
@@ -994,14 +946,16 @@ test_ruling_platform_stock(void)
     TEST_CHECK(
         ship[nation].ration_stock < SHIP_RATION_STOCK ||
         ship[nation].water_stock < SHIP_WATER_STOCK);
-    TEST_CHECK(population.nation_rations[nation] + population.nation_water[nation] > before);
+    TEST_CHECK(
+        test_society_count_carried(&population, nation, ITEM_TYPE_RATION) +
+        test_society_count_carried(&population, nation, ITEM_TYPE_WATER) > 0);
 
     population_quit(&population);
     world_quit(&world);
 }
 
 static void
-test_ruling_scavenge_floor(void)
+test_society_scavenge_floor(void)
 {
     static World world;
     static Population population;
@@ -1011,7 +965,7 @@ test_ruling_scavenge_floor(void)
     world_init(&world);
     test_init_population(&population);
 
-    const NationType nation = rule_get_judge_nation(&population);
+    const NationType nation = judge_get_nation(&population);
 
     population.nation_scavenge_floor[nation] = 1;
 
@@ -1048,9 +1002,9 @@ test_ruling_scavenge_floor(void)
 }
 
 static Agent *
-test_ruling_find_agent(Population *population,
+test_society_find_agent(Population *population,
                        const NationType nation,
-                       const SpecializationType specialization,
+                       const ClassType class_type,
                        const int wanted)
 {
     for (s32 index = 0; index < population->agents.count; ++index)
@@ -1060,7 +1014,7 @@ test_ruling_find_agent(Population *population,
         if (
             agent->role == AGENT_ROLE_MEMBER &&
             agent->nation_type == nation &&
-            (agent->specialization == (u8)specialization) == wanted)
+            (agent->class_type == (u8)class_type) == wanted)
         {
             return agent;
         }
@@ -1070,233 +1024,265 @@ test_ruling_find_agent(Population *population,
 }
 
 static void
-test_ruling_survival_choice(void)
+test_society_survival_choice(void)
 {
+    static World world;
     static Population population;
 
     memset(&population, 0, sizeof(population));
+    memset(&world, 0, sizeof(world));
+    world_init(&world);
     test_init_population(&population);
 
     const NationType nation = NATION_TYPE_WOLF;
-    const FocusRecord *focus = &FOCUS_RECORD[FOCUS_STABILITY];
-    Agent *economic = test_ruling_find_agent(&population, nation, SPECIALIZATION_ECONOMIC, true);
-    Agent *other = test_ruling_find_agent(&population, nation, SPECIALIZATION_MILITARY, true);
-    Agent *religious = test_ruling_find_agent(
+    Agent *other = test_society_find_agent(&population, nation, CLASS_MILITARY, true);
+    Agent *religious = test_society_find_agent(
         &population,
         nation,
-        SPECIALIZATION_RELIGIOUS,
+        CLASS_RELIGIOUS,
         true);
 
+    test_society_remove_provision_stations(&world, NATION_TYPE_WOLF);
+    test_leave_homes(&population);
+
     TEST_CHECK(
-        economic != NULL &&
         other != NULL &&
         religious != NULL);
-    TEST_CHECK_S32(population.nation_focus[nation], FOCUS_STABILITY);
     TEST_CHECK_S32(population.nation_agent_count[nation], INITIAL_POPULATION_SIZE);
-    TEST_CHECK_S32(population.nation_structure_limit[nation], focus->structure_limit);
+    TEST_CHECK_S32(population.nation_structure_limit[nation], CONSTRUCTION_STRUCTURE_LIMIT);
     TEST_CHECK_S32(other->activity, ACTIVITY_REST);
 
-    population.nation_rations[nation] = 1000;
-    population.nation_water[nation] = 1000;
+    other->component[COMPONENT_TYPE_1] = 0;
     population.nation_pile_value[nation] = 1000;
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_SALVAGE);
+    other->component[COMPONENT_TYPE_1] = AGENT_COMPONENT_WANTED;
+    religious->component[COMPONENT_TYPE_1] = AGENT_COMPONENT_WANTED;
+
     population.nation_structure_limit[nation] = 0;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_REST);
 
-    population.nation_structure_limit[nation] = focus->structure_limit;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_BUILD);
+    population.nation_structure_limit[nation] = TEST_SOCIETY_STRUCTURE_LIMIT;
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_BUILD);
 
-    population.nation_pile_value[nation] = focus->reserve_per_agent * INITIAL_POPULATION_SIZE - 1;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_SCAVENGE);
+    population.nation_pile_value[nation] = SURVIVAL_RESERVE_PER_AGENT * INITIAL_POPULATION_SIZE - 1;
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_SCAVENGE);
 
     population.nation_yard_is_full[nation] = 1;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_BUILD);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_BUILD);
     population.nation_yard_is_full[nation] = 0;
 
-    other->energy = focus->rest_below - 0.01f;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
+    other->energy = NEED_REST_BELOW - 0.01f;
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_REST);
 
-    other->energy = focus->rest_until - 0.01f;
+    other->energy = NEED_REST_UNTIL - 0.01f;
     other->activity = ACTIVITY_REST;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_REST);
 
     other->activity = ACTIVITY_SCAVENGE;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_SCAVENGE);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_SCAVENGE);
     other->energy = 1.0f;
 
     other->food = NEED_CONSUME_BELOW - 0.01f;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_REST);
 
-    population.nation_rations[nation] = 0;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_SCAVENGE);
+    other->item_count = 0;
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_SCAVENGE);
     other->food = 1.0f;
 
-    population.nation_components[nation] = 100;
     population.ship[nation].phase = SHIP_PHASE_ARRIVING;
     population.ship[nation].steps_left = 10;
     population.ship[nation].ration_stock = SHIP_RATION_STOCK;
     population.ship[nation].water_stock = SHIP_WATER_STOCK;
-    TEST_CHECK_S32(survival_choose_activity(&population, economic), ACTIVITY_TRADE);
-    TEST_CHECK(survival_choose_activity(&population, other) != ACTIVITY_TRADE);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_TRADE);
 
     population.ship[nation].ration_stock = 0;
     population.ship[nation].water_stock = 0;
-    TEST_CHECK(survival_choose_activity(&population, economic) != ACTIVITY_TRADE);
+    TEST_CHECK(survival_choose_activity(&world, &population, other) != ACTIVITY_TRADE);
 
     population.ship[nation].ration_stock = SHIP_RATION_STOCK;
     population.ship[nation].steps_left = SURVIVAL_TRADE_LEAD_STEPS + 1;
-    TEST_CHECK(survival_choose_activity(&population, economic) != ACTIVITY_TRADE);
+    TEST_CHECK(survival_choose_activity(&world, &population, other) != ACTIVITY_TRADE);
 
     population.ship[nation].steps_left = 10;
-    population.nation_rations[nation] = focus->stock_per_agent * INITIAL_POPULATION_SIZE;
-    population.nation_water[nation] = focus->stock_per_agent * INITIAL_POPULATION_SIZE;
-    TEST_CHECK(survival_choose_activity(&population, economic) != ACTIVITY_TRADE);
+    population.ship[nation].water_stock = SHIP_WATER_STOCK;
+    other->component[COMPONENT_TYPE_1] = 0;
+    population.nation_pile_value[nation] = 0;
+    TEST_CHECK(survival_choose_activity(&world, &population, other) != ACTIVITY_TRADE);
 
+    other->currency = TRADE_PRICE_RATION;
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_TRADE);
+
+    for (s32 carried = 0; carried < AGENT_PROVISIONS_WANTED; ++carried)
+    {
+        inventory_add(other, item_make(ITEM_TYPE_RATION, ITEM_AMOUNT_START, ITEM_QUALITY_START));
+        inventory_add(other, item_make(ITEM_TYPE_WATER, ITEM_AMOUNT_START, ITEM_QUALITY_START));
+    }
+
+    TEST_CHECK(survival_choose_activity(&world, &population, other) != ACTIVITY_TRADE);
+
+    other->component[COMPONENT_TYPE_1] = AGENT_COMPONENT_WANTED;
     population.nation_pile_value[nation] = 1000;
-    population.nation_devotion[nation] = focus->devotion_aim - 0.1f;
-    TEST_CHECK_S32(survival_choose_activity(&population, religious), ACTIVITY_WORSHIP);
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_BUILD);
+    population.ship[nation].ration_stock = 0;
+    population.ship[nation].water_stock = 0;
+    population.nation_devotion[nation] = SURVIVAL_DEVOTION_AIM - 0.1f;
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, religious), ACTIVITY_WORSHIP);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_BUILD);
 
-    population.nation_devotion[nation] = focus->devotion_aim;
-    TEST_CHECK(survival_choose_activity(&population, religious) != ACTIVITY_WORSHIP);
-
-    population.nation_focus[nation] = FOCUS_DEVOTION;
-    population.nation_devotion[nation] = 0.5f;
-    TEST_CHECK_S32(survival_choose_activity(&population, religious), ACTIVITY_WORSHIP);
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_BUILD);
-
-    population.nation_structure_limit[nation] = 0;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_WORSHIP);
-
-    population.nation_focus[nation] = FOCUS_EXPANSION;
-    population.nation_structure_limit[nation] = FOCUS_RECORD[FOCUS_EXPANSION].structure_limit;
-    population.nation_devotion[nation] = 0.0f;
-    TEST_CHECK(survival_choose_activity(&population, religious) != ACTIVITY_WORSHIP);
+    population.nation_devotion[nation] = SURVIVAL_DEVOTION_AIM;
+    TEST_CHECK(survival_choose_activity(&world, &population, religious) != ACTIVITY_WORSHIP);
 
     other->activity = ACTIVITY_BUILD;
-    other->energy = FOCUS_RECORD[FOCUS_STABILITY].rest_below - 0.01f;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_BUILD);
+    other->energy = NEED_REST_BELOW + 0.01f;
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_BUILD);
 
     population.nation_stability[nation] = STABILITY_UNREST - 0.01f;
     other->energy = 1.0f;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_REST);
 
     other->activity = ACTIVITY_REST;
     other->energy = 0.95f;
     population.nation_stability[nation] = STABILITY_START;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_BUILD);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_BUILD);
     population.nation_stability[nation] = STABILITY_UNREST - 0.01f;
-    TEST_CHECK_S32(survival_choose_activity(&population, other), ACTIVITY_REST);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_REST);
 
     population_quit(&population);
+    world_quit(&world);
 }
 
 static void
-test_ruling_focus(void)
+test_society_production(void)
 {
+    static World world;
     static Population population;
-    World *world = test_get_world();
-    const NationType nation = NATION_TYPE_WOLF;
 
+    memset(&world, 0, sizeof(world));
     memset(&population, 0, sizeof(population));
+    world_init(&world);
     test_init_population(&population);
 
-    TEST_CHECK_S32(population.nation_focus[NATION_TYPE_EAGLE], FOCUS_EXPANSION);
-    TEST_CHECK_S32(population.nation_focus[NATION_TYPE_LION], FOCUS_DEVOTION);
-    TEST_CHECK_S32(population.nation_focus[NATION_TYPE_WOLF], FOCUS_STABILITY);
-    TEST_CHECK_F32(population.nation_stability[nation], STABILITY_START, 0.0f);
-    TEST_CHECK_F32(population.nation_devotion[nation], DEVOTION_START, 0.0f);
+    const NationType nation = NATION_TYPE_WOLF;
+    Agent *agent = test_society_find_agent(&population, nation, CLASS_MILITARY, true);
+    Agent *other = test_society_find_agent(&population, nation, CLASS_ECONOMIC, true);
 
-    rule_set_focus(&population, nation, FOCUS_STABILITY);
-    TEST_CHECK_F32(population.nation_stability[nation], STABILITY_START, 0.0f);
+    agent->item_count = 0;
 
-    rule_set_focus(&population, nation, FOCUS_EXPANSION);
-    TEST_CHECK_S32(population.nation_focus[nation], FOCUS_EXPANSION);
-    TEST_CHECK_S32(
-        population.nation_structure_limit[nation],
-        FOCUS_RECORD[FOCUS_EXPANSION].structure_limit);
-    TEST_CHECK_F32(
-        population.nation_stability[nation],
-        STABILITY_START - FOCUS_CHANGE_SHOCK,
-        1e-6f);
-
-    TEST_TALLY_BEGIN();
-    for (s32 look = 0; look < 2 * INITIAL_POPULATION_SIZE; ++look)
+    for (s32 provision = 0; provision < PROVISION_COUNT; ++provision)
     {
-        rule_follow_focus(world, &population, nation);
-    }
-    TEST_TALLY_END();
+        const IVec3 cell = nation_get_provision_cell(nation, provision);
+        const ItemType item_type = PROVISION_RECORD[provision].item_type;
 
-    TEST_TALLY_BEGIN();
-    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
-    {
         TEST_CHECK_S32(
-            rule_count_specialization(&population, nation, (SpecializationType)kind),
-            FOCUS_RECORD[FOCUS_EXPANSION].specialization_count[kind]);
-    }
-    TEST_TALLY_END();
+            world_get_block_type(&world, cell.x, cell.y, cell.z),
+            PROVISION_RECORD[provision].block_type);
 
-    rule_set_focus(&population, NATION_TYPE_LION, FOCUS_EXPANSION);
+        agent->component[COMPONENT_TYPE_1] = STATION_BATCH_COST;
+        agent->task_count = 0;
+        task_append(agent, TASK_TYPE_LOAD_STATION, provision, 0, ROOF_FLOOR_NUMBER, 0);
 
-    TEST_TALLY_BEGIN();
-    for (s32 look = 0; look < 4 * INITIAL_POPULATION_SIZE; ++look)
-    {
-        judge_update(world, &population, JUDGE_DECISION_STEPS);
-    }
-    TEST_TALLY_END();
-
-    TEST_TALLY_BEGIN();
-    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
-    {
-        TEST_CHECK_S32(
-            rule_count_specialization(&population, NATION_TYPE_LION, (SpecializationType)kind),
-            FOCUS_RECORD[FOCUS_EXPANSION].specialization_count[kind]);
-    }
-    TEST_TALLY_END();
-
-    {
-        static Population other;
-        const s32 looks = STEPS_FROM_SECONDS(600) / JUDGE_DECISION_STEPS;
-
-        memset(&other, 0, sizeof(other));
-        test_init_population(&other);
-
-        rule_set_focus(&other, NATION_TYPE_BEAR, FOCUS_EXPANSION);
-        rule_set_focus(&other, NATION_TYPE_LION, FOCUS_DEVOTION);
-        rule_set_focus(&other, NATION_TYPE_WOLF, FOCUS_STABILITY);
-
-        for (s32 i = 0; i < other.agents.count; ++i)
+        for (s32 step = 0; step < STATION_LOAD_STEPS; ++step)
         {
-            Agent *agent = &other.agents.agent[i];
-
-            if (agent->role == AGENT_ROLE_MEMBER && agent->nation_type == NATION_TYPE_LION)
-            {
-                agent->activity = ACTIVITY_WORSHIP;
-            }
+            production_update_load(&world, &population, agent);
         }
 
-        const f32 stability_before = other.nation_stability[NATION_TYPE_WOLF];
+        TEST_CHECK_S32(agent->component[COMPONENT_TYPE_1], 0);
+        TEST_CHECK_S32(
+            production_count_coming(&population, agent, (ProvisionType)provision),
+            STATION_BATCH_YIELD);
 
-        TEST_TALLY_BEGIN();
-        for (s32 look = 0; look < looks; ++look)
-        {
-            judge_update(world, &other, JUDGE_DECISION_STEPS);
-        }
-        TEST_TALLY_END();
+        agent->task[0].counter = STATION_LOAD_STEPS - 1;
+        production_update_collect(&world, &population, agent);
+        TEST_CHECK_S32(inventory_count_type(agent, item_type), 0);
 
-        TEST_CHECK(
-            other.nation_stability[NATION_TYPE_BEAR] < other.nation_stability[NATION_TYPE_WOLF]);
-        TEST_CHECK(other.nation_devotion[NATION_TYPE_BEAR] < DEVOTION_START);
-        TEST_CHECK(other.nation_devotion[NATION_TYPE_LION] > DEVOTION_START);
-        TEST_CHECK(other.nation_stability[NATION_TYPE_WOLF] > stability_before);
+        world.clock.step += STATION_BATCH_STEPS;
+        TEST_CHECK(production_has_work(&world, &population, agent));
 
-        population_quit(&other);
+        other->task_count = 0;
+        task_append(other, TASK_TYPE_COLLECT_BATCH, provision, 0, ROOF_FLOOR_NUMBER, 0);
+        other->task[0].counter = STATION_LOAD_STEPS - 1;
+        production_update_collect(&world, &population, other);
+        TEST_CHECK_S32(
+            production_count_coming(&population, agent, (ProvisionType)provision),
+            STATION_BATCH_YIELD);
+
+        agent->task[0].counter = STATION_LOAD_STEPS - 1;
+        production_update_collect(&world, &population, agent);
+        TEST_CHECK_S32(inventory_count_type(agent, item_type), STATION_BATCH_YIELD);
+        TEST_CHECK_S32(
+            production_count_coming(&population, agent, (ProvisionType)provision),
+            0);
     }
 
     population_quit(&population);
+    world_quit(&world);
 }
 
 static void
-test_ruling_tribes_survive(void)
+test_society_salvage_and_care(void)
+{
+    static World world;
+    static Population population;
+    static Action action;
+
+    memset(&world, 0, sizeof(world));
+    memset(&population, 0, sizeof(population));
+    world_init(&world);
+    test_init_population(&population);
+    test_keep_tribes_home(&population);
+    population.raiders_are_enabled = 0;
+    action_init(&action);
+
+    const NationType nation = NATION_TYPE_WOLF;
+    Agent *parent = test_society_find_agent(&population, nation, CLASS_MILITARY, true);
+
+    parent->task_count = 0;
+    parent->held_block = BLOCK_TYPE_SERVER1;
+    task_append(parent, TASK_TYPE_SALVAGE, 0, 0, ROOF_FLOOR_NUMBER, 0);
+
+    for (s32 step = 0; step < SALVAGE_STEPS; ++step)
+    {
+        salvage_update(&world, &population, parent);
+    }
+
+    TEST_CHECK_S32(parent->held_block, BLOCK_TYPE_NONE);
+    TEST_CHECK_S32(
+        salvage_get_value(parent),
+        AGENT_COMPONENT_WANTED + SALVAGE_YIELD * block_get_value(BLOCK_TYPE_SERVER1));
+
+    const IVec3 home = nation_get_home(nation);
+    Agent *child = population_spawn_agent(
+        &population,
+        nation,
+        vec3_make((f32)home.x + 0.5f, (f32)home.y + 0.5f, (f32)home.z),
+        0.0f);
+
+    life_make_child(&population, child);
+    family_tree_set_parents(
+        &population.family_tree[nation],
+        child->id,
+        parent->id,
+        AGENT_ID_NONE);
+    child->food = 0.1f;
+    child->water = 0.1f;
+    parent->task_count = 0;
+
+    TEST_CHECK_S32(need_count_children(&population, parent), 1);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, parent), ACTIVITY_CARE);
+
+    for (s32 step = 0; step < STEPS_FROM_SECONDS(120); ++step)
+    {
+        action_update(&action, &world, &population);
+    }
+
+    TEST_CHECK(child->food >= NEED_RATION_FOOD);
+    TEST_CHECK(child->water >= NEED_WATER_DRINK);
+
+    population_quit(&population);
+    world_quit(&world);
+}
+
+static void
+test_society_tribes_survive(void)
 {
     static World world;
     static Population population;
@@ -1315,7 +1301,7 @@ test_ruling_tribes_survive(void)
     test_init_population(&population);
     action_init(&action);
 
-    for (s32 step = 0; step < TEST_RULING_JUDGE_GAME_STEPS; ++step)
+    for (s32 step = 0; step < TEST_SOCIETY_JUDGE_GAME_STEPS; ++step)
     {
         action_update(&action, &world, &population);
 
@@ -1351,43 +1337,14 @@ test_ruling_tribes_survive(void)
     TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        const FocusRecord *focus = &FOCUS_RECORD[population.nation_focus[nation]];
-
         for (s32 activity = 0; activity < ACTIVITY_COUNT; ++activity)
         {
-            TEST_CHECK(
-                (activity_seen[nation][activity] > 0) ==
-                (activity != ACTIVITY_WORSHIP || focus->devotion_aim > 0.0f));
+            TEST_CHECK(activity == ACTIVITY_CARE || activity_seen[nation][activity] > 0);
         }
 
         TEST_CHECK(fed_steps[nation] * 2 > agent_steps[nation]);
         TEST_CHECK(projects[nation] > 0);
-        TEST_CHECK(projects[nation] <= focus->structure_limit);
-    }
-    TEST_TALLY_END();
-
-    TEST_CHECK_S32(population.nation_focus[NATION_TYPE_EAGLE], FOCUS_EXPANSION);
-    TEST_CHECK_S32(population.nation_focus[NATION_TYPE_LION], FOCUS_DEVOTION);
-    TEST_CHECK_S32(population.nation_focus[NATION_TYPE_WOLF], FOCUS_STABILITY);
-    TEST_CHECK(projects[NATION_TYPE_EAGLE] > projects[NATION_TYPE_WOLF]);
-
-    TEST_TALLY_BEGIN();
-    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
-    {
-        if (nation != NATION_TYPE_EAGLE)
-        {
-            TEST_CHECK(
-                population.nation_stability[NATION_TYPE_EAGLE] <
-                population.nation_stability[nation]);
-            TEST_CHECK(
-                population.nation_devotion[NATION_TYPE_EAGLE] < population.nation_devotion[nation]);
-        }
-
-        if (nation != NATION_TYPE_LION)
-        {
-            TEST_CHECK(
-                population.nation_devotion[NATION_TYPE_LION] > population.nation_devotion[nation]);
-        }
+        TEST_CHECK(projects[nation] <= population.household_count);
     }
     TEST_TALLY_END();
 
@@ -1396,19 +1353,20 @@ test_ruling_tribes_survive(void)
 }
 
 void
-test_ruling_run(void)
+test_society_run(void)
 {
-    test_ruling_server_blocks();
-    test_ruling_needs();
-    test_ruling_ships();
-    test_ruling_storage();
-    test_ruling_trade();
-    test_ruling_line();
-    test_ruling_specializations();
-    test_ruling_ship_warnings();
-    test_ruling_platform_stock();
-    test_ruling_scavenge_floor();
-    test_ruling_survival_choice();
-    test_ruling_focus();
-    test_ruling_tribes_survive();
+    test_society_server_blocks();
+    test_society_needs();
+    test_society_ships();
+    test_society_storage();
+    test_society_trade();
+    test_society_line();
+    test_society_classes();
+    test_society_ship_warnings();
+    test_society_platform_stock();
+    test_society_scavenge_floor();
+    test_society_survival_choice();
+    test_society_salvage_and_care();
+    test_society_production();
+    test_society_tribes_survive();
 }

@@ -1,7 +1,6 @@
 #include "app/combat.h"
 
 #include "app/clock.h"
-#include "app/construction.h"
 #include "app/direction.h"
 #include "app/navigation.h"
 #include "app/population.h"
@@ -137,6 +136,8 @@ void
 combat_flee(Population *population,
             Agent *agent)
 {
+    (void)population;
+
     if (!agent_has_tasks(agent) ||
         agent->condition != AGENT_CONDITION_ALIVE ||
         agent->stays_put ||
@@ -150,8 +151,6 @@ combat_flee(Population *population,
         world_find_nearest_elevator_access(
             agent->position.x,
             agent->position.y));
-
-    construction_return_load(population, agent);
 
     agent->task_count = 0;
 
@@ -552,9 +551,11 @@ combat_inventory_has_room(const Agent *agent,
                           const Item *item)
 {
     return (
-        agent->item_count < INVENTORY_CAPACITY ||
-        (ITEM_CATEGORY[item->type] == ITEM_CATEGORY_USABLE &&
-         inventory_find_type(agent, item->type) != INDEX_NONE)
+        ITEM_CATEGORY[item->type] == ITEM_CATEGORY_USABLE &&
+        (
+            agent->item_count < INVENTORY_CAPACITY ||
+            inventory_find_type(agent, item->type) != INDEX_NONE
+        )
     );
 }
 
@@ -604,16 +605,6 @@ combat_transfer(Agent *looter,
                 equipment_take_off(looter, (EquipmentSlot)slot);
                 equipment_wear(looter, item);
                 equipment_wear(body, old);
-            }
-        }
-        else if (combat_inventory_has_room(looter, &item))
-        {
-            ++taken;
-
-            if (apply)
-            {
-                equipment_take_off(body, (EquipmentSlot)slot);
-                inventory_add(looter, item);
             }
         }
     }

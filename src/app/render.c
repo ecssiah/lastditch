@@ -1081,6 +1081,21 @@ render_load_ship(Render *render,
         &render->model_context.ship_buffer, &render->model_context.ship_vertex_count
     );
 
+    static const char *const immigrant_name_array[1] = { "immigrant_ship" };
+
+    render->model_context.immigrant_ship_texture = render_create_texture_array(
+        render, platform,
+        SHIP_TEXTURE_SIZE, SHIP_TEXTURE_SIZE, 1,
+        "immigrant_ship", immigrant_name_array,
+        true
+    );
+
+    render_load_model_file(
+        render, platform, "assets/model/immigrant_ship.obj",
+        &render->model_context.immigrant_ship_buffer,
+        &render->model_context.immigrant_ship_vertex_count
+    );
+
     static const char *const hoverbike_name_array[1] = { "hoverbike" };
 
     render->model_context.hoverbike_texture = render_create_texture_array(
@@ -2186,6 +2201,28 @@ render_draw_ships(const Render *render,
             0,
             context->ship_buffer,
             context->ship_vertex_count,
+            render_blend_point(render, ship->previous_position, ship->position),
+            ship->yaw
+        );
+    }
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        const ImmigrantShip *ship = &population->immigrant_ship[nation];
+
+        if (ship->phase == SHIP_PHASE_AWAY)
+        {
+            continue;
+        }
+
+        render_draw_ship_model(
+            render,
+            pass,
+            commands,
+            context->immigrant_ship_texture,
+            0,
+            context->immigrant_ship_buffer,
+            context->immigrant_ship_vertex_count,
             render_blend_point(render, ship->previous_position, ship->position),
             ship->yaw
         );
@@ -3490,6 +3527,12 @@ render_quit(Render *render)
         render->skyline_context.buffer = NULL;
     }
 
+    if (render->model_context.immigrant_ship_buffer != NULL)
+    {
+        SDL_ReleaseGPUBuffer(render->device, render->model_context.immigrant_ship_buffer);
+        render->model_context.immigrant_ship_buffer = NULL;
+    }
+
     if (render->model_context.ship_buffer != NULL)
     {
         SDL_ReleaseGPUBuffer(render->device, render->model_context.ship_buffer);
@@ -3552,6 +3595,12 @@ render_quit(Render *render)
     {
         SDL_ReleaseGPUBuffer(render->device, render->model_context.hoverbike_buffer);
         render->model_context.hoverbike_buffer = NULL;
+    }
+
+    if (render->model_context.immigrant_ship_texture != NULL)
+    {
+        SDL_ReleaseGPUTexture(render->device, render->model_context.immigrant_ship_texture);
+        render->model_context.immigrant_ship_texture = NULL;
     }
 
     if (render->model_context.ship_texture != NULL)

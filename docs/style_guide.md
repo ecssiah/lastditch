@@ -38,7 +38,7 @@
 ## Names
 
 - Functions, variables and files are snake_case. A function starts with its module's name:
-  survival_choose_activity, rule_set_focus.
+  survival_choose_activity, population_set_class.
 - Types are PascalCase. Constants, enumerators and macros are UPPER_SNAKE_CASE, and an
   enumerator starts with the name of its type: ACTIVITY_REST.
 - A name says what the thing is, in full words. Abbreviate only what the code already

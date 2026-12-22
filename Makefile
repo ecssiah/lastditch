@@ -53,13 +53,18 @@ SIMULATION_SOURCES := src/core/memory.c	\
 	src/app/population.c				\
 	src/app/held_block.c				\
 	src/app/item.c						\
-	src/app/rule.c						\
 	src/app/survival.c					\
 	src/app/life.c						\
 	src/app/need.c						\
 	src/app/trade.c						\
 	src/app/construction.c				\
 	src/app/judge.c						\
+	src/app/salvage.c					\
+	src/app/production.c					\
+	src/app/report.c					\
+	src/app/family_tree.c					\
+	src/app/home.c					\
+	src/app/immigration.c					\
 	src/app/scavenge.c					\
 	src/app/raider.c					\
 	src/app/combat.c					\
@@ -94,7 +99,7 @@ TEST_SOURCES := tests/test_main.c	\
 	tests/test_world.c				\
 	tests/test_simulation.c			\
 	tests/test_navigation.c			\
-	tests/test_ruling.c				\
+	tests/test_society.c				\
 	tests/test_life.c				\
 	tests/test_construction.c		\
 	tests/test_combat.c				\

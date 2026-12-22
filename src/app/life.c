@@ -5,8 +5,9 @@
 #include "app/agent.h"
 #include "app/combat.h"
 #include "app/constants.h"
+#include "app/home.h"
+#include "app/family_tree.h"
 #include "app/population.h"
-#include "app/rule.h"
 #include "core/geometry.h"
 
 static f32
@@ -95,7 +96,8 @@ life_make_child(Population *population,
 }
 
 static void
-life_grow_up(Agent *agent)
+life_grow_up(Population *population,
+             Agent *agent)
 {
     agent->position.z += LIFE_ADULT_HALF_HEIGHT - agent->collider_radius.z;
     agent->collider_radius.x = LIFE_ADULT_RADIUS;
@@ -104,6 +106,28 @@ life_grow_up(Agent *agent)
     agent->is_child = 0;
 
     equipment_wear(agent, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+    population_set_class(population, agent, (ClassType)agent->class_type);
+}
+
+static int
+life_has_room_for_child(const Population *population,
+                        const Agent *mother)
+{
+    s32 child_ids[LIFE_CHILDREN_PER_WOMAN_MAX];
+    const s32 children = family_tree_find_relatives(
+        &population->family_tree[mother->nation_type],
+        mother->id,
+        KIN_RELATION_CHILD,
+        child_ids,
+        LIFE_CHILDREN_PER_WOMAN_MAX);
+
+    return (
+        children < LIFE_CHILDREN_PER_WOMAN_MAX &&
+        (
+            mother->household_id == INDEX_NONE ||
+            home_count_members(population, mother->household_id) < HOUSEHOLD_SIZE_MAX
+        )
+    );
 }
 
 static void
@@ -125,14 +149,20 @@ life_bear_child(Population *population,
 
     agent->birth_seconds = now;
     agent->last_birth_seconds = now;
-    agent->mother_id = mother->id;
-    agent->father_id = father->id;
+    agent->household_id = mother->household_id;
+    family_tree_set_parents(
+        &population->family_tree[agent->nation_type],
+        agent->id,
+        mother->id,
+        father->id);
     mother->last_birth_seconds = now;
 
     if (life_is_players(population, agent))
     {
         char text[MESSAGE_TEXT_CAPACITY];
-        const char *child = nation_get_personal_name(nation, agent->name);
+        char child[MESSAGE_TEXT_CAPACITY];
+
+        population_write_name(population, agent, child, sizeof(child));
         const char *mother_name = nation_get_personal_name(nation, mother->name);
         const char *father_name = nation_get_personal_name(nation, father->name);
 
@@ -140,7 +170,7 @@ life_bear_child(Population *population,
             text,
             sizeof(text),
             "%s is born to %s and %s.",
-            child != NULL ? child : "A child",
+            child[0] != '\0' ? child : "A child",
             mother_name != NULL ? mother_name : "a mother",
             father_name != NULL ? father_name : "a father"
         );
@@ -155,14 +185,14 @@ life_update(Population *population,
 {
     static s32 taken[AGENT_CAPACITY];
     static s32 decayed[AGENT_CAPACITY];
-    static Agent *men[NATION_TYPE_COUNT][AGENT_CAPACITY];
 
     AgentList *agents = &population->agents;
     const s32 agent_count = agents->count;
     const f32 years = (f32)seconds / (f32)LIFE_YEAR_SECONDS;
     s32 taken_count = 0;
     s32 decayed_count = 0;
-    s32 man_count[NATION_TYPE_COUNT] = { 0 };
+
+    home_update_pairs(population, now, years);
 
     for (s32 index = 0; index < agent_count; ++index)
     {
@@ -196,7 +226,7 @@ life_update(Population *population,
 
         if (agent->is_child && age >= LIFE_ADULT_AGE)
         {
-            life_grow_up(agent);
+            life_grow_up(population, agent);
         }
 
         if (age >= LIFE_OLD_AGE_START)
@@ -211,18 +241,6 @@ life_update(Population *population,
                 taken[taken_count++] = agent->id;
                 continue;
             }
-        }
-
-        const int is_father = (
-            !agent->is_child &&
-            agent->gender == (u8)GENDER_MALE &&
-            age >= LIFE_FERTILE_AGE_MIN &&
-            age <= LIFE_FATHER_AGE_MAX
-        );
-
-        if (is_father)
-        {
-            men[agent->nation_type][man_count[agent->nation_type]++] = agent;
         }
     }
 
@@ -242,8 +260,13 @@ life_update(Population *population,
             continue;
         }
 
-        const NationType nation = agent->nation_type;
         const s32 age = life_get_age(population, agent, now);
+        const FamilyMember *member = family_tree_find(
+            &population->family_tree[agent->nation_type],
+            agent->id);
+        const Agent *father = member == NULL
+            ? NULL
+            : agent_list_find(agents, member->partner_id);
         int is_taken = false;
 
         for (s32 taken_index = 0; taken_index < taken_count && !is_taken; ++taken_index)
@@ -255,29 +278,21 @@ life_update(Population *population,
             is_taken ||
             age < LIFE_FERTILE_AGE_MIN ||
             age > LIFE_MOTHER_AGE_MAX ||
-            man_count[nation] == 0 ||
+            father == NULL ||
+            father->condition != AGENT_CONDITION_ALIVE ||
+            life_get_age(population, father, now) > LIFE_FATHER_AGE_MAX ||
             now - agent->last_birth_seconds <
                 (s64)LIFE_BIRTH_SPACING_YEARS * LIFE_YEAR_SECONDS ||
             life_get_lowest_need(agent) < NEED_WEAK_BELOW ||
-            !population_has_room_for_actor(population)
+            !population_has_room_for_actor(population, agent->nation_type) ||
+            !life_has_room_for_child(population, agent)
         )
         {
             continue;
         }
 
-        const f32 per_year =
-            FOCUS_RECORD[population->nation_focus[nation]].births_per_woman /
-            (f32)(LIFE_MOTHER_AGE_MAX - LIFE_FERTILE_AGE_MIN);
-
-        if (random_uniform_f32(&population->life_random, 0.0f, 1.0f) < per_year * years)
+        if (random_uniform_f32(&population->life_random, 0.0f, 1.0f) < LIFE_BIRTH_CHANCE_PER_YEAR * years)
         {
-            const s32 father_index = random_uniform_s32(
-                &population->life_random,
-                0,
-                man_count[nation] - 1
-            );
-            const Agent *father = men[nation][father_index];
-
             life_bear_child(population, agent, father, now);
         }
     }
@@ -289,13 +304,15 @@ life_update(Population *population,
         if (life_is_players(population, agent))
         {
             char text[MESSAGE_TEXT_CAPACITY];
-            const char *name = nation_get_personal_name(agent->nation_type, agent->name);
+            char name[MESSAGE_TEXT_CAPACITY];
+
+            population_write_name(population, agent, name, sizeof(name));
 
             SDL_snprintf(
                 text,
                 sizeof(text),
                 "%s has died of old age, at %d.",
-                name != NULL ? name : "One of your people",
+                name[0] != '\0' ? name : "One of your people",
                 (int)life_get_age(population, agent, now)
             );
             message_log_send(&population->message, text);

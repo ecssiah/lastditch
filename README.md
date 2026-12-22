@@ -24,12 +24,12 @@ and Back returns to the menu. Saved games are kept in your own directory, under
 Lives. Everyone has an age in years of the calendar. The first agents are in their
 twenties and the judges in their early forties. A tribe's women and men have children,
 born at the tribe's home: boys and girls, smaller than their elders, who do no work and
-only rest and eat until they grow up at 13, taking a grown body. How many children a woman has depends on her
-judge's focus: under Stability about enough to replace the tribe, under Devotion enough to
-grow it slowly, and under Expansion far more than it can feed, so that it must find more
-food or go hungry, and hungry women have none. Old age begins to take people from 55, and
-nobody lives past 95. You hear of each birth and death in your tribe, and an agent you
-talk to tells you its age. Judges and traders grow old but do not yet die of it.
+only rest and are fed by their parents until they grow up at 13, taking a grown body. A woman with a
+partner has a child about every four years while she is young enough, three at most, and none while
+she is hungry or her home is full. Old age begins to take
+people from 55, and nobody lives past 95. You hear of each birth and death in your tribe,
+and an agent you talk to tells you its age. Judges and traders grow old but do not yet die
+of it.
 
 Every tribe's people are about half men and half women. Men are broadest at the shoulders
 and women at the hips, in the same simple blocky style; raiders are men and women too.
@@ -45,60 +45,81 @@ their own needs and keep their tribe going, each deciding for itself what to do 
 
 The activities, and when an agent takes each up:
 
-- Rest: when it is worn out, until it has recovered on the roof, and when it is hungry or thirsty and the
-  storage block has something to eat or drink. With nothing else to do, it wanders near the temple.
-- Trade: economic agents only, when the store is running short and their ship is about to open: they
-  carry server blocks to the trader on the platform, wait in line, and bring food and water back to the
-  storage block.
-- Scavenge: when the tribe has too little in credit and server blocks to keep buying food and water:
-  they go down the tower and carry server blocks back to the yard behind the temple. The tower's rooms
+- Rest: when it is worn out, until it has recovered on the roof, and when it is hungry or thirsty and
+  carries something to eat or drink. With nothing else to do, it wanders near the temple.
+- Care: when a child of its own, or an orphan of its tribe, is hungry or thirsty and it carries
+  what the child needs: it walks to the child and feeds it.
+- Produce: when it is short of food or water and has components to spare, it loads them into its
+  yard's Food or Water Station, which works for a minute on its own, and picks up what was made.
+- Trade: when its ship is about to open and it is short of food or water for itself and its
+  children, or has components to spare. It sells components to the trader on the platform, waiting
+  in line, buys what it needs and keeps the rest of the money. Whole blocks are never sold.
+- Salvage: when it is low on components and there is a server block to be had: it takes one from
+  the stacks to the Salvage Station in the yard and takes it apart into components of its own.
+- Scavenge: when the tribe's stacks of server blocks are running low: they go down the tower and
+  carry server blocks back to the yard behind the temple, where any of the tribe may take them. The tower's rooms
   are data halls, lined with rows of server racks; deeper floors hold more valuable blocks that take
   longer to recover, and more and stronger raiders, so agents keep mostly to the floors just under the
   roof and go down to the deepest their judge allows only now and then.
-- Worship: religious agents, when the tribe's faith is short of what its judge aims for, and under
-  Devotion everyone with nothing to build: they stand in prayer at the temple.
-- Build: when everything else is seen to and the tribe has building left: a plating station and
-  buildings beside the temple, as far as its judge's focus allows.
+- Worship: religious agents, when the tribe's faith is running low: they stand in prayer at the
+  temple.
+- Home: it stores spare food and water in its family's storage block, takes from it when short, and
+  furnishes the home with its storage block and beds.
+- Build: when everything else is seen to and its family's home is not finished: a metalcrafting station and
+  buildings beside the temple, only as many as a small shelter needs. An agent with nothing it can do there just now goes to rest.
 
-Ruling. A judge never gives orders. It rules by changing how its agents go about their
-lives. The first rule is the judge's Focus, its aim as a ruler, chosen on the Rule page:
-
-- Expansion: What it does: agents work harder and longer on a lean store, keep a bigger reserve and
-  build well beyond a shelter. Women have many children, more than the tribe can easily feed. What it
-  costs: faith falters and the tribe grows unsettled. Pushed too long, and with its people worn or
-  hungry, it falls into unrest.
-- Devotion: What it does: agents worship at the temple: the religious first, and everyone once there is
-  nothing to build. Faith grows, and the tribe slowly grows. What it costs: little building, and
-  religious reform unsettles the tribe somewhat.
-- Stability: What it does: agents rest well, keep a full store and build only a shelter; the religious
-  keep faith steady. The tribe grows settled, with about as many children as replace it. What it
-  costs: no expansion, and no deepening of faith.
-
-Every tribe has a stability and a devotion. Stability follows how well its people live,
-how devout they are and the judge's focus, and every change of focus is a shock to it.
-Devotion grows with worship and fades without it. A tribe in unrest builds nothing, and its
-agents rest until they are fully rested. You learn how your people feel from them: talk to
-an agent who is well, and it tells you if your people grow restless or your faith is
-fading. The other judges rule by a focus of their own: the Eagle starts with Expansion, the
-Lion with Devotion, and the Wolf and Bear with Stability. Every tribe's agents, yours
-too, spread themselves across the callings, one agent at a time, as the tribe's focus calls
-for. Each
-judge also has its own nerve about how far down the tower its agents may go to scavenge:
+Every tribe has a stability and a devotion. Stability follows how well its people live
+and how devout they are. Devotion grows with worship and fades without it. A tribe in
+unrest builds nothing, and its agents rest until they are fully rested. You learn how your
+people feel from them: talk to an agent who is well, and it tells you if your people grow
+restless or your faith is fading. Every agent is born into a class, military, religious or
+economic, and keeps it for life. A tribe's classes are spread evenly: each is born into the class
+its tribe has fewest of.
+Each judge has its own nerve about how far down the tower its agents may go to scavenge:
 the Eagle, bold, as far as floor 8; the Lion and the Wolf floor 10; the cautious Bear floor 13.
 As the player you send yours down to floor 11. For now every one of these lies among
 the near floors, where the raiders are weak.
+
+Each agent owns its components, money, food and water; only the stacks of server blocks are
+shared. A grown agent starts with one ration and one water. Children get hungry and thirsty too,
+and their parents buy for them and feed them; any grown agent of the tribe looks after an orphan.
+
+Families and homes. The tribe keeps track of who is whose: partners, parents, children, brothers
+and sisters, grandparents, aunts, uncles and cousins. Everyone has a surname
+that marks their family line: children take their father's, and partners keep their own. A man and a woman of a tribe who are no
+relation of each other, cousins included, and within 15 years of age may become partners, and only
+partners have children. Everyone starts out single. In her own time, about a month on average, a
+single woman may choose one of the men free to her, or stay single for longer. Every grown agent
+without a home starts a household of its own; a partner
+moves in where there is room, for up to 8, so a family can hold grandparents, parents and children.
+Each household builds one apartment, a single room 9 cells a side, then puts in a storage block and
+a bed for each of them. In its own bed an agent rests four times as fast. Nothing else is built
+until the tribe has a purpose for it.
+
+Newcomers. A second ship, painted green, visits each tribe's platform every few days while the
+trading ship is away, and sets down one or two newcomers who join the tribe. They come grown,
+single and unrelated to anyone, with a ration and a water. It stops coming while a tribe numbers 24.
+
+Every yard has a Food Station and a Water Station. A load of components worth 3 makes 4 rations or
+4 water in about a minute. The agent that loaded a station picks up what it made and carries it to
+use or keep; until then it waits in the station, which takes no other load. If that agent dies, any
+of the tribe may take it. Every station, salvage and metalcrafting too, serves one agent at a time.
+
+Server blocks hold eight kinds of component, Component 1 to Component 8. The floors just under
+the roof give the most basic ones, and the lowest floors the most of the best. For now survival is
+easy: components are plentiful, provisions are cheap and hunger comes slowly.
 
 Agents get hungry and thirsty slowly whatever they do, and tired from working, and they
 weaken as their lowest need runs out. Each tribe's platform has its own trading ship, which visits regularly, and
 a message warns you when yours is close. Every tribe starts with two stacks of server
 blocks on its platform, so it can trade with its first ship, and a full row of server
-block piles in the yard behind its temple, so it can raise its plating station and
+block piles in the yard behind its temple, so it can raise its metalcrafting station and
 its first buildings straight away.
 
-The Rule page has one rule, Set Focus, with a button for each focus to the right of its
-name, and shows nothing else: how your people are spread across callings, what is in the
-store and how the ship stands are things to learn by watching them. Economic agents deal
-with the trader, and Military agents carry firearms (see Raiders).
+A judge never gives orders, and there are no laws yet: every tribe lives by the same
+choices. How your people are spread
+across classes, what they carry and how the ship stands are things to learn by
+watching them. Military agents carry firearms (see Raiders).
 
 ## Raiders
 
@@ -154,8 +175,8 @@ raider goes after the first agent it sees, closes to range and stands and fights
 Looting. The dead lie where they fell with everything they had; one killed on a
 ladder falls from it. Any agent, a
 tribe's or a raider, takes what it can use from a body it sees: a firearm or shield
-it lacks, or a better one than its own, and whatever the body carried that it has room
-for. Hats and crowns stay with the dead. After three months a body has decayed and is
+it lacks, or a better one than its own, and whatever food, water and metal blocks the body carried
+that it has room for. Hats and crowns stay with the dead. After three months a body has decayed and is
 gone, with whatever was left on it.
 
 For now judges are not fought, and the raiders do not yet take server blocks away.
@@ -164,36 +185,23 @@ For now judges are not fought, and the raiders do not yet take server blocks awa
 
 Each temple has three storeys, each smaller than the one below, which leaves a patio around
 every upper storey. Two ladders inside each storey lead up to the next one. The temple is holy
-ground and nobody works there. Stash piles, the plating station and the storage block stand
+ground and nobody works there. Stash piles, the metalcrafting, Salvage, Food and Water Stations stand
 in the yard behind it, near the trading platform, on either side of the main path.
 
 ## Developing
 
-Nobody orders an agent to build anything: when an agent has nothing more pressing to do,
-it looks at what its tribe still lacks and sees to it. On its own a tribe stops at a
-shelter of two rooms or hallways. Below is how its buildings grow, which for now goes no
-further than that.
+Nobody orders an agent to build anything: an agent builds its own family's apartment. Larger
+growth, rooms built on to rooms, rooms above rooms and hallways between them, waits until the tribe
+has a purpose for it. Below is how building works.
 
-- Plating station (step 1). Agents work two server blocks into a station in the yard.
-- Metal plating (step 2). Agents carry server blocks to the station, which gives 128 plating
-  per server component: 384 from the cheapest server block, about two rooms' worth. The
-  blocks of the two floors just below the roof are enough to raise sizeable buildings.
-- Buildings that grow (step 3). A tribe raises its buildings a room or a hallway at a time,
-  each built on to what already stands. Nobody plans them: the agent choosing what to
-  build next grows its tribe's buildings from the rooms it has in sight, and only looks
-  further when none of those will take anything more.
-  - A tribe's first room starts a building on the roof, and its next rooms are built on
-    to it, each with a doorway into the one before. Some rooms built on to a building are
-    wings instead, standing a short gap apart, which a hallway soon joins to it.
-  - After that it chooses at random between another room on the roof, built on to one
-    there; a room on the roof of a room; a hallway between two rooms that face each
-    other across a gap; and a room on its own somewhere else, the start of a new
-    building.
+- Metalcrafting station (step 1). Agents put components into a station in the yard.
+- Metal blocks (step 2). At the station an agent turns its own components into metal blocks, 32
+  for each point of component value, and keeps any it does not use for later.
 
-Agents build in vertical slices. An agent collects the plating for one whole slice at the
+Agents build in vertical slices. An agent makes the metal blocks for one whole slice at the
 station, carries it in its inventory to the site with its hands free, and builds the slice
-up block by block. It never starts one it does not have the plating for. For a block of
-floor it takes enough plating for up to 16 blocks, and lays them one after another before
+up block by block. It never starts one it does not have the blocks for. For a block of
+floor it takes enough for up to 16 blocks, and lays them one after another before
 it goes back. Every storey has the same height as a tower floor: five open cells, with the
 sixth being the slab that is the floor of the next level.
 
@@ -209,8 +217,8 @@ corner post, from floor to ceiling. A room on a room's roof keeps to the floor p
 as a building does: most often it covers the room below exactly and is reached by that
 room's ladder; sometimes it stops two or three cells short of one side, leaving a patio
 there with a door out on to it; and rarely it reaches a cell or two past one side, over
-the air. Rooms keep to their tribe's quarter of the roof, off its temple, yard, station and
-store and off the smooth paved path 6 cells wide that runs down the middle of it, from the
+the air. Rooms keep to their tribe's quarter of the roof, off its temple, yard and
+stations and off the smooth paved path 6 cells wide that runs down the middle of it, from the
 elevator's shaft past the temple, and the tallest reach eleven floors above the roof.
 
 Hallways. A hallway is a passage as wide and as high as a door, two cells by three,
@@ -236,7 +244,7 @@ current design. Generations last for the game, as the buildings do, and a tribe 
 
 ## Designing for your tribe
 
-The Design page of the menu is where you shape how your tribe looks. Each design has
+The Culture page of the menu is where you shape how your tribe looks. Each design has
 one purpose, which the editor shows while you work:
 
 - Judge's Crown: Editor: 3D, voxels on the head of a figure of your tribe. What the tribe does with it:
@@ -319,8 +327,8 @@ Run these, one per line:
 
 The game can also run the simulation on its own, with no window, as fast as the machine
 allows, and report on the tribes as it goes: every week of world time, a line for each
-tribe with its focus, its agents and children, the births and the deaths by fighting and
-by old age over the week, its stability, devotion, credit and projects, and the raiders in
+tribe with its classes, its agents and children, the births and the deaths by fighting and
+by old age over the week, its couples, stability, devotion, money, food, water, food and water made, hungry agents, stacks and projects, and the raiders in
 the tower and killed; then the same over the whole run, and the speed it ran at. Six months
 take under half a minute on the optimised build.
 
@@ -334,7 +342,7 @@ The options:
 - `--days N`, `--months N`, `--years N`: how long to run; they add up. Six months if none is given.
 - `--report-days N`: days between reports; a week if not given.
 - `--nation bear|eagle|lion|wolf|none`: the player's tribe, as when a new game is begun with it;
-  `none`, the default, leaves every judge ruling for itself.
+  `none`, the default, gives the player no tribe.
 - `--no-raiders`: keeps the raiders out of the tower.
 
 Later the player will be able to set out how a tribe is to be ruled and have it played out
@@ -356,7 +364,7 @@ Open `TAGS` with `M-x visit-tags-table`.
 - Mouse: Look.
 - `Space`: Jump.
 - `Tab`: Open or close the menu; stop a fast forward run.
-- `1` `2` `3` `4` `5`: Menu pages: Judge, Rule, Design, Time, System.
+- `1` `2` `3` `4`: Menu pages: Judge, Culture, Time, System.
 - Left click: Press a menu button, or a tab to go to its page; choose in the window at the start.
 - `F`: Switch between the judge and a free-flying camera.
 - `~`: Show or hide the debug text and lines.
@@ -371,23 +379,31 @@ meet in play:
 
 - `spawn block <name>`: Any block, by name (`server3`, `metal1`, ...), in the empty cell in front of
   the block you look at.
-- `spawn station storage|plating`: A station: the storage block or a plating station.
+- `spawn station storage|salvage|food|water|metalcrafting`: A station of that kind.
 - `spawn agent <nation> [military|religious|economic] [free]`: An agent of `bear`, `eagle`, `lion` or
   `wolf`, standing where you look, facing you.
 - `spawn raider [level] [free]`: A raider of the given level, or of the floor's; it keeps to that floor.
 - `spawn hoverbike`: A new raider riding in on a hoverbike to the breach nearest where you look, on
   that floor.
 
-In debug mode an orange box marks every breach in the outer walls, and a white box
-marks every hoverbike in flight, with a line to the breach it is flying to or from;
+In debug mode, talking to an agent, judge or trader also shows a full report of it at both sides of
+the screen: who it is, its needs, class and activity, money, components, what it wears, carries and
+holds, its station loads, its tasks, position and family. It follows the talk, and `set info 0`
+hides it.
+
+In debug mode red boxes show the areas of each floor and cyan boxes the links between them, and
+both follow the buildings as they go up.
+
+In debug mode an orange box marks every breach in the outer walls, and a white line
+traces the route of every hoverbike in flight, in to its breach and away again;
 `set breaches 0` hides them. Hoverbikes come and go below the roof, down the streets
 beside the tower at the height of the floor they serve, so they are seen best from the
 free camera (`set flying 1`) outside the tower.
 
 A spawned agent or raider holds its ground: it goes nowhere, watches every way, fights
 whatever enemy comes in range from where it stands, and never flees. Add `free` for one
-that goes about its business like any other. A station is only its block for now: what a
-storage block or plating station does is still tied to the one in each nation's yard.
+that goes about its business like any other. A spawned station is only its block: agents work only at the ones in each
+nation's yard.
 
 ## Documentation
 

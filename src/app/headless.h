@@ -30,6 +30,8 @@ typedef struct HeadlessNationTally
     s32 born_count;
     s32 killed_count;
     s32 old_age_count;
+    s32 made_count;
+    s32 joined_count;
 } HeadlessNationTally;
 
 typedef struct HeadlessReport

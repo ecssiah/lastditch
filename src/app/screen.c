@@ -7,7 +7,7 @@
 #include "app/constants.h"
 #include "app/design.h"
 #include "app/population.h"
-#include "app/rule.h"
+#include "app/report.h"
 #include "app/trade.h"
 #include "app/world.h"
 
@@ -36,6 +36,8 @@
 #define SCREEN_DIALOG_WIDTH_MIN 360.0f
 #define SCREEN_DIALOG_TOP 0.62f
 #define SCREEN_DEBUG_WIDTH_MIN 420.0f
+#define SCREEN_REPORT_WIDTH 520.0f
+#define SCREEN_REPORT_TOP 116.0f
 
 #define SCREEN_CROSSHAIR_ARM 6.0f
 #define SCREEN_CROSSHAIR_GAP 3.0f
@@ -585,7 +587,7 @@ screen_draw_menu(Screen *screen,
         screen_draw_time_page(screen, &layout, width, height);
     }
 
-    if (menu->page == MENU_PAGE_DESIGN)
+    if (menu->page == MENU_PAGE_CULTURE)
     {
         for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
         {
@@ -611,24 +613,7 @@ screen_draw_menu(Screen *screen,
         {
             const MenuRect rect = menu_get_button_rect(button, width, height);
             const int is_hover = menu->hover_button == button;
-            const FocusType focus = menu_get_focus(MENU_BUTTON_RECORD[button].action);
-
-            const int is_current_focus = (
-                focus != FOCUS_COUNT &&
-                population->judge_id != AGENT_ID_NONE &&
-                population->nation_focus[rule_get_judge_nation(population)] == (u8)focus
-            );
-            const int is_pressed = (is_hover && menu->pressed_button == button) || is_current_focus;
-
-            if (focus == FOCUS_EXPANSION)
-            {
-                screen_draw_text(
-                    screen,
-                    "Set Focus",
-                    rect.x - MENU_RULE_NAME_WIDTH,
-                    rect.y + SCREEN_MENU_TEXT_INSET
-                );
-            }
+            const int is_pressed = is_hover && menu->pressed_button == button;
 
             screen_draw_panel(
                 screen,
@@ -1273,6 +1258,51 @@ screen_draw_debug_command_line(Screen *screen,
     );
 }
 
+static void
+screen_draw_agent_report(Screen *screen,
+                         const Population *population,
+                         const f32 width,
+                         const f32 height)
+{
+    if (!population->dialog.is_open)
+    {
+        return;
+    }
+
+    const Agent *agent = agent_list_find(&population->agents, population->dialog.speaker_id);
+
+    if (agent == NULL)
+    {
+        return;
+    }
+
+    Report report;
+
+    report_fill(&report, population, agent);
+
+    const f32 column_x[REPORT_COLUMN_COUNT] =
+    {
+        SCREEN_TEXT_PANEL_MARGIN,
+        f32_max(SCREEN_TEXT_PANEL_MARGIN, width - SCREEN_TEXT_PANEL_MARGIN - SCREEN_REPORT_WIDTH)
+    };
+    static const int keeps_end[REPORT_LINE_CAPACITY] = { false };
+
+    for (s32 column = 0; column < REPORT_COLUMN_COUNT; ++column)
+    {
+        screen_draw_text_panel(
+            screen,
+            report.line[column],
+            report.line_count[column],
+            keeps_end,
+            column_x[column],
+            SCREEN_REPORT_TOP,
+            SCREEN_REPORT_WIDTH,
+            width,
+            height
+        );
+    }
+}
+
 void
 screen_update_fast_forward(Screen *screen,
                            const FastForward *fast_forward,
@@ -1389,6 +1419,7 @@ screen_update(Screen *screen,
         if (debug != NULL && debug_option_is_active(debug, DEBUG_OPTION_INFO))
         {
             screen_draw_debug_info(screen, control);
+            screen_draw_agent_report(screen, population, width, height);
         }
     }
 

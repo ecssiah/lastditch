@@ -8,13 +8,9 @@
 struct World;
 struct Population;
 
-typedef struct JudgeTemperamentRecord
-{
-    s32 first_floor;
-    u8 first_focus;
-} JudgeTemperamentRecord;
+extern const s32 JUDGE_FIRST_SCAVENGE_FLOOR[NATION_TYPE_COUNT];
 
-extern const JudgeTemperamentRecord JUDGE_TEMPERAMENT_RECORD[NATION_TYPE_COUNT];
+NationType judge_get_nation(const struct Population *population);
 
 void judge_update(struct World *world,
                   struct Population *population,

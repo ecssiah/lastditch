@@ -12,11 +12,10 @@
 
 const MenuPageRecord MENU_PAGE_RECORD[MENU_PAGE_COUNT] =
 {
-    { "Judge",  "1  Judge",    BUTTON_TYPE_1 },
-    { "Rule",   "2  Rule",     BUTTON_TYPE_2 },
-    { "Design", "3  Design",   BUTTON_TYPE_3 },
-    { "Time",   "4  Time",     BUTTON_TYPE_4 },
-    { "System", "5  System",   BUTTON_TYPE_5 }
+    { "Judge",   "1  Judge",   BUTTON_TYPE_1 },
+    { "Culture", "2  Culture", BUTTON_TYPE_2 },
+    { "Time",    "3  Time",    BUTTON_TYPE_3 },
+    { "System",  "4  System",  BUTTON_TYPE_4 }
 };
 
 const MenuButtonRecord MENU_BUTTON_RECORD[MENU_BUTTON_COUNT] =
@@ -24,25 +23,25 @@ const MenuButtonRecord MENU_BUTTON_RECORD[MENU_BUTTON_COUNT] =
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Save Game", MENU_ACTION_SAVE_GAME },
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Load Game", MENU_ACTION_SHOW_SAVES },
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Exit",      MENU_ACTION_QUIT },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_RULE_FIRST,  "Expansion", MENU_ACTION_FOCUS_EXPANSION },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_RULE_SECOND, "Devotion",  MENU_ACTION_FOCUS_DEVOTION },
-    { MENU_PAGE_RULE,   0, MENU_BUTTON_SLOT_RULE_THIRD,  "Stability", MENU_ACTION_FOCUS_STABILITY },
     {
-        MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Judge's Crown",
+        MENU_PAGE_CULTURE, 0, MENU_BUTTON_SLOT_WHOLE, "Judge's Crown",
         MENU_ACTION_DESIGN_JUDGE_CROWN
     },
     {
-        MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Military Cap",
+        MENU_PAGE_CULTURE, 0, MENU_BUTTON_SLOT_WHOLE, "Military Cap",
         MENU_ACTION_DESIGN_MILITARY_CAP
     },
     {
-        MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Merchant's Cap",
+        MENU_PAGE_CULTURE, 0, MENU_BUTTON_SLOT_WHOLE, "Merchant's Cap",
         MENU_ACTION_DESIGN_MERCHANT_CAP
     },
-    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Head Wrap", MENU_ACTION_DESIGN_HEAD_WRAP },
-    { MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Tribal Insignia", MENU_ACTION_DESIGN_INSIGNIA },
+    { MENU_PAGE_CULTURE, 0, MENU_BUTTON_SLOT_WHOLE, "Head Wrap", MENU_ACTION_DESIGN_HEAD_WRAP },
     {
-        MENU_PAGE_DESIGN, 0, MENU_BUTTON_SLOT_WHOLE, "Corner Post",
+        MENU_PAGE_CULTURE, 0, MENU_BUTTON_SLOT_WHOLE, "Tribal Insignia",
+        MENU_ACTION_DESIGN_INSIGNIA
+    },
+    {
+        MENU_PAGE_CULTURE, 0, MENU_BUTTON_SLOT_WHOLE, "Corner Post",
         MENU_ACTION_DESIGN_CORNER_POST
     },
     { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_LEFT,  "-",        MENU_ACTION_TARGET_YEAR_EARLIER },
@@ -81,25 +80,6 @@ menu_get_design_target(const MenuAction action)
 
         default:
             return DESIGN_TARGET_COUNT;
-    }
-}
-
-FocusType
-menu_get_focus(const MenuAction action)
-{
-    switch (action)
-    {
-        case MENU_ACTION_FOCUS_EXPANSION:
-            return FOCUS_EXPANSION;
-
-        case MENU_ACTION_FOCUS_DEVOTION:
-            return FOCUS_DEVOTION;
-
-        case MENU_ACTION_FOCUS_STABILITY:
-            return FOCUS_STABILITY;
-
-        default:
-            return FOCUS_COUNT;
     }
 }
 
@@ -224,11 +204,7 @@ menu_find_hover_tab(const Platform *platform)
 static int
 menu_slot_ends_row(const MenuButtonSlot slot)
 {
-    return (
-        slot == MENU_BUTTON_SLOT_WHOLE ||
-        slot == MENU_BUTTON_SLOT_RIGHT ||
-        slot == MENU_BUTTON_SLOT_RULE_THIRD
-    );
+    return slot == MENU_BUTTON_SLOT_WHOLE || slot == MENU_BUTTON_SLOT_RIGHT;
 }
 
 MenuRect
@@ -260,11 +236,6 @@ menu_get_button_rect(const s32 button,
         (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
 
     const MenuButtonSlot slot = MENU_BUTTON_RECORD[button].slot;
-    const int is_rule_button = (
-        slot == MENU_BUTTON_SLOT_RULE_FIRST ||
-        slot == MENU_BUTTON_SLOT_RULE_SECOND ||
-        slot == MENU_BUTTON_SLOT_RULE_THIRD
-    );
 
     rect.width = slot == MENU_BUTTON_SLOT_WHOLE ? MENU_BUTTON_WIDTH : MENU_BUTTON_HEIGHT;
     rect.height = MENU_BUTTON_HEIGHT;
@@ -272,14 +243,6 @@ menu_get_button_rect(const s32 button,
     if (slot == MENU_BUTTON_SLOT_RIGHT)
     {
         rect.x += rect.width + MENU_BUTTON_GAP;
-    }
-
-    if (is_rule_button)
-    {
-        const f32 index = (f32)(slot - MENU_BUTTON_SLOT_RULE_FIRST);
-
-        rect.width = MENU_RULE_BUTTON_WIDTH;
-        rect.x += MENU_RULE_NAME_WIDTH + index * (MENU_RULE_BUTTON_WIDTH + MENU_BUTTON_GAP);
     }
 
     return rect;

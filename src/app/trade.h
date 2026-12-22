@@ -38,6 +38,10 @@ struct Agent;
 struct World;
 struct Population;
 
+Vec3 trade_get_platform_point(NationType nation,
+                              s32 depth,
+                              f32 z);
+
 void trade_init_ships(struct Population *population);
 
 void trade_update_ships(struct Population *population);
@@ -47,13 +51,6 @@ s32 trade_steps_until_open(const struct Population *population,
 
 s32 trade_get_pile_value(const struct World *world,
                          NationType nation);
-
-int trade_agent_carries_provisions(const struct Population *population,
-                                   const struct Agent *agent);
-
-void trade_append_store_tasks(const struct World *world,
-                              struct Population *population,
-                              struct Agent *agent);
 
 int trade_find_platform_stock(const struct World *world,
                               NationType nation,
@@ -76,10 +73,6 @@ IVec2 trade_get_line_spot(NationType nation,
                           s32 place);
 
 TaskStatus trade_update_offer(struct World *world,
-                              struct Population *population,
-                              struct Agent *agent);
-
-TaskStatus trade_update_store(struct World *world,
                               struct Population *population,
                               struct Agent *agent);
 

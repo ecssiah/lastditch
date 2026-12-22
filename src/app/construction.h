@@ -152,11 +152,11 @@ int construction_plan(struct World *world,
                       struct Population *population,
                       struct Agent *agent);
 
-void construction_return_load(struct Population *population,
-                              struct Agent *agent);
-
 int construction_nation_has_work(const struct Population *population,
                                  NationType nation);
+
+int construction_has_work(const struct Population *population,
+                          const struct Agent *agent);
 
 int construction_block_is_built(const struct Population *population,
                                 BlockType block_type);
@@ -167,10 +167,6 @@ const char *construction_describe_work(const struct Population *population,
 TaskStatus construction_update_raise(struct World *world,
                                      struct Population *population,
                                      struct Agent *agent);
-
-TaskStatus construction_update_recover(struct World *world,
-                                       struct Population *population,
-                                       struct Agent *agent);
 
 TaskStatus construction_update_form(struct World *world,
                                     struct Population *population,

@@ -3,7 +3,7 @@
 
 #include "core/types.h"
 
-#define DIALOG_SPEAKER_CAPACITY 64
+#define DIALOG_SPEAKER_CAPACITY 96
 #define DIALOG_TEXT_CAPACITY 96
 
 typedef struct Dialog

@@ -14,7 +14,7 @@
 #include "app/world.h"
 #include "core/types.h"
 
-#define SAVE_FORMAT_VERSION 13
+#define SAVE_FORMAT_VERSION 23
 #define SAVE_DIRECTORY_NAME "saves/"
 #define SAVE_FILE_EXTENSION ".ldsave"
 #define SAVE_NAME_CAPACITY 128

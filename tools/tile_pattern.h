@@ -45,6 +45,7 @@ typedef struct TilePatternRecord
     const TileBandRecord *bands;
     s32 band_count;
     u32 seed;
+    int is_per_nation;
 } TilePatternRecord;
 
 void tile_pattern_generate(const TilePatternRecord *pattern,

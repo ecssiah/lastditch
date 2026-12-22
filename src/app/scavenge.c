@@ -1,12 +1,10 @@
 #include "app/scavenge.h"
 
-#include "app/construction.h"
 
 #include "app/held_block.h"
 #include "app/navigation.h"
 #include "app/population.h"
 #include "app/task.h"
-#include "app/trade.h"
 #include "app/world.h"
 #include "core/geometry.h"
 
@@ -385,8 +383,6 @@ scavenge_plan(World *world,
 {
     const s32 actor_floor = world_get_floor((s32)f32_floor(agent->position.z));
 
-    construction_return_load(population, agent);
-
     if (agent->held_block != BLOCK_TYPE_NONE)
     {
         if (!scavenge_append_stash_tasks(world, population, agent))
@@ -394,12 +390,6 @@ scavenge_plan(World *world,
             task_append(agent, TASK_TYPE_PAUSE, 0, 0, ROOF_FLOOR_NUMBER, STASH_WAIT_STEPS);
         }
 
-        return;
-    }
-
-    if (trade_agent_carries_provisions(population, agent))
-    {
-        trade_append_store_tasks(world, population, agent);
         return;
     }
 

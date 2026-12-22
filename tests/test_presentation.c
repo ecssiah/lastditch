@@ -11,12 +11,13 @@
 #include "app/interact.h"
 #include "app/mesh.h"
 #include "app/menu.h"
-#include "app/rule.h"
+#include "app/judge.h"
+#include "app/report.h"
 #include "app/screen.h"
 #include "app/skyline.h"
 #include "app/title.h"
 
-#define TEST_MESH_VERTEX_COUNT 17559144
+#define TEST_MESH_VERTEX_COUNT 17559336
 #define TEST_DEBUG_LINE_COUNT 187956
 #define TEST_PATH_SIZE 1100
 
@@ -330,15 +331,14 @@ test_presentation_menu(void)
     TEST_TALLY_END();
 
     TEST_CHECK(strcmp(MENU_PAGE_RECORD[MENU_PAGE_JUDGE].name, "Judge") == 0);
-    TEST_CHECK(strcmp(MENU_PAGE_RECORD[MENU_PAGE_RULE].name, "Rule") == 0);
     TEST_CHECK(strcmp(MENU_PAGE_RECORD[MENU_PAGE_SYSTEM].name, "System") == 0);
-    TEST_CHECK(strcmp(MENU_PAGE_RECORD[MENU_PAGE_DESIGN].name, "Design") == 0);
+    TEST_CHECK(strcmp(MENU_PAGE_RECORD[MENU_PAGE_CULTURE].name, "Culture") == 0);
 
-    TEST_CHECK_S32(MENU_PAGE_DESIGN, 2);
+    TEST_CHECK_S32(MENU_PAGE_CULTURE, 1);
     TEST_CHECK_S32(MENU_PAGE_SYSTEM, MENU_PAGE_COUNT - 1);
-    TEST_CHECK_S32(MENU_PAGE_RECORD[MENU_PAGE_DESIGN].button, BUTTON_TYPE_3);
-    TEST_CHECK_S32(MENU_PAGE_RECORD[MENU_PAGE_TIME].button, BUTTON_TYPE_4);
-    TEST_CHECK_S32(MENU_PAGE_RECORD[MENU_PAGE_SYSTEM].button, BUTTON_TYPE_5);
+    TEST_CHECK_S32(MENU_PAGE_RECORD[MENU_PAGE_CULTURE].button, BUTTON_TYPE_2);
+    TEST_CHECK_S32(MENU_PAGE_RECORD[MENU_PAGE_TIME].button, BUTTON_TYPE_3);
+    TEST_CHECK_S32(MENU_PAGE_RECORD[MENU_PAGE_SYSTEM].button, BUTTON_TYPE_4);
     TEST_CHECK(strcmp(MENU_PAGE_RECORD[MENU_PAGE_TIME].name, "Time") == 0);
 
     s32 time_field_button_count = 0;
@@ -376,7 +376,7 @@ test_presentation_menu(void)
         {
             if (menu_get_design_target(MENU_BUTTON_RECORD[button].action) == (DesignTarget)target)
             {
-                TEST_CHECK_S32(MENU_BUTTON_RECORD[button].page, MENU_PAGE_DESIGN);
+                TEST_CHECK_S32(MENU_BUTTON_RECORD[button].page, MENU_PAGE_CULTURE);
                 ++button_count;
             }
         }
@@ -438,14 +438,13 @@ test_presentation_menu(void)
             TEST_CHECK_S32(
                 screen.label_count,
                 MENU_PAGE_COUNT + text_count +
-                (page == MENU_PAGE_RULE ? 1 : 0) +
                 (page == MENU_PAGE_JUDGE ? 2 + EQUIPMENT_SLOT_COUNT + INVENTORY_CAPACITY : 0) +
-                (page == MENU_PAGE_DESIGN ? DESIGN_TARGET_COUNT : 0)
+                (page == MENU_PAGE_CULTURE ? DESIGN_TARGET_COUNT : 0)
             );
         }
 
         {
-            const NationType nation = rule_get_judge_nation(&population);
+            const NationType nation = judge_get_nation(&population);
 
             for (s32 i = 0; i < screen.label_count; ++i)
             {
@@ -548,35 +547,6 @@ test_presentation_menu(void)
     TEST_CHECK(menu.is_open);
     TEST_CHECK_S32(menu.page, MENU_PAGE_COUNT - 1);
 
-    {
-        s32 rule_button_count = 0;
-        MenuRect first;
-        MenuRect second;
-        MenuRect third;
-
-        for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
-        {
-            rule_button_count += MENU_BUTTON_RECORD[button].page == MENU_PAGE_RULE;
-        }
-
-        TEST_CHECK_S32(rule_button_count, FOCUS_COUNT);
-        TEST_CHECK_S32(MENU_BUTTON_RECORD[3].page, MENU_PAGE_RULE);
-        TEST_CHECK_S32(MENU_BUTTON_RECORD[3].action, MENU_ACTION_FOCUS_EXPANSION);
-        TEST_CHECK_S32(MENU_BUTTON_RECORD[4].action, MENU_ACTION_FOCUS_DEVOTION);
-        TEST_CHECK_S32(MENU_BUTTON_RECORD[5].action, MENU_ACTION_FOCUS_STABILITY);
-
-        first = menu_get_button_rect(3, width, height);
-        second = menu_get_button_rect(4, width, height);
-        third = menu_get_button_rect(5, width, height);
-
-        TEST_CHECK_F32(second.y, first.y, 0.0f);
-        TEST_CHECK_F32(third.y, first.y, 0.0f);
-        TEST_CHECK(second.x >= first.x + first.width);
-        TEST_CHECK(third.x >= second.x + second.width);
-
-        TEST_CHECK(first.x - MENU_RULE_NAME_WIDTH >= menu_get_layout(width, height).page.x);
-    }
-
     TEST_TALLY_BEGIN();
     for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
     {
@@ -607,7 +577,7 @@ test_presentation_menu(void)
     }
     TEST_TALLY_END();
 
-    menu.page = MENU_PAGE_RULE;
+    menu.page = MENU_PAGE_JUDGE;
     screen_update(&screen, &control, &menu, &population, width, height, NULL, NULL);
 
     {
@@ -615,13 +585,10 @@ test_presentation_menu(void)
             "Military",
             "Religious",
             "Economic",
-            "Unassigned",
             "Store",
             "Components",
             "Ship"
         };
-        int has_rule_name = false;
-
         TEST_TALLY_BEGIN();
         for (s32 i = 0; i < screen.label_count; ++i)
         {
@@ -631,13 +598,8 @@ test_presentation_menu(void)
                                    FORBIDDEN[word],
                                    strlen(FORBIDDEN[word])) != 0);
             }
-
-            has_rule_name = has_rule_name || strcmp(screen.label[i].text, "Set Focus") == 0;
-            TEST_CHECK(strncmp(screen.label[i].text, "Current rule", 12) != 0);
         }
         TEST_TALLY_END();
-
-        TEST_CHECK(has_rule_name);
     }
 
     {
@@ -923,6 +885,33 @@ test_presentation_screen(void)
     TEST_CHECK(strcmp(screen.label[1].text, "Cell - - -") == 0);
     TEST_CHECK(strcmp(screen.label[2].text, "Sector 0 0") == 0);
     TEST_CHECK(strcmp(screen.label[3].text, "Floor -") == 0);
+
+    const Agent *agent = agent_list_add(
+        &population.agents,
+        AGENT_ROLE_MEMBER,
+        NATION_TYPE_LION,
+        control.position,
+        0.0f);
+    static Report report;
+
+    report_fill(&report, &population, agent);
+    TEST_CHECK(report.line_count[0] > 0 && report.line_count[1] > 0);
+    TEST_CHECK(strncmp(report.line[0][0], "Id ", 3) == 0);
+
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+
+    const s32 label_count = screen.label_count;
+
+    dialog_open(&population.dialog, agent->id, "Speaker", "Text");
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+
+    TEST_CHECK_S32(
+        screen.label_count,
+        label_count + 2 + report.line_count[0] + report.line_count[1]);
+
+    debug.option[DEBUG_OPTION_INFO] = false;
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+    TEST_CHECK_S32(screen.label_count, label_count + 2 - 4);
 }
 
 static void

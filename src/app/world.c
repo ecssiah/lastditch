@@ -6,6 +6,7 @@
 
 #include "app/direction.h"
 #include "app/nation.h"
+#include "app/production.h"
 #include "app/scavenge.h"
 
 #include "core/log.h"
@@ -1741,9 +1742,25 @@ world_layout_territory(World *world,
         }
     }
 
-    const IVec3 storage = nation_get_storage_cell(territory->nation_type);
+    const IVec3 salvage = nation_get_salvage_cell(territory->nation_type);
 
-    world_set_cube(world, storage.x, storage.y, storage.z, 1, 1, 1, BLOCK_TYPE_STORAGE);
+    world_set_cube(world, salvage.x, salvage.y, salvage.z, 1, 1, 1, BLOCK_TYPE_SALVAGE_STATION);
+
+    for (s32 provision = 0; provision < PROVISION_COUNT; ++provision)
+    {
+        const IVec3 station = nation_get_provision_cell(territory->nation_type, provision);
+
+        world_set_cube(
+            world,
+            station.x,
+            station.y,
+            station.z,
+            1,
+            1,
+            1,
+            PROVISION_RECORD[provision].block_type
+        );
+    }
 
     for (s32 totem = 0; totem < TOTEM_COUNT; ++totem)
     {

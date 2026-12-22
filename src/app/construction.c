@@ -5,8 +5,10 @@
 
 #include "app/constants.h"
 #include "app/held_block.h"
+#include "app/home.h"
 #include "app/need.h"
 #include "app/population.h"
+#include "app/salvage.h"
 #include "app/scavenge.h"
 #include "app/task.h"
 #include "app/trade.h"
@@ -341,8 +343,27 @@ construction_cell_is_reserved(const NationType nation,
         return true;
     }
 
-    const IVec3 station = nation_get_plating_station_cell(nation);
-    const IVec3 storage = nation_get_storage_cell(nation);
+    const IVec3 station = nation_get_metalcrafting_cell(nation);
+    const IVec3 salvage = nation_get_salvage_cell(nation);
+
+    for (s32 provision = 0; provision < PROVISION_COUNT; ++provision)
+    {
+        const IVec3 cell = nation_get_provision_cell(nation, provision);
+
+        if (
+            construction_contains(
+                construction_expand(
+                    ibounds2_make(cell.x, cell.y, cell.x + 1, cell.y + 1),
+                    CONSTRUCTION_GROUND_MARGIN
+                ),
+                x,
+                y
+            )
+        )
+        {
+            return true;
+        }
+    }
 
     if (
         construction_contains(
@@ -365,7 +386,7 @@ construction_cell_is_reserved(const NationType nation,
         ) ||
         construction_contains(
             construction_expand(
-                ibounds2_make(storage.x, storage.y, storage.x + 1, storage.y + 1),
+                ibounds2_make(salvage.x, salvage.y, salvage.x + 1, salvage.y + 1),
                 CONSTRUCTION_GROUND_MARGIN
             ),
             x,
@@ -1062,17 +1083,18 @@ static int
 construction_try_new_building(const World *world,
                               Population *population,
                               const NationType nation,
+                              const s32 size_min,
                               PlanLayout *layout)
 {
     Random *random = &population->random;
     const s32 size_x = random_uniform_s32(
         random,
-        CONSTRUCTION_ROOM_MIN,
+        size_min,
         CONSTRUCTION_ROOM_MAX_SIZE
     );
     const s32 size_y = random_uniform_s32(
         random,
-        CONSTRUCTION_ROOM_MIN,
+        size_min,
         CONSTRUCTION_ROOM_MAX_SIZE
     );
     const s32 depth = random_uniform_s32(
@@ -2066,7 +2088,10 @@ construction_may_start(const Population *population,
 
     for (s32 index = 0; index < list->count; ++index)
     {
-        count += list->structure[index].nation_type == (u8)nation;
+        count += (
+            list->structure[index].nation_type == (u8)nation &&
+            !home_structure_is_home(population, list->structure[index].id)
+        );
     }
 
     return count < population->nation_structure_limit[nation];
@@ -2195,7 +2220,15 @@ construction_try_growth(const World *world,
     {
         if (growth == PLAN_GROWTH_NEW_BUILDING)
         {
-            if (construction_try_new_building(world, population, nation, layout))
+            if (
+                construction_try_new_building(
+                    world,
+                    population,
+                    nation,
+                    CONSTRUCTION_ROOM_MIN,
+                    layout
+                )
+            )
             {
                 return true;
             }
@@ -2288,7 +2321,11 @@ construction_find_unfinished(const Population *population,
     {
         Structure *structure = &list->structure[index];
 
-        if (structure->nation_type == (u8)nation && !structure->is_complete)
+        if (
+            structure->nation_type == (u8)nation &&
+            !structure->is_complete &&
+            !home_structure_is_home(population, structure->id)
+        )
         {
             return structure;
         }
@@ -2298,25 +2335,20 @@ construction_find_unfinished(const Population *population,
 }
 
 static s32
-construction_get_carried_plating(const Agent *agent)
+construction_get_carried_blocks(const Agent *agent)
 {
-    const s32 index = inventory_find_type(agent, ITEM_TYPE_PLATING);
+    const s32 index = inventory_find_type(agent, ITEM_TYPE_METAL_BLOCK);
 
     return index == INDEX_NONE ? 0 : agent->item[index].quantity;
 }
 
-void
-construction_return_load(Population *population,
-                         Agent *agent)
+static s32
+construction_get_reachable_blocks(const Agent *agent)
 {
-    const s32 index = inventory_find_type(agent, ITEM_TYPE_PLATING);
-
-    if (index != INDEX_NONE)
-    {
-        population->nation_plating[agent->nation_type] += agent->item[index].quantity;
-
-        inventory_remove(agent, index);
-    }
+    return (
+        construction_get_carried_blocks(agent) +
+        salvage_get_value(agent) * METAL_BLOCKS_PER_VALUE
+    );
 }
 
 int
@@ -2328,6 +2360,32 @@ construction_nation_has_work(const Population *population,
             population,
             nation
         ));
+}
+
+static int
+construction_home_needs_work(const Population *population,
+                             const Agent *agent)
+{
+    if (agent->household_id == INDEX_NONE)
+    {
+        return false;
+    }
+
+    const Structure *home = home_get_structure(population, agent);
+
+    return home != NULL
+        ? !home->is_complete
+        : population->nation_construction_wait[agent->nation_type] <= 0;
+}
+
+int
+construction_has_work(const Population *population,
+                      const Agent *agent)
+{
+    return (
+        construction_home_needs_work(population, agent) ||
+        construction_nation_has_work(population, agent->nation_type)
+    );
 }
 
 int
@@ -2351,9 +2409,9 @@ static int
 construction_station_stands(const World *world,
                             const NationType nation)
 {
-    const IVec3 cell = nation_get_plating_station_cell(nation);
+    const IVec3 cell = nation_get_metalcrafting_cell(nation);
 
-    return world_get_block_type(world, cell.x, cell.y, cell.z) == BLOCK_TYPE_PLATING_STATION;
+    return world_get_block_type(world, cell.x, cell.y, cell.z) == BLOCK_TYPE_METALCRAFTING_STATION;
 }
 
 static void
@@ -2361,10 +2419,10 @@ construction_try_finish_station(World *world,
                                 Population *population,
                                 const NationType nation)
 {
-    const IVec3 cell = nation_get_plating_station_cell(nation);
+    const IVec3 cell = nation_get_metalcrafting_cell(nation);
 
     if (
-        population->nation_station_parts[nation] >= PLATING_STATION_PARTS &&
+        population->nation_station_value[nation] >= METALCRAFTING_STATION_COST &&
         !world_is_solid(world, cell.x, cell.y, cell.z) &&
         !held_block_cell_is_occupied(
             &population->agents,
@@ -2375,16 +2433,16 @@ construction_try_finish_station(World *world,
         )
     )
     {
-        world_edit_block(world, cell.x, cell.y, cell.z, (BlockType)BLOCK_TYPE_PLATING_STATION);
+        world_edit_block(world, cell.x, cell.y, cell.z, (BlockType)BLOCK_TYPE_METALCRAFTING_STATION);
 
-        population->nation_station_parts[nation] = 0;
+        population->nation_station_value[nation] = 0;
     }
 }
 
 static s32
 construction_slice_parts(const Slice *slice)
 {
-    return slice->kind == SLICE_KIND_OPENING ? 0 : slice->height * PLATING_PER_BLOCK;
+    return slice->kind == SLICE_KIND_OPENING ? 0 : slice->height;
 }
 
 static int
@@ -2683,6 +2741,31 @@ construction_choose_slice(const World *world,
 }
 
 static Structure *
+construction_start_home(World *world,
+                        Population *population,
+                        const Agent *agent)
+{
+    static PlanLayout layout;
+    const NationType nation = agent->nation_type;
+
+    for (s32 attempt = 0; attempt < CONSTRUCTION_ATTEMPTS; ++attempt)
+    {
+        if (construction_try_new_building(world, population, nation, HOME_SIZE, &layout))
+        {
+            const s32 structure_id = construction_start(world, population, nation, &layout);
+
+            population->household[agent->household_id].structure_id = structure_id;
+
+            return structure_list_find(&population->structures, structure_id);
+        }
+    }
+
+    population->nation_construction_wait[nation] = CONSTRUCTION_RETRY_STEPS;
+
+    return NULL;
+}
+
+static Structure *
 construction_get_building(World *world,
                           Population *population,
                           const NationType nation,
@@ -2690,6 +2773,13 @@ construction_get_building(World *world,
 {
     static const Structure *anchor[PLAN_ANCHOR_CAPACITY];
     static PlanLayout layout;
+
+    if (construction_home_needs_work(population, agent))
+    {
+        Structure *home = home_get_structure(population, agent);
+
+        return home != NULL ? home : construction_start_home(world, population, agent);
+    }
 
     Structure *unfinished = construction_find_unfinished(population, nation);
 
@@ -2812,7 +2902,7 @@ construction_count_fetchers(const Population *population,
             continue;
         }
 
-        int is_fetching = block_get_components(other->held_block) > 0;
+        int is_fetching = block_get_value(other->held_block) > 0;
 
         for (s32 index = 0; index < other->task_count; ++index)
         {
@@ -2823,19 +2913,6 @@ construction_count_fetchers(const Population *population,
     }
 
     return count;
-}
-
-static void
-construction_append_pause(Agent *agent)
-{
-    task_append(
-        agent,
-        TASK_TYPE_PAUSE,
-        0,
-        0,
-        ROOF_FLOOR_NUMBER,
-        CONSTRUCTION_IDLE_STEPS
-    );
 }
 
 static int
@@ -2860,7 +2937,7 @@ construction_find_cheapest_pile(const World *world,
 
         if (z >= 0)
         {
-            const s32 components = block_get_components(world_get_block_type(world, x, y, z));
+            const s32 components = block_get_value(world_get_block_type(world, x, y, z));
 
             if (best == 0 || components < best)
             {
@@ -2874,7 +2951,7 @@ construction_find_cheapest_pile(const World *world,
     return best > 0;
 }
 
-static void
+static int
 construction_append_fetch(const World *world,
                           Population *population,
                           Agent *agent)
@@ -2918,13 +2995,12 @@ construction_append_fetch(const World *world,
             0
         );
 
-        return;
+        return true;
     }
 
     if (construction_count_fetchers(population, agent, nation) >= CONSTRUCTION_FETCHERS_MAX)
     {
-        construction_append_pause(agent);
-        return;
+        return false;
     }
 
     s32 beside_x;
@@ -2942,8 +3018,7 @@ construction_append_fetch(const World *world,
         )
     )
     {
-        construction_append_pause(agent);
-        return;
+        return false;
     }
 
     task_append(
@@ -2955,14 +3030,16 @@ construction_append_fetch(const World *world,
         0
     );
     task_append(agent, TASK_TYPE_TAKE_BLOCK, x, y, ROOF_FLOOR_NUMBER, 0);
+
+    return true;
 }
 
-static void
+static int
 construction_append_station_task(const World *world,
                                  Agent *agent,
                                  const TaskType type)
 {
-    const IVec3 cell = nation_get_plating_station_cell(agent->nation_type);
+    const IVec3 cell = nation_get_metalcrafting_cell(agent->nation_type);
     s32 beside_x;
     s32 beside_y;
 
@@ -2978,8 +3055,7 @@ construction_append_station_task(const World *world,
         )
     )
     {
-        construction_append_pause(agent);
-        return;
+        return false;
     }
 
     task_append(
@@ -2991,6 +3067,18 @@ construction_append_station_task(const World *world,
         0
     );
     task_append(agent, type, 0, 0, ROOF_FLOOR_NUMBER, 0);
+
+    return true;
+}
+
+static int
+construction_station_is_taken(const Population *population,
+                              const Agent *agent)
+{
+    return (
+        task_is_queued_by_other(population, agent, TASK_TYPE_RAISE_STATION, INDEX_NONE) ||
+        task_is_queued_by_other(population, agent, TASK_TYPE_FORM_SLICE, INDEX_NONE)
+    );
 }
 
 int
@@ -3008,52 +3096,28 @@ construction_plan(World *world,
     if (held_block != BLOCK_TYPE_NONE)
     {
         if (
-            block_get_components(held_block) > 0 &&
-            construction_nation_has_work(population, nation)
+            block_get_value(held_block) > 0 &&
+            construction_has_work(population, agent) &&
+            !task_is_queued_by_other(population, agent, TASK_TYPE_SALVAGE, INDEX_NONE) &&
+            salvage_append_tasks(world, agent)
         )
         {
-            if (
-                !station_stands &&
-                population->nation_station_parts[nation] >= PLATING_STATION_PARTS
-            )
-            {
-                construction_append_pause(agent);
-            }
-            else
-            {
-                construction_append_station_task(
-                    world,
-                    agent,
-                    station_stands ? TASK_TYPE_RECOVER_PLATING : TASK_TYPE_RAISE_STATION
-                );
-            }
-        }
-        else if (!scavenge_append_stash_tasks(world, population, agent))
-        {
-            construction_append_pause(agent);
+            return true;
         }
 
-        return true;
+        return scavenge_append_stash_tasks(world, population, agent);
     }
 
-    if (trade_agent_carries_provisions(population, agent))
-    {
-        trade_append_store_tasks(world, population, agent);
-        return true;
-    }
-
-    if (need_append_consume_tasks(world, population, agent))
+    if (need_append_consume_tasks(agent))
     {
         return true;
     }
 
-    const s32 carried = construction_get_carried_plating(agent);
+    const s32 carried = construction_get_carried_blocks(agent);
 
-    if (carried > 0)
+    if (carried > 0 && station_stands)
     {
-        const Structure *building = station_stands
-            ? construction_get_building(world, population, nation, agent)
-            : NULL;
+        const Structure *building = construction_get_building(world, population, nation, agent);
         const s32 next = building == NULL
             ? (s32)INDEX_NONE
             : construction_choose_slice(world, population, agent, building, carried);
@@ -3070,33 +3134,29 @@ construction_plan(World *world,
             );
             return true;
         }
-
-        construction_return_load(population, agent);
     }
 
-    if (!construction_nation_has_work(population, nation))
+    if (!construction_has_work(population, agent))
     {
         return false;
     }
 
     if (!station_stands)
     {
-        if (population->nation_station_parts[nation] >= PLATING_STATION_PARTS)
+        if (population->nation_station_value[nation] >= METALCRAFTING_STATION_COST)
         {
-            construction_append_pause(agent);
-        }
-        else
-        {
-            construction_append_fetch(world, population, agent);
+            return false;
         }
 
-        return true;
-    }
+        if (salvage_get_value(agent) == 0)
+        {
+            return construction_append_fetch(world, population, agent);
+        }
 
-    if (population->nation_plating[nation] < PLATING_PER_BLOCK)
-    {
-        construction_append_fetch(world, population, agent);
-        return true;
+        return (
+            !construction_station_is_taken(population, agent) &&
+            construction_append_station_task(world, agent, TASK_TYPE_RAISE_STATION)
+        );
     }
 
     const Structure *structure = construction_get_building(world, population, nation, agent);
@@ -3107,8 +3167,7 @@ construction_plan(World *world,
 
     if (slice == INDEX_NONE)
     {
-        construction_append_pause(agent);
-        return true;
+        return false;
     }
 
     if (construction_slice_parts(&population->structures.slice[slice]) == 0)
@@ -3125,20 +3184,22 @@ construction_plan(World *world,
     }
 
     if (
-        population->nation_plating[nation] <
+        construction_get_reachable_blocks(agent) <
         construction_slice_parts(&population->structures.slice[slice])
     )
     {
-        construction_append_fetch(world, population, agent);
-        return true;
+        return construction_append_fetch(world, population, agent);
     }
 
-    construction_append_station_task(world, agent, TASK_TYPE_FORM_SLICE);
-
-    if (agent->task[agent->task_count - 1].type == TASK_TYPE_FORM_SLICE)
+    if (
+        construction_station_is_taken(population, agent) ||
+        !construction_append_station_task(world, agent, TASK_TYPE_FORM_SLICE)
+    )
     {
-        agent->task[agent->task_count - 1].x = slice;
+        return false;
     }
+
+    agent->task[agent->task_count - 1].x = slice;
 
     return true;
 }
@@ -3159,13 +3220,10 @@ construction_describe_work(const Population *population,
         switch (agent->task[index].type)
         {
             case TASK_TYPE_RAISE_STATION:
-                return "I'm working this server block into our plating station.";
-
-            case TASK_TYPE_RECOVER_PLATING:
-                return "I'm taking this server block to be broken down into plating.";
+                return "I'm putting components into our metalcrafting station.";
 
             case TASK_TYPE_FORM_SLICE:
-                return "I'm off to get the parts for the next piece of the building.";
+                return "I'm off to make blocks for the next piece of the building.";
 
             case TASK_TYPE_BUILD_SLICE:
                 return "I'm building up this piece of our new building.";
@@ -3186,8 +3244,8 @@ construction_update_raise(World *world,
     const NationType nation = agent->nation_type;
 
     if (construction_station_stands(world, nation) ||
-        block_get_components(agent->held_block) == 0 ||
-        population->nation_station_parts[nation] >= PLATING_STATION_PARTS)
+        salvage_get_value(agent) == 0 ||
+        population->nation_station_value[nation] >= METALCRAFTING_STATION_COST)
     {
         return TASK_STATUS_DONE;
     }
@@ -3197,39 +3255,19 @@ construction_update_raise(World *world,
         return TASK_STATUS_RUNNING;
     }
 
-    agent->held_block = (BlockType)BLOCK_TYPE_NONE;
-    population->nation_station_parts[nation] += 1;
+    for (s32 type = 0; type < COMPONENT_TYPE_COUNT; ++type)
+    {
+        while (
+            agent->component[type] > 0 &&
+            population->nation_station_value[nation] < METALCRAFTING_STATION_COST
+        )
+        {
+            --agent->component[type];
+            population->nation_station_value[nation] += COMPONENT_RECORD[type].value;
+        }
+    }
 
     construction_try_finish_station(world, population, nation);
-
-    return TASK_STATUS_DONE;
-}
-
-TaskStatus
-construction_update_recover(World *world,
-                            Population *population,
-                            Agent *agent)
-{
-    const NationType nation = agent->nation_type;
-    const s32 components = block_get_components(agent->held_block);
-
-    if (!construction_station_stands(world, nation))
-    {
-        return TASK_STATUS_FAILED;
-    }
-
-    if (components == 0)
-    {
-        return TASK_STATUS_DONE;
-    }
-
-    if (++agent->task[0].counter < CONSTRUCTION_RECOVER_STEPS)
-    {
-        return TASK_STATUS_RUNNING;
-    }
-
-    agent->held_block = (BlockType)BLOCK_TYPE_NONE;
-    population->nation_plating[nation] += components * PLATING_PER_COMPONENT;
 
     return TASK_STATUS_DONE;
 }
@@ -3243,18 +3281,14 @@ construction_update_form(World *world,
     const s32 slice_index = agent->task[0].x;
     const Slice *slice = &population->structures.slice[slice_index];
     const s32 parts = construction_slice_parts(slice);
-
-    const s32 taken = slice->kind == SLICE_KIND_FLOOR
-        ? s32_max(
-              parts,
-              s32_min(
-                  population->nation_plating[nation],
-                  CONSTRUCTION_FLOOR_BATCH * PLATING_PER_BLOCK
-              )
-          )
+    const s32 wanted = slice->kind == SLICE_KIND_FLOOR
+        ? s32_max(parts, CONSTRUCTION_FLOOR_BATCH)
         : parts;
 
-    if (!construction_station_stands(world, nation) || population->nation_plating[nation] < parts)
+    if (
+        !construction_station_stands(world, nation) ||
+        construction_get_reachable_blocks(agent) < parts
+    )
     {
         return TASK_STATUS_DONE;
     }
@@ -3264,16 +3298,31 @@ construction_update_form(World *world,
         return TASK_STATUS_RUNNING;
     }
 
-    Item plating = item_make(ITEM_TYPE_PLATING, ITEM_AMOUNT_START, ITEM_QUALITY_START);
+    s32 made = 0;
 
-    plating.quantity = taken;
-
-    if (!inventory_add(agent, plating))
+    for (s32 type = 0; type < COMPONENT_TYPE_COUNT; ++type)
     {
-        return TASK_STATUS_DONE;
+        while (
+            agent->component[type] > 0 &&
+            construction_get_carried_blocks(agent) + made < wanted
+        )
+        {
+            --agent->component[type];
+            made += COMPONENT_RECORD[type].value * METAL_BLOCKS_PER_VALUE;
+        }
     }
 
-    population->nation_plating[nation] -= taken;
+    if (made > 0)
+    {
+        Item blocks = item_make(ITEM_TYPE_METAL_BLOCK, ITEM_AMOUNT_START, ITEM_QUALITY_START);
+
+        blocks.quantity = made;
+
+        if (!inventory_add(agent, blocks))
+        {
+            return TASK_STATUS_DONE;
+        }
+    }
 
     task_pop_front(agent);
     task_push_front(agent, TASK_TYPE_BUILD_SLICE, slice_index, 0, ROOF_FLOOR_NUMBER, 0);
@@ -3365,17 +3414,17 @@ construction_finish_slice(World *world,
 }
 
 static void
-construction_use_plating(Agent *agent)
+construction_use_block(Agent *agent)
 {
-    const s32 index = inventory_find_type(agent, ITEM_TYPE_PLATING);
+    const s32 index = inventory_find_type(agent, ITEM_TYPE_METAL_BLOCK);
 
     if (index != INDEX_NONE)
     {
-        Item *plating = &agent->item[index];
+        Item *stack = &agent->item[index];
 
-        plating->quantity -= PLATING_PER_BLOCK;
+        stack->quantity -= 1;
 
-        if (plating->quantity <= 0)
+        if (stack->quantity <= 0)
         {
             inventory_remove(agent, index);
         }
@@ -3465,8 +3514,6 @@ construction_update_build(World *world,
 
         if (!construction_find_stand(world, population, agent, slice_index, &stand_x, &stand_y))
         {
-            construction_return_load(population, agent);
-
             return TASK_STATUS_DONE;
         }
 
@@ -3505,8 +3552,6 @@ construction_update_build(World *world,
         {
             if (task->counter == 0 && ++task->y > CONSTRUCTION_WAIT_MAX)
             {
-                construction_return_load(population, agent);
-
                 return TASK_STATUS_DONE;
             }
 
@@ -3540,7 +3585,7 @@ construction_update_build(World *world,
 
     if (slice->kind != SLICE_KIND_OPENING)
     {
-        construction_use_plating(agent);
+        construction_use_block(agent);
     }
 
     if (++task->counter >= slice->height)

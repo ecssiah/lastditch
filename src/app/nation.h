@@ -74,9 +74,12 @@ IBounds2 nation_get_yard_bounds(NationType nation_type);
 
 IBounds2 nation_get_platform_bounds(NationType nation_type);
 
-IVec3 nation_get_storage_cell(NationType nation_type);
+IVec3 nation_get_salvage_cell(NationType nation_type);
 
-IVec3 nation_get_plating_station_cell(NationType nation_type);
+IVec3 nation_get_provision_cell(NationType nation_type,
+                                s32 provision);
+
+IVec3 nation_get_metalcrafting_cell(NationType nation_type);
 
 IBounds2 nation_get_plot_bounds(NationType nation_type,
                                 s32 plot);
@@ -90,6 +93,12 @@ extern const char *const *const NATION_PERSONAL_NAME[NATION_TYPE_COUNT];
 extern const s32 NATION_PERSONAL_NAME_COUNT[NATION_TYPE_COUNT];
 
 extern const u8 *const NATION_PERSONAL_NAME_GENDER[NATION_TYPE_COUNT];
+
+extern const char *const *const NATION_SURNAME[NATION_TYPE_COUNT];
+extern const s32 NATION_SURNAME_COUNT[NATION_TYPE_COUNT];
+
+const char *nation_get_surname(NationType nation_type,
+                               u16 surname);
 
 const char *nation_get_personal_name(NationType nation_type,
                                      u16 name);

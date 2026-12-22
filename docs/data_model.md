@@ -82,17 +82,16 @@ per-nation figures. A system that touches both takes both.
 
 The per-nation arrays are indexed by nation type. `nation_scavenge_floor` is the lowest
 floor a nation's agents scavenge down to, `nation_structure_limit` the most projects they
-put up, `nation_focus` its judge's `FocusType`, `nation_stability` and `nation_devotion`
-how settled and how devout it is, `nation_rations` and `nation_water` what is in the
-nation's storage block, and `nation_components` its unspent credit with its trader.
+put up, `nation_stability` and `nation_devotion`
+how settled and how devout it is.
 `nation_pile_value` and `nation_held_value` are derived counts of the components it has in
 its piles and in its agents' hands, `nation_agent_count` of its living agents, and
-`nation_yard_is_full` whether its yard has a spot left. `nation_judge_is_ai` says whether
-its judge decides for itself. `nation_plating` is the metal plating it has recovered and not
-yet used, `nation_station_parts` the server blocks worked into its plating station while it
+`nation_yard_is_full` whether its yard has a spot left. `station_batch` holds the loads in its food and water stations,
+`nation_made_count` how much they have made in all, `nation_station_value` is the
+component value put into its metalcrafting station while it
 is raised, and `nation_insignia_block` and `nation_corner_post_block` the generations of
 its insignia and corner post that it sets into what it builds now. See "Survival" and
-"Ruling" in section 3.
+"Classes, stability and devotion" in section 3.
 
 `Population.raiders_are_placed` is set once the tower's floors have had their first
 raiders, and `Population.raiders_are_enabled`, set by `population_init`, lets raiders come
@@ -170,7 +169,7 @@ members, the judges, the traders and the raiders. `AgentList` holds them in one 
 - Not every agent has every part of an `Agent` in use. Every agent has the members, and
   the inventory and equipment, but only some are given needs or tasks, and the others leave
   that part untouched. `agent_has_needs` says whether an agent weakens from hunger, thirst
-  and tiredness (the members of a nation's tribe, not judges, traders or raiders) and
+  and tiredness (the members of a nation's tribe, children included, not judges, traders or raiders) and
   `agent_has_tasks` whether it steers itself through the task list and the route (members
   and raiders, not judges or traders). A system that works on a part tests the matching
   function rather than a role, and anything that counts or rules a tribe's agents tests
@@ -179,8 +178,8 @@ members, the judges, the traders and the raiders. `AgentList` holds them in one 
 An `Agent` carries these parts, each described member by member in `agent.h`:
 
 - Identity and body: `id`, `role`, `nation_type`, `gender`, `is_child`, `name`,
-  `birth_seconds`, `last_birth_seconds`, `death_seconds`, `mother_id`, `father_id`,
-  `condition`, `specialization`, `activity`, `technical_ability`, `strength`.
+  `birth_seconds`, `last_birth_seconds`, `death_seconds`,
+  `condition`, `class_type`, `currency`, `component`, `household_id`, `activity`, `technical_ability`, `strength`.
 - Motion: `position`, `position_target`, `rotation_target`, `movement_yaw`, `velocity`,
   `move_speed`, `turn_speed`, `collision_enabled`, `collider_radius`, `motion`,
   `is_grounded`, `is_kinematic`, `climb_direction`, and the `previous_position` and
@@ -211,7 +210,8 @@ everything it had until someone loots it, and then `life_update` removes it.
 Where one thing refers to another that can come and go, it holds an id, and resolves it
 with the owner's find function each time, never a stored pointer:
 
-- Agents, by `Agent.id`: `Agent.mother_id`, `father_id` and `target_id`,
+- Agents, by `Agent.id`: `Agent.target_id`, `FamilyMember.mother_id`, `father_id` and
+  `partner_id`,
   `Projectile.shooter_id`, `Hoverbike.passenger_id`, `Ship.trader_id`, `Population.judge_id`
   and `Control.actor_id`, which is `AGENT_ID_NONE` when the camera flies freely or shows the
   view from above the tower.
@@ -440,7 +440,7 @@ Each item is: array, what indexes it, what it holds, where it is defined.
 - `ITEM_TYPE_NAME`, `ITEM_DISPLAY_NAME`, `ITEM_DESCRIPTION`, `ITEM_CATEGORY`, `ITEM_EQUIPMENT_SLOT`: indexed by `ItemType`; holds base name of its model, name and short description of a new item, what it is for and the slot it is worn in; defined in `src/app/item.c`.
 - `ITEM_TEXTURE_NAME`: indexed by item texture layer; holds base name of the layer's image; defined in `src/app/item.c`.
 - `EQUIPMENT_SLOT_HEIGHT`: indexed by `EquipmentSlot`; holds height of what the slot holds, above the wearer's center; defined in `src/app/item.c`.
-- `SPECIALIZATION_NAME`: indexed by `SpecializationType`; holds name of each specialization; defined in `src/app/agent.c`.
+- `CLASS_NAME`: indexed by `ClassType`; holds name of each class; defined in `src/app/agent.c`.
 - `NATION_SPAWN_ORDER`: not indexed by an enum; holds the order in which nations' agents spawn; defined in `src/app/nation.c`.
 - `DIRECTION_NORMAL`, `DIRECTION_OPPOSITE`, `DIRECTION_STRIDE`, `DIRECTION_NAME`: indexed by `Direction`; holds cell offset, opposite direction, cell index stride, name; defined in `src/app/direction.c`.
 - `SECTION_RECORD`: indexed by `SectionType`; holds origin, size and area type of the 25 sections of a tower floor; defined in `src/app/blueprint.c`.
@@ -449,7 +449,7 @@ Each item is: array, what indexes it, what it holds, where it is defined.
 - `TERRITORY_RECORD`: one entry for each `nation_type`; holds blocks of each nation's temple and totems; defined in `src/app/blueprint.c`.
 - `PLATFORM_STAMP_RECORD`: not indexed by an enum; holds blocks of a platform, including its starting stock, in the nation's frame; defined in `src/app/blueprint.c`.
 - `CONTENT_BLOCK_RECORD`: in order of `content_level`; holds block types of room content per level; defined in `src/app/blueprint.c`.
-- `STATION_RECORD`: indexed by `StationType`; holds each station's name and block: the storage block and the plating station; defined in `src/app/block.c`.
+- `STATION_RECORD`: indexed by `StationType`; holds each station's name and block: the storage, salvage, food, water and metalcrafting stations; defined in `src/app/block.c`.
 - `WORK_RECORD`: not indexed by an enum; holds the simulation schedule: frequency, phase, system; defined in `src/app/action.c`.
 - `PLATFORM_KEY_BINDING_RECORD`, `PLATFORM_MOUSE_BINDING_RECORD`: one entry for each scancode or mouse button; holds which physical input drives which `ButtonType`; defined in `src/platform/platform.c`.
 - `RENDER_PIPELINE_RECORD`: indexed by `RenderPipelineType`; holds shader, primitive type, vertex size, depth/cull/blend, sampler use; defined in `src/app/render.c`.
@@ -458,13 +458,15 @@ Each item is: array, what indexes it, what it holds, where it is defined.
 - `STRUCTURE_SHAPE_BOUNDARY_COUNT`: indexed by `StructureShape`; holds how a shape selects cells of a region; defined in `src/app/world.c`.
 - `DEBUG_OPTION_RECORD`: indexed by `DebugOption`; holds name the command line knows each debug option by, and whether it is on at the start; defined in `src/app/debug.c`.
 - `MENU_PAGE_RECORD`: indexed by `MenuPageType`; holds name, tab text and button of each page of the primary menu; defined in `src/app/menu.c`.
-- `MENU_BUTTON_RECORD`: not indexed by an enum; holds page, column, slot (a whole row, half of a pair, or one of the three buttons of a rule beside its name), text and action of each menu button; defined in `src/app/menu.c`.
-- `ACTIVITY_RECORD`: indexed by `ActivityType`; holds name of each activity an agent sets itself to, and what it does to rest; defined in `src/app/survival.c`.
-- `FOCUS_RECORD`: indexed by `FocusType`; holds name of each focus, the levers it sets for a nation's agents, what it does to stability and devotion, and the split of callings a judge aims for under it; defined in `src/app/rule.c`.
-- `SERVER_BLOCK_RECORD`: indexed by server block type; holds gathering cost and components of each server block; defined in `src/app/block.c`.
+- `MENU_BUTTON_RECORD`: not indexed by an enum; holds page, column, slot (a whole row, or half of a pair), text and action of each menu button; defined in `src/app/menu.c`.
+- `ACTIVITY_RECORD`: indexed by `ActivityType`; holds the name of each activity an agent sets itself to, what it does to rest, when it is wanted (`is_wanted`) and how it is planned (`plan`); defined in `src/app/survival.c`.
+- `SURVIVAL_PRIORITY`: the activities in the order an agent considers them; defined in `src/app/survival.c`.
+- `COMPONENT_RECORD`: indexed by `ComponentType`; holds name and value of each component; defined in `src/app/block.c`.
+- `PROVISION_RECORD`: indexed by `ProvisionType`; holds the item and station block of food and of water; defined in `src/app/production.c`.
+- `SERVER_BLOCK_RECORD`: indexed by server block type; holds gathering cost and the count of each component in each server block; defined in `src/app/block.c`.
 - `SHIP_PHASE_STEPS`, `SHIP_PHASE_NAME`: indexed by `ShipPhase`; holds how long each phase of a ship's round lasts and what it is called; defined in `src/app/trade.c`.
 - `SHIP_WARNING_RECORD`: one entry for each `steps_before`; holds what the player is told as its ship draws near; defined in `src/app/trade.c`.
-- `JUDGE_TEMPERAMENT_RECORD`: indexed by `NationTypeId`; holds the lowest floor and the first focus of each nation's judge; defined in `src/app/judge.c`.
+- `JUDGE_FIRST_SCAVENGE_FLOOR`: indexed by `NationTypeId`; holds the lowest floor each nation's agents scavenge down to at the start; defined in `src/app/judge.c`.
 - `TASK_RECORD`: indexed by `TaskType`; holds name of each kind of task, one step of its work, whether it finishes when the agent is interrupted; defined in `src/app/task.c`.
 - `DESIGN_TARGET_RECORD`: indexed by `DesignTarget`; holds kind, slot, worn item, name and purpose of each design a tribe has, the base name of its templates, the name of its save file and what the player is told when it is adopted; defined in `src/app/design.c`.
 - `DESIGN_PALETTE`: not indexed by an enum; holds the colors offered to design with; defined in `src/app/design.c`.
@@ -550,7 +552,7 @@ Each item is: system, when it runs, what it reads, what it writes.
   - Writes: `nation_pile_value`, `nation_held_value`, `nation_yard_is_full`, `nation_agent_count`, `nation_construction_wait`, stability and devotion
 - `work_life` (`life_update`):
   - Runs: every `LIFE_STEPS`
-  - Reads: world clock; each agent's `birth_seconds`, `last_birth_seconds`, `death_seconds`, `gender`, `is_child`, `condition`, needs; `nation_focus`, `FOCUS_RECORD`
+  - Reads: world clock; each agent's `birth_seconds`, `last_birth_seconds`, `death_seconds`, `gender`, `is_child`, `condition`, needs
   - Writes: children grown, children born, the old taken and decayed bodies removed from `Population.agents`, `life_random`, `Population.message`
 - `work_clock` (`clock_advance`): runs every step; reads `World.clock`; writes `World.clock.step`.
 - `work_messages` (`message_log_update`): runs every step; reads and writes `Population.message`.
@@ -563,8 +565,8 @@ Each item is: system, when it runs, what it reads, what it writes.
 - `work_needs` (`need_update`): runs every step; reads the needs of each agent with `agent_has_needs`, `ACTIVITY_RECORD`, `activity`, `position`; writes the needs and `strength`.
 - `work_tasks` (`task_update`):
   - Runs: every step, after building `Population.actor_grid`
-  - Reads: the task list and path of each agent with `agent_has_tasks`, the nation arrays of `Population`, items, needs, `Population.ship`, `position`, `held_block`, `technical_ability`, `strength`, `specialization`, the world's areas and cells
-  - Writes: tasks, `held_block`, paths, `Population.random`, blocks through `held_block_pick_up` and `held_block_place`, items, needs, `Population.ship` and the nation stores through the trade and need tasks
+  - Reads: the task list and path of each agent with `agent_has_tasks`, the nation arrays of `Population`, items, needs, `Population.ship`, `position`, `held_block`, `technical_ability`, `strength`, `class_type`, the world's areas and cells
+  - Writes: tasks, `held_block`, paths, `Population.random`, blocks through `held_block_pick_up` and `held_block_place`, items, needs, `component`, `Population.ship` and `currency` through the salvage, construction, trade and need tasks
 - `work_navigate` (`navigation_update`): runs every step; reads world areas, links, cells; each agent's `position`; writes each agent's `path` and `Population.search`.
 - `work_follow` (`navigation_follow`): runs every step; reads world areas, links, cells; `position`, `move_speed`, `strength`, `is_grounded`, `path`; writes `path`, `velocity`, `rotation_target`, `is_kinematic`, and `position` during a floor change.
 - `work_orient`: runs every step, but for an agent already facing its target; reads `turn_speed`, `rotation_target`, `movement_yaw`; writes `movement_yaw`.
@@ -581,11 +583,11 @@ Each item is: system, what it reads, what it writes.
 - `platform_begin_frame`: reads SDL events and clock; the binding arrays; writes `Platform`.
 - `action_update`: reads `WORK_RECORD`; writes `Action.tick_count`, plus the due systems above.
 - `menu_update`: reads `Platform` buttons; `MENU_PAGE_RECORD`; writes `Menu`.
-- `app_update`, carrying out `Menu.action`: reads `Menu.action`; writes what the rule functions write: an agent's `specialization` and its tasks.
+- `app_update`, carrying out `Menu.action`: reads `Menu.action`; writes what the design and fast forward functions write.
 - `debug_update_visibility`: reads `Platform` buttons; writes `Debug.is_visible`.
 - `control_update`: reads `Platform` buttons and pointer; the possessed agent, found by `Control.actor_id`; writes `Control`; the possessed agent's `velocity`, `rotation_target`, `move_speed`.
 - `render_update`:
-  - Reads: `Control` camera; the agents' `nation_type`, `position`, `movement_yaw`, `held_block`, `specialization`, items, worn items and needs; `World.item`; `Population.ship`, `Population.message`, the nation arrays of `Population`; paths; `World.sector_dirty`; GPU meshes
+  - Reads: `Control` camera; the agents' `nation_type`, `position`, `movement_yaw`, `held_block`, `class_type`, items, worn items and needs; `World.item`; `Population.ship`, `Population.message`, the nation arrays of `Population`; paths; `World.sector_dirty`; GPU meshes
   - Writes: `Screen`'s labels, panels and symbols, the route lines of `DebugLineList`, text and panel staging lists, dynamic GPU buffers
 
 World generation (`world_init`) is a pipeline of passes over `World`; each
@@ -598,7 +600,7 @@ Each item is: pass number, the pass, what it reads, what it writes.
 - Pass 3: `world_layout_tower_areas`; reads `SECTION_RECORD`; writes `World.area` (via `AreaChangeSet`), `World.random`.
 - Pass 4: `world_layout_roof_areas`; reads nothing; writes `World.area`.
 - Pass 5: `world_layout_elevator_areas`; reads the areas; writes `World.area` (via `world_place_area`).
-- Pass 6: `world_layout_territory` x 4, which also places the storage block, and `world_stock_yard` x 4; read `TERRITORY_RECORD`, `NATION_DIRECTION`, `PLATFORM_STAMP_RECORD`; write the areas and block types.
+- Pass 6: `world_layout_territory` x 4, which also places the Salvage, Food and Water Stations, and `world_stock_yard` x 4; read `TERRITORY_RECORD`, `NATION_DIRECTION`, `PLATFORM_STAMP_RECORD`; write the areas and block types.
 - Pass 7: `area_floor_index_build`; reads the areas; writes `World.area_floor_index`.
 - Pass 8: `world_calculate_links`; reads the areas and the floor index; writes `World.link`.
 - Pass 9: `world_construct_areas`; reads each area against `AREA_STRUCTURE_RECORD` by area type; writes block types.
@@ -685,7 +687,7 @@ pushed sideways into it. A push at least `CAPSULE_GROUND_NORMAL_Z` upward lands 
 ### Nation positions
 
 `NATION_DIRECTION` is core nation data: Bear north, Lion south, Wolf east, Eagle
-west. A nation's home, temple, platform and storage block are never written down. The
+west. A nation's home, temple, platform and yard stations are never written down. The
 functions in `src/app/nation.h` derive them from one layout, rotated around the
 world center to face the nation's direction, so they cannot disagree and every nation
 is an exact quarter turn of its neighbor. Its stash spots, trader's line and ship's dock
@@ -698,16 +700,15 @@ doing; `task_update` gives it one step of work each simulation step. A finished 
 gives way to the next. A failed one abandons the list. An agent with no tasks decides
 for itself what to do next, through `survival_plan` (see "Survival").
 
-`task_interrupt` cuts an agent's list short, as when its calling changes while it deals
-with the trader. A kind of task with `finishes_when_interrupted` set in `TASK_RECORD`
+`task_interrupt` cuts an agent's list short, so that it decides again; nothing in play calls
+it at present. A kind of task with `finishes_when_interrupted` set in `TASK_RECORD`
 stays on the list, along with the tasks before it; everything else is dropped. Only
-stashing a block, storing provisions, building a slice and fleeing finish. Whatever stays
+stashing a block, building a slice and fleeing finish. Whatever stays
 is finished first, and the agent decides again when the list runs out.
 
 Each activity starts the same way: an agent holding a block plans to put it away, or to
-take it to the trader if it is trading, and one carrying provisions takes them to the
-storage block. After that, resting plans a visit to the storage block if the agent
-wants something the store has. Otherwise it plans a walk straight home if the agent is
+take it to the trader if it is trading. After that, resting has the agent eat or drink
+where it stands if it needs to and carries something. Otherwise it plans a walk straight home if the agent is
 away, or a leg of wandering if it is within `NATION_WANDER_RADIUS` of home, and a pause.
 Wandering looks for where to walk just as a search does, with its shots stopping at that
 distance from home. Scavenging plans searching one of the floors from the roof down to
@@ -748,7 +749,7 @@ Every fighter wears its gear in `Agent.worn`: a firearm in the hand slot, whose
 shield at the waist, whose `strength` is the damage it takes fully charged and `amount`
 the share of that charge left. `combat_make_firearm` and `combat_make_shield` make both
 at a level. Everyone in the tribes wears a shield of `COMBAT_TRIBAL_LEVEL`, and each soldier
-is issued a firearm by `population_set_specialization`.
+is issued a firearm by `population_set_class`.
 
 `combat_update` runs after the actors have moved. First every living actor's shield that
 has gone `SHIELD_RECHARGE_DELAY_STEPS` since its last hit (`struck_step`, in
@@ -769,7 +770,8 @@ systems that look at actors (needs, building, rendering) skip or lay them down.
 
 Any living agent, of a tribe or not, takes from a body what `combat_can_loot` says it
 would: a firearm or shield it lacks or one better than its own, which is swapped with
-the old one, and whatever the body carries that it has room for. Hats and crowns stay
+the old one, and whatever usable items (`ITEM_CATEGORY_USABLE`) the body carries that it has room
+for. Equipment it cannot wear is left on the body. Hats and crowns stay
 on the dead. An agent with no tasks loots the nearest body in view before it decides on
 anything else.
 
@@ -811,28 +813,43 @@ from `Population.hostile_random`, apart from the tribes' own stream.
 Nobody tells an agent what to do. Whenever its list runs out, `survival_plan` has it choose
 an `ActivityType` for itself with `survival_choose_activity`, stores it in
 `Agent.activity`, and plans the next step of it. The choice looks only at the agent's
-own needs and at what its tribe has, by the levers of its judge's focus
-(`FOCUS_RECORD[nation_focus]`), in this order:
+own needs and at what its tribe has. It takes the first activity of `SURVIVAL_PRIORITY` whose
+`ACTIVITY_RECORD` entry is wanted, and rests when none is:
 
-- Rest when its rest is below the focus's `rest_below`, or below its `rest_until` while
-  it is already resting (fully, in unrest), or when it wants food or water the store has.
-- Trade, for an economic agent only, when the store holds less than the focus's
-  `stock_per_agent` rations or water per agent, the ship has something to sell, the tribe
-  can pay for the cheapest thing and the trader opens within `SURVIVAL_TRADE_LEAD_STEPS`.
-  Agents carry blocks to the trader on the platform, from the two stacks that stand there
-  at the start and then from the piles. The trader credits their components to
-  `nation_components` and sells provisions at `TRADE_PRICE_RATION` and `TRADE_PRICE_WATER`,
-  and agents carry what they buy to the storage block.
-- Scavenge while the tribe has less than the focus's `reserve_per_agent` components per
-  agent, in credit, in its piles and in its agents' hands, and room in its yard: search the
+- Rest when its rest is below `NEED_REST_BELOW`, or below `NEED_REST_UNTIL` while
+  it is already resting (fully, in unrest), when it is a child, or when it needs food or water
+  that it carries.
+- Care, when `need_find_hungry_child` finds a child in its care below `NEED_CONSUME_BELOW` that it
+  carries provisions for. A child is in the care of its mother and father; an orphan, of any grown
+  agent of its tribe. `need_plan_feed` walks to it, and `TASK_TYPE_FEED`, within `FEED_REACH`,
+  moves a ration or water from the adult to the child.
+- Trade, when the trader opens within `SURVIVAL_TRADE_LEAD_STEPS` and its components are worth
+  `AGENT_COMPONENT_SURPLUS` or more, or it holds fewer rations or water than
+  `AGENT_PROVISIONS_WANTED` plus one for each child, the ship has them to sell, and its money and
+  components cover the price. The trader buys components only, the lowest first, down to
+  `AGENT_COMPONENT_KEEP` in value unless the agent needs the money, pays into `Agent.currency`
+  and sells provisions at `TRADE_PRICE_RATION` and `TRADE_PRICE_WATER`.
+- Produce (`production.c`) when a batch of its own in a food or water station is ready, or when
+  it holds, with what it has in the stations, fewer rations or water than it wants, its
+  components are worth `STATION_BATCH_COST` and the station's batch is free.
+- A station serves one agent at a time: salvaging, loading, collecting, raising and forming are
+  chosen only while no other agent of the tribe has that station's task
+  (`task_is_queued_by_other`, `salvage_station_is_taken`).
+- Salvage while its components are worth less than `AGENT_COMPONENT_WANTED` and it holds a
+  server block or the tribe's stacks do (`salvage.c`): take a block from the platform or a pile
+  to the Salvage Station, and after `SALVAGE_STEPS` gain `SALVAGE_YIELD` times each of its
+  component counts in `Agent.component`.
+- Scavenge while the tribe's piles and its agents' hands hold less than
+  `SURVIVAL_RESERVE_PER_AGENT` in value per agent, and there is room in its yard: search the
   floors from the roof down to `nation_scavenge_floor` for server blocks and pile them in
   the yard behind the temple.
-- Worship, for a religious agent, while the tribe's devotion is below the focus's
-  `devotion_aim`: walk to a spot in the temple and stand in prayer for `WORSHIP_STEPS`.
+- Worship, for a religious agent, while the tribe's devotion is below
+  `SURVIVAL_DEVOTION_AIM`: walk to a spot in the temple and stand in prayer for `WORSHIP_STEPS`.
 - Build, unless the tribe is in unrest, while `construction_nation_has_work`: see what
   the tribe's buildings lack, in vertical slices (`app/construction.h`). A tribe starts no
-  more projects than `nation_structure_limit`, which its focus sets.
-- Worship, for anyone, under a focus with `everyone_worships`, while devotion is short.
+  more projects than `nation_structure_limit`, set from `CONSTRUCTION_STRUCTURE_LIMIT`. When
+  `construction_plan` finds nothing this agent can do now (no free slice, the station in use,
+  enough agents already fetching), the agent rests instead of waiting where it stands.
 - Rest otherwise.
 
 The tribe's own figures the choice reads, `nation_pile_value`, `nation_held_value`,
@@ -858,61 +875,68 @@ from a stream of the actor's own (`LIFE_SEED`); raiders have no age. `life_updat
   at `NEED_WEAK_BELOW` or more), whose last child was `LIFE_BIRTH_SPACING_YEARS` or more ago,
   with a man of `LIFE_FERTILE_AGE_MIN` to `LIFE_FATHER_AGE_MAX` in her tribe, may have a
   child by one of them, drawn from `life_random`, while the agent list has room. Her
-  chance in a year is her focus's `births_per_woman` over her fertile years: 2.1, about
-  replacement, under Stability; 2.8 under Devotion; 4.0 under Expansion, more than a tribe
-  can feed, and since a hungry woman has none, hunger brakes it.
+  chance in a year is `LIFE_BIRTH_CHANCE_PER_YEAR`, and she has no more than
+  `LIFE_CHILDREN_PER_WOMAN_MAX` in all, nor any while her household is full. A hungry woman has
+  none, so hunger brakes growth.
 - A child is born at its tribe's home with `population_spawn_agent`, its gender the one
-  its tribe has fewer of, named, its `mother_id` and `father_id` set, and made a child by
+  its tribe has fewer of, named, its parents set in its tribe's family tree, and made a child by
   `life_make_child`: small (`LIFE_CHILD_RADIUS`, `LIFE_CHILD_HALF_HEIGHT`), wearing
-  nothing, with no calling. A child always rests.
+  nothing, though already born into its class. A child has needs but only rests, and is fed by
+  its parents; grown, it takes up its
+  class's hat and arms.
 
 The player hears of each birth and death in its own tribe, and an agent spoken to gives
 its age. Judges and traders age but are not yet taken.
 
-### Ruling
+### Classes, stability and devotion
 
-A judge rules only its own nation, and its rules work on how agents go about their own
-lives, the choices above, and never tell them what to do. The first rule is the focus,
-`nation_focus`, an entry of `FOCUS_RECORD`: Expansion, Devotion or Stability. An entry holds the
-levers it sets (`rest_below`, `rest_until`, `stock_per_agent`, `reserve_per_agent`,
-`structure_limit`, `devotion_aim`, `everyone_worships`, `births_per_woman`), what it does
-to stability and devotion (`stability_shift`, `devotion_per_minute`), and the split of
-callings, `specialization_count`, a judge ruling by itself aims for. The levers are read
-only where agents decide: `survival_choose_activity` and its helpers for rest, the store,
-building and worship, and `life_update` for births. `rule_set_focus` gives a nation a
-focus, sets `nation_structure_limit` from it, and takes `FOCUS_CHANGE_SHOCK` off its
-stability.
-
-Each item is one focus, with the value of each lever.
-
-- Expansion: rest below 0.20, rest until 0.60, store per agent 1, reserve per agent 24, projects 8, devotion aimed for 0.00, everyone worships no, stability shift -0.20, devotion per minute -0.005, children per woman 4.0, callings (military, religious, economic) 3, 1, 4.
-- Devotion: rest below 0.30, rest until 0.80, store per agent 2, reserve per agent 12, projects 2, devotion aimed for 1.00, everyone worships yes, stability shift -0.10, devotion per minute 0, children per woman 2.8, callings (military, religious, economic) 1, 4, 3.
-- Stability: rest below 0.35, rest until 0.90, store per agent 3, reserve per agent 16, projects 2, devotion aimed for 0.50, everyone worships no, stability shift +0.25, devotion per minute 0, children per woman 2.1, callings (military, religious, economic) 2, 2, 4.
-
-Each focus trades one thing for another, and every one must leave a tribe able to keep
-itself going; `test_ruling_tribes_survive` runs a whole game under the judges' first focuses
-and checks both, and a headless run (`lastditch --headless`) shows how each tribe fares over
-months.
+There are no laws yet. Every tribe lives by the same choices above, and `test_society_tribes_survive`
+runs a whole game to check that each keeps itself going; a headless run
+(`lastditch --headless`) shows how each tribe fares over months.
 
 Every nation has a stability and a devotion, from 0.0 to 1.0, starting at `STABILITY_START`
 and `DEVOTION_START`, which `judge_update` moves each look. Devotion gains
-`DEVOTION_PER_WORSHIP` per minute in proportion to the share of the nation's agents at
-worship, loses `DEVOTION_DECAY_RATE` of itself per minute, and takes the focus's
-`devotion_per_minute`, so it settles where worship makes up the loss. Stability moves
+`DEVOTION_PER_WORSHIP` per minute in proportion to the share of the nation's grown agents at
+worship and loses `DEVOTION_DECAY_RATE` of itself per minute, so it settles where worship makes up the loss. Stability moves
 `STABILITY_RATE` of the way per minute toward the stability the nation settles at: one half,
 plus `STABILITY_WELLBEING_WEIGHT` for each step of its agents' wellbeing above half (the
 average of each agent's lowest need), plus `STABILITY_DEVOTION_WEIGHT` for each step of its
-devotion above half, plus the focus's `stability_shift`. Below `STABILITY_UNREST` a nation
+devotion above half. Below `STABILITY_UNREST` a nation
 is in unrest: its agents build nothing, and rest until fully rested. The player is never
 shown either figure: a well agent of the player's nation says so when its people are
 restless (`STABILITY_RESTLESS`) or its faith fading (`DEVOTION_FADING`).
 
-The storage block, `nation_get_storage_cell`, is one `BLOCK_TYPE_STORAGE` in the yard behind each temple.
-Its contents are the counts `nation_rations` and `nation_water`, which start at
-`NATION_RATIONS_START` and `NATION_WATER_START`. `trade_get_pile_value` counts the
+The Salvage Station, `nation_get_salvage_cell`, is one `BLOCK_TYPE_SALVAGE_STATION` placed in the
+yard behind each temple. The Metalcrafting Station, `nation_get_metalcrafting_cell`, is raised
+there once `METALCRAFTING_STATION_COST` in component value has been put into it. `FORM_SLICE`
+turns an agent's components into metal blocks, `ITEM_TYPE_METAL_BLOCK`, `METAL_BLOCKS_PER_VALUE`
+for each point of value, which stay in its inventory until built with.
+`trade_get_pile_value` counts the
 components in a nation's stash piles and on its platform.
 
-`SERVER_BLOCK_RECORD` gives each server block its gathering cost and its components.
+`SERVER_BLOCK_RECORD` gives each server block its gathering cost and how many of each of
+the eight components it holds, the same for every block of a type. `block_get_value` sums
+them by the values of `COMPONENT_RECORD`, and that value is what trade and wealth count.
+Salvaging a block yields `SALVAGE_YIELD` of each component it holds. Each item below is a server
+block, with its components from 1 to 8 and its value.
+
+- server1: 3, 0, 0, 0, 0, 0, 0, 0, value 3.
+- server2: 3, 1, 0, 0, 0, 0, 0, 0, value 5.
+- server3: 1, 2, 1, 0, 0, 0, 0, 0, value 8.
+- server4: 0, 2, 2, 1, 0, 0, 0, 0, value 14.
+- server5: 0, 1, 2, 1, 2, 0, 0, 0, value 22.
+- server6: 0, 0, 0, 1, 2, 2, 1, 0, value 34.
+- server7: 0, 0, 0, 0, 0, 1, 3, 3, value 60.
+
+The floors just under the roof, 10 to 15, hold server1 to server3, floors 5 to 9 server1 to
+server5, and floors 0 to 4 server3 to server7 (`CONTENT_BLOCK_RECORD`).
+
+Each yard has a food and a water station, `nation_get_provision_cell`, described by
+`PROVISION_RECORD`. `TASK_TYPE_LOAD_STATION` pays `STATION_BATCH_COST` in components and fills the
+station's batch: a `Batch` holds `owner_id`, `amount` and
+`ready_step`, and `amount` 0 is a free one. It is ready `STATION_BATCH_STEPS` later, with no system
+running it. `TASK_TYPE_COLLECT_BATCH` puts its `STATION_BATCH_YIELD` rations or water in the
+owner's inventory. A batch whose owner is dead or gone may be collected by any of the tribe.
 `block_get_gather_work` adds a quarter of the cost for each floor below the first, and
 deep floors hold costlier types as well, through `CONTENT_BLOCK_RECORD`.
 
@@ -921,16 +945,12 @@ Each agent's `food`, `water` and `energy` are its needs. Food and water always r
 only, back up. Rest recovers slowly with food or water at nothing. `need_get_strength` turns the lowest need into `Agent.strength`, which scales
 walking, climbing and gathering.
 
-A judge also sets the split of its agents' callings. Each agent has an
-`Agent.specialization`: military, religious or economic, or none until its judge gives
-it one; children have none until they grow up. Each nation starts with the split its first
-focus aims for (`specialization_count`), and every nation, the player's too, keeps stepping
-toward the split of its focus: the player sets no split, only the focus, from the Rule
-page. The split moves through `rule_add_specialization` and `rule_remove_specialization`,
-one agent at a time through unassigned. Military agents are issued a firearm and fight, religious agents
-worship when their tribe's devotion is short of its aim, and only economic agents trade.
-An agent leaving the trader's line because its calling changed is interrupted and decides
-again.
+Each tribe's agent is born into a class, `Agent.class_type`: military, religious or economic,
+kept for life. `population_spawn_agent` has `population_assign_class` give it the class the
+fewest of its tribe's living agents have, drawing ties from a stream of its own
+(`CLASS_SEED`), so the classes stay evenly spread. Judges and raiders have none. Military
+agents are issued a firearm and fight, religious agents worship when their tribe's devotion
+is running low. Every class gathers and trades.
 
 The trader deals with one agent at a time. An agent going to trade takes the next
 ticket from `Ship.next_ticket`, and `trade_get_line_place` counts the lower tickets
@@ -938,7 +958,8 @@ among the nation's agents currently in line. Nothing stores the line itself, so 
 that leaves for any reason simply stops counting and those behind move up.
 `trade_get_line_spot` places the line straight back from the trader toward the tower, far
 enough apart for the blocks agents hold. Only place 0 deals, for `TRADE_DEAL_STEPS`, and
-buys up to `INVENTORY_CAPACITY` provisions. The line waits while the trader is sold out.
+buys up to `AGENT_PROVISIONS_WANTED` plus one per child each of rations and water. An agent with
+nothing to sell and nothing it can buy leaves the line.
 
 `Population.ship` has one ship per nation, on a round of `ShipPhase` driven by
 `SHIP_PHASE_STEPS`. It restocks on the way in. It flies parallel to the tower edge, down
@@ -950,16 +971,14 @@ The trader, `Ship.trader_id`, is an agent of `AGENT_ROLE_TRADER` and of the nati
 the ship serves: one of the nation's broader people. It wears the nation's look, the
 personal shield and, as a merchant, the merchant's cap of the nation's design. It is not
 one of the agents on the roof: it has no tasks, route or needs (`agent_has_tasks` and `agent_has_needs` are false for it), nothing counts it among
-the nation's agents or plans for it, and no rule will reach it. It is kinematic and never
+the nation's agents or plans for it, and nothing decides for it. It is kinematic and never
 collides: `trade_place_ship` moves it with its ship, and it is drawn with the other
 actors. Nothing strikes it in a fight, as nothing strikes a judge.
 
 `judge_update` runs on the first step and every `JUDGE_DECISION_STEPS` after, for every
 nation: it refreshes the figures its agents decide from and moves its stability and
-devotion. `nation_judge_is_ai` is set for every nation until the player chooses a tribe,
-and for all but the player's after. Every nation, the player's included, takes a step each
-look toward the split of callings its focus aims for, through `rule_follow_focus`. `JUDGE_TEMPERAMENT_RECORD` sets the lowest floor and the first
-focus of each nation; its split of callings starts as that focus aims for.
+devotion. `judge_get_nation` is the player's tribe. `JUDGE_FIRST_SCAVENGE_FLOOR` sets the lowest floor each
+nation's agents scavenge down to.
 
 ### Messages
 
@@ -1034,7 +1053,7 @@ the asset generator from the same boxes as the items' models, and
 voxel design file is text: an `ldv 1` line, a `color`
 line per color and a `run` line per run of voxels of one color along X.
 
-The menu's Design page opens the `Editor` on a copy of the player's nation's design. On
+The menu's Culture page opens the `Editor` on a copy of the player's nation's design. On
 Save, `app_save_design` passes the copy to `culture_adopt`, which counts up the
 design's revision so that the renderer uploads it again. It then writes the design to
 the player's own directory (`Platform.pref_path`, from `SDL_GetPrefPath`), and
@@ -1070,17 +1089,16 @@ draws what actors wear, except on the actor the camera looks out of. The head sl
 the actor model's brow, `EQUIPMENT_SLOT_HEIGHT`, and the models and textures of what is
 worn there are generated from their entries of `BOX_MODEL_RECORD` in `tools/model_data.c`.
 
-An agent's class shows on its head: `SPECIALIZATION_HAT` gives a military cap to the
+An agent's class shows on its head: `CLASS_HAT` gives a military cap to the
 military, a head wrap to the religious and a merchant's cap to the economic, and an
-unassigned agent wears nothing. Every change of class goes through
-`population_set_specialization`, which swaps the hat with the class.
+agent with no class wears nothing. Every change of class goes through
+`population_set_class`, which swaps the hat with the class.
 
 Every nation has one judge, told apart from its agents by its crown, a golden band about
 the brow. `population_init` places every judge at its nation's home, which is never a
 stash spot, after the agents. `population_choose_nation` gives the player one of them,
-`Population.judge_id`, clears its `nation_judge_is_ai` and starts its tribe scavenging
-from `ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE`. The others rule from their homes through
-`judge_update` and do not walk: like the player's judge, they have no tasks. Crowns never lie in the world: `population_init`
+`Population.judge_id` and starts its tribe scavenging
+from `ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE`. The others stay at their homes and do not walk: like the player's judge, they have no tasks. Crowns never lie in the world: `population_init`
 makes one for each judge, its stone in the color of its nation, already on its head. There is
 one item type for all of them: `Item.nation_type` sets the color, through
 `item_get_texture_layer`.
@@ -1093,12 +1111,12 @@ from `Agent.worn` and `Agent.item`.
 cells. Nothing puts any there at present. An item moves from the world to an inventory
 only through `item_pick_up`, which also logs what the agent now carries: a topic line
 about the agent and an indented line per item. No system calls it yet. Rations and water
-reach an agent's inventory from the trader.
+reach an agent's inventory from the trader, and each grown agent starts with one of each.
 
 ### Starting, saving and loading
 
 A session starts with no game under way. `app_init` generates the world and the
-population as `world_init` and `population_init` leave them, every judge ruling for itself
+population as `world_init` and `population_init` leave them, no tribe given to the player
 and `judge_id` empty, opens the `Title` window and leaves `App.is_evolving` clear, so no
 simulation step runs. `control_view_overview` circles the camera above the tower, looking
 down across the roof. Choosing a tribe and pressing New Game calls
@@ -1132,6 +1150,62 @@ returning to the menu.
 - Following. `navigation_follow` walks those waypoints in order and nothing
   else. The overlay draws the same list.
 
+The overlay's red area and cyan link boxes are built by `debug.c` and kept until the areas or links
+change (their `revision`), so a building carved out of the floor shows as soon as it is started.
+
+
+While `DEBUG_OPTION_INFO` is active and a dialog is open, `screen_draw_agent_report` shows its
+speaker: `report_fill` (`report.c`) writes a `Report`, two columns of at most
+`REPORT_LINE_CAPACITY` lines each, from the `Agent` and `Population`.
+
+### Families and homes
+
+Everyone of a tribe, the judge and the trader included, has a surname, held only in the family tree
+(an index into `data/surnames_<nation>.def`, `NATION_SURNAME`). One who arrives without parents in
+the tribe is given a surname no one in the tree has had, while any are left. Descent is patrilineal:
+`family_tree_set_parents` gives a child its father's surname, or its mother's when no father is
+known. Partners keep their own. `population_write_name` writes the name and surname together.
+
+Each tribe has one family tree, `Population.family_tree` (`family_tree.c`), and it is the only
+record of who is related to whom: agents hold no family members of their own, and look them up
+there by their `id`. A `FamilyTree` keeps a `FamilyMember` for every agent its tribe has ever had,
+in id order: `id`, `mother_id`, `father_id`, `partner_id`, `name`, `surname` and `gender`. A member is never
+removed, so the tree outlasts the dead. `family_tree_find` finds one, `family_tree_get_relation`
+derives what one is to another (`KinRelation`): partner, parent, child, sibling (a shared mother or
+father), grandparent, grandchild, parent's sibling, sibling's child or cousin, and
+`family_tree_find_relatives` lists everyone of one relation to a member.
+
+Everyone starts single. `home_update_pairs` (`home.c`), run at the start and by `life_update`, has
+each single woman of `LIFE_FERTILE_AGE_MIN` or more choose a partner with a chance of
+`LIFE_PAIRINGS_PER_YEAR` a year, at random (`life_random`) from the single men of her tribe who are
+no relation and within `HOME_PAIR_AGE_GAP_MAX` years. It then gives every adult without one a
+household. `Agent.household_id`
+says which; a child takes its mother's. A partner moves, with its children, into the other's
+household while it holds no more than `HOUSEHOLD_SIZE_MAX`. A couple kept apart by a full household is brought together when there is room, and a child
+left with no grown member of its household is taken in by a relative, or else by anyone of its
+tribe with room. A `Household` in `Population.household`
+holds `nation_type`, `structure_id` and the pantry's `ration_count` and `water_count`; an empty one
+is taken over, home and all, by the next founded.
+
+A household's apartment is a new building of `HOME_SIZE` on the roof, started by one of its members
+(`construction_has_work`). `home_get_cell` gives its slots: 0 the storage block, then a bed for each
+member by id order, set along the walls clear of the door and ladder. `TASK_TYPE_FURNISH` pays
+`HOME_STORAGE_COST` or `HOME_BED_COST` in components to place one. `TASK_TYPE_PANTRY` leaves what a
+member carries beyond what it wants and takes what it is short of. An agent going to rest walks to
+its bed for `TASK_TYPE_SLEEP`, where rest returns `BED_REST_SCALE` times as fast.
+
+`CONSTRUCTION_STRUCTURE_LIMIT` is 0: the growth of section 3 runs only for a nation given a higher
+`nation_structure_limit`, which nothing in play does yet.
+
+### Immigrants
+
+`Population.immigrant_ship` has an `ImmigrantShip` for each nation: its `phase` (a `ShipPhase`,
+only away, arriving, open and leaving), `steps_left`, `passenger_count`, `yaw`, `position` and
+`previous_position`. `immigration_update`, part of the `ships` system, sends it in after a random
+`IMMIGRANT_AWAY_STEPS_MIN` to `IMMIGRANT_AWAY_STEPS_MAX` (`immigrant_random`), only while the
+trading ship is away long enough and the tribe has fewer than `IMMIGRATION_MEMBER_MAX` members. It
+docks where the trading ship does and sets down up to `IMMIGRANT_GROUP_MAX` members on the
+platform, counted in `nation_joined_count`. `immigration_is_enabled` turns it off.
 
 ## 4. How common operations are written
 

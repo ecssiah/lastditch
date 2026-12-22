@@ -5,7 +5,7 @@
 
 #include "app/constants.h"
 
-const char *const SPECIALIZATION_NAME[SPECIALIZATION_COUNT] =
+const char *const CLASS_NAME[CLASS_COUNT] =
 {
     "Military",
     "Religious",
@@ -68,10 +68,11 @@ agent_list_add(AgentList *list,
     agent->motion = (u8)AGENT_MOTION_GRID;
     agent->held_block = BLOCK_TYPE_NONE;
     agent->technical_ability = AGENT_TECHNICAL_ABILITY;
-    agent->specialization = (u8)SPECIALIZATION_NONE;
+    agent->class_type = (u8)CLASS_NONE;
+    agent->currency = 0;
+    memset(agent->component, 0, sizeof(agent->component));
     agent->gender = (u8)GENDER_MALE;
-    agent->mother_id = AGENT_ID_NONE;
-    agent->father_id = AGENT_ID_NONE;
+    agent->household_id = INDEX_NONE;
     agent->name = ACTOR_NAME_NONE;
     agent->activity = (u8)ACTIVITY_REST;
     agent->strength = 1.0f;

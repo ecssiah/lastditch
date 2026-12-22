@@ -56,7 +56,15 @@ MemoryArena *test_get_arena(void);
 
 void test_init_population(Population *population);
 
+void test_leave_homes(Population *population);
+
 void test_clear_yard_stock(World *world);
+
+void test_enrich_platform(World *world,
+                          NationType nation);
+
+void test_stock_components(Population *population,
+                           NationType nation);
 
 void test_keep_tribes_home(Population *population);
 
@@ -78,7 +86,7 @@ void test_combat_run(void);
 
 void test_life_run(void);
 
-void test_ruling_run(void);
+void test_society_run(void);
 
 void test_simulation_run(void);
 

@@ -37,10 +37,31 @@ extern const FaceType BLOCK_FACE_TYPE[BLOCK_TYPE_COUNT][BLOCK_FACE_COUNT];
 
 #define SERVER_BLOCK_COUNT 7
 
+typedef enum ComponentType
+{
+    COMPONENT_TYPE_1,
+    COMPONENT_TYPE_2,
+    COMPONENT_TYPE_3,
+    COMPONENT_TYPE_4,
+    COMPONENT_TYPE_5,
+    COMPONENT_TYPE_6,
+    COMPONENT_TYPE_7,
+    COMPONENT_TYPE_8,
+    COMPONENT_TYPE_COUNT
+} ComponentType;
+
+typedef struct ComponentRecord
+{
+    const char *name;
+    s32 value;
+} ComponentRecord;
+
+extern const ComponentRecord COMPONENT_RECORD[COMPONENT_TYPE_COUNT];
+
 typedef struct ServerBlockRecord
 {
     s32 gather_cost;
-    s32 components;
+    s32 component_count[COMPONENT_TYPE_COUNT];
 } ServerBlockRecord;
 
 extern const ServerBlockRecord SERVER_BLOCK_RECORD[SERVER_BLOCK_COUNT];
@@ -50,12 +71,18 @@ s32 block_get_gather_cost(BlockType block_type);
 s32 block_get_gather_work(BlockType block_type,
                           s32 floor_number);
 
-s32 block_get_components(BlockType block_type);
+s32 block_get_component_count(BlockType block_type,
+                              ComponentType component_type);
+
+s32 block_get_value(BlockType block_type);
 
 typedef enum StationType
 {
     STATION_TYPE_STORAGE,
-    STATION_TYPE_PLATING,
+    STATION_TYPE_SALVAGE,
+    STATION_TYPE_FOOD,
+    STATION_TYPE_WATER,
+    STATION_TYPE_METALCRAFTING,
     STATION_TYPE_COUNT
 } StationType;
 

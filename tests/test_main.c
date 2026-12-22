@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "app/rule.h"
 #include "app/scavenge.h"
 #include "core/geometry.h"
 
@@ -11,8 +10,7 @@
 #define TEST_ARENA_BYTES ((size_t)64 << 20)
 #define TEST_PATH_CAPACITY 1024
 #define TEST_FAILURE_TEXT_CAPACITY 256
-#define TEST_RICH_COMPONENTS 1000000
-#define TEST_RICH_STORE 100000
+#define TEST_RICH_PROVISIONS 100000
 
 typedef struct TestSuiteRecord
 {
@@ -43,7 +41,7 @@ static const TestSuiteRecord TEST_SUITE_RECORD[TEST_SUITE_COUNT] =
     { "world",        test_world_run },
     { "simulation",   test_simulation_run },
     { "navigation",   test_navigation_run },
-    { "ruling",       test_ruling_run },
+    { "society",      test_society_run },
     { "life",         test_life_run },
     { "construction", test_construction_run },
     { "combat",       test_combat_run },
@@ -227,6 +225,18 @@ test_init_population(Population *population)
 {
     population_init(population);
     population_choose_nation(population, NATION_TYPE_LION);
+    population->immigration_is_enabled = 0;
+}
+
+void
+test_leave_homes(Population *population)
+{
+    population->homes_are_enabled = 0;
+
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        population->agents.agent[index].household_id = INDEX_NONE;
+    }
 }
 
 void
@@ -251,16 +261,78 @@ test_clear_yard_stock(World *world)
 }
 
 void
+test_enrich_platform(World *world,
+                     const NationType nation)
+{
+    const IBounds2 platform = nation_get_platform_bounds(nation);
+
+    for (s32 y = platform.min.y; y < platform.max.y; ++y)
+    {
+        for (s32 x = platform.min.x; x < platform.max.x; ++x)
+        {
+            for (s32 level = 0; level < STASH_HEIGHT_MAX; ++level)
+            {
+                const s32 z = ROOF_Z + 1 + level;
+
+                if (block_get_value(world_get_block_type(world, x, y, z)) > 0)
+                {
+                    world_edit_block(world, x, y, z, BLOCK_TYPE_SERVER7);
+                }
+            }
+        }
+    }
+}
+
+void
+test_stock_components(Population *population,
+                      const NationType nation)
+{
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        Agent *agent = &population->agents.agent[index];
+
+        if (agent->role == AGENT_ROLE_MEMBER && agent->nation_type == nation)
+        {
+            agent->component[COMPONENT_TYPE_8] = TEST_RICH_PROVISIONS;
+        }
+    }
+}
+
+void
 test_keep_tribes_home(Population *population)
 {
+    test_leave_homes(population);
+
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        population->nation_components[nation] = TEST_RICH_COMPONENTS;
-        population->nation_rations[nation] = TEST_RICH_STORE;
-        population->nation_water[nation] = TEST_RICH_STORE;
+        population->nation_yard_is_full[nation] = 1;
+        population->nation_pile_value[nation] = 0;
         population->nation_structure_limit[nation] = 0;
-        population->nation_focus[nation] = FOCUS_STABILITY;
         population->nation_devotion[nation] = 1.0f;
+    }
+
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        Agent *agent = &population->agents.agent[index];
+
+        if (agent->role != AGENT_ROLE_MEMBER)
+        {
+            continue;
+        }
+
+        agent->currency = 0;
+
+        for (s32 type = 0; type < COMPONENT_TYPE_COUNT; ++type)
+        {
+            agent->component[type] = 0;
+        }
+
+        agent->component[COMPONENT_TYPE_1] = AGENT_COMPONENT_WANTED;
+
+        for (s32 item = 0; item < agent->item_count; ++item)
+        {
+            agent->item[item].quantity = TEST_RICH_PROVISIONS;
+        }
     }
 }
 

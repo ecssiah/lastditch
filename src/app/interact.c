@@ -187,12 +187,14 @@ interact_talk(Population *population,
     const Agent *judge = agent_list_find(&population->agents, population->judge_id);
     const NationType nation = agent->nation_type;
     const AgentRole type = (AgentRole)agent->role;
-    const u8 specialization = agent->specialization;
+    const u8 class_type = agent->class_type;
     const int is_own = judge != NULL && judge->nation_type == nation;
 
     char speaker[DIALOG_SPEAKER_CAPACITY];
     char nation_name[DIALOG_SPEAKER_CAPACITY];
-    const char *name = nation_get_personal_name(nation, agent->name);
+    char name[DIALOG_SPEAKER_CAPACITY];
+
+    population_write_name(population, agent, name, sizeof(name));
     const char *role = (
         type == AGENT_ROLE_JUDGE
         ? "judge"
@@ -203,18 +205,18 @@ interact_talk(Population *population,
     SDL_strlcpy(nation_name, NATION_TYPE_NAME[nation], sizeof(nation_name));
     nation_name[0] = (char)SDL_toupper((unsigned char)nation_name[0]);
 
-    if (type == AGENT_ROLE_MEMBER && !agent->is_child && specialization < SPECIALIZATION_COUNT)
+    if (type == AGENT_ROLE_MEMBER && class_type < CLASS_COUNT)
     {
         SDL_snprintf(
             speaker,
             sizeof(speaker),
             "%s%s%d, %s %s, %s",
-            name != NULL ? name : "",
-            name != NULL ? ", " : "",
+            name,
+            name[0] != '\0' ? ", " : "",
             (int)age,
             nation_name,
             role,
-            SPECIALIZATION_NAME[specialization]
+            CLASS_NAME[class_type]
         );
     }
     else
@@ -223,8 +225,8 @@ interact_talk(Population *population,
             speaker,
             sizeof(speaker),
             "%s%s%d, %s %s",
-            name != NULL ? name : "",
-            name != NULL ? ", " : "",
+            name,
+            name[0] != '\0' ? ", " : "",
             (int)age,
             nation_name,
             role

@@ -1,5 +1,7 @@
 #include "app/headless.h"
 
+#include "app/item.h"
+
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 
@@ -7,12 +9,13 @@
 #include "app/calendar.h"
 #include "app/clock.h"
 #include "app/population.h"
-#include "app/rule.h"
 #include "app/world.h"
 
 typedef struct HeadlessCount
 {
     s32 agent_count[NATION_TYPE_COUNT];
+    s32 made_count[NATION_TYPE_COUNT];
+    s32 joined_count[NATION_TYPE_COUNT];
     s32 child_count[NATION_TYPE_COUNT];
     s32 raider_count;
 } HeadlessCount;
@@ -190,6 +193,11 @@ headless_count(const Population *population,
                HeadlessCount *count)
 {
     SDL_memset(count, 0, sizeof(*count));
+    SDL_memcpy(count->made_count, population->nation_made_count, sizeof(count->made_count));
+    SDL_memcpy(
+        count->joined_count,
+        population->nation_joined_count,
+        sizeof(count->joined_count));
 
     for (s32 index = 0; index < population->agents.count; ++index)
     {
@@ -248,7 +256,9 @@ headless_tally_step(const Population *population,
 
         if (
             is_agent &&
-            agent->mother_id != AGENT_ID_NONE &&
+            family_tree_find(
+                &population->family_tree[agent->nation_type],
+                agent->id)->mother_id != AGENT_ID_NONE &&
             agent->id > newest_before
         )
         {
@@ -270,16 +280,38 @@ headless_close_stretch(const HeadlessCount *start,
         HeadlessNationTally *tally = &report->nation[nation];
 
         tally->agent_count = end->agent_count[nation];
+        tally->made_count = end->made_count[nation] - start->made_count[nation];
         tally->child_count = end->child_count[nation];
+        tally->joined_count = end->joined_count[nation] - start->joined_count[nation];
         tally->old_age_count = (
             start->agent_count[nation] +
-            tally->born_count -
+            tally->born_count +
+            tally->joined_count -
             tally->killed_count -
             end->agent_count[nation]
         );
     }
 
     report->raider_count = end->raider_count;
+}
+
+static int
+headless_is_coupled_woman(const Population *population,
+                          const Agent *agent)
+{
+    if (agent->role != AGENT_ROLE_MEMBER || agent->gender != (u8)GENDER_FEMALE)
+    {
+        return false;
+    }
+
+    const FamilyMember *member = family_tree_find(
+        &population->family_tree[agent->nation_type],
+        agent->id);
+    const Agent *partner = member == NULL
+        ? NULL
+        : agent_list_find(&population->agents, member->partner_id);
+
+    return partner != NULL && partner->condition == AGENT_CONDITION_ALIVE;
 }
 
 static void
@@ -309,38 +341,117 @@ headless_write_report(FILE *stream,
     fprintf(stream, "\n%s: %s (day %d of %d)\n", heading, date, (int)day, (int)day_count);
     fprintf(
         stream,
-        "  %-6s %-10s %6s %8s %5s %6s %7s %9s %8s %7s %8s\n",
+        "  %-6s %9s %6s %8s %5s %6s %6s %7s %7s %9s %8s %6s %5s %6s %5s %7s %7s %8s %5s %4s\n",
         "Tribe",
-        "Focus",
+        "Mil/Rl/Ec",
         "Agents",
         "Children",
         "Born",
+        "Joined",
         "Killed",
         "Old age",
+        "Couples",
         "Stability",
         "Devotion",
-        "Credit",
-        "Projects"
+        "Money",
+        "Food",
+        "Water",
+        "Made",
+        "Hungry",
+        "Stacks",
+        "Projects",
+        "Homes",
+        "Beds"
     );
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         const HeadlessNationTally *tally = &report->nation[nation];
+        char classes[16];
+        s32 homes = 0;
+        s32 beds = 0;
+        s32 couples = 0;
+        s32 money = 0;
+        s32 food = 0;
+        s32 water = 0;
+        s32 hungry = 0;
+
+        for (s32 index = 0; index < population->agents.count; ++index)
+        {
+            const Agent *agent = &population->agents.agent[index];
+
+            if (
+                agent_has_needs(agent) &&
+                agent->nation_type == nation &&
+                agent->condition == AGENT_CONDITION_ALIVE
+            )
+            {
+                money += agent->currency;
+                food += inventory_count_type(agent, ITEM_TYPE_RATION);
+                water += inventory_count_type(agent, ITEM_TYPE_WATER);
+                hungry += f32_min(agent->food, agent->water) < NEED_WEAK_BELOW;
+                couples += headless_is_coupled_woman(population, agent);
+            }
+        }
+
+        for (s32 index = 0; index < population->household_count; ++index)
+        {
+            const Household *household = &population->household[index];
+            const Structure *home = structure_list_find(
+                &population->structures,
+                household->structure_id
+            );
+
+            if (household->nation_type != (u8)nation || home == NULL || !home->is_complete)
+            {
+                continue;
+            }
+
+            ++homes;
+
+            for (s32 slot = HOME_SLOT_STORAGE + 1; slot <= HOUSEHOLD_SIZE_MAX; ++slot)
+            {
+                IVec3 cell;
+
+                beds += (
+                    home_get_cell(home, slot, &cell) &&
+                    world_get_block_type(world, cell.x, cell.y, cell.z) == BLOCK_TYPE_BED
+                );
+            }
+        }
+
+        SDL_snprintf(
+            classes,
+            sizeof(classes),
+            "%d/%d/%d",
+            (int)population_count_class(population, (NationType)nation, CLASS_MILITARY),
+            (int)population_count_class(population, (NationType)nation, CLASS_RELIGIOUS),
+            (int)population_count_class(population, (NationType)nation, CLASS_ECONOMIC)
+        );
 
         fprintf(
             stream,
-            "  %-6s %-10s %6d %8d %5d %6d %7d %9.2f %8.2f %7d %8d\n",
+            "  %-6s %9s %6d %8d %5d %6d %6d %7d %7d %9.2f %8.2f %6d %5d %6d %5d %7d %7d %8d %5d %4d\n",
             NATION_TYPE_NAME[nation],
-            FOCUS_RECORD[population->nation_focus[nation]].name,
+            classes,
             (int)tally->agent_count,
             (int)tally->child_count,
             (int)tally->born_count,
+            (int)tally->joined_count,
             (int)tally->killed_count,
             (int)tally->old_age_count,
+            (int)couples,
             (double)population->nation_stability[nation],
             (double)population->nation_devotion[nation],
-            (int)population->nation_components[nation],
-            (int)projects[nation]
+            (int)money,
+            (int)food,
+            (int)water,
+            (int)tally->made_count,
+            (int)hungry,
+            (int)population->nation_pile_value[nation],
+            (int)projects[nation],
+            (int)homes,
+            (int)beds
         );
     }
 

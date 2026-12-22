@@ -23,6 +23,7 @@ const DebugOptionRecord DEBUG_OPTION_RECORD[DEBUG_OPTION_COUNT] =
 #define DEBUG_FLOOR_COUNT (ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT)
 #define DEBUG_BOX_VERTEX_COUNT 24
 #define DEBUG_ROUTE_VERTEX_CAPACITY 65536
+#define DEBUG_SPARE_BOX_CAPACITY 8192
 
 static const Color DEBUG_COLOR_BREACH = { 1.0f, 0.55f, 0.0f, 1.0f };
 static const Color DEBUG_COLOR_HOVERBIKE = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -91,60 +92,14 @@ debug_add_box(Debug *debug,
     debug_add_line(debug, v010, v011, color);
 }
 
-void
-debug_init(Debug *debug,
-           MemoryArena *arena,
-           const World *world)
+static void
+debug_build_areas(Debug *debug,
+                  const World *world)
 {
     const AreaList *area = &world->area;
     const LinkList *link = &world->link;
-    s32 box_count = 0;
-
-    for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
-    {
-        s32 area_count;
-        const s32 *area_index_array = area_floor_index_get_indices(
-            &world->area_floor_index,
-            area,
-            floor_number,
-            &area_count
-        );
-
-        for (s32 area_index = 0; area_index < area_count; ++area_index)
-        {
-            s32 link_count;
-
-            area_link_index_get_indices(
-                &world->area_link_index,
-                area,
-                link,
-                &area->area[area_index_array[area_index]],
-                &link_count
-            );
-
-            box_count += 1 + link_count;
-        }
-    }
 
     debug->line.count = 0;
-    debug->line.capacity = box_count * DEBUG_BOX_VERTEX_COUNT + DEBUG_ROUTE_VERTEX_CAPACITY;
-    debug->line.vertex = (DebugVertex *)memory_arena_push(
-        arena,
-        sizeof(DebugVertex),
-        debug->line.capacity
-    );
-
-    debug->is_visible = DEBUG_TOOLS_ENABLED && DEBUG_VISIBLE_AT_START;
-    debug->is_typing = false;
-    debug->command[0] = '\0';
-    debug->reply[0] = '\0';
-    debug->time_request = -1.0f;
-    debug->spawn_request.kind = (u8)DEBUG_SPAWN_KIND_NONE;
-
-    for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
-    {
-        debug->option[option] = DEBUG_OPTION_RECORD[option].is_on_at_start;
-    }
 
     for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
     {
@@ -216,6 +171,69 @@ debug_init(Debug *debug,
     }
 
     debug->static_vertex_count = debug->line.count;
+    debug->area_revision = area->revision;
+    debug->link_revision = link->revision;
+}
+
+void
+debug_init(Debug *debug,
+           MemoryArena *arena,
+           const World *world)
+{
+    const AreaList *area = &world->area;
+    const LinkList *link = &world->link;
+    s32 box_count = 0;
+
+    for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
+    {
+        s32 area_count;
+        const s32 *area_index_array = area_floor_index_get_indices(
+            &world->area_floor_index,
+            area,
+            floor_number,
+            &area_count
+        );
+
+        for (s32 area_index = 0; area_index < area_count; ++area_index)
+        {
+            s32 link_count;
+
+            area_link_index_get_indices(
+                &world->area_link_index,
+                area,
+                link,
+                &area->area[area_index_array[area_index]],
+                &link_count
+            );
+
+            box_count += 1 + link_count;
+        }
+    }
+
+    debug->line.count = 0;
+    debug->line.capacity = (
+        (box_count + DEBUG_SPARE_BOX_CAPACITY) * DEBUG_BOX_VERTEX_COUNT +
+        DEBUG_ROUTE_VERTEX_CAPACITY
+    );
+    debug->line.vertex = (DebugVertex *)memory_arena_push(
+        arena,
+        sizeof(DebugVertex),
+        debug->line.capacity
+    );
+
+    debug->is_visible = DEBUG_TOOLS_ENABLED && DEBUG_VISIBLE_AT_START;
+    debug->is_typing = false;
+    debug->command[0] = '\0';
+    debug->reply[0] = '\0';
+    debug->time_request = -1.0f;
+    debug->spawn_request.kind = (u8)DEBUG_SPAWN_KIND_NONE;
+
+    for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
+    {
+        debug->option[option] = DEBUG_OPTION_RECORD[option].is_on_at_start;
+    }
+
+    debug_build_areas(debug, world);
 }
 
 static f32
@@ -319,7 +337,7 @@ debug_parse_spawn(Debug *debug,
     DebugSpawnRequest request;
 
     SDL_zero(request);
-    request.specialization = (u8)SPECIALIZATION_NONE;
+    request.class_type = (u8)CLASS_NONE;
     request.stays_put = 1;
 
     const char *kind = word_count > 1 ? word[1] : "";
@@ -355,7 +373,7 @@ debug_parse_spawn(Debug *debug,
             SDL_strlcpy(
                 debug->reply,
                 is_station
-                ? "Usage: spawn station storage|plating"
+                ? "Usage: spawn station storage|salvage|food|water|metalcrafting"
                 : "Usage: spawn block <name>, as spawn block server3",
                 sizeof(debug->reply)
             );
@@ -400,14 +418,14 @@ debug_parse_spawn(Debug *debug,
             }
 
             for (
-                s32 calling = 0;
-                is_agent && !is_known && calling < SPECIALIZATION_COUNT;
-                ++calling
+                s32 kind_index = 0;
+                is_agent && !is_known && kind_index < CLASS_COUNT;
+                ++kind_index
             )
             {
-                if (SDL_strcasecmp(word[index], SPECIALIZATION_NAME[calling]) == 0)
+                if (SDL_strcasecmp(word[index], CLASS_NAME[kind_index]) == 0)
                 {
-                    request.specialization = (u8)calling;
+                    request.class_type = (u8)kind_index;
                     is_known = true;
                 }
             }
@@ -584,7 +602,11 @@ debug_apply_spawn(Debug *debug,
         return;
     }
 
-    if (!population_has_room_for_actor(population))
+    if (
+        !population_has_room_for_actor(
+            population,
+            request.kind == DEBUG_SPAWN_KIND_AGENT ? request.nation : NATION_TYPE_NONE)
+    )
     {
         SDL_snprintf(
             debug->reply,
@@ -619,12 +641,12 @@ debug_apply_spawn(Debug *debug,
 
         agent = population_spawn_agent(population, request.nation, position, yaw);
 
-        if (request.specialization < SPECIALIZATION_COUNT)
+        if (request.class_type < CLASS_COUNT)
         {
-            population_set_specialization(
+            population_set_class(
                 population,
                 agent,
-                (SpecializationType)request.specialization
+                (ClassType)request.class_type
             );
         }
     }
@@ -655,8 +677,8 @@ debug_apply_spawn(Debug *debug,
             "%s %s agent",
             NATION_TYPE_NAME[request.nation],
             (
-                request.specialization < SPECIALIZATION_COUNT
-                ? SPECIALIZATION_NAME[request.specialization]
+                request.class_type < CLASS_COUNT
+                ? CLASS_NAME[request.class_type]
                 : "classless"
             )
         );
@@ -927,21 +949,12 @@ debug_add_breaches(Debug *debug,
             continue;
         }
 
-        const s32 breach_index = hoverbike->breach;
-        const Vec3 at = hoverbike->position;
-        const Vec3 inside = vec3_make(
-            (f32)breach[breach_index].x + 0.5f,
-            (f32)breach[breach_index].y + 0.5f,
-            (f32)world_get_height(breach[breach_index].floor_number) + 1.5f
-        );
+        const HoverbikeRoute route = raider_get_route(world, hoverbike->breach);
 
-        debug_add_box(
-            debug,
-            vec3_make(at.x - 2.5f, at.y - 2.5f, at.z),
-            vec3_make(at.x + 2.5f, at.y + 2.5f, at.z + 4.0f),
-            DEBUG_COLOR_HOVERBIKE
-        );
-        debug_add_line(debug, vec3_make(at.x, at.y, at.z + 1.0f), inside, DEBUG_COLOR_HOVERBIKE);
+        debug_add_line(debug, route.start, route.approach, DEBUG_COLOR_HOVERBIKE);
+        debug_add_line(debug, route.approach, route.hover, DEBUG_COLOR_HOVERBIKE);
+        debug_add_line(debug, route.hover, route.departure, DEBUG_COLOR_HOVERBIKE);
+        debug_add_line(debug, route.departure, route.end, DEBUG_COLOR_HOVERBIKE);
     }
 }
 
@@ -950,6 +963,17 @@ debug_update(Debug *debug,
              const World *world,
              const Population *population)
 {
+    if (
+        debug_option_is_active(debug, DEBUG_OPTION_AREAS) &&
+        (
+            debug->area_revision != world->area.revision ||
+            debug->link_revision != world->link.revision
+        )
+    )
+    {
+        debug_build_areas(debug, world);
+    }
+
     debug->line.count = debug->static_vertex_count;
 
     if (debug_option_is_active(debug, DEBUG_OPTION_BREACHES))

@@ -30,9 +30,22 @@ typedef struct Hoverbike
     Vec3 previous_rider_position;
 } Hoverbike;
 
+typedef struct HoverbikeRoute
+{
+    Vec3 hover;
+    Vec3 approach;
+    Vec3 start;
+    Vec3 departure;
+    Vec3 end;
+    f32 yaw;
+} HoverbikeRoute;
+
 struct Agent;
 struct World;
 struct Population;
+
+HoverbikeRoute raider_get_route(const struct World *world,
+                                s32 breach);
 
 s32 raider_get_floor_quota(s32 floor_number);
 

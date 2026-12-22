@@ -10,12 +10,12 @@
 
 const char *const ITEM_TYPE_NAME[ITEM_TYPE_COUNT] =
 {
-    "ration", "water", "fuel", "plating", "military_cap", "merchant_cap", "head_wrap", "firearm",
+    "ration", "water", "fuel", "metal_block", "military_cap", "merchant_cap", "head_wrap", "firearm",
     "shield", "judge_crown"
 };
 const char *const ITEM_DISPLAY_NAME[ITEM_TYPE_COUNT] =
 {
-    "Ration", "Water", "Fuel", "Metal Plating", "Military Cap", "Merchant's Cap", "Head Wrap",
+    "Ration", "Water", "Fuel", "Metal Blocks", "Military Cap", "Merchant's Cap", "Head Wrap",
     "Firearm", "Personal Shield", "Judge's Crown"
 };
 const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =
@@ -23,7 +23,7 @@ const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =
     "A meal sealed in a glass package.",
     "A bottle of clean drinking water.",
     "A compact energy cell.",
-    "A stack of metal plating, recovered from server parts, for building with.",
+    "A stack of metal blocks, made from server components, for building with.",
     "A flat-topped cap with a short peak, worn by those who serve as soldiers.",
     "A soft cap with a fur band, worn by those who deal for their nation.",
     "A length of linen wound about the head, worn by those who keep the faith.",
@@ -65,7 +65,7 @@ const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
     "ration",
     "water",
     "fuel",
-    "plating",
+    "metal_block",
     "military_cap",
     "merchant_cap",
     "head_wrap",
@@ -251,6 +251,40 @@ inventory_count_quantity(const Agent *agent)
     }
 
     return quantity;
+}
+
+s32
+inventory_count_type(const Agent *agent,
+                     const ItemType type)
+{
+    s32 quantity = 0;
+
+    for (s32 index = 0; index < agent->item_count; ++index)
+    {
+        quantity += agent->item[index].type == type ? agent->item[index].quantity : 0;
+    }
+
+    return quantity;
+}
+
+int
+inventory_take_one(Agent *agent,
+                   const ItemType type)
+{
+    for (s32 index = 0; index < agent->item_count; ++index)
+    {
+        if (agent->item[index].type == type)
+        {
+            if (--agent->item[index].quantity <= 0)
+            {
+                inventory_remove(agent, index);
+            }
+
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void

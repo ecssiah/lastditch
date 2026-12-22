@@ -11,7 +11,7 @@
 #include "core/color.h"
 #include "core/types.h"
 
-#define SCREEN_LABEL_CAPACITY 56
+#define SCREEN_LABEL_CAPACITY 96
 #define SCREEN_LABEL_TEXT_CAPACITY 96
 #define SCREEN_CROSSHAIR_PANEL_COUNT 8
 #define SCREEN_PANEL_CAPACITY 96

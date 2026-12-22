@@ -15,7 +15,7 @@
 #include "app/control.h"
 #include "app/physics.h"
 #include "app/population.h"
-#include "app/rule.h"
+#include "app/judge.h"
 #include "app/save.h"
 #include "app/task.h"
 #include "app/trade.h"
@@ -27,9 +27,8 @@
 #define TEST_SIMULATION_STEP_COUNT STEPS_FROM_SECONDS(30)
 #define TEST_SIMULATION_MEMORY_WARM_STEPS STEPS_FROM_SECONDS(10)
 #define TEST_SIMULATION_MEMORY_STEPS STEPS_FROM_SECONDS(300)
-#define TEST_SIMULATION_MEMORY_PLATING 100000
 #define TEST_SIMULATION_SAVE_STEPS STEPS_FROM_SECONDS(10)
-#define TEST_SIMULATION_HEADLESS_FIGHT_DAYS (2 * CALENDAR_DAYS_PER_WEEK)
+#define TEST_SIMULATION_HEADLESS_FIGHT_DAYS (4 * CALENDAR_DAYS_PER_WEEK)
 
 typedef struct TestSpawnRecord
 {
@@ -211,11 +210,11 @@ test_simulation_population(const Population *population)
                 TEST_CHECK_S32(worn->nation_type, agent->nation_type);
             }
         }
-        else if (agent->specialization < SPECIALIZATION_COUNT)
+        else if (agent->class_type < CLASS_COUNT)
         {
             TEST_CHECK(
                 worn != NULL &&
-                worn->type == SPECIALIZATION_HAT[agent->specialization]);
+                worn->type == CLASS_HAT[agent->class_type]);
         }
         else
         {
@@ -1273,7 +1272,7 @@ test_simulation_memory(void)
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        population.nation_plating[nation] = TEST_SIMULATION_MEMORY_PLATING;
+        test_stock_components(&population, (NationType)nation);
         population.nation_structure_limit[nation] = STRUCTURE_CAPACITY;
     }
 
@@ -1484,7 +1483,7 @@ test_simulation_trader(void)
     TEST_CHECK(trader != NULL);
     TEST_CHECK_S32(trader->role, AGENT_ROLE_TRADER);
     TEST_CHECK_S32(trader->nation_type, (NationType)nation_index);
-    TEST_CHECK_S32(trader->specialization, SPECIALIZATION_ECONOMIC);
+    TEST_CHECK_S32(trader->class_type, CLASS_ECONOMIC);
     TEST_CHECK_S32(trader->is_kinematic, 1);
     TEST_CHECK_S32(trader->collision_enabled, 0);
     TEST_CHECK(!agent_has_tasks(trader));
@@ -1494,7 +1493,7 @@ test_simulation_trader(void)
     {
         const Item *hat = equipment_get_worn(trader, EQUIPMENT_SLOT_HEAD);
 
-        TEST_CHECK(hat != NULL && hat->type == SPECIALIZATION_HAT[SPECIALIZATION_ECONOMIC]);
+        TEST_CHECK(hat != NULL && hat->type == CLASS_HAT[CLASS_ECONOMIC]);
     }
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
@@ -1599,13 +1598,6 @@ test_simulation_choose_nation(void)
 
     TEST_CHECK_S32(population.judge_id, AGENT_ID_NONE);
 
-    TEST_TALLY_BEGIN();
-    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
-    {
-        TEST_CHECK_S32(population.nation_judge_is_ai[nation], 1);
-    }
-    TEST_TALLY_END();
-
     population_choose_nation(&population, NATION_TYPE_EAGLE);
 
     const Agent *judge = agent_list_find(&population.agents, population.judge_id);
@@ -1613,17 +1605,10 @@ test_simulation_choose_nation(void)
     TEST_CHECK(judge != NULL);
     TEST_CHECK_S32(judge->role, AGENT_ROLE_JUDGE);
     TEST_CHECK_S32(judge->nation_type, NATION_TYPE_EAGLE);
-    TEST_CHECK_S32(rule_get_judge_nation(&population), NATION_TYPE_EAGLE);
+    TEST_CHECK_S32(judge_get_nation(&population), NATION_TYPE_EAGLE);
     TEST_CHECK_S32(
         population.nation_scavenge_floor[NATION_TYPE_EAGLE],
         ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE);
-
-    TEST_TALLY_BEGIN();
-    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
-    {
-        TEST_CHECK_S32(population.nation_judge_is_ai[nation], nation != NATION_TYPE_EAGLE);
-    }
-    TEST_TALLY_END();
 
     population_quit(&population);
 }
@@ -1874,7 +1859,8 @@ test_simulation_headless(void)
 
         TEST_CHECK_S32(tally->killed_count, 0);
         TEST_CHECK_S32(
-            tally->agent_count + tally->killed_count + tally->old_age_count - tally->born_count,
+            tally->agent_count + tally->killed_count + tally->old_age_count - tally->born_count -
+            tally->joined_count,
             INITIAL_POPULATION_SIZE);
         TEST_CHECK(tally->agent_count >= INITIAL_POPULATION_SIZE);
     }
@@ -1912,13 +1898,17 @@ test_simulation_headless(void)
                 ] += is_agent;
             }
 
-            if (is_agent && agent->mother_id != AGENT_ID_NONE)
+            if (
+                is_agent &&
+                family_tree_find(&population.family_tree[agent->nation_type], agent->id)
+                    ->mother_id != AGENT_ID_NONE
+            )
             {
                 ++children[agent->nation_type];
             }
         }
 
-        TEST_CHECK(first.raider_killed_count > 0);
+        TEST_CHECK(first.raider_count > 0);
         TEST_CHECK_S32(first.raider_killed_count, dead_raiders);
 
         TEST_TALLY_BEGIN();

@@ -9,14 +9,13 @@
 #include "app/direction.h"
 #include "app/judge.h"
 #include "app/life.h"
-#include "app/rule.h"
 #include "app/trade.h"
 #include "core/geometry.h"
 #include "core/log.h"
 
 #define POPULATION_JUDGE_DROP 1
 
-const ItemType SPECIALIZATION_HAT[SPECIALIZATION_COUNT] =
+const ItemType CLASS_HAT[CLASS_COUNT] =
 {
     ITEM_TYPE_MILITARY_CAP,
     ITEM_TYPE_HEAD_WRAP,
@@ -24,40 +23,40 @@ const ItemType SPECIALIZATION_HAT[SPECIALIZATION_COUNT] =
 };
 
 void
-population_set_specialization(Population *population,
+population_set_class(Population *population,
                               Agent *agent,
-                              const SpecializationType specialization)
+                              const ClassType class_type)
 {
-    const int was_military = agent->specialization == (u8)SPECIALIZATION_MILITARY;
+    const int was_military = agent->class_type == (u8)CLASS_MILITARY;
 
     (void)population;
 
-    agent->specialization = (u8)specialization;
+    agent->class_type = (u8)class_type;
 
     const Item *worn = equipment_get_worn(agent, EQUIPMENT_SLOT_HEAD);
 
-    for (s32 kind = 0; kind < SPECIALIZATION_COUNT && worn != NULL; ++kind)
+    for (s32 kind = 0; kind < CLASS_COUNT && worn != NULL; ++kind)
     {
-        if (worn->type == SPECIALIZATION_HAT[kind])
+        if (worn->type == CLASS_HAT[kind])
         {
             equipment_take_off(agent, EQUIPMENT_SLOT_HEAD);
             worn = NULL;
         }
     }
 
-    if (specialization < SPECIALIZATION_COUNT)
+    if (class_type < CLASS_COUNT)
     {
-        equipment_wear(agent, item_make(SPECIALIZATION_HAT[specialization], 1.0f, 1.0f));
+        equipment_wear(agent, item_make(CLASS_HAT[class_type], 1.0f, 1.0f));
     }
 
     const Item *held = equipment_get_worn(agent, EQUIPMENT_SLOT_HAND);
 
-    if (specialization == SPECIALIZATION_MILITARY && held == NULL)
+    if (class_type == CLASS_MILITARY && held == NULL)
     {
         equipment_wear(agent, combat_make_firearm(COMBAT_TRIBAL_LEVEL));
     }
     else if (
-        specialization != SPECIALIZATION_MILITARY &&
+        class_type != CLASS_MILITARY &&
         was_military &&
         held != NULL &&
         held->type == ITEM_TYPE_FIREARM
@@ -87,6 +86,7 @@ population_init_judge(Population *population,
 
     population_assign_gender(population, judge);
     population_name_actor(population, judge);
+    population_join_family_tree(population, judge);
 
     equipment_wear(judge, item_make_judge_crown(judge->nation_type));
     equipment_wear(judge, combat_make_shield(COMBAT_TRIBAL_LEVEL));
@@ -127,43 +127,18 @@ population_init_nation_judges(Population *population)
     }
 }
 
-static void
-population_init_specializations(Population *population)
-{
-    s32 given[NATION_TYPE_COUNT] = { 0 };
-
-    for (s32 index = 0; index < population->agents.count; ++index)
-    {
-        Agent *agent = &population->agents.agent[index];
-
-        if (agent->role != AGENT_ROLE_MEMBER)
-        {
-            continue;
-        }
-
-        const NationType nation = agent->nation_type;
-        s32 first = given[nation]++;
-
-        for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
-        {
-            const u8 focus = JUDGE_TEMPERAMENT_RECORD[nation].first_focus;
-            const s32 count = FOCUS_RECORD[focus].specialization_count[kind];
-
-            if (first < count)
-            {
-                population_set_specialization(population, agent, (SpecializationType)kind);
-                break;
-            }
-
-            first -= count;
-        }
-    }
-}
-
 int
-population_has_room_for_actor(const Population *population)
+population_has_room_for_actor(const Population *population,
+                              const NationType nation_type)
 {
-    return population->agents.count < population->agents.capacity;
+    return (
+        population->agents.count < population->agents.capacity &&
+        (
+            nation_type == NATION_TYPE_NONE ||
+            population->family_tree[nation_type].count <
+                population->family_tree[nation_type].capacity
+        )
+    );
 }
 
 void
@@ -223,6 +198,78 @@ population_assign_gender(Population *population,
     agent->gender = (u8)random_uniform_s32(&stream, 0, GENDER_COUNT - 1);
 }
 
+static u16
+population_choose_surname(const Population *population,
+                          const Agent *agent)
+{
+    const FamilyTree *tree = &population->family_tree[agent->nation_type];
+    const s32 count = NATION_SURNAME_COUNT[agent->nation_type];
+    Random stream;
+
+    population_seed_stream(&stream, SURNAME_SEED, agent->id);
+
+    const s32 start = random_uniform_s32(&stream, 0, count - 1);
+
+    for (s32 step = 0; step < count; ++step)
+    {
+        const u16 surname = (u16)((start + step) % count);
+        int is_taken = false;
+
+        for (s32 index = 0; index < tree->count && !is_taken; ++index)
+        {
+            is_taken = tree->member[index].surname == surname;
+        }
+
+        if (!is_taken)
+        {
+            return surname;
+        }
+    }
+
+    return (u16)start;
+}
+
+void
+population_join_family_tree(Population *population,
+                            const Agent *agent)
+{
+    family_tree_add(
+        &population->family_tree[agent->nation_type],
+        agent,
+        population_choose_surname(population, agent));
+}
+
+void
+population_write_name(const Population *population,
+                      const Agent *agent,
+                      char *text,
+                      const size_t capacity)
+{
+    const char *name = nation_get_personal_name(agent->nation_type, agent->name);
+
+    text[0] = '\0';
+
+    if (name == NULL)
+    {
+        return;
+    }
+
+    const FamilyMember *member = family_tree_find(
+        &population->family_tree[agent->nation_type],
+        agent->id);
+    const char *surname = member == NULL
+        ? NULL
+        : nation_get_surname(agent->nation_type, member->surname);
+
+    SDL_snprintf(
+        text,
+        capacity,
+        "%s%s%s",
+        name,
+        surname != NULL ? " " : "",
+        surname != NULL ? surname : "");
+}
+
 void
 population_name_actor(Population *population,
                       Agent *agent)
@@ -272,6 +319,59 @@ population_name_actor(Population *population,
     agent->name = fallback == INDEX_NONE ? ACTOR_NAME_NONE : (u16)fallback;
 }
 
+s32
+population_count_class(const Population *population,
+                       const NationType nation,
+                       const ClassType class_type)
+{
+    s32 count = 0;
+
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        const Agent *agent = &population->agents.agent[index];
+
+        count += (
+            agent->role == AGENT_ROLE_MEMBER &&
+            agent->nation_type == nation &&
+            agent->condition == AGENT_CONDITION_ALIVE &&
+            agent->class_type == (u8)class_type
+        );
+    }
+
+    return count;
+}
+
+void
+population_assign_class(Population *population,
+                        Agent *agent)
+{
+    s32 count[CLASS_COUNT];
+    s32 scarce[CLASS_COUNT];
+    s32 scarce_count = 0;
+    s32 fewest = population->agents.capacity;
+    Random stream;
+
+    population_seed_stream(&stream, CLASS_SEED, agent->id);
+
+    for (s32 kind = 0; kind < CLASS_COUNT; ++kind)
+    {
+        count[kind] = population_count_class(population, agent->nation_type, (ClassType)kind);
+        fewest = s32_min(fewest, count[kind]);
+    }
+
+    for (s32 kind = 0; kind < CLASS_COUNT; ++kind)
+    {
+        if (count[kind] == fewest)
+        {
+            scarce[scarce_count++] = kind;
+        }
+    }
+
+    const s32 choice = random_uniform_s32(&stream, 0, scarce_count - 1);
+
+    population_set_class(population, agent, (ClassType)scarce[choice]);
+}
+
 Agent *
 population_spawn_agent(Population *population,
                        const NationType nation_type,
@@ -290,6 +390,8 @@ population_spawn_agent(Population *population,
     population_name_actor(population, agent);
 
     equipment_wear(agent, combat_make_shield(COMBAT_TRIBAL_LEVEL));
+    population_assign_class(population, agent);
+    population_join_family_tree(population, agent);
 
     return agent;
 }
@@ -315,12 +417,19 @@ population_init_agents(Population *population)
             rotation.z = random_uniform_s32(&population->random, 0, 360);
 
             const Vec3 rotation_degrees = vec3_from_ivec3(rotation);
-            const Agent *agent = population_spawn_agent(
+            Agent *agent = population_spawn_agent(
                 population,
                 nation_type,
                 vec3_from_ivec3(position),
                 rotation_degrees.z
             );
+
+            inventory_add(
+                agent,
+                item_make(ITEM_TYPE_RATION, ITEM_AMOUNT_START, ITEM_QUALITY_START));
+            inventory_add(
+                agent,
+                item_make(ITEM_TYPE_WATER, ITEM_AMOUNT_START, ITEM_QUALITY_START));
 
             LOG_INFO(
                 "Generated %s agent, ID: %i, at (%.1f %.1f %.1f)",
@@ -342,6 +451,10 @@ population_init_lists(Population *population)
     memory_arena_init(memory, "population", POPULATION_MEMORY_BYTES);
 
     agent_list_init(&population->agents, memory, AGENT_CAPACITY);
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        family_tree_init(&population->family_tree[nation], memory, FAMILY_TREE_CAPACITY);
+    }
     actor_grid_init(&population->actor_grid, memory, AGENT_CAPACITY);
     structure_list_init(
         &population->structures, memory, STRUCTURE_CAPACITY, STRUCTURE_SLICE_CAPACITY
@@ -361,13 +474,16 @@ population_init(Population *population)
     random_seed(&population->hostile_random, HOSTILE_SEED);
     random_seed(&population->life_random, LIFE_SEED);
     population->raiders_are_enabled = 1;
+    population->homes_are_enabled = 1;
+    population->immigration_is_enabled = 1;
+    random_seed(&population->immigrant_random, IMMIGRANT_SEED);
 
     population->judge_id = AGENT_ID_NONE;
 
     population_init_agents(population);
     population_init_nation_judges(population);
     trade_init_ships(population);
-    population_init_specializations(population);
+    immigration_init_ships(population);
 
     {
         Clock start;
@@ -382,19 +498,16 @@ population_init(Population *population)
                 (s64)clock_get_world_seconds(&start)
             );
         }
+
+        home_update_pairs(population, (s64)clock_get_world_seconds(&start), 0.0f);
     }
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        population->nation_judge_is_ai[nation] = 1;
-        population->nation_scavenge_floor[nation] = JUDGE_TEMPERAMENT_RECORD[nation].first_floor;
-        population->nation_focus[nation] = JUDGE_TEMPERAMENT_RECORD[nation].first_focus;
-        population->nation_structure_limit[nation] =
-            FOCUS_RECORD[population->nation_focus[nation]].structure_limit;
+        population->nation_scavenge_floor[nation] = JUDGE_FIRST_SCAVENGE_FLOOR[nation];
+        population->nation_structure_limit[nation] = CONSTRUCTION_STRUCTURE_LIMIT;
         population->nation_stability[nation] = STABILITY_START;
         population->nation_devotion[nation] = DEVOTION_START;
-        population->nation_rations[nation] = NATION_RATIONS_START;
-        population->nation_water[nation] = NATION_WATER_START;
         population->nation_insignia_block[nation] = design_get_generation_block(
             DESIGN_TARGET_INSIGNIA,
             (NationType)nation,
@@ -448,7 +561,6 @@ population_choose_nation(Population *population,
 
     assert(population->judge_id != AGENT_ID_NONE);
 
-    population->nation_judge_is_ai[nation] = 0;
     population->nation_scavenge_floor[nation] = ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
 }
 

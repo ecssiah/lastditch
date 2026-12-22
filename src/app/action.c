@@ -1,3 +1,4 @@
+#include "app/immigration.h"
 #include "app/action.h"
 
 #include <assert.h>
@@ -73,9 +74,8 @@ void
 work_ships(World *world,
            Population *population)
 {
-    (void)world;
-
     trade_update_ships(population);
+    immigration_update(world, population);
 }
 
 void
@@ -137,6 +137,10 @@ work_remember(World *world,
         Ship *ship = &population->ship[nation];
 
         ship->previous_position = ship->position;
+
+        ImmigrantShip *immigrant_ship = &population->immigrant_ship[nation];
+
+        immigrant_ship->previous_position = immigrant_ship->position;
     }
 
     for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)

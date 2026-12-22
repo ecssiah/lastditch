@@ -10,6 +10,9 @@
 #include "app/need.h"
 #include "app/population.h"
 #include "app/raider.h"
+#include "app/home.h"
+#include "app/production.h"
+#include "app/salvage.h"
 #include "app/scavenge.h"
 #include "app/survival.h"
 #include "app/trade.h"
@@ -194,15 +197,20 @@ const TaskRecord TASK_RECORD[TASK_TYPE_COUNT] =
     { "Consume",          need_update_consume,    false },
     { "Take block",       trade_update_take_block, false },
     { "Offer",            trade_update_offer,     false },
-    { "Store provisions", trade_update_store,     true },
     { "Raise station",    construction_update_raise, false },
-    { "Recover plating",  construction_update_recover, false },
+    { "Salvage",          salvage_update,         false },
     { "Form slice",       construction_update_form, false },
     { "Build slice",      construction_update_build, true },
     { "Engage",           combat_update_engage,   false },
     { "Loot",             combat_update_loot,     false },
     { "Flee",             combat_update_flee,     true },
-    { "Depart",           raider_update_depart, false }
+    { "Depart",           raider_update_depart, false },
+    { "Feed child",       need_update_feed,       false },
+    { "Load station",     production_update_load, false },
+    { "Collect batch",    production_update_collect, false },
+    { "Furnish",          home_update_furnish,    false },
+    { "Pantry",           home_update_pantry,     false },
+    { "Sleep",            home_update_sleep,      false }
 };
 
 #define TASK_ROUNDS_PER_STEP 4
@@ -259,8 +267,6 @@ task_step_agent(World *world,
 
         if (status == TASK_STATUS_FAILED)
         {
-            construction_return_load(population, agent);
-
             agent->task_count = 0;
 
             if (agent->path.status == PATH_STATUS_UNREACHABLE)
@@ -271,6 +277,37 @@ task_step_agent(World *world,
 
         return;
     }
+}
+
+int
+task_is_queued_by_other(const Population *population,
+                        const Agent *agent,
+                        const TaskType type,
+                        const s32 x)
+{
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        const Agent *other = &population->agents.agent[index];
+
+        if (
+            other == agent ||
+            other->nation_type != agent->nation_type ||
+            other->condition != AGENT_CONDITION_ALIVE
+        )
+        {
+            continue;
+        }
+
+        for (s32 task = 0; task < other->task_count; ++task)
+        {
+            if (other->task[task].type == type && (x == INDEX_NONE || other->task[task].x == x))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 void

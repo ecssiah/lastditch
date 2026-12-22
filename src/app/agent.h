@@ -26,14 +26,14 @@ typedef enum AgentCondition
     AGENT_CONDITION_DEAD
 } AgentCondition;
 
-typedef enum SpecializationType
+typedef enum ClassType
 {
-    SPECIALIZATION_MILITARY,
-    SPECIALIZATION_RELIGIOUS,
-    SPECIALIZATION_ECONOMIC,
-    SPECIALIZATION_COUNT,
-    SPECIALIZATION_NONE = SPECIALIZATION_COUNT
-} SpecializationType;
+    CLASS_MILITARY,
+    CLASS_RELIGIOUS,
+    CLASS_ECONOMIC,
+    CLASS_COUNT,
+    CLASS_NONE = CLASS_COUNT
+} ClassType;
 
 typedef enum ActivityType
 {
@@ -42,6 +42,10 @@ typedef enum ActivityType
     ACTIVITY_TRADE,
     ACTIVITY_BUILD,
     ACTIVITY_WORSHIP,
+    ACTIVITY_SALVAGE,
+    ACTIVITY_CARE,
+    ACTIVITY_PRODUCE,
+    ACTIVITY_HOME,
     ACTIVITY_COUNT
 } ActivityType;
 
@@ -51,7 +55,7 @@ typedef enum AgentMotion
     AGENT_MOTION_PHYSICS
 } AgentMotion;
 
-extern const char *const SPECIALIZATION_NAME[SPECIALIZATION_COUNT];
+extern const char *const CLASS_NAME[CLASS_COUNT];
 
 #define AGENT_ID_NONE (-1)
 
@@ -76,13 +80,14 @@ typedef struct Agent
     u8 is_kinematic;
     BlockType held_block;
     s32 technical_ability;
-    u8 specialization;
+    u8 class_type;
+    s32 currency;
+    s32 component[COMPONENT_TYPE_COUNT];
     u8 gender;
     s64 birth_seconds;
     s64 last_birth_seconds;
     s64 death_seconds;
-    s32 mother_id;
-    s32 father_id;
+    s32 household_id;
     u8 is_child;
     u16 name;
     u8 activity;

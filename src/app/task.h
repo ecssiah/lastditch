@@ -17,15 +17,20 @@ typedef enum TaskType
     TASK_TYPE_CONSUME,
     TASK_TYPE_TAKE_BLOCK,
     TASK_TYPE_OFFER,
-    TASK_TYPE_STORE_PROVISIONS,
     TASK_TYPE_RAISE_STATION,
-    TASK_TYPE_RECOVER_PLATING,
+    TASK_TYPE_SALVAGE,
     TASK_TYPE_FORM_SLICE,
     TASK_TYPE_BUILD_SLICE,
     TASK_TYPE_ENGAGE,
     TASK_TYPE_LOOT,
     TASK_TYPE_FLEE,
     TASK_TYPE_DEPART,
+    TASK_TYPE_FEED,
+    TASK_TYPE_LOAD_STATION,
+    TASK_TYPE_COLLECT_BATCH,
+    TASK_TYPE_FURNISH,
+    TASK_TYPE_PANTRY,
+    TASK_TYPE_SLEEP,
     TASK_TYPE_COUNT
 } TaskType;
 
@@ -79,6 +84,11 @@ typedef struct TaskRecord
 } TaskRecord;
 
 extern const TaskRecord TASK_RECORD[TASK_TYPE_COUNT];
+
+int task_is_queued_by_other(const struct Population *population,
+                            const struct Agent *agent,
+                            TaskType type,
+                            s32 x);
 
 void task_update(struct World *world,
                  struct Population *population);

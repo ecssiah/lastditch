@@ -26,8 +26,8 @@ They seek out tribal members, and attempt to kill them to loot their personal be
 gather personal belongings after a battle is complete, and then return to their ship to escape with
 the loot.
 
-## Ruling
-Judges lead the development of their clan by issuing Rules and designing pieces of Culture.
+## Law
+Judges lead the development of their clan by issuing Laws and designing pieces of Culture.
 
 ## Technical
 

@@ -1,45 +1,46 @@
 #include "app/judge.h"
 
+#include <assert.h>
 #include <string.h>
 
 #include "app/constants.h"
 #include "app/population.h"
-#include "app/rule.h"
 #include "app/scavenge.h"
 #include "app/survival.h"
 #include "app/trade.h"
 #include "app/world.h"
 
-const JudgeTemperamentRecord JUDGE_TEMPERAMENT_RECORD[NATION_TYPE_COUNT] =
+const s32 JUDGE_FIRST_SCAVENGE_FLOOR[NATION_TYPE_COUNT] = { 13, 8, 10, 10 };
+
+NationType
+judge_get_nation(const Population *population)
 {
-    { 13, FOCUS_STABILITY },
-    { 8, FOCUS_EXPANSION },
-    { 10, FOCUS_DEVOTION },
-    { 10, FOCUS_STABILITY }
-};
+    const Agent *judge = agent_list_find(&population->agents, population->judge_id);
+
+    assert(judge != NULL);
+
+    return judge->nation_type;
+}
 
 static void
 judge_move_measures(Population *population,
                     const NationType nation,
                     const f32 minutes,
+                    const s32 grown,
                     const s32 worshippers,
                     const f32 wellbeing)
 {
-    const FocusRecord *focus = &FOCUS_RECORD[population->nation_focus[nation]];
-    const s32 agents = population->nation_agent_count[nation];
-    const f32 worship_share = agents > 0 ? (f32)worshippers / (f32)agents : 0.0f;
+    const f32 worship_share = grown > 0 ? (f32)worshippers / (f32)grown : 0.0f;
     const f32 devotion = population->nation_devotion[nation];
 
     const f32 devotion_change = (
         DEVOTION_PER_WORSHIP * worship_share -
-        DEVOTION_DECAY_RATE * devotion +
-        focus->devotion_per_minute
+        DEVOTION_DECAY_RATE * devotion
     );
     const f32 settled =
         0.5f +
         STABILITY_WELLBEING_WEIGHT * (wellbeing - 0.5f) +
-        STABILITY_DEVOTION_WEIGHT * (devotion - 0.5f) +
-        focus->stability_shift;
+        STABILITY_DEVOTION_WEIGHT * (devotion - 0.5f);
     const f32 stability_change = STABILITY_RATE * (settled - population->nation_stability[nation]);
 
     population->nation_devotion[nation] = f32_clamp(
@@ -59,7 +60,9 @@ judge_update(World *world,
              Population *population,
              const s32 steps)
 {
+    s32 grown[NATION_TYPE_COUNT] = { 0 };
     s32 worshippers[NATION_TYPE_COUNT] = { 0 };
+    s32 needy[NATION_TYPE_COUNT] = { 0 };
     f32 wellbeing[NATION_TYPE_COUNT] = { 0.0f };
 
     memset(population->nation_agent_count, 0, sizeof(population->nation_agent_count));
@@ -80,11 +83,13 @@ judge_update(World *world,
         const NationType nation = agent->nation_type;
 
         ++population->nation_agent_count[nation];
-        population->nation_held_value[nation] += block_get_components(agent->held_block);
+        grown[nation] += !agent->is_child;
+        population->nation_held_value[nation] += block_get_value(agent->held_block);
         worshippers[nation] += agent->activity == (u8)ACTIVITY_WORSHIP;
 
         if (agent_has_needs(agent))
         {
+            ++needy[nation];
             wellbeing[nation] += f32_min(agent->food, f32_min(agent->water, agent->energy));
         }
     }
@@ -94,8 +99,6 @@ judge_update(World *world,
     for (s32 index = 0; index < NATION_TYPE_COUNT; ++index)
     {
         const NationType nation = (NationType)index;
-        const s32 agents = population->nation_agent_count[nation];
-
         population->nation_pile_value[nation] = trade_get_pile_value(world, nation);
         population->nation_yard_is_full[nation] = !scavenge_yard_has_room(
             world,
@@ -111,10 +114,9 @@ judge_update(World *world,
             population,
             nation,
             minutes,
+            grown[nation],
             worshippers[nation],
-            agents > 0 ? wellbeing[nation] / (f32)agents : 0.0f
+            needy[nation] > 0 ? wellbeing[nation] / (f32)needy[nation] : 0.0f
         );
-
-        rule_follow_focus(world, population, nation);
     }
 }

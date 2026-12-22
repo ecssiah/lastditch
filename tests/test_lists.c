@@ -534,17 +534,17 @@ test_lists_items(void)
 
     {
         Agent *stack = test_lists_add_bare_agent(&agents);
-        Item plating = item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f);
+        Item plating = item_make(ITEM_TYPE_METAL_BLOCK, 1.0f, 1.0f);
 
         TEST_CHECK_S32(plating.quantity, 1);
 
         plating.quantity = 5;
 
         TEST_CHECK(inventory_add(stack, plating));
-        TEST_CHECK(inventory_add(stack, item_make(ITEM_TYPE_PLATING, 1.0f, 1.0f)));
+        TEST_CHECK(inventory_add(stack, item_make(ITEM_TYPE_METAL_BLOCK, 1.0f, 1.0f)));
         TEST_CHECK(inventory_add(stack, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
         TEST_CHECK_S32(stack->item_count, 2);
-        TEST_CHECK_S32(inventory_find_type(stack, ITEM_TYPE_PLATING), 0);
+        TEST_CHECK_S32(inventory_find_type(stack, ITEM_TYPE_METAL_BLOCK), 0);
         TEST_CHECK_S32(inventory_find_type(stack, ITEM_TYPE_WATER), INDEX_NONE);
         TEST_CHECK_S32(stack->item[0].quantity, 6);
         TEST_CHECK_S32(inventory_count_quantity(stack), 7);
@@ -559,7 +559,7 @@ test_lists_items(void)
 
         test_lists_check_inventory_text(
             stack,
-            "\n    Metal Plating x6: amount 1.00, quality 1.00"
+            "\n    Metal Blocks x6: amount 1.00, quality 1.00"
             "\n    Ration: amount 1.00, quality 1.00");
     }
 
@@ -592,21 +592,21 @@ test_lists_equipment(void)
     TEST_CHECK(strcmp(ITEM_DISPLAY_NAME[ITEM_TYPE_JUDGE_CROWN], "Judge's Crown") == 0);
 
     TEST_TALLY_BEGIN();
-    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+    for (s32 kind = 0; kind < CLASS_COUNT; ++kind)
     {
-        TEST_CHECK_S32(ITEM_EQUIPMENT_SLOT[SPECIALIZATION_HAT[kind]], EQUIPMENT_SLOT_HEAD);
-        TEST_CHECK(SPECIALIZATION_HAT[kind] != ITEM_TYPE_JUDGE_CROWN);
+        TEST_CHECK_S32(ITEM_EQUIPMENT_SLOT[CLASS_HAT[kind]], EQUIPMENT_SLOT_HEAD);
+        TEST_CHECK(CLASS_HAT[kind] != ITEM_TYPE_JUDGE_CROWN);
 
-        for (s32 other = kind + 1; other < SPECIALIZATION_COUNT; ++other)
+        for (s32 other = kind + 1; other < CLASS_COUNT; ++other)
         {
-            TEST_CHECK(SPECIALIZATION_HAT[kind] != SPECIALIZATION_HAT[other]);
+            TEST_CHECK(CLASS_HAT[kind] != CLASS_HAT[other]);
         }
     }
     TEST_TALLY_END();
 
-    TEST_CHECK_S32(SPECIALIZATION_HAT[SPECIALIZATION_MILITARY], ITEM_TYPE_MILITARY_CAP);
-    TEST_CHECK_S32(SPECIALIZATION_HAT[SPECIALIZATION_RELIGIOUS], ITEM_TYPE_HEAD_WRAP);
-    TEST_CHECK_S32(SPECIALIZATION_HAT[SPECIALIZATION_ECONOMIC], ITEM_TYPE_MERCHANT_CAP);
+    TEST_CHECK_S32(CLASS_HAT[CLASS_MILITARY], ITEM_TYPE_MILITARY_CAP);
+    TEST_CHECK_S32(CLASS_HAT[CLASS_RELIGIOUS], ITEM_TYPE_HEAD_WRAP);
+    TEST_CHECK_S32(CLASS_HAT[CLASS_ECONOMIC], ITEM_TYPE_MERCHANT_CAP);
 
     Item hat;
     TEST_TALLY_BEGIN();
@@ -1522,13 +1522,13 @@ test_lists_class_hat_designs(void)
     TEST_CHECK_S32(design_get_item_target(ITEM_TYPE_RATION), DESIGN_TARGET_COUNT);
 
     TEST_TALLY_BEGIN();
-    for (s32 kind = 0; kind < SPECIALIZATION_COUNT; ++kind)
+    for (s32 kind = 0; kind < CLASS_COUNT; ++kind)
     {
-        const DesignTarget target = design_get_item_target(SPECIALIZATION_HAT[kind]);
+        const DesignTarget target = design_get_item_target(CLASS_HAT[kind]);
 
         TEST_CHECK(target != DESIGN_TARGET_COUNT);
         TEST_CHECK_S32(DESIGN_TARGET_RECORD[target].kind, DESIGN_KIND_VOXEL);
-        TEST_CHECK_S32(DESIGN_TARGET_RECORD[target].item_type, SPECIALIZATION_HAT[kind]);
+        TEST_CHECK_S32(DESIGN_TARGET_RECORD[target].item_type, CLASS_HAT[kind]);
     }
     TEST_TALLY_END();
 

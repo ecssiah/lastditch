@@ -120,6 +120,9 @@ typedef struct ModelContext
     SDL_GPUTexture *ship_texture;
     SDL_GPUBuffer *ship_buffer;
     u32 ship_vertex_count;
+    SDL_GPUTexture *immigrant_ship_texture;
+    SDL_GPUBuffer *immigrant_ship_buffer;
+    u32 immigrant_ship_vertex_count;
     SDL_GPUTexture *hoverbike_texture;
     SDL_GPUBuffer *hoverbike_buffer;
     u32 hoverbike_vertex_count;

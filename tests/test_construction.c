@@ -6,15 +6,15 @@
 #include "app/blueprint.h"
 #include "app/menu.h"
 #include "app/population.h"
-#include "app/rule.h"
+#include "app/judge.h"
 #include "app/scavenge.h"
 #include "app/survival.h"
 #include "app/world.h"
 #include "test.h"
 
+#define TEST_CONSTRUCTION_STRUCTURE_LIMIT 2
 #define TEST_CONSTRUCTION_STATION_STEPS STEPS_FROM_SECONDS(300)
 #define TEST_CONSTRUCTION_GAME_STEPS STEPS_FROM_SECONDS(7200)
-#define TEST_CONSTRUCTION_PLATING 100000
 #define TEST_CONSTRUCTION_STOREYS_MIN 3
 #define TEST_CONSTRUCTION_UPPER_ROOMS_MIN 4
 #define TEST_CONSTRUCTION_JUDGE_STEPS STEPS_FROM_SECONDS(2400)
@@ -330,22 +330,22 @@ test_construction_fixed_parts(void)
     TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        const IVec3 station = nation_get_plating_station_cell((NationType)nation);
+        const IVec3 station = nation_get_metalcrafting_cell((NationType)nation);
         const IBounds2 temple = nation_get_temple_bounds((NationType)nation);
 
-        const IVec3 storage = nation_get_storage_cell((NationType)nation);
+        const IVec3 salvage = nation_get_salvage_cell((NationType)nation);
 
         TEST_CHECK(station.x < temple.min.x ||
                    station.x >= temple.max.x ||
                    station.y < temple.min.y ||
                    station.y >= temple.max.y);
-        TEST_CHECK(storage.x < temple.min.x ||
-                   storage.x >= temple.max.x ||
-                   storage.y < temple.min.y ||
-                   storage.y >= temple.max.y);
+        TEST_CHECK(salvage.x < temple.min.x ||
+                   salvage.x >= temple.max.x ||
+                   salvage.y < temple.min.y ||
+                   salvage.y >= temple.max.y);
         TEST_CHECK(!world_is_solid(world, station.x, station.y, station.z));
-        TEST_CHECK_S32(world_get_block_type(world, storage.x, storage.y, storage.z),
-                       BLOCK_TYPE_STORAGE);
+        TEST_CHECK_S32(world_get_block_type(world, salvage.x, salvage.y, salvage.z),
+                       BLOCK_TYPE_SALVAGE_STATION);
 
         for (s32 spot = 0; spot < STASH_ROW_COUNT * STASH_COLUMN_COUNT; ++spot)
         {
@@ -355,7 +355,7 @@ test_construction_fixed_parts(void)
             scavenge_get_stash_spot((NationType)nation, spot, &x, &y);
 
             TEST_CHECK(x != station.x || y != station.y);
-            TEST_CHECK(x != storage.x || y != storage.y);
+            TEST_CHECK(x != salvage.x || y != salvage.y);
             TEST_CHECK(x < temple.min.x ||
                        x >= temple.max.x ||
                        y < temple.min.y ||
@@ -486,7 +486,7 @@ test_construction_temples(void)
 
     test_keep_tribes_home(&population);
 
-    const NationType nation = rule_get_judge_nation(&population);
+    const NationType nation = judge_get_nation(&population);
     const IBounds2 top = nation_get_temple_floor_bounds(nation, TEMPLE_FLOOR_COUNT - 1);
     const s32 goal_x = top.min.x - 1;
     const s32 goal_y = top.min.y + 1;
@@ -715,10 +715,11 @@ test_construction_develop(void)
 
     world_init(&world);
     test_init_population(&population);
+    test_leave_homes(&population);
     action_init(&action);
 
-    const NationType nation = rule_get_judge_nation(&population);
-    const IVec3 station = nation_get_plating_station_cell(nation);
+    const NationType nation = judge_get_nation(&population);
+    const IVec3 station = nation_get_metalcrafting_cell(nation);
 
     for (s32 i = 0; i < NATION_TYPE_COUNT; ++i)
     {
@@ -740,13 +741,12 @@ test_construction_develop(void)
         action_update(&action, &world, &population);
 
         if (world_get_block_type(&world, station.x, station.y, station.z) ==
-            BLOCK_TYPE_PLATING_STATION)
+            BLOCK_TYPE_METALCRAFTING_STATION)
         {
             station_step = step;
         }
         else
         {
-            TEST_CHECK_S32(population.nation_plating[nation], 0);
             TEST_CHECK_S32(population.structures.count, 0);
         }
     }
@@ -754,14 +754,14 @@ test_construction_develop(void)
 
     TEST_CHECK(station_step >= 0);
 
-    population.nation_plating[nation] = TEST_CONSTRUCTION_PLATING;
+    test_stock_components(&population, nation);
 
     int saw_upper_floor = false;
     int saw_high_floor = false;
     int slices_stay_whole = true;
     int builder_hands_free = true;
     int nobody_boxed_in = true;
-    int plating_is_carried = true;
+    int blocks_are_carried = true;
     int saw_builder = false;
     int saw_second_generation = false;
     s32 first_generation_cell = INDEX_NONE;
@@ -772,8 +772,7 @@ test_construction_develop(void)
     {
         action_update(&action, &world, &population);
 
-        population.nation_plating[nation] = s32_max(population.nation_plating[nation],
-                                                    TEST_CONSTRUCTION_PLATING / 2);
+        test_stock_components(&population, nation);
 
         if (step % STEPS_FROM_SECONDS(40) == 0)
         {
@@ -870,15 +869,15 @@ test_construction_develop(void)
 
                 if (task->type == TASK_TYPE_BUILD_SLICE)
                 {
-                    const s32 entry = inventory_find_type(agent, ITEM_TYPE_PLATING);
+                    const s32 entry = inventory_find_type(agent, ITEM_TYPE_METAL_BLOCK);
 
                     builder_hands_free = (
                         builder_hands_free &&
                         agent->held_block == BLOCK_TYPE_NONE
                     );
 
-                    plating_is_carried = (
-                        plating_is_carried &&
+                    blocks_are_carried = (
+                        blocks_are_carried &&
                         (population.structures.slice[task->x].kind == SLICE_KIND_OPENING ||
                          entry != INDEX_NONE) &&
                         (population.structures.slice[task->x].kind == SLICE_KIND_OPENING ||
@@ -896,7 +895,7 @@ test_construction_develop(void)
     TEST_CHECK(saw_builder);
     TEST_CHECK(builder_hands_free);
     TEST_CHECK(nobody_boxed_in);
-    TEST_CHECK(plating_is_carried);
+    TEST_CHECK(blocks_are_carried);
 
     const IBounds2 temple = nation_get_temple_bounds(nation);
 
@@ -1182,6 +1181,12 @@ test_construction_tribes(void)
 
     world_init(&world);
     test_init_population(&population);
+    test_leave_homes(&population);
+
+    for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+    {
+        population.nation_structure_limit[nation] = TEST_CONSTRUCTION_STRUCTURE_LIMIT;
+    }
     action_init(&action);
 
     s32 built[NATION_TYPE_COUNT];
@@ -1206,7 +1211,7 @@ test_construction_tribes(void)
     TEST_TALLY_BEGIN();
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
-        const IVec3 station = nation_get_plating_station_cell((NationType)nation);
+        const IVec3 station = nation_get_metalcrafting_cell((NationType)nation);
         s32 structures = 0;
         s32 set_blocks = 0;
         s32 finished = 0;
@@ -1234,9 +1239,9 @@ test_construction_tribes(void)
 
         TEST_CHECK(built[nation] > 0);
         TEST_CHECK_S32(world_get_block_type(&world, station.x, station.y, station.z),
-                       BLOCK_TYPE_PLATING_STATION);
+                       BLOCK_TYPE_METALCRAFTING_STATION);
         TEST_CHECK(structures > 0);
-        TEST_CHECK(structures <= FOCUS_RECORD[population.nation_focus[nation]].structure_limit);
+        TEST_CHECK(structures <= TEST_CONSTRUCTION_STRUCTURE_LIMIT);
         TEST_CHECK(set_blocks > 0);
         TEST_CHECK(finished > 0);
     }
@@ -1263,11 +1268,13 @@ test_construction_limit(void)
     memset(&population, 0, sizeof(population));
 
     test_init_population(&population);
+    test_leave_homes(&population);
 
     const NationType nation = NATION_TYPE_WOLF;
-    const s32 limit = FOCUS_RECORD[population.nation_focus[nation]].structure_limit;
+    const s32 limit = TEST_CONSTRUCTION_STRUCTURE_LIMIT;
 
-    TEST_CHECK_S32(population.nation_structure_limit[nation], limit);
+    TEST_CHECK_S32(population.nation_structure_limit[nation], CONSTRUCTION_STRUCTURE_LIMIT);
+    population.nation_structure_limit[nation] = limit;
     TEST_CHECK(limit >= 2);
     TEST_CHECK(construction_nation_has_work(&population, nation));
 
@@ -1292,6 +1299,7 @@ test_construction_limit(void)
     population.nation_structure_limit[nation] = limit + 1;
     TEST_CHECK(construction_nation_has_work(&population, nation));
 
+    population.nation_structure_limit[NATION_TYPE_BEAR] = limit;
     TEST_CHECK(construction_nation_has_work(&population, NATION_TYPE_BEAR));
 
     Agent *tasked[2];

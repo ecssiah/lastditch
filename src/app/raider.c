@@ -193,7 +193,7 @@ raider_place_all(const World *world,
             s32 x;
             s32 y;
 
-            if (population_has_room_for_actor(population) &&
+            if (population_has_room_for_actor(population, NATION_TYPE_NONE) &&
                 raider_find_place(world, population, floor_number, &x, &y))
             {
                 Agent *agent = raider_spawn(
@@ -214,17 +214,7 @@ raider_place_all(const World *world,
     LOG_INFO("RAIDERS PLACED: %i actors", (int)population->agents.count);
 }
 
-typedef struct HoverbikeRoute
-{
-    Vec3 hover;
-    Vec3 approach;
-    Vec3 start;
-    Vec3 departure;
-    Vec3 end;
-    f32 yaw;
-} HoverbikeRoute;
-
-static HoverbikeRoute
+HoverbikeRoute
 raider_get_route(const World *world,
                  const s32 breach)
 {
@@ -547,7 +537,7 @@ raider_update_hoverbikes(const World *world,
 
             const int is_leaving =
                 phase == HOVERBIKE_PHASE_UNLOADING ||
-                (is_bringing && !population_has_room_for_actor(population));
+                (is_bringing && !population_has_room_for_actor(population, NATION_TYPE_NONE));
 
             if (phase == HOVERBIKE_PHASE_ARRIVING && !is_bringing)
             {
@@ -567,7 +557,7 @@ raider_update_hoverbikes(const World *world,
 
             if (phase == HOVERBIKE_PHASE_UNLOADING &&
                 is_bringing &&
-                population_has_room_for_actor(population))
+                population_has_room_for_actor(population, NATION_TYPE_NONE))
             {
                 const f32 inward = hoverbike->yaw + 90.0f;
 
@@ -608,7 +598,7 @@ raider_send_hoverbike(const World *world,
                       const s32 breach)
 {
     return (
-        population_has_room_for_actor(population) &&
+        population_has_room_for_actor(population, NATION_TYPE_NONE) &&
         raider_launch_hoverbike(world, population, breach, AGENT_ID_NONE)
     );
 }

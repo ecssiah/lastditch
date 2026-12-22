@@ -4,8 +4,8 @@
 #include <string.h>
 
 #include "app/constants.h"
+#include "app/item.h"
 #include "app/population.h"
-#include "app/scavenge.h"
 #include "app/survival.h"
 #include "app/world.h"
 
@@ -65,6 +65,15 @@ need_update(Population *population)
             }
         }
 
+        if (
+            energy_change > 0.0f &&
+            agent->task_count > 0 &&
+            agent->task[0].type == TASK_TYPE_SLEEP
+        )
+        {
+            energy_change *= BED_REST_SCALE;
+        }
+
         agent->energy = f32_clamp(agent->energy + energy_change, 0.0f, 1.0f);
 
         agent->strength = need_get_strength(agent->food, agent->water, agent->energy);
@@ -72,53 +81,30 @@ need_update(Population *population)
 }
 
 int
-need_append_consume_tasks(const World *world,
-                          Population *population,
-                          Agent *agent)
+need_wants_to_consume(const Agent *agent)
 {
-    const NationType nation = agent->nation_type;
+    return (
+        (agent->food < NEED_CONSUME_BELOW &&
+         inventory_count_type(agent, ITEM_TYPE_RATION) > 0) ||
+        (agent->water < NEED_CONSUME_BELOW &&
+         inventory_count_type(agent, ITEM_TYPE_WATER) > 0)
+    );
+}
 
-    if (!agent_has_needs(agent))
+int
+need_append_consume_tasks(Agent *agent)
+{
+    if (!agent_has_needs(agent) || !need_wants_to_consume(agent))
     {
         return false;
     }
 
-    const int wants_food =
-        agent->food < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0;
-    const int wants_water =
-        agent->water < NEED_CONSUME_BELOW && population->nation_water[nation] > 0;
-
-    if (!wants_food && !wants_water)
-    {
-        return false;
-    }
-
-    const IVec3 storage = nation_get_storage_cell(nation);
-
-    s32 beside_x;
-    s32 beside_y;
-
-    const int can_scavenge_beside =
-        scavenge_find_beside(world,
-                             agent,
-                             storage.x,
-                             storage.y,
-                             ROOF_FLOOR_NUMBER,
-                             &beside_x,
-                             &beside_y);
-
-    if (!can_scavenge_beside)
-    {
-        return false;
-    }
-
-    task_append(agent, TASK_TYPE_WALK, beside_x, beside_y, ROOF_FLOOR_NUMBER, 0);
     task_append(
         agent,
         TASK_TYPE_CONSUME,
-        storage.x,
-        storage.y,
-        ROOF_FLOOR_NUMBER,
+        (s32)f32_floor(agent->position.x),
+        (s32)f32_floor(agent->position.y),
+        world_get_floor((s32)f32_floor(agent->position.z)),
         NEED_CONSUME_STEPS
     );
 
@@ -130,25 +116,164 @@ need_update_consume(World *world,
                     Population *population,
                     Agent *agent)
 {
-    const NationType nation = agent->nation_type;
-
     (void)world;
+    (void)population;
 
     if (--agent->task[0].counter > 0)
     {
         return TASK_STATUS_RUNNING;
     }
 
-    if (agent->food < NEED_CONSUME_BELOW && population->nation_rations[nation] > 0)
+    if (agent->food < NEED_CONSUME_BELOW && inventory_take_one(agent, ITEM_TYPE_RATION))
     {
-        --population->nation_rations[nation];
         agent->food = f32_clamp(agent->food + NEED_RATION_FOOD, 0.0f, 1.0f);
     }
 
-    if (agent->water < NEED_CONSUME_BELOW && population->nation_water[nation] > 0)
+    if (agent->water < NEED_CONSUME_BELOW && inventory_take_one(agent, ITEM_TYPE_WATER))
     {
-        --population->nation_water[nation];
         agent->water = f32_clamp(agent->water + NEED_WATER_DRINK, 0.0f, 1.0f);
+    }
+
+    return TASK_STATUS_DONE;
+}
+
+static int
+need_is_in_care_of(const Population *population,
+                   const Agent *child,
+                   const Agent *adult)
+{
+    if (
+        !child->is_child ||
+        child->condition != AGENT_CONDITION_ALIVE ||
+        child->nation_type != adult->nation_type
+    )
+    {
+        return false;
+    }
+
+    const FamilyMember *member = family_tree_find(
+        &population->family_tree[child->nation_type],
+        child->id);
+
+    if (member == NULL)
+    {
+        return true;
+    }
+
+    if (member->mother_id == adult->id || member->father_id == adult->id)
+    {
+        return true;
+    }
+
+    const Agent *mother = agent_list_find(&population->agents, member->mother_id);
+    const Agent *father = agent_list_find(&population->agents, member->father_id);
+
+    return (
+        (mother == NULL || mother->condition != AGENT_CONDITION_ALIVE) &&
+        (father == NULL || father->condition != AGENT_CONDITION_ALIVE) &&
+        (child->household_id == INDEX_NONE || child->household_id == adult->household_id)
+    );
+}
+
+s32
+need_count_children(const Population *population,
+                    const Agent *parent)
+{
+    s32 count = 0;
+
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        count += need_is_in_care_of(population, &population->agents.agent[index], parent);
+    }
+
+    return count;
+}
+
+static int
+need_can_feed(const Agent *adult,
+              const Agent *child)
+{
+    return (
+        (child->food < NEED_CONSUME_BELOW &&
+         inventory_count_type(adult, ITEM_TYPE_RATION) > 0) ||
+        (child->water < NEED_CONSUME_BELOW &&
+         inventory_count_type(adult, ITEM_TYPE_WATER) > 0)
+    );
+}
+
+const Agent *
+need_find_hungry_child(const Population *population,
+                       const Agent *parent)
+{
+    if (parent->is_child)
+    {
+        return NULL;
+    }
+
+    for (s32 index = 0; index < population->agents.count; ++index)
+    {
+        const Agent *child = &population->agents.agent[index];
+
+        if (need_is_in_care_of(population, child, parent) && need_can_feed(parent, child))
+        {
+            return child;
+        }
+    }
+
+    return NULL;
+}
+
+void
+need_plan_feed(Population *population,
+               Agent *agent)
+{
+    const Agent *child = need_find_hungry_child(population, agent);
+
+    if (child == NULL)
+    {
+        return;
+    }
+
+    const s32 x = (s32)f32_floor(child->position.x);
+    const s32 y = (s32)f32_floor(child->position.y);
+    const s32 floor_number = world_get_floor((s32)f32_floor(child->position.z));
+
+    task_append(agent, TASK_TYPE_WALK, x, y, floor_number, 0);
+    task_append(agent, TASK_TYPE_FEED, child->id, 0, floor_number, NEED_CONSUME_STEPS);
+}
+
+TaskStatus
+need_update_feed(World *world,
+                 Population *population,
+                 Agent *agent)
+{
+    Agent *child = agent_list_find(&population->agents, agent->task[0].x);
+
+    (void)world;
+
+    if (
+        child == NULL ||
+        child->condition != AGENT_CONDITION_ALIVE ||
+        f32_abs(child->position.x - agent->position.x) > FEED_REACH ||
+        f32_abs(child->position.y - agent->position.y) > FEED_REACH
+    )
+    {
+        return TASK_STATUS_DONE;
+    }
+
+    if (--agent->task[0].counter > 0)
+    {
+        return TASK_STATUS_RUNNING;
+    }
+
+    if (child->food < NEED_CONSUME_BELOW && inventory_take_one(agent, ITEM_TYPE_RATION))
+    {
+        child->food = f32_clamp(child->food + NEED_RATION_FOOD, 0.0f, 1.0f);
+    }
+
+    if (child->water < NEED_CONSUME_BELOW && inventory_take_one(agent, ITEM_TYPE_WATER))
+    {
+        child->water = f32_clamp(child->water + NEED_WATER_DRINK, 0.0f, 1.0f);
     }
 
     return TASK_STATUS_DONE;

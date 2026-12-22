@@ -16,7 +16,7 @@ typedef enum ItemType
     ITEM_TYPE_RATION,
     ITEM_TYPE_WATER,
     ITEM_TYPE_FUEL,
-    ITEM_TYPE_PLATING,
+    ITEM_TYPE_METAL_BLOCK,
     ITEM_TYPE_MILITARY_CAP,
     ITEM_TYPE_MERCHANT_CAP,
     ITEM_TYPE_HEAD_WRAP,
@@ -26,7 +26,7 @@ typedef enum ItemType
     ITEM_TYPE_COUNT
 } ItemType;
 
-#define ITEM_USABLE_TYPE_COUNT (ITEM_TYPE_PLATING + 1)
+#define ITEM_USABLE_TYPE_COUNT (ITEM_TYPE_METAL_BLOCK + 1)
 #define ITEM_TEXTURE_LAYER_COUNT (ITEM_TYPE_JUDGE_CROWN + NATION_TYPE_COUNT)
 
 typedef enum ItemCategory
@@ -109,6 +109,12 @@ struct Agent;
 
 int inventory_add(struct Agent *agent,
                   Item item);
+
+s32 inventory_count_type(const struct Agent *agent,
+                         ItemType type);
+
+int inventory_take_one(struct Agent *agent,
+                       ItemType type);
 
 s32 inventory_find_type(const struct Agent *agent,
                         ItemType type);
