@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_time.h>
 
+#include "app/admin.h"
 #include "app/construction.h"
 #include "app/constants.h"
 #include "app/interact.h"
@@ -403,7 +404,21 @@ app_update(App *app)
 
     Debug *debug = &app->render.debug;
 
-    debug_update_input(debug, &app->platform, !app->menu.is_open);
+    const int admin_was_open = debug->admin.is_open;
+
+    debug_update_input(debug, &app->platform, !app->menu.is_open && !admin_was_open);
+    admin_update(
+        &debug->admin,
+        &app->platform,
+        &app->population,
+        (
+            DEBUG_TOOLS_ENABLED &&
+            debug->is_visible &&
+            !debug->is_typing &&
+            !app->menu.is_open &&
+            !app->editor.is_open
+        )
+    );
     platform_set_text_input(&app->platform, debug->is_typing);
 
     if (debug->time_request >= 0.0f)
@@ -427,7 +442,7 @@ app_update(App *app)
     {
         editor_update(&app->editor, &app->platform, app->asset_directory);
     }
-    else if (!debug->is_typing)
+    else if (!debug->is_typing && !admin_was_open)
     {
         menu_update(&app->menu, &app->platform);
     }
@@ -442,7 +457,11 @@ app_update(App *app)
         app_keep_palette(app);
     }
 
-    const int input_enabled = !app->menu.is_open && !debug->is_typing;
+    const int input_enabled = (
+        !app->menu.is_open &&
+        !debug->is_typing &&
+        !debug->admin.is_open
+    );
 
     platform_set_pointer_captured(&app->platform, !app->menu.is_open);
 
@@ -514,6 +533,13 @@ app_update(App *app)
         blend
     );
     interact_update(&app->world, &app->population, &app->control, &app->platform, input_enabled);
+
+    if (debug->is_visible && app->population.dialog.is_open)
+    {
+        debug->has_inspected = true;
+        debug->inspected_id = app->population.dialog.speaker_id;
+    }
+
     render_update(
         &app->render, &app->control, &app->menu, NULL, &app->saves,
         &app->world, &app->population, &app->culture, &app->editor, &app->fast_forward, blend

@@ -247,6 +247,8 @@ physics_move_capsule(const World *world,
 
 #define PHYSICS_GRID_STEP_LENGTH 0.5f
 
+#define PHYSICS_LEVEL_TOLERANCE 0.001f
+
 static int
 physics_column_is_blocked(const World *world,
                           const s32 x,
@@ -254,8 +256,8 @@ physics_column_is_blocked(const World *world,
                           const f32 bottom,
                           const f32 top)
 {
-    const s32 low = (s32)f32_floor(bottom);
-    const s32 high = (s32)f32_ceil(top) - 1;
+    const s32 low = (s32)f32_floor(bottom + PHYSICS_LEVEL_TOLERANCE);
+    const s32 high = (s32)f32_ceil(top - PHYSICS_LEVEL_TOLERANCE) - 1;
 
     for (s32 z = low; z <= high; ++z)
     {
@@ -303,7 +305,7 @@ physics_is_standing(const World *world,
     }
 
     const f32 radius_z = agent->collider_radius.z;
-    const f32 level = f32_floor(agent->position.z - radius_z);
+    const f32 level = f32_floor(agent->position.z - radius_z + PHYSICS_LEVEL_TOLERANCE);
 
     return (
         agent->position.z == level + radius_z &&
@@ -406,7 +408,7 @@ physics_move_on_grid(const World *world,
         if (rise < 0.0f)
         {
             for (
-                s32 level = (s32)f32_floor(feet);
+                s32 level = (s32)f32_floor(feet + PHYSICS_LEVEL_TOLERANCE);
                 (f32)level >= feet + rise && !is_stopped;
                 --level)
             {

@@ -158,9 +158,11 @@ test_construction_structure_keeps_floors(const World *world,
 
         if (slice->kind == SLICE_KIND_FLOOR)
         {
-            if (slice->height != 1 ||
-                slice->z_min != floor_z ||
-                slice->z_min % FLOOR_SIZE_Z != 0)
+            const s32 slab_z = slice->z_min + slice->height - 1;
+
+            if ((slice->height != 1 && slice->height != 2) ||
+                slab_z != floor_z ||
+                slab_z % FLOOR_SIZE_Z != 0)
             {
                 return false;
             }
@@ -379,9 +381,9 @@ test_construction_temples(void)
 {
     const World *world = test_get_world();
 
-    TEST_CHECK_S32(ROOF_Z, 96);
+    TEST_CHECK_S32(ROOF_Z, 112);
     TEST_CHECK_S32(FLOOR_HEIGHT, 5);
-    TEST_CHECK_S32(FLOOR_SIZE_Z, FLOOR_HEIGHT + 1);
+    TEST_CHECK_S32(FLOOR_SIZE_Z, FLOOR_HEIGHT + 2);
 
     TEST_TALLY_BEGIN();
     for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
@@ -404,7 +406,7 @@ test_construction_temples(void)
             TEST_CHECK(world_is_solid(world, storey.max.x - 1, storey.max.y - 1, ceiling_z));
             TEST_CHECK(!world_is_solid(world, storey.min.x - 1, storey.min.y, ceiling_z));
             TEST_CHECK(!world_is_solid(world, storey.max.x, storey.max.y - 1, ceiling_z));
-            TEST_CHECK(!world_is_solid(world, storey.min.x + 5, storey.min.y + 4, ceiling_z - 1));
+            TEST_CHECK(!world_is_solid(world, storey.min.x + 5, storey.min.y + 4, ceiling_z - 2));
 
             if (level > 0)
             {
@@ -904,7 +906,7 @@ test_construction_develop(void)
     {
         for (s32 x = temple.min.x; x < temple.max.x; ++x)
         {
-            for (s32 z = ROOF_Z + 1; z < ROOF_Z + FLOOR_SIZE_Z; ++z)
+            for (s32 z = ROOF_Z + 1; z <= ROOF_Z + FLOOR_HEIGHT; ++z)
             {
                 const BlockType block = world_get_block_type(&world, x, y, z);
 

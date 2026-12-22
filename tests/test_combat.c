@@ -14,8 +14,8 @@
 #define TEST_COMBAT_ROAM_STEPS STEPS_FROM_SECONDS(240)
 #define TEST_COMBAT_ARRIVAL_STEPS \
     (RAIDER_ARRIVAL_STEPS + \
-     HOVERBIKE_FLIGHT_STEPS * 2 + \
-     HOVERBIKE_UNLOAD_STEPS + \
+     SHUTTLE_FLIGHT_STEPS * 2 + \
+     SHUTTLE_UNLOAD_STEPS + \
      STEPS_FROM_SECONDS(2))
 #define TEST_COMBAT_TURNOVER_STAY_STEPS STEPS_FROM_SECONDS(120)
 #define TEST_COMBAT_TURNOVER_STEPS STEPS_FROM_SECONDS(360)
@@ -534,10 +534,10 @@ test_combat_arrival(void)
 
     const s32 last_id = agents->agent[agents->count - 1].id;
     Agent *newcomer = NULL;
-    int saw_hoverbike = false;
-    int hoverbike_was_near = false;
-    int hoverbike_was_down_street = false;
-    int hoverbike_left_street = false;
+    int saw_shuttle = false;
+    int shuttle_was_near = false;
+    int shuttle_was_down_street = false;
+    int shuttle_left_street = false;
     int rider_was_aboard = false;
     int rider_walked_out = false;
 
@@ -546,76 +546,76 @@ test_combat_arrival(void)
     {
         action_update(&action, &world, &population);
 
-        for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+        for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
         {
-            const s32 breach = population.hoverbike[slot].breach;
+            const s32 breach = population.shuttle[slot].breach;
 
             if (
-                !population.hoverbike[slot].is_active ||
+                !population.shuttle[slot].is_active ||
                 (world.breach[breach].floor_number != floor_number))
             {
                 continue;
             }
 
             const f32 dx = (
-                population.hoverbike[slot].position.x -
+                population.shuttle[slot].position.x -
                 (f32)world.breach[breach].x
             );
             const f32 dy = (
-                population.hoverbike[slot].position.y -
+                population.shuttle[slot].position.y -
                 (f32)world.breach[breach].y
             );
             const s32 *normal = DIRECTION_NORMAL[world.breach[breach].direction];
             const f32 out = dx * (f32)normal[AXIS_X] + dy * (f32)normal[AXIS_Y];
             const f32 along = f32_abs(dy * (f32)normal[AXIS_X] - dx * (f32)normal[AXIS_Y]);
 
-            saw_hoverbike = true;
-            hoverbike_was_down_street = (
-                hoverbike_was_down_street ||
-                (along > HOVERBIKE_STREET_DISTANCE * 0.5f)
+            saw_shuttle = true;
+            shuttle_was_down_street = (
+                shuttle_was_down_street ||
+                (along > SHUTTLE_STREET_DISTANCE * 0.5f)
             );
 
-            hoverbike_left_street = (
-                hoverbike_left_street ||
-                (out < HOVERBIKE_STANDOFF) ||
+            shuttle_left_street = (
+                shuttle_left_street ||
+                (out < SHUTTLE_STANDOFF) ||
                 (out > (f32)SKYLINE_STREET_WIDTH)
             );
 
             TEST_CHECK(
-                (population.hoverbike[slot].phase == HOVERBIKE_PHASE_LEAVING) ||
-                population.hoverbike[slot].has_rider);
+                (population.shuttle[slot].phase == SHUTTLE_PHASE_LEAVING) ||
+                population.shuttle[slot].has_rider);
 
-            hoverbike_was_near = (
-                hoverbike_was_near ||
-                (dx * dx + dy * dy < (HOVERBIKE_STANDOFF + 3.0f) * (HOVERBIKE_STANDOFF + 3.0f))
+            shuttle_was_near = (
+                shuttle_was_near ||
+                (dx * dx + dy * dy < (SHUTTLE_STANDOFF + 3.0f) * (SHUTTLE_STANDOFF + 3.0f))
             );
 
-            if (population.hoverbike[slot].phase != HOVERBIKE_PHASE_UNLOADING)
+            if (population.shuttle[slot].phase != SHUTTLE_PHASE_UNLOADING)
             {
                 continue;
             }
 
             const f32 floor_z = (f32)(world_get_height(floor_number) + 1);
             const f32 rider_x = (
-                population.hoverbike[slot].rider_position.x -
+                population.shuttle[slot].rider_position.x -
                 ((f32)world.breach[breach].x + 0.5f)
             );
             const f32 rider_y = (
-                population.hoverbike[slot].rider_position.y -
+                population.shuttle[slot].rider_position.y -
                 ((f32)world.breach[breach].y + 0.5f)
             );
             const f32 rider_out = rider_x * (f32)normal[AXIS_X] + rider_y * (f32)normal[AXIS_Y];
 
             TEST_CHECK_F32(
-                population.hoverbike[slot].position.z + HOVERBIKE_DECK_HEIGHT,
+                population.shuttle[slot].position.z + SHUTTLE_DECK_HEIGHT,
                 floor_z,
                 1e-4f);
             TEST_CHECK_F32(
-                population.hoverbike[slot].rider_position.z,
+                population.shuttle[slot].rider_position.z,
                 floor_z + RAIDER_CENTER_HEIGHT,
                 1e-4f);
 
-            rider_was_aboard = rider_was_aboard || rider_out > HOVERBIKE_STANDOFF;
+            rider_was_aboard = rider_was_aboard || rider_out > SHUTTLE_STANDOFF;
             rider_walked_out = (
                 rider_walked_out ||
                 (rider_x * rider_x + rider_y * rider_y < 0.25f * 0.25f)
@@ -637,10 +637,10 @@ test_combat_arrival(void)
     }
     TEST_TALLY_END();
 
-    TEST_CHECK(saw_hoverbike);
-    TEST_CHECK(hoverbike_was_near);
-    TEST_CHECK(hoverbike_was_down_street);
-    TEST_CHECK(!hoverbike_left_street);
+    TEST_CHECK(saw_shuttle);
+    TEST_CHECK(shuttle_was_near);
+    TEST_CHECK(shuttle_was_down_street);
+    TEST_CHECK(!shuttle_left_street);
     TEST_CHECK(rider_was_aboard);
     TEST_CHECK(rider_walked_out);
     TEST_CHECK(newcomer != NULL);
@@ -673,37 +673,37 @@ test_combat_arrival(void)
     TEST_CHECK_S32(newcomer->level, raider_get_floor_level(floor_number));
 
     TEST_TALLY_BEGIN();
-    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
     {
         TEST_CHECK(
-            !population.hoverbike[slot].is_active ||
-            (world.breach[population.hoverbike[slot].breach].floor_number != floor_number) ||
+            !population.shuttle[slot].is_active ||
+            (world.breach[population.shuttle[slot].breach].floor_number != floor_number) ||
             (
-                (population.hoverbike[slot].phase == HOVERBIKE_PHASE_LEAVING) &&
-                !population.hoverbike[slot].has_rider
+                (population.shuttle[slot].phase == SHUTTLE_PHASE_LEAVING) &&
+                !population.shuttle[slot].has_rider
             ));
     }
     TEST_TALLY_END();
 
-    for (s32 step = 0; step < HOVERBIKE_FLIGHT_STEPS + 1; ++step)
+    for (s32 step = 0; step < SHUTTLE_FLIGHT_STEPS + 1; ++step)
     {
         action_update(&action, &world, &population);
     }
 
-    int hoverbike_left = true;
+    int shuttle_left = true;
 
-    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
     {
-        hoverbike_left = (
-            hoverbike_left &&
+        shuttle_left = (
+            shuttle_left &&
             (
-                !population.hoverbike[slot].is_active ||
-                (world.breach[population.hoverbike[slot].breach].floor_number != floor_number)
+                !population.shuttle[slot].is_active ||
+                (world.breach[population.shuttle[slot].breach].floor_number != floor_number)
             )
         );
     }
 
-    TEST_CHECK(hoverbike_left);
+    TEST_CHECK(shuttle_left);
 
     population_quit(&population);
     world_quit(&world);
@@ -755,50 +755,50 @@ test_combat_turnover(void)
     {
         action_update(&action, &world, &population);
 
-        for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+        for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
         {
             saw_pickup = (
                 saw_pickup ||
                 (
-                    population.hoverbike[slot].is_active &&
-                    (population.hoverbike[slot].passenger_id != AGENT_ID_NONE)
+                    population.shuttle[slot].is_active &&
+                    (population.shuttle[slot].passenger_id != AGENT_ID_NONE)
                 )
             );
 
             saw_carried = (
                 saw_carried ||
                 (
-                    population.hoverbike[slot].is_active &&
-                    (population.hoverbike[slot].passenger_id != AGENT_ID_NONE) &&
-                    (population.hoverbike[slot].phase == HOVERBIKE_PHASE_LEAVING) &&
-                    population.hoverbike[slot].has_rider
+                    population.shuttle[slot].is_active &&
+                    (population.shuttle[slot].passenger_id != AGENT_ID_NONE) &&
+                    (population.shuttle[slot].phase == SHUTTLE_PHASE_LEAVING) &&
+                    population.shuttle[slot].has_rider
                 )
             );
 
             TEST_CHECK(
-                !population.hoverbike[slot].is_active ||
-                (population.hoverbike[slot].passenger_id == AGENT_ID_NONE) ||
-                (population.hoverbike[slot].phase != HOVERBIKE_PHASE_ARRIVING) ||
-                !population.hoverbike[slot].has_rider);
+                !population.shuttle[slot].is_active ||
+                (population.shuttle[slot].passenger_id == AGENT_ID_NONE) ||
+                (population.shuttle[slot].phase != SHUTTLE_PHASE_ARRIVING) ||
+                !population.shuttle[slot].has_rider);
 
-            if (population.hoverbike[slot].is_active && population.hoverbike[slot].has_rider &&
-                population.hoverbike[slot].passenger_id != AGENT_ID_NONE &&
-                population.hoverbike[slot].phase == HOVERBIKE_PHASE_UNLOADING &&
-                population.hoverbike[slot].steps_left == HOVERBIKE_UNLOAD_STEPS)
+            if (population.shuttle[slot].is_active && population.shuttle[slot].has_rider &&
+                population.shuttle[slot].passenger_id != AGENT_ID_NONE &&
+                population.shuttle[slot].phase == SHUTTLE_PHASE_UNLOADING &&
+                population.shuttle[slot].steps_left == SHUTTLE_UNLOAD_STEPS)
             {
                 saw_boarding = true;
 
                 TEST_CHECK_F32(
-                    population.hoverbike[slot].previous_rider_position.x,
-                    population.hoverbike[slot].rider_position.x,
+                    population.shuttle[slot].previous_rider_position.x,
+                    population.shuttle[slot].rider_position.x,
                     0.0f);
                 TEST_CHECK_F32(
-                    population.hoverbike[slot].previous_rider_position.y,
-                    population.hoverbike[slot].rider_position.y,
+                    population.shuttle[slot].previous_rider_position.y,
+                    population.shuttle[slot].rider_position.y,
                     0.0f);
                 TEST_CHECK_F32(
-                    population.hoverbike[slot].previous_rider_position.z,
-                    population.hoverbike[slot].rider_position.z,
+                    population.shuttle[slot].previous_rider_position.z,
+                    population.shuttle[slot].rider_position.z,
                     0.0f);
             }
         }
@@ -1149,22 +1149,36 @@ test_combat_debug_spawn(void)
     TEST_CHECK_S32(debug.spawn_request.stays_put, 0);
 
     debug_run_command(&debug, "spawn block none");
-    TEST_CHECK(strcmp(debug.reply, "Usage: spawn block <name>, as spawn block server3") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Usage: block <name>") == 0);
     debug_run_command(&debug, "spawn station forge");
-    TEST_CHECK(strcmp(debug.reply, "Usage: spawn station storage|salvage|food|water|metalcrafting") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Usage: station <name>") == 0);
     debug_run_command(&debug, "spawn agent orc");
-    TEST_CHECK(
-        strcmp(
-            debug.reply,
-            "Usage: spawn agent bear|eagle|lion|wolf [warrior|prophet|craftsman] [free]") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Usage: agent <nation> [class] [free]") == 0);
     debug_run_command(&debug, "spawn raider strong");
-    TEST_CHECK(strcmp(debug.reply, "Usage: spawn raider [level] [free]") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Usage: raider [level] [free]") == 0);
     debug_run_command(&debug, "spawn");
-    TEST_CHECK(strcmp(debug.reply, "Usage: spawn block|station|agent|raider|hoverbike ...") == 0);
+    TEST_CHECK(strncmp(debug.reply, "Unknown command: spawn", 22) == 0);
     TEST_CHECK_S32(debug.spawn_request.level, 12);
 
-    debug_run_command(&debug, "spawn hoverbike");
-    TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_HOVERBIKE);
+    debug_run_command(&debug, "block server3");
+    TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_BLOCK);
+    debug_run_command(&debug, "stat met");
+    TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_STATION);
+    TEST_CHECK_S32(debug.spawn_request.block_type, BLOCK_TYPE_METALCRAFTING_STATION);
+    debug_run_command(&debug, "ag wo cra fr");
+    TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_AGENT);
+    TEST_CHECK_S32(debug.spawn_request.nation, NATION_TYPE_WOLF);
+    TEST_CHECK_S32(debug.spawn_request.class_type, CLASS_CRAFTSMAN);
+    TEST_CHECK_S32(debug.spawn_request.stays_put, 0);
+    debug_run_command(&debug, "raider 7");
+    TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_RAIDER);
+    TEST_CHECK_S32(debug.spawn_request.level, 7);
+    TEST_CHECK_S32(debug.spawn_request.stays_put, 1);
+    debug_run_command(&debug, "shut");
+    TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_SHUTTLE);
+
+    debug_run_command(&debug, "spawn shuttle");
+    TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_SHUTTLE);
 
     test_combat_start(&world, &population, &action);
 
@@ -1216,15 +1230,15 @@ test_combat_debug_spawn(void)
         vec3_make(0.0f, 0.0f, 1.0f));
     TEST_CHECK(strcmp(debug.reply, "Look at a block within 48 cells") == 0);
 
-    s32 hoverbikes_before = 0;
-    s32 hoverbikes_after = 0;
+    s32 shuttles_before = 0;
+    s32 shuttles_after = 0;
 
-    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
     {
-        hoverbikes_before += population.hoverbike[slot].is_active;
+        shuttles_before += population.shuttle[slot].is_active;
     }
 
-    debug_run_command(&debug, "spawn hoverbike");
+    debug_run_command(&debug, "spawn shuttle");
     debug_apply_spawn(
         &debug,
         &world,
@@ -1233,18 +1247,18 @@ test_combat_debug_spawn(void)
         down);
 
     TEST_TALLY_BEGIN();
-    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
     {
-        hoverbikes_after += population.hoverbike[slot].is_active;
+        shuttles_after += population.shuttle[slot].is_active;
 
         TEST_CHECK(
-            !population.hoverbike[slot].is_active ||
-            (world.breach[population.hoverbike[slot].breach].floor_number == floor_number));
-        TEST_CHECK(!population.hoverbike[slot].is_active || population.hoverbike[slot].has_rider);
+            !population.shuttle[slot].is_active ||
+            (world.breach[population.shuttle[slot].breach].floor_number == floor_number));
+        TEST_CHECK(!population.shuttle[slot].is_active || population.shuttle[slot].has_rider);
     }
     TEST_TALLY_END();
 
-    TEST_CHECK_S32(hoverbikes_after, hoverbikes_before + 1);
+    TEST_CHECK_S32(shuttles_after, shuttles_before + 1);
 
     const s32 before = agents->count;
 

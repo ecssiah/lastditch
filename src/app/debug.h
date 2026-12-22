@@ -1,6 +1,7 @@
 #ifndef APP_DEBUG_H
 #define APP_DEBUG_H
 
+#include "app/admin.h"
 #include "app/mesh.h"
 #include "app/population.h"
 #include "app/world.h"
@@ -27,7 +28,7 @@ typedef enum DebugSpawnKind
     DEBUG_SPAWN_KIND_STATION,
     DEBUG_SPAWN_KIND_AGENT,
     DEBUG_SPAWN_KIND_RAIDER,
-    DEBUG_SPAWN_KIND_HOVERBIKE
+    DEBUG_SPAWN_KIND_SHUTTLE
 } DebugSpawnKind;
 
 typedef struct DebugSpawnRequest
@@ -67,8 +68,18 @@ typedef struct Debug
     int is_visible;
     u8 option[DEBUG_OPTION_COUNT];
     int is_typing;
+    u8 has_inspected;
+    s32 inspected_id;
+    Admin admin;
     char command[DEBUG_COMMAND_CAPACITY];
     char reply[DEBUG_REPLY_CAPACITY];
+    u8 is_help_open;
+    u8 is_completing;
+    u8 complete_kind;
+    s32 complete_index;
+    s32 complete_start;
+    char complete_stem[DEBUG_COMMAND_CAPACITY];
+    char complete_result[DEBUG_COMMAND_CAPACITY];
     f32 time_request;
     DebugSpawnRequest spawn_request;
 } Debug;
@@ -89,6 +100,18 @@ void debug_apply_spawn(Debug *debug,
                        Population *population,
                        Vec3 eye,
                        Vec3 forward);
+
+void debug_complete(Debug *debug);
+
+void debug_format_hint(const Debug *debug,
+                       char *text,
+                       size_t capacity);
+
+s32 debug_get_help_line_count(void);
+
+void debug_format_help_line(s32 index,
+                            char *text,
+                            size_t capacity);
 
 int debug_option_is_active(const Debug *debug,
                            DebugOption option);

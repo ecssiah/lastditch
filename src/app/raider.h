@@ -7,14 +7,14 @@
 #include "core/geometry.h"
 #include "core/types.h"
 
-typedef enum HoverbikePhase
+typedef enum ShuttlePhase
 {
-    HOVERBIKE_PHASE_ARRIVING,
-    HOVERBIKE_PHASE_UNLOADING,
-    HOVERBIKE_PHASE_LEAVING
-} HoverbikePhase;
+    SHUTTLE_PHASE_ARRIVING,
+    SHUTTLE_PHASE_UNLOADING,
+    SHUTTLE_PHASE_LEAVING
+} ShuttlePhase;
 
-typedef struct Hoverbike
+typedef struct Shuttle
 {
     u8 is_active;
     u8 phase;
@@ -28,9 +28,9 @@ typedef struct Hoverbike
     Vec3 previous_position;
     f32 previous_yaw;
     Vec3 previous_rider_position;
-} Hoverbike;
+} Shuttle;
 
-typedef struct HoverbikeRoute
+typedef struct ShuttleRoute
 {
     Vec3 hover;
     Vec3 approach;
@@ -38,13 +38,13 @@ typedef struct HoverbikeRoute
     Vec3 departure;
     Vec3 end;
     f32 yaw;
-} HoverbikeRoute;
+} ShuttleRoute;
 
 struct Agent;
 struct World;
 struct Population;
 
-HoverbikeRoute raider_get_route(const struct World *world,
+ShuttleRoute raider_get_route(const struct World *world,
                                 s32 breach);
 
 s32 raider_get_floor_quota(s32 floor_number);
@@ -67,7 +67,7 @@ struct Agent *raider_spawn_at_level(struct Population *population,
                                     f32 yaw,
                                     s32 level);
 
-int raider_send_hoverbike(const struct World *world,
+int raider_send_shuttle(const struct World *world,
                           struct Population *population,
                           s32 breach);
 

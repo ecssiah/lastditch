@@ -38,7 +38,8 @@ tribe has. Left alone, a tribe should go on in a fairly stable way:
 - Partners are never relations, cousins included. Only partners have children.
 - A second ship brings newcomers who join the tribe.
 - Singles keep a home of their own. A partner or a child may join it, up to 8 in all.
-- A household's first building is its apartment, with a storage block and a bed for each member.
+- A household's first building is its apartment, with a storage block and a bed for each member. It
+  may stand on the roof or be the second floor (or higher) over another household's apartment.
 - Further building waits for a purpose, to be defined later.
 
 ## Classes

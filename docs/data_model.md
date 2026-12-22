@@ -36,7 +36,7 @@ a pass works one axis at a time (`agent->position.v[AXIS_Z]`).
 `World` (`src/app/world.h`) holds the places: the cells, the areas and the links between
 them, the ladders, the breaches, the items lying about and the clock. `Population`
 (`src/app/population.h`) holds the people and what they do: the agents, the trading ships,
-the projectiles and hoverbikes, the buildings the nations plan, the message log and the
+the projectiles and shuttles, the buildings the nations plan, the message log and the
 per-nation figures. A system that touches both takes both.
 
 `World` holds, in brief:
@@ -58,7 +58,7 @@ per-nation figures. A system that touches both takes both.
   present.
 - `breach` and `breach_count`: the gaps broken through the outer walls of every tower
   floor, `BREACHES_PER_FLOOR` to a floor, each a `Breach` of floor, side and the cell just
-  inside where a hoverbike puts a raider in. Filled once by `world_init` from `BREACH_SEED`.
+  inside where a shuttle puts a raider in. Filled once by `world_init` from `BREACH_SEED`.
 - `clock`, `random` and `sector_dirty`: the time of day, the stream of world generation and
   a flag for each sector of blocks the renderer must mesh again.
 
@@ -72,7 +72,7 @@ per-nation figures. A system that touches both takes both.
 - `message`, a `MessageLog`: a fixed array of `Message` structs, what the game has told the
   player lately, oldest first, each a line of text and an age.
 - `dialog`: what an agent last said to the player's judge, while the conversation lasts.
-- `projectile` and `hoverbike`: fixed pools, described below.
+- `projectile` and `shuttle`: fixed pools, described below.
 - `structures`, a `StructureList`: the buildings the nations have planned and the slices
   they are made of.
 - The per-nation arrays, one entry for each `NationType`, whose names begin `nation_`.
@@ -116,9 +116,9 @@ raiders stop arriving, and the debug command line stops spawning, once
 `population_has_room_for_actor` says the agent list is full. A debug overlay with no room
 left leaves route lines out.
 
-Pools of short-lived things, the projectiles and the hoverbikes, are fixed arrays inside
-`Population`, `PROJECTILE_CAPACITY` and `HOVERBIKE_CAPACITY` long, each entry with an
-`is_active` flag. Firing or sending a hoverbike takes a free entry and never allocates. The
+Pools of short-lived things, the projectiles and the shuttles, are fixed arrays inside
+`Population`, `PROJECTILE_CAPACITY` and `SHUTTLE_CAPACITY` long, each entry with an
+`is_active` flag. Firing or sending a shuttle takes a free entry and never allocates. The
 messages are a fixed array of `MESSAGE_CAPACITY` too. The renderer's GPU buffers are made
 once as well: every buffer a frame refills is made at its largest, and a sector's or a
 design's mesh is refilled in place, its buffer made again only when the mesh outgrows it.
@@ -212,7 +212,7 @@ with the owner's find function each time, never a stored pointer:
 
 - Agents, by `Agent.id`: `Agent.target_id`, `FamilyMember.mother_id`, `father_id` and
   `partner_id`,
-  `Projectile.shooter_id`, `Hoverbike.passenger_id`, `Ship.trader_id`, `Population.judge_id`
+  `Projectile.shooter_id`, `Shuttle.passenger_id`, `Ship.trader_id`, `Population.judge_id`
   and `Control.actor_id`, which is `AGENT_ID_NONE` when the camera flies freely or shows the
   view from above the tower.
 - Areas and links, by `Area.area_id` and `Link.link_id`: `Link.area_1_id` and `area_2_id`,
@@ -224,7 +224,7 @@ with the owner's find function each time, never a stored pointer:
 - World items, by `WorldItem.item_id`, found with `world_item_list_find`.
 
 Where a thing is only ever looked at in order, or its place is what matters, it is
-referred to by its position in its array instead: the breaches by `Hoverbike.breach`, the
+referred to by its position in its array instead: the breaches by `Shuttle.breach`, the
 nations by `NationType`, the cells by `x + y * 256 + z * 65536`, and the entries of an
 index by the index of the area, link, agent or structure in its list. An index of that
 kind is good only until its list is changed, which is why indexes are rebuilt or are
@@ -343,6 +343,12 @@ says what each struct is for and how it relates to the others.
 ### World (`World`, `src/app/world.h`)
 
 - `Cell` (`world.h`): a block type and a direction mask. Faces are not stored per cell.
+- Floor layout: a floor is `FLOOR_SIZE_Z` (7) cells tall. Local z 0 is its floor layer
+  (`world_get_height`), z 1 to `FLOOR_HEIGHT` (5) the open space, and z `FLOOR_CEILING_Z` (6) its
+  ceiling layer, under the next floor's layer. `world_construct_ceilings` fills the ceiling layer
+  with smooth blocks wherever the next floor has a block above it, so holes for ladders, shafts
+  and temple openings carry through. A room's roof and a floor built out over the air are slices
+  two cells high that start one cell lower: ceiling block below, floor block above.
 - `Area` and `AreaList` (`area.h`): an area is an id, an `AreaType`, a floor number and
   `bounds`, the rectangle it covers. The list is in id order, issues ids from `next_id`, and
   counts `revision` up on every change. Areas of one floor never overlap.
@@ -380,8 +386,8 @@ says what each struct is for and how it relates to the others.
 - `Message` and `MessageLog` (`message.h`): what the game has told the player lately.
 - `Projectile` (`combat.h`): one shot in flight, in a pool of `PROJECTILE_CAPACITY`.
   `is_active` says whether a pool entry is in use; firing takes a free one.
-- `Hoverbike` (`raider.h`): one hoverbike carrying a raider to or from a breach, one trip
-  each, in a pool of `HOVERBIKE_CAPACITY`. `rider_position` is where its rider is drawn, in
+- `Shuttle` (`raider.h`): one shuttle carrying a raider to or from a breach, one trip
+  each, in a pool of `SHUTTLE_CAPACITY`. `rider_position` is where its rider is drawn, in
   the cabin or walking between it and the breach. Its passenger is an agent id, or none
   while the rider is not an agent.
 - `Structure`, `Slice`, `StructureList` (`construction.h`): a structure is one building a
@@ -389,7 +395,7 @@ says what each struct is for and how it relates to the others.
   top, its doors, its blocks and the range of slices that make it. A slice is one vertical
   slice of a building, the unit of building work: an agent takes the parts for a whole
   slice (its `height`) and builds it from the bottom up, walls, then a ladder, then the
-  floor above, block by block. A column of wall with a window in it is two slices, the
+  floor above (two cells, ceiling then floor), block by block. A column of wall with a window in it is two slices, the
   sill below the window and the head above it; a window covered by a project built against
   its wall is filled in by a slice of that project. A slice showing the insignia takes its
   block when that cell is set, so it keeps that generation. Both arrays are only appended
@@ -521,16 +527,16 @@ game time, whatever the frame rate, and nothing it does depends on the frame. Ev
 duration is written in seconds and turned into whole steps by `STEPS_FROM_SECONDS` or
 `STEPS_FROM_MILLISECONDS`, integer arithmetic only, and every rate per step is a rate
 per second divided by the step rate (gathering work, the route search budget, a
-hoverbike's turn), so the game runs the same in game time at any step rate. An agent
+shuttle's turn), so the game runs the same in game time at any step rate. An agent
 loses no step between tasks: `task_step_agent` hands a finished task on to the next in
 the same step, up to `TASK_ROUNDS_PER_STEP`. The renderer draws actors, ships,
-hoverbikes, their riders and projectiles between the last two steps, by the share of a
+shuttles, their riders and projectiles between the last two steps, by the share of a
 step since the last one (`Render.blend`), from the `previous_*` members `work_remember`
 keeps; the camera follows the judge the same way and turns with the pointer every
 frame. That is drawing only: the simulation never reads it, so it stays deterministic.
 
 Not everything runs at the step rate. What moves is carried out every step: motion,
-following routes, turning, projectiles, the hoverbikes, and the work of the task in
+following routes, turning, projectiles, the shuttles, and the work of the task in
 hand. Decisions run on slower clocks. A `WORK_RECORD` entry's frequency runs a whole system
 every so many steps: the judges every `JUDGE_DECISION_STEPS`, the raiders' stays every
 `DECISION_STEPS`. A decision each actor makes for itself is staggered instead, so that
@@ -545,7 +551,7 @@ Simulation systems, in the order `WORK_RECORD` runs them within a step:
 
 Each item is: system, when it runs, what it reads, what it writes.
 
-- `work_remember`: runs every step; reads each agent's `position` and `movement_yaw`, each ship's `position` and each hoverbike's `position`, `yaw` and `rider_position`; writes the `previous_*` members of the same, which only the renderer reads.
+- `work_remember`: runs every step; reads each agent's `position` and `movement_yaw`, each ship's `position` and each shuttle's `position`, `yaw` and `rider_position`; writes the `previous_*` members of the same, which only the renderer reads.
 - `work_judges` (`judge_update`):
   - Runs: on the first step, then every `JUDGE_DECISION_STEPS`
   - Reads: each agent's `role`, `nation_type`, `condition`, `held_block`, the stash piles and yards
@@ -559,8 +565,8 @@ Each item is: system, when it runs, what it reads, what it writes.
 - `work_ships` (`trade_update_ships`): runs every step; reads `Population.ship`, `SHIP_PHASE_STEPS`, `SHIP_WARNING_RECORD`; writes `Population.ship`, the traders' positions, `Population.message`.
 - `work_raiders` (`raider_update`):
   - Runs: every step
-  - Reads: `World.breach`, areas, cell block types, `Population.hoverbike`, each agent's `role`, `condition`, `home_floor`
-  - Writes: `Population.hoverbike`, `Population.raider_arrival_wait`, `Population.hostile_random`; new raiders added to `Population.agents`
+  - Reads: `World.breach`, areas, cell block types, `Population.shuttle`, each agent's `role`, `condition`, `home_floor`
+  - Writes: `Population.shuttle`, `Population.raider_arrival_wait`, `Population.hostile_random`; new raiders added to `Population.agents`
 - `work_raider_stays` (`raider_update_stays`): runs every `DECISION_STEPS`; reads each agent's `role`, `condition`, `stays_put`, `home_floor`, `target_id`; writes `stay_steps`.
 - `work_needs` (`need_update`): runs every step; reads the needs of each agent with `agent_has_needs`, `ACTIVITY_RECORD`, `activity`, `position`; writes the needs and `strength`.
 - `work_tasks` (`task_update`):
@@ -630,7 +636,7 @@ shorter one would open a door into a wall.
 
 Floors are joined only by vertical links, which join a floor directly to the one
 above it at one cell column. In the graph such a link is a single step with no way off
-it to any other level. In distance it is the `FLOOR_SIZE_Z` cells it really climbs: a
+it to any other level. In distance it is the `FLOOR_SIZE_Z` (7) cells it really climbs: a
 floor change costs and takes the same as walking that many cells, so an agent crosses
 each cell at the same speed vertically as horizontally. No link stores a height.
 The actor is interpolated between the two levels. The elevator has four access points,
@@ -781,24 +787,24 @@ near floors below the roof hold `RAIDER_FLOOR_QUOTA_BASE` each, of `RAIDER_LEVEL
 well below `COMBAT_TRIBAL_LEVEL`; the first floor below them holds raiders of the tribes'
 own level, and each further down `RAIDER_LEVELS_PER_DEEP_FLOOR` levels more and one more
 raider every `RAIDER_FLOORS_PER_QUOTA` floors. Each is given a stay, `Agent.stay_steps`, and when it runs
-out the raider walks to a breach with `TASK_TYPE_DEPART` and sends for a hoverbike,
+out the raider walks to a breach with `TASK_TYPE_DEPART` and sends for a shuttle,
 which removes it with `population_remove_actor`: its entry leaves the agent list, so turnover never fills it. `raider_count_on_floor` counts only those
 staying, so a floor short of its number, by deaths or by one deciding to leave, gets
-up to `RAIDER_ARRIVALS_PER_WAVE` new raiders in the wave of hoverbikes sent every
+up to `RAIDER_ARRIVALS_PER_WAVE` new raiders in the wave of shuttles sent every
 `RAIDER_ARRIVAL_STEPS`; a floor over its number sends its surplus away. Each
-hoverbike flies a route laid out by `raider_get_route`, and never turns: its `yaw`
+shuttle flies a route laid out by `raider_get_route`, and never turns: its `yaw`
 faces down the street in front of its breach, with the hatch in its left side towards
-the tower, all the way. It comes in from `HOVERBIKE_STREET_DISTANCE` up the street,
-`HOVERBIKE_FLIGHT_RISE` above the floor, down the middle of the street to
-`HOVERBIKE_APPROACH_LENGTH` short of the breach, and from there drifts in on a straight
-diagonal to hang `HOVERBIKE_STANDOFF` out from the cell inside the breach, slowing
+the tower, all the way. It comes in from `SHUTTLE_STREET_DISTANCE` up the street,
+`SHUTTLE_FLIGHT_RISE` above the floor, down the middle of the street to
+`SHUTTLE_APPROACH_LENGTH` short of the breach, and from there drifts in on a straight
+diagonal to hang `SHUTTLE_STANDOFF` out from the cell inside the breach, slowing
 all the way in, with its deck,
-`HOVERBIKE_DECK_HEIGHT` above its bottom, level with the floor. Like the trader in a
+`SHUTTLE_DECK_HEIGHT` above its bottom, level with the floor. Like the trader in a
 ship's hold, its rider is not an actor while aboard: `raider_place_rider` sets
-`rider_position`, standing `HOVERBIKE_CABIN_OFFSET` ahead of its center, and while
+`rider_position`, standing `SHUTTLE_CABIN_OFFSET` ahead of its center, and while
 it hangs walks it between the cabin and the cell inside the breach, after or before
-standing in the cabin for `HOVERBIKE_HOLD_SHARE` of the hang. A raider leaving is
-removed with `population_remove_actor` as the hoverbike turns in, if it waits at the
+standing in the cabin for `SHUTTLE_HOLD_SHARE` of the hang. A raider leaving is
+removed with `population_remove_actor` as the shuttle turns in, if it waits at the
 breach, and walks aboard; a new one walks out and is put in the tower with
 `raider_spawn` at the end of the hang, or stays aboard if there is no room for
 another actor. Then it leaves the same way, going on: out on a diagonal ahead and on
@@ -941,8 +947,8 @@ owner's inventory. A batch whose owner is dead or gone may be collected by any o
 deep floors hold costlier types as well, through `CONTENT_BLOCK_RECORD`.
 
 Each agent's `food`, `water` and `energy` are its needs. Food and water always run down.
-`ACTIVITY_RECORD[activity].energy_per_step` runs rest down or, while resting on the roof
-only, back up. Rest recovers slowly with food or water at nothing. `need_get_strength` turns the lowest need into `Agent.strength`, which scales
+`ACTIVITY_RECORD[activity].energy_per_step` runs rest down or, while resting on the roof or
+above it (a stacked home), back up; below the roof it does not recover. Rest recovers slowly with food or water at nothing. `need_get_strength` turns the lowest need into `Agent.strength`, which scales
 walking, climbing and gathering.
 
 Each tribe's agent is born into a class, `Agent.class_type`: warrior, prophet or craftsman,
@@ -1005,14 +1011,14 @@ which are the items below.
 ### The pixel grid
 
 Blocks are textured at 64 pixels to a cell, `CELL_SIZE_IN_PIXELS`, and drawn with nearest
-filtering. Ladder, item, actor, ship and hoverbike models are built as if the world had a sub-cell of one
+filtering. Ladder, item, actor, ship and shuttle models are built as if the world had a sub-cell of one
 such pixel: their corners and texture coordinates fall on whole pixels, their faces are
 axis aligned, and every pixel of surface has exactly one texel, so that all their pixels
 render at the size of a block's. A texture may be larger than 64 texels to hold more
 faces; only the ratio matters. The ladder and actor models and their textures are
 checked-in assets with no generator in the repository. Everything else is written by
 the asset generator, `build/lastditch_assets` (`make assets`), from arrays of records in
-`tools/`: the head items, the firearm, the shield, the trading ship and the hoverbike
+`tools/`: the head items, the firearm, the shield, the trading ship and the shuttle
 are entries of `BOX_MODEL_RECORD` (`tools/model_data.c`), each an array of boxes and
 materials from which `box_model_generate` writes the model, a texture painted for it
 and, for what a tribe can redesign, its voxel designs; the insignia templates are a
@@ -1154,9 +1160,36 @@ The overlay's red area and cyan link boxes are built by `debug.c` and kept until
 change (their `revision`), so a building carved out of the floor shows as soon as it is started.
 
 
-While `DEBUG_OPTION_INFO` is active and a dialog is open, `screen_draw_agent_report` shows its
-speaker: `report_fill` (`report.c`) writes a `Report`, two columns of at most
-`REPORT_LINE_CAPACITY` lines each, from the `Agent` and `Population`.
+While `DEBUG_OPTION_INFO` is active, `screen_draw_agent_report` shows the agent
+`Debug.inspected_id` names, once `Debug.has_inspected` is set: `app.c` sets both whenever a dialog
+is open and debug mode is on, and neither is cleared when the dialog closes, so the report stays
+until another agent is talked to or the agent is removed. `report_fill` (`report.c`) writes a
+`Report`, two columns of at most `REPORT_LINE_CAPACITY` lines each, from the `Agent` and
+`Population`.
+
+The debug command line is table driven (`debug.c`). `DEBUG_COMMAND_RECORD` holds each command's
+name, usage, one line of help and the kind of word (`DebugArgument`: another command, on or off,
+a block, a station, a nation, a class or `free`, a time of day) at each argument position; the
+options in `DEBUG_OPTION_RECORD` are commands too, taking on or off. `debug_get_candidate` lists the
+words a kind allows, `debug_match` takes a word that is exact or the only one a typed start fits,
+and `debug_run_command` parses with them, after dropping a leading `set` or `spawn`. The same
+records give `debug_complete`, which `Tab` calls (a single fit is finished with a space, several are
+taken to their shared start and then cycled, with `Debug.is_completing`, `complete_stem`,
+`complete_start` and `complete_result` remembering where the cycle began and what it last wrote;
+typing ends it), `debug_format_hint`, the usage and choices drawn above the typed line, and
+`debug_format_help_line`, the lines of the help panel that `Debug.is_help_open` shows in place of
+the agent report. `Debug.reply` is one line.
+
+The admin panel (`admin.c`) is debug-only. `Debug.admin` is an `Admin`: whether it is open, its
+page (a tribe, or `ADMIN_PAGE_RAIDERS`), the chosen row, the first row shown, whether the chosen
+agent's full report is shown, and a key-repeat timer. `admin_update` reads `Platform` buttons: `I`
+opens and closes it, `1` to `5` pick the page, `Up`, `Down`, `PgUp`, `PgDn` and the wheel move the
+row, `Enter` toggles the report and `Esc` goes back or closes. It runs only while debug mode is
+visible, the command line is not being typed in and no menu or editor is open; `app.c` then keeps
+the judge's input and the menu's `Esc` off. `screen_draw_admin` draws it instead of the debug text,
+the command line and the crosshair: `admin_format_summary` writes the page's figures,
+`admin_format_row` a line for an agent, and the full report is `screen_draw_report`. Rows are found
+by scanning the agent list, which is fine for a debug page that a person reads.
 
 ### Families and homes
 
@@ -1187,8 +1220,14 @@ tribe with room. A `Household` in `Population.household`
 holds `nation_type`, `structure_id` and the pantry's `ration_count` and `water_count`; an empty one
 is taken over, home and all, by the next founded.
 
-A household's apartment is a new building of `HOME_SIZE` on the roof, started by one of its members
-(`construction_has_work`). `home_get_cell` gives its slots: 0 the storage block, then a bed for each
+A household's apartment is a new building of `HOME_SIZE`, started by one of its members
+(`construction_has_work`). `construction_start_home` first tries, with a chance of
+`CONSTRUCTION_HOME_STACK_PERCENT`, to stack it: `construction_try_stacked_home` takes the tribe's
+finished homes (`construction_list_home_bases`) from a random one on and tries
+`construction_try_upper_room` over each, with the footprint kept the same as the room below, so the
+apartment is the floor above another, entered by the ladder inside that room, up to
+`CONSTRUCTION_STOREY_MAX` floors. If none can take one, or the chance is not met, it is a new
+building on the roof as before. `home_get_cell` gives its slots: 0 the storage block, then a bed for each
 member by id order, set along the walls clear of the door and ladder. `TASK_TYPE_FURNISH` pays
 `HOME_STORAGE_COST` or `HOME_BED_COST` in components to place one. `TASK_TYPE_PANTRY` leaves what a
 member carries beyond what it wants and takes what it is short of. An agent going to rest walks to

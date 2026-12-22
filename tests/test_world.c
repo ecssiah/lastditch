@@ -12,8 +12,8 @@
 
 #define TEST_WORLD_AREA_COUNT 2549
 #define TEST_WORLD_LINK_COUNT 6557
-#define TEST_WORLD_BLOCK_HASH 0x380EA5C4E1DD83CDULL
-#define TEST_WORLD_MASK_HASH 0xEC5D0D4A69AFD117ULL
+#define TEST_WORLD_BLOCK_HASH 0x376A93B3873D5AABULL
+#define TEST_WORLD_MASK_HASH 0x0982534888A149EEULL
 
 static void
 test_world_coordinates(void)
@@ -480,7 +480,7 @@ test_world_generated_cells(const World *world)
             PYRAMID_LAYERS = (ELEVATOR_SIZE - TOP_SIZE) / 2 + 1
         };
 
-        const s32 base_z = ROOF_Z + FLOOR_SIZE_Z + 1;
+        const s32 base_z = ROOF_Z + FLOOR_CEILING_Z + 1;
         const s32 pyramid_z = base_z + COMPASS_SIZE;
         const s32 top_z = pyramid_z + PYRAMID_LAYERS - 1;
         const s32 elevator_max = elevator_min + ELEVATOR_SIZE - 1;
@@ -710,7 +710,7 @@ test_world_generated_cells(const World *world)
                 world,
                 temple.min.x + 2,
                 temple.min.y + 2,
-                ROOF_Z + FLOOR_SIZE_Z - 1),
+                ROOF_Z + FLOOR_HEIGHT),
             territory->symbol_block_type);
 
         TEST_CHECK_S32(
@@ -765,7 +765,7 @@ test_world_generated_cells(const World *world)
 
     TEST_CHECK_S32(world_get_block_type(world, 0, 0, 0), BLOCK_TYPE_NONE);
     TEST_CHECK_S32(
-        world_get_block_type(world, TOWER_BORDER - 1, WORLD_CENTER_S32, ROOF_Z - 1),
+        world_get_block_type(world, TOWER_BORDER - 1, WORLD_CENTER_S32, ROOF_Z - 2),
         BLOCK_TYPE_NONE);
     TEST_CHECK_S32(world_get_block_type(world, TOWER_BORDER, TOWER_BORDER, 0), BLOCK_TYPE_CAUTION1);
 
@@ -848,7 +848,7 @@ test_world_walk_through_link(const World *world,
     Vec3 position = vec3_make(
         (f32)link->position.x + 0.5f,
         (f32)link->position.y + 0.5f,
-        floor_top + 0.90f
+        floor_top + 0.95f
     );
 
     if (axis == AXIS_X)
@@ -1200,6 +1200,46 @@ test_world_crossings(const World *world)
     TEST_TALLY_END();
 }
 
+static void
+test_world_ceiling_layers(const World *world)
+{
+    s32 slab_count = 0;
+    s32 bare_count = 0;
+    s32 stray_count = 0;
+
+    TEST_CHECK_S32(FLOOR_CEILING_Z, FLOOR_HEIGHT + 1);
+    TEST_CHECK_S32(FLOOR_SIZE_Z, FLOOR_CEILING_Z + 1);
+
+    for (s32 floor_number = 0; floor_number < ROOF_FLOOR_NUMBER; ++floor_number)
+    {
+        const s32 ceiling_z = world_get_height(floor_number) + FLOOR_CEILING_Z;
+
+        for (s32 y = 0; y < WORLD_SIZE_IN_CELLS; ++y)
+        {
+            for (s32 x = 0; x < WORLD_SIZE_IN_CELLS; ++x)
+            {
+                const int has_slab = world_is_solid(world, x, y, ceiling_z + 1);
+                const int has_ceiling = world_is_solid(world, x, y, ceiling_z);
+
+                slab_count += has_slab;
+                bare_count += has_slab && !has_ceiling;
+                stray_count += has_ceiling && !has_slab && x >= TOWER_BORDER;
+            }
+        }
+    }
+
+    TEST_CHECK(slab_count > 0);
+    TEST_CHECK_S32(bare_count, 0);
+    TEST_CHECK_S32(stray_count, 0);
+
+    TEST_CHECK_S32(
+        world_get_block_type(world, TOWER_BORDER + 1, TOWER_BORDER + 1, FLOOR_CEILING_Z),
+        BLOCK_TYPE_SMOOTH2);
+    TEST_CHECK_S32(
+        world_get_block_type(world, TOWER_BORDER + 1, TOWER_BORDER + 1, FLOOR_CEILING_Z + 1),
+        BLOCK_TYPE_SMOOTH2);
+}
+
 void
 test_world_run(void)
 {
@@ -1210,6 +1250,7 @@ test_world_run(void)
     test_world_borders();
     test_world_generated_areas(world);
     test_world_generated_cells(world);
+    test_world_ceiling_layers(world);
     test_world_walkability(world);
     test_world_crossings(world);
     test_world_content();

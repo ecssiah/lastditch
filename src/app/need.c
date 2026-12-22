@@ -55,7 +55,7 @@ need_update(Population *population)
 
         if (energy_change > 0.0f)
         {
-            if (agent_floor != ROOF_FLOOR_NUMBER)
+            if (agent_floor < ROOF_FLOOR_NUMBER)
             {
                 energy_change = 0.0f;
             }

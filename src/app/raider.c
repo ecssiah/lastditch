@@ -214,7 +214,7 @@ raider_place_all(const World *world,
     LOG_INFO("RAIDERS PLACED: %i actors", (int)population->agents.count);
 }
 
-HoverbikeRoute
+ShuttleRoute
 raider_get_route(const World *world,
                  const s32 breach)
 {
@@ -225,24 +225,24 @@ raider_get_route(const World *world,
     const Vec3 inside = vec3_make(
         (f32)gap->x + 0.5f,
         (f32)gap->y + 0.5f,
-        (f32)(world_get_height(gap->floor_number) + 1) - HOVERBIKE_DECK_HEIGHT
+        (f32)(world_get_height(gap->floor_number) + 1) - SHUTTLE_DECK_HEIGHT
     );
     const f32 middle = 1.0f + (f32)SKYLINE_STREET_WIDTH * 0.5f;
-    const Vec3 rise = vec3_make(0.0f, 0.0f, HOVERBIKE_FLIGHT_RISE);
-    HoverbikeRoute route;
+    const Vec3 rise = vec3_make(0.0f, 0.0f, SHUTTLE_FLIGHT_RISE);
+    ShuttleRoute route;
 
-    route.hover = vec3_add(inside, vec3_scale(1.0f + HOVERBIKE_STANDOFF, out));
+    route.hover = vec3_add(inside, vec3_scale(1.0f + SHUTTLE_STANDOFF, out));
     route.approach = vec3_add(
         vec3_add(inside, vec3_scale(middle, out)),
-        vec3_scale(-HOVERBIKE_APPROACH_LENGTH, along));
+        vec3_scale(-SHUTTLE_APPROACH_LENGTH, along));
     route.departure = vec3_add(
         vec3_add(inside, vec3_scale(middle, out)),
-        vec3_scale(HOVERBIKE_APPROACH_LENGTH, along));
+        vec3_scale(SHUTTLE_APPROACH_LENGTH, along));
     route.start = vec3_add(
-        vec3_add(route.approach, vec3_scale(-HOVERBIKE_STREET_DISTANCE, along)),
+        vec3_add(route.approach, vec3_scale(-SHUTTLE_STREET_DISTANCE, along)),
         rise);
     route.end = vec3_add(
-        vec3_add(route.departure, vec3_scale(HOVERBIKE_STREET_DISTANCE, along)),
+        vec3_add(route.departure, vec3_scale(SHUTTLE_STREET_DISTANCE, along)),
         rise);
     route.yaw = f32_to_degrees(f32_atan2(along.y, along.x));
     route.yaw = route.yaw < 0.0f ? route.yaw + 360.0f : route.yaw;
@@ -272,14 +272,14 @@ raider_place_rider(const World *world,
                    Population *population,
                    const s32 slot)
 {
-    Hoverbike *hoverbike = &population->hoverbike[slot];
+    Shuttle *shuttle = &population->shuttle[slot];
     const Breach *breach = world->breach;
-    const s32 breach_index = hoverbike->breach;
-    const f32 yaw = f32_to_radians(hoverbike->yaw);
+    const s32 breach_index = shuttle->breach;
+    const f32 yaw = f32_to_radians(shuttle->yaw);
     const Vec3 cabin = vec3_make(
-        hoverbike->position.x + f32_cos(yaw) * HOVERBIKE_CABIN_OFFSET,
-        hoverbike->position.y + f32_sin(yaw) * HOVERBIKE_CABIN_OFFSET,
-        hoverbike->position.z + HOVERBIKE_DECK_HEIGHT + RAIDER_CENTER_HEIGHT
+        shuttle->position.x + f32_cos(yaw) * SHUTTLE_CABIN_OFFSET,
+        shuttle->position.y + f32_sin(yaw) * SHUTTLE_CABIN_OFFSET,
+        shuttle->position.z + SHUTTLE_DECK_HEIGHT + RAIDER_CENTER_HEIGHT
     );
     const Vec3 inside = vec3_make(
         (f32)breach[breach_index].x + 0.5f,
@@ -288,60 +288,60 @@ raider_place_rider(const World *world,
     );
     f32 out = 0.0f;
 
-    if (hoverbike->phase == HOVERBIKE_PHASE_UNLOADING)
+    if (shuttle->phase == SHUTTLE_PHASE_UNLOADING)
     {
-        const f32 done = 1.0f - (f32)hoverbike->steps_left / (f32)HOVERBIKE_UNLOAD_STEPS;
-        const f32 walk = 1.0f - HOVERBIKE_HOLD_SHARE;
+        const f32 done = 1.0f - (f32)shuttle->steps_left / (f32)SHUTTLE_UNLOAD_STEPS;
+        const f32 walk = 1.0f - SHUTTLE_HOLD_SHARE;
 
-        out = hoverbike->passenger_id == AGENT_ID_NONE
-            ? (done - HOVERBIKE_HOLD_SHARE) / walk
+        out = shuttle->passenger_id == AGENT_ID_NONE
+            ? (done - SHUTTLE_HOLD_SHARE) / walk
             : 1.0f - done / walk;
         out = f32_clamp(out, 0.0f, 1.0f);
     }
 
     const Vec3 position = vec3_lerp(cabin, inside, out);
 
-    hoverbike->rider_position = position;
+    shuttle->rider_position = position;
 }
 
 static void
-raider_place_hoverbike(const World *world,
+raider_place_shuttle(const World *world,
                        Population *population,
                        const s32 slot)
 {
-    Hoverbike *hoverbike = &population->hoverbike[slot];
-    const HoverbikeRoute route = raider_get_route(world, hoverbike->breach);
-    const HoverbikePhase phase = (HoverbikePhase)hoverbike->phase;
-    const f32 left = (f32)hoverbike->steps_left / (f32)HOVERBIKE_FLIGHT_STEPS;
-    const f32 share = phase == HOVERBIKE_PHASE_ARRIVING
+    Shuttle *shuttle = &population->shuttle[slot];
+    const ShuttleRoute route = raider_get_route(world, shuttle->breach);
+    const ShuttlePhase phase = (ShuttlePhase)shuttle->phase;
+    const f32 left = (f32)shuttle->steps_left / (f32)SHUTTLE_FLIGHT_STEPS;
+    const f32 share = phase == SHUTTLE_PHASE_ARRIVING
         ? left
-        : phase == HOVERBIKE_PHASE_LEAVING
+        : phase == SHUTTLE_PHASE_LEAVING
             ? 1.0f - left
             : 0.0f;
-    const Vec3 turn = phase == HOVERBIKE_PHASE_LEAVING ? route.departure : route.approach;
-    const Vec3 far = phase == HOVERBIKE_PHASE_LEAVING ? route.end : route.start;
+    const Vec3 turn = phase == SHUTTLE_PHASE_LEAVING ? route.departure : route.approach;
+    const Vec3 far = phase == SHUTTLE_PHASE_LEAVING ? route.end : route.start;
     const f32 length =
         vec3_length(vec3_subtract(turn, route.hover)) +
         vec3_length(vec3_subtract(far, turn));
     const Vec3 position = raider_get_flight_point(route.hover, turn, far, length * share * share);
 
-    hoverbike->yaw = route.yaw;
-    hoverbike->position = position;
+    shuttle->yaw = route.yaw;
+    shuttle->position = position;
 
     raider_place_rider(world, population, slot);
 }
 
 static int
-raider_launch_hoverbike(const World *world,
+raider_launch_shuttle(const World *world,
                         Population *population,
                         const s32 breach,
                         const s32 passenger_id)
 {
     s32 slot = INDEX_NONE;
 
-    for (s32 index = 0; index < HOVERBIKE_CAPACITY && slot == INDEX_NONE; ++index)
+    for (s32 index = 0; index < SHUTTLE_CAPACITY && slot == INDEX_NONE; ++index)
     {
-        slot = population->hoverbike[index].is_active ? INDEX_NONE : index;
+        slot = population->shuttle[index].is_active ? INDEX_NONE : index;
     }
 
     if (slot == INDEX_NONE)
@@ -349,19 +349,19 @@ raider_launch_hoverbike(const World *world,
         return false;
     }
 
-    Hoverbike *hoverbike = &population->hoverbike[slot];
+    Shuttle *shuttle = &population->shuttle[slot];
 
-    hoverbike->is_active = 1;
-    hoverbike->phase = (u8)HOVERBIKE_PHASE_ARRIVING;
-    hoverbike->steps_left = HOVERBIKE_FLIGHT_STEPS;
-    hoverbike->breach = breach;
-    hoverbike->passenger_id = passenger_id;
-    hoverbike->has_rider = (u8)(passenger_id == AGENT_ID_NONE);
-    raider_place_hoverbike(world, population, slot);
+    shuttle->is_active = 1;
+    shuttle->phase = (u8)SHUTTLE_PHASE_ARRIVING;
+    shuttle->steps_left = SHUTTLE_FLIGHT_STEPS;
+    shuttle->breach = breach;
+    shuttle->passenger_id = passenger_id;
+    shuttle->has_rider = (u8)(passenger_id == AGENT_ID_NONE);
+    raider_place_shuttle(world, population, slot);
 
-    hoverbike->previous_yaw = hoverbike->yaw;
-    hoverbike->previous_position = hoverbike->position;
-    hoverbike->previous_rider_position = hoverbike->rider_position;
+    shuttle->previous_yaw = shuttle->yaw;
+    shuttle->previous_position = shuttle->position;
+    shuttle->previous_rider_position = shuttle->rider_position;
 
     return true;
 }
@@ -377,25 +377,25 @@ raider_send_wave(const World *world,
         return;
     }
 
-    for (s32 index = 0; index < HOVERBIKE_CAPACITY; ++index)
+    for (s32 index = 0; index < SHUTTLE_CAPACITY; ++index)
     {
-        const Hoverbike *hoverbike = &population->hoverbike[index];
+        const Shuttle *shuttle = &population->shuttle[index];
 
-        arriving += hoverbike->is_active && hoverbike->passenger_id == AGENT_ID_NONE;
+        arriving += shuttle->is_active && shuttle->passenger_id == AGENT_ID_NONE;
     }
 
     for (s32 floor_number = 0; floor_number < TOWER_FLOOR_COUNT; ++floor_number)
     {
         s32 coming = 0;
 
-        for (s32 index = 0; index < HOVERBIKE_CAPACITY; ++index)
+        for (s32 index = 0; index < SHUTTLE_CAPACITY; ++index)
         {
-            const Hoverbike *hoverbike = &population->hoverbike[index];
+            const Shuttle *shuttle = &population->shuttle[index];
 
             coming += (
-                hoverbike->is_active &&
-                hoverbike->passenger_id == AGENT_ID_NONE &&
-                world->breach[hoverbike->breach].floor_number == floor_number
+                shuttle->is_active &&
+                shuttle->passenger_id == AGENT_ID_NONE &&
+                world->breach[shuttle->breach].floor_number == floor_number
             );
         }
 
@@ -415,7 +415,7 @@ raider_send_wave(const World *world,
                 floor_number * BREACHES_PER_FLOOR +
                 random_uniform_s32(&population->hostile_random, 0, BREACHES_PER_FLOOR - 1);
 
-            if (!raider_launch_hoverbike(world, population, breach, AGENT_ID_NONE))
+            if (!raider_launch_shuttle(world, population, breach, AGENT_ID_NONE))
             {
                 return;
             }
@@ -506,60 +506,60 @@ raider_is_at_breach(const World *world,
 }
 
 static void
-raider_update_hoverbikes(const World *world,
+raider_update_shuttles(const World *world,
                          Population *population)
 {
     const Breach *breach = world->breach;
 
-    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
     {
-        Hoverbike *hoverbike = &population->hoverbike[slot];
+        Shuttle *shuttle = &population->shuttle[slot];
 
-        if (!hoverbike->is_active)
+        if (!shuttle->is_active)
         {
             continue;
         }
 
         int is_boarding = false;
 
-        if (--hoverbike->steps_left <= 0)
+        if (--shuttle->steps_left <= 0)
         {
-            const HoverbikePhase phase = (HoverbikePhase)hoverbike->phase;
-            const s32 breach_index = hoverbike->breach;
-            const int is_bringing = hoverbike->passenger_id == AGENT_ID_NONE;
+            const ShuttlePhase phase = (ShuttlePhase)shuttle->phase;
+            const s32 breach_index = shuttle->breach;
+            const int is_bringing = shuttle->passenger_id == AGENT_ID_NONE;
 
-            if (phase == HOVERBIKE_PHASE_LEAVING)
+            if (phase == SHUTTLE_PHASE_LEAVING)
             {
-                hoverbike->is_active = 0;
+                shuttle->is_active = 0;
 
                 continue;
             }
 
             const int is_leaving =
-                phase == HOVERBIKE_PHASE_UNLOADING ||
+                phase == SHUTTLE_PHASE_UNLOADING ||
                 (is_bringing && !population_has_room_for_actor(population, NATION_TYPE_NONE));
 
-            if (phase == HOVERBIKE_PHASE_ARRIVING && !is_bringing)
+            if (phase == SHUTTLE_PHASE_ARRIVING && !is_bringing)
             {
                 const Agent *passenger = agent_list_find(
                     &population->agents,
-                    hoverbike->passenger_id);
+                    shuttle->passenger_id);
 
                 if (passenger != NULL &&
                     raider_is_at_breach(world, passenger, breach_index))
                 {
-                    population_remove_actor(population, hoverbike->passenger_id);
+                    population_remove_actor(population, shuttle->passenger_id);
 
-                    hoverbike->has_rider = 1;
+                    shuttle->has_rider = 1;
                     is_boarding = true;
                 }
             }
 
-            if (phase == HOVERBIKE_PHASE_UNLOADING &&
+            if (phase == SHUTTLE_PHASE_UNLOADING &&
                 is_bringing &&
                 population_has_room_for_actor(population, NATION_TYPE_NONE))
             {
-                const f32 inward = hoverbike->yaw + 90.0f;
+                const f32 inward = shuttle->yaw + 90.0f;
 
                 raider_spawn(
                     population,
@@ -568,38 +568,38 @@ raider_update_hoverbikes(const World *world,
                     breach[breach_index].y,
                     inward >= 360.0f ? inward - 360.0f : inward);
 
-                hoverbike->has_rider = 0;
+                shuttle->has_rider = 0;
             }
 
             if (is_leaving)
             {
-                hoverbike->phase = (u8)HOVERBIKE_PHASE_LEAVING;
-                hoverbike->steps_left = HOVERBIKE_FLIGHT_STEPS;
+                shuttle->phase = (u8)SHUTTLE_PHASE_LEAVING;
+                shuttle->steps_left = SHUTTLE_FLIGHT_STEPS;
             }
             else
             {
-                hoverbike->phase = (u8)HOVERBIKE_PHASE_UNLOADING;
-                hoverbike->steps_left = HOVERBIKE_UNLOAD_STEPS;
+                shuttle->phase = (u8)SHUTTLE_PHASE_UNLOADING;
+                shuttle->steps_left = SHUTTLE_UNLOAD_STEPS;
             }
         }
 
-        raider_place_hoverbike(world, population, slot);
+        raider_place_shuttle(world, population, slot);
 
         if (is_boarding)
         {
-            hoverbike->previous_rider_position = hoverbike->rider_position;
+            shuttle->previous_rider_position = shuttle->rider_position;
         }
     }
 }
 
 int
-raider_send_hoverbike(const World *world,
+raider_send_shuttle(const World *world,
                       Population *population,
                       const s32 breach)
 {
     return (
         population_has_room_for_actor(population, NATION_TYPE_NONE) &&
-        raider_launch_hoverbike(world, population, breach, AGENT_ID_NONE)
+        raider_launch_shuttle(world, population, breach, AGENT_ID_NONE)
     );
 }
 
@@ -620,7 +620,7 @@ raider_update(const World *world,
         population->raider_arrival_wait = RAIDER_ARRIVAL_STEPS;
     }
 
-    raider_update_hoverbikes(world, population);
+    raider_update_shuttles(world, population);
 
     if (--population->raider_arrival_wait <= 0)
     {
@@ -735,19 +735,19 @@ raider_update_depart(World *world,
         task->phase = 2;
     }
 
-    for (s32 index = 0; index < HOVERBIKE_CAPACITY; ++index)
+    for (s32 index = 0; index < SHUTTLE_CAPACITY; ++index)
     {
-        const Hoverbike *hoverbike = &population->hoverbike[index];
+        const Shuttle *shuttle = &population->shuttle[index];
 
-        if (hoverbike->is_active &&
-            hoverbike->passenger_id == actor_id &&
-            hoverbike->phase != HOVERBIKE_PHASE_LEAVING)
+        if (shuttle->is_active &&
+            shuttle->passenger_id == actor_id &&
+            shuttle->phase != SHUTTLE_PHASE_LEAVING)
         {
             return TASK_STATUS_RUNNING;
         }
     }
 
-    raider_launch_hoverbike(world, population, breach, actor_id);
+    raider_launch_shuttle(world, population, breach, actor_id);
 
     return TASK_STATUS_RUNNING;
 }

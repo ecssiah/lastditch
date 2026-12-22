@@ -56,7 +56,7 @@ from boxes, and `tools/texture_data.c` holds the insignia and the raiders' recol
 changing them, regenerate and commit the results:
 
 - `make assets` writes every generated asset into `assets/`.
-- `./build/lastditch_assets assets hoverbike` writes only the named ones. The names are those of
+- `./build/lastditch_assets assets shuttle` writes only the named ones. The names are those of
   the entries.
 
 ## Reference data

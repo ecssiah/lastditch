@@ -1096,18 +1096,18 @@ render_load_ship(Render *render,
         &render->model_context.immigrant_ship_vertex_count
     );
 
-    static const char *const hoverbike_name_array[1] = { "hoverbike" };
+    static const char *const shuttle_name_array[1] = { "shuttle" };
 
-    render->model_context.hoverbike_texture = render_create_texture_array(
+    render->model_context.shuttle_texture = render_create_texture_array(
         render, platform,
-        HOVERBIKE_TEXTURE_SIZE, HOVERBIKE_TEXTURE_SIZE, 1,
-        "hoverbike", hoverbike_name_array,
+        SHUTTLE_TEXTURE_SIZE, SHUTTLE_TEXTURE_SIZE, 1,
+        "shuttle", shuttle_name_array,
         true
     );
 
     render_load_model_file(
-        render, platform, "assets/model/hoverbike.obj",
-        &render->model_context.hoverbike_buffer, &render->model_context.hoverbike_vertex_count
+        render, platform, "assets/model/shuttle.obj",
+        &render->model_context.shuttle_buffer, &render->model_context.shuttle_vertex_count
     );
 }
 
@@ -2298,7 +2298,7 @@ render_draw_projectiles(const Render *render,
 }
 
 static void
-render_draw_hoverbikes(const Render *render,
+render_draw_shuttles(const Render *render,
                        SDL_GPURenderPass *pass,
                        SDL_GPUCommandBuffer *commands,
                        const Control *control,
@@ -2310,54 +2310,54 @@ render_draw_hoverbikes(const Render *render,
 
     SDL_BindGPUGraphicsPipeline(pass, render->pipeline[RENDER_PIPELINE_MODEL]);
 
-    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
     {
-        const Hoverbike *hoverbike = &population->hoverbike[slot];
+        const Shuttle *shuttle = &population->shuttle[slot];
 
-        if (!hoverbike->is_active)
+        if (!shuttle->is_active)
         {
             continue;
         }
 
         const Vec3 position = render_blend_point(
             render,
-            hoverbike->previous_position,
-            hoverbike->position
+            shuttle->previous_position,
+            shuttle->position
         );
         const f32 yaw = render_blend_yaw(
             render,
-            hoverbike->previous_yaw,
-            hoverbike->yaw
+            shuttle->previous_yaw,
+            shuttle->yaw
         );
 
         render_draw_ship_model(
             render,
             pass,
             commands,
-            context->hoverbike_texture,
+            context->shuttle_texture,
             0,
-            context->hoverbike_buffer,
-            context->hoverbike_vertex_count,
+            context->shuttle_buffer,
+            context->shuttle_vertex_count,
             position,
             yaw
         );
 
-        if (!hoverbike->has_rider)
+        if (!shuttle->has_rider)
         {
             continue;
         }
 
-        const int is_unloading = hoverbike->phase == HOVERBIKE_PHASE_UNLOADING;
-        const int is_boarding = is_unloading && hoverbike->passenger_id != AGENT_ID_NONE;
+        const int is_unloading = shuttle->phase == SHUTTLE_PHASE_UNLOADING;
+        const int is_boarding = is_unloading && shuttle->passenger_id != AGENT_ID_NONE;
         const Vec3 rider = render_blend_point(
             render,
-            hoverbike->previous_rider_position,
-            hoverbike->rider_position
+            shuttle->previous_rider_position,
+            shuttle->rider_position
         );
 
         const Agent *passenger = agent_list_find(
             &population->agents,
-            hoverbike->passenger_id
+            shuttle->passenger_id
         );
         const s32 rider_model = (
             NATION_TYPE_NONE * ACTOR_BODY_COUNT +
@@ -3250,7 +3250,7 @@ render_update(Render *render,
         render_draw_equipment(render, pass, commands, control, population);
         render_draw_ladders(render, pass, commands, control, world);
         render_draw_ships(render, pass, commands, control, population);
-        render_draw_hoverbikes(render, pass, commands, control, population);
+        render_draw_shuttles(render, pass, commands, control, population);
         render_draw_projectiles(render, pass, commands, control, population);
     }
 
@@ -3585,16 +3585,16 @@ render_quit(Render *render)
         render->model_context.item_texture = NULL;
     }
 
-    if (render->model_context.hoverbike_texture != NULL)
+    if (render->model_context.shuttle_texture != NULL)
     {
-        SDL_ReleaseGPUTexture(render->device, render->model_context.hoverbike_texture);
-        render->model_context.hoverbike_texture = NULL;
+        SDL_ReleaseGPUTexture(render->device, render->model_context.shuttle_texture);
+        render->model_context.shuttle_texture = NULL;
     }
 
-    if (render->model_context.hoverbike_buffer != NULL)
+    if (render->model_context.shuttle_buffer != NULL)
     {
-        SDL_ReleaseGPUBuffer(render->device, render->model_context.hoverbike_buffer);
-        render->model_context.hoverbike_buffer = NULL;
+        SDL_ReleaseGPUBuffer(render->device, render->model_context.shuttle_buffer);
+        render->model_context.shuttle_buffer = NULL;
     }
 
     if (render->model_context.immigrant_ship_texture != NULL)

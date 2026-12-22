@@ -128,6 +128,13 @@ test_society_needs(void)
     TEST_CHECK(agent->energy > 0.0f);
     TEST_CHECK(agent->energy < fed_gain);
 
+    agent->energy = 0.0f;
+    agent->food = 1.0f;
+    agent->water = 1.0f;
+    agent->position.z = (f32)world_get_height(ROOF_FLOOR_NUMBER + 1) + 2.0f;
+    need_update(&population);
+    TEST_CHECK_F32(agent->energy, fed_gain, 1e-6f);
+
     population_quit(&population);
 }
 

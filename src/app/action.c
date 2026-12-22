@@ -143,13 +143,13 @@ work_remember(World *world,
         immigrant_ship->previous_position = immigrant_ship->position;
     }
 
-    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
     {
-        Hoverbike *hoverbike = &population->hoverbike[slot];
+        Shuttle *shuttle = &population->shuttle[slot];
 
-        hoverbike->previous_position = hoverbike->position;
-        hoverbike->previous_rider_position = hoverbike->rider_position;
-        hoverbike->previous_yaw = hoverbike->yaw;
+        shuttle->previous_position = shuttle->position;
+        shuttle->previous_rider_position = shuttle->rider_position;
+        shuttle->previous_yaw = shuttle->yaw;
     }
 }
 

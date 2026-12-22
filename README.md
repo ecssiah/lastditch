@@ -93,7 +93,8 @@ single woman may choose one of the men free to her, or stay single for longer. E
 without a home starts a household of its own; a partner
 moves in where there is room, for up to 8, so a family can hold grandparents, parents and children.
 Each household builds one apartment, a single room 9 cells a side, then puts in a storage block and
-a bed for each of them. In its own bed an agent rests four times as fast. Nothing else is built
+a bed for each of them. An apartment stands on the roof of its own, or is built as the second floor
+(or higher) over a finished apartment, reached by the ladder inside the room below. In its own bed an agent rests four times as fast. Nothing else is built
 until the tribe has a purpose for it.
 
 Newcomers. A second ship, painted green, visits each tribe's platform every few days while the
@@ -137,15 +138,15 @@ only as it pushes further down:
 - The bottom floor: 5 raiders, level 17.
 
 Every floor's outer wall has two breaches, broken through on different sides. The
-raiders come and go through them on hoverbikes of their own, so that every floor
+raiders come and go through them on shuttles of their own, so that every floor
 keeps close to its number of them. Each raider stays on its floor for 8 to 16
-minutes, then walks to a breach and waits there for a hoverbike to take it away.
-Every 45 seconds a wave of hoverbikes brings new ones to each floor that is short, up
+minutes, then walks to a breach and waits there for a shuttle to take it away.
+Every 45 seconds a wave of shuttles brings new ones to each floor that is short, up
 to two to a floor, and a newcomer is sent for
 as soon as a raider decides to leave. A floor emptied by a fight fills back up over
 a few waves, and a floor that holds too many sends the extra away.
 
-A hoverbike is a small craft with a cabin in its middle that its raider rides in,
+A shuttle is a small craft with a cabin in its middle that its raider rides in,
 standing, a hatch in its left side and a window in its right. It flies in from the
 haze down the street in front of its breach, among the city's towers, at the height of
 the floor it serves, already facing the way it will dock, and slows as it drifts in
@@ -202,8 +203,9 @@ Agents build in vertical slices. An agent makes the metal blocks for one whole s
 station, carries it in its inventory to the site with its hands free, and builds the slice
 up block by block. It never starts one it does not have the blocks for. For a block of
 floor it takes enough for up to 16 blocks, and lays them one after another before
-it goes back. Every storey has the same height as a tower floor: five open cells, with the
-sixth being the slab that is the floor of the next level.
+it goes back. Every storey has the same height as a tower floor: five open cells, with a
+two-layer slab above them, a ceiling layer under a floor layer, so that the pattern of the floor above
+never shows on the ceiling below. A room's roof and a floor built out over the air are laid the same way.
 
 - Doorway: parts none. When: first, cut through the wall of the room a new room or hallway opens into.
 - Floor block: parts 1. When: first too, where a room or hallway reaches out over the air.
@@ -372,31 +374,49 @@ Open `TAGS` with `M-x visit-tags-table`.
   little off it; fly up / down (free camera).
 ## Debug commands
 
-In debug mode (`~`), `Enter` opens the command line. Besides `set <option> 0|1`, `list`
-and `time <share of the day>`, it spawns things where the crosshair at the middle of the
-screen points, so that units can be set against each other without waiting for them to
-meet in play:
+In debug mode (`~`), `Enter` opens the command line. `help` shows every command in a panel that
+stays up until `help` is typed again, and `help <command>` gives one command's use. `Tab` completes
+the word being typed and, pressed again, goes through the choices; the choices for the word are
+listed above the line as you type. Any command or word may be shortened to something no other
+begins with, as `ag lion war`. Blocks, stations and spawns go where the crosshair at the middle of
+the screen points, so that units can be set against each other without waiting for them to meet in
+play:
 
-- `spawn block <name>`: Any block, by name (`server3`, `metal1`, ...), in the empty cell in front of
-  the block you look at.
-- `spawn station storage|salvage|food|water|metalcrafting`: A station of that kind.
-- `spawn agent <nation> [warrior|prophet|craftsman] [free]`: An agent of `bear`, `eagle`, `lion` or
-  `wolf`, standing where you look, facing you.
-- `spawn raider [level] [free]`: A raider of the given level, or of the floor's; it keeps to that floor.
-- `spawn hoverbike`: A new raider riding in on a hoverbike to the breach nearest where you look, on
-  that floor.
+- `<option> [on|off]`: Toggle, or set, one of `flying`, `areas`, `routes`, `info` and `breaches`.
+- `list`: Show each option and whether it is on.
+- `time <dawn|noon|dusk|midnight|0 to 1>`: Set the time of day, by name or as a share of the day.
+- `block <name>`: Any block, by name (`server3`, `metal1`, ...), in the empty cell in front of the
+  block you look at.
+- `station <name>`: A station: `storage`, `salvage`, `food`, `water` or `metalcrafting`.
+- `agent <nation> [class] [free]`: An agent of `bear`, `eagle`, `lion` or `wolf`, of the class
+  `warrior`, `prophet` or `craftsman` if one is given, standing where you look, facing you. It holds
+  its ground unless `free` is given.
+- `raider [level] [free]`: A raider of the given level, or of the floor's; it keeps to that floor
+  unless `free` is given.
+- `shuttle`: A new raider riding in on a shuttle to the breach nearest where you look, on that
+  floor.
+
+The older forms `set <option> 0|1` and `spawn <kind> ...` still work.
 
 In debug mode, talking to an agent, judge or trader also shows a full report of it at both sides of
 the screen: who it is, its needs, class and activity, money, components, what it wears, carries and
-holds, its station loads, its tasks, position and family. It follows the talk, and `set info 0`
-hides it.
+holds, its station loads, its tasks, position and family. It stays on the screen, after the talk
+is over and the agent is far away, until another agent is talked to, and `set info 0` hides it.
+
+In debug mode `I` opens the admin panel, a dump of every tribe and everyone in it. `1` to `4` pick
+a tribe (Bear, Eagle, Lion, Wolf) and `5` the raiders. The panel gives the tribe's figures (people,
+children, classes, stability, devotion, money, rations, water, hungry, stacks, projects, households)
+and a row for each agent: id, name, age, class, activity, needs and money. `Up` and `Down`, the
+mouse wheel and `PgUp` and `PgDn` move through the rows, `Enter` shows the full report of the chosen
+agent and `Enter` or `Esc` goes back to the list. `I` or `Esc` closes the panel. While it is open
+the game goes on behind it, and the judge does not move.
 
 In debug mode red boxes show the areas of each floor and cyan boxes the links between them, and
 both follow the buildings as they go up.
 
 In debug mode an orange box marks every breach in the outer walls, and a white line
-traces the route of every hoverbike in flight, in to its breach and away again;
-`set breaches 0` hides them. Hoverbikes come and go below the roof, down the streets
+traces the route of every shuttle in flight, in to its breach and away again;
+`set breaches 0` hides them. Shuttles come and go below the roof, down the streets
 beside the tower at the height of the floor they serve, so they are seen best from the
 free camera (`set flying 1`) outside the tower.
 

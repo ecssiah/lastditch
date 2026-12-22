@@ -1391,6 +1391,40 @@ world_construct_tower_frame(World *world)
 }
 
 static void
+world_construct_ceilings(World *world)
+{
+    const s32 floor_max = ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT;
+
+    for (s32 floor_number = 0; floor_number < floor_max; ++floor_number)
+    {
+        const s32 ceiling_z = world_get_height(floor_number) + FLOOR_CEILING_Z;
+
+        for (s32 y = 0; y < WORLD_SIZE_IN_CELLS; ++y)
+        {
+            for (s32 x = 0; x < WORLD_SIZE_IN_CELLS; ++x)
+            {
+                const int is_in_elevator = (
+                    floor_number >= ROOF_FLOOR_NUMBER &&
+                    x >= WORLD_CENTER_S32 - ELEVATOR_SIZE / 2 &&
+                    x < WORLD_CENTER_S32 + ELEVATOR_SIZE / 2 &&
+                    y >= WORLD_CENTER_S32 - ELEVATOR_SIZE / 2 &&
+                    y < WORLD_CENTER_S32 + ELEVATOR_SIZE / 2
+                );
+
+                if (
+                    !is_in_elevator &&
+                    world_is_solid(world, x, y, ceiling_z + 1) &&
+                    !world_is_solid(world, x, y, ceiling_z)
+                )
+                {
+                    world_set_block(world, x, y, ceiling_z, BLOCK_TYPE_SMOOTH2);
+                }
+            }
+        }
+    }
+}
+
+static void
 world_construct_breaches(World *world)
 {
     const s32 wall_min = TOWER_BORDER;
@@ -2160,6 +2194,8 @@ world_init(World *world)
     }
 
     area_link_index_build(&world->area_link_index, &world->area, &world->link);
+
+    world_construct_ceilings(world);
 
     world_calculate_direction_masks(world);
 

@@ -56,7 +56,7 @@ The headless run is a permanent feature: it will run the player's ruling schemat
   - `World`, `Population` and the renderer each take one `MemoryArena` (`src/core/memory.h`) at init: `WORLD_MEMORY_BYTES`, `POPULATION_MEMORY_BYTES` and `RENDER_MEMORY_BYTES`.
   - Every list is set up from its owner's arena by a `*_list_init(list, arena, capacity)` with a fixed capacity (the capacities in `constants.h`) and never grows. There are no `*_free` functions; the arena is released whole.
   - Adding calls `memory_require_room`, which logs and exits on a full list. Growth that play can reach must ask first and back off, as `population_has_room_for_actor` does for raider arrivals and debug spawns.
-  - Short-lived things go in fixed pools inside the struct that owns them (`Population.projectile`, `Population.hoverbike`).
+  - Short-lived things go in fixed pools inside the struct that owns them (`Population.projectile`, `Population.shuttle`).
   - Saved games are snapshots of `World` and `Population` (`src/core/snapshot.h`, `src/app/save.h`): the struct as it is and the arena as far as it is used, read back into lists freshly set up. So neither may hold a pointer except into its own arena, and its lists must be set up in the same order and at the same capacities every time. Bump `SAVE_FORMAT_VERSION` whenever the layout of `World`, `Population`, `Culture` or `Action` changes, or of a struct they hold, such as `Agent`; the size check alone misses a reordering.
   - GPU buffers refilled each frame are created once at their largest. Meshes are refilled in place through one upload transfer buffer.
   - `test_simulation_memory` fails if minutes of play leave more heap blocks in use. A new list needs its `*_init` call in `world_init_lists`, `population_init_lists` or `render_init_staging`, and its bytes must fit the arena: each init logs `used of capacity` MB.
@@ -80,7 +80,7 @@ The headless run is a permanent feature: it will run the player's ruling schemat
 ### World and Population
 
 - `World` (`src/app/world.h`): the cells, and the lists of areas, links, ladders and breaches.
-- `Population` (`src/app/population.h`): the `AgentList`, ships, structures, projectiles, hoverbikes, households, each tribe's family tree, the immigrant ships, messages and per-nation values.
+- `Population` (`src/app/population.h`): the `AgentList`, ships, structures, projectiles, shuttles, households, each tribe's family tree, the immigrant ships, messages and per-nation values.
 - Everything that acts is an `Agent` (`src/app/agent.h`): the tribes' members, the judges, the traders and the raiders, told apart by `Agent.role`. A judge is an agent like any other of its tribe, with the judge role. An agent holds its own needs, items, worn items, task list and route; `agent_has_tasks` and `agent_has_needs` tell which roles use them.
 - Each agent has a unique `id`, issued by the list and never reused. The list keeps the agents in id order and finds one by binary search (`agent_list_find`, which returns NULL for an agent that is gone). Systems take an `Agent *`, which stays good until an agent is removed from the list. An id is stored only where one agent refers to another (`target_id`, `FamilyMember.mother_id` and its like, `Ship.trader_id`, `Population.judge_id`).
 - An agent leaves only through `population_remove_actor`: a departing raider, one taken by old age, or a body that has decayed. The dead stay in the list (`Agent.condition`) for three months first, so anything that holds an agent id must expect `agent_list_find` to return NULL.
@@ -122,7 +122,7 @@ There is no legal system. Laws, and the enforcements a judge selects for those w
 - Components, money, food and water belong to each agent. Only the stacks of server blocks are shared. Agents salvage blocks into components, which make food and water at stations or are sold; whole blocks are never sold. Parents feed their children.
 - Survival and component yield are kept generous during early development.
 - Families (`family_tree.c`): each tribe has one family tree, the only record of who is related to whom, so look relatives up there and never copy them onto `Agent`. Surnames are held there and pass from father to child (`family_tree_set_parents`, the one place to change when a judge may decide it). Partners keep their own.
-- Homes (`home.c`): adults start single; partners are never relations, cousins included; only partners have children. Every adult belongs to a household that builds one apartment, and nothing else is built until it has a purpose (`CONSTRUCTION_STRUCTURE_LIMIT` is 0). Keep the two inner rows before a home's door clear: a block there strands those inside.
+- Homes (`home.c`): adults start single; partners are never relations, cousins included; only partners have children. Every adult belongs to a household that builds one apartment, on the roof or as a floor over another household's, and nothing else is built until it has a purpose (`CONSTRUCTION_STRUCTURE_LIMIT` is 0). Keep the two inner rows before a home's door clear: a block there strands those inside. Resting recovers energy on the roof and above it, never below the roof.
 - Starting a building re-cuts the floor's areas and links (`world_carve_area`), so routes follow new walls. Blocks placed any other way do not.
 - A second ship brings newcomers (`immigration.c`) until a tribe has `IMMIGRATION_MEMBER_MAX` members.
 
@@ -180,4 +180,4 @@ Nothing is discovered automatically:
 
 ## Debug mode
 
-`~` enters debug mode and `Enter` opens its command line (`src/app/debug.c`). The commands are `set <option> 0|1`, `list`, `time <share>` and `spawn ...`. `spawn` places a block, a station, an agent, a raider or a raider's hoverbike where the crosshair points. Spawned units hold their ground unless `free` is given. A command that must touch the world leaves a request in `Debug` (`time_request`, `spawn_request`), and `app.c` applies it after reading input.
+`~` enters debug mode and `Enter` opens its command line (`src/app/debug.c`). The commands are `set <option> 0|1`, `list`, `time <share>` and `spawn ...`. `spawn` places a block, a station, an agent, a raider or a raider's shuttle where the crosshair points. Spawned units hold their ground unless `free` is given. A command that must touch the world leaves a request in `Debug` (`time_request`, `spawn_request`), and `app.c` applies it after reading input.

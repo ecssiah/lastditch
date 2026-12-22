@@ -26,7 +26,7 @@ const DebugOptionRecord DEBUG_OPTION_RECORD[DEBUG_OPTION_COUNT] =
 #define DEBUG_SPARE_BOX_CAPACITY 8192
 
 static const Color DEBUG_COLOR_BREACH = { 1.0f, 0.55f, 0.0f, 1.0f };
-static const Color DEBUG_COLOR_HOVERBIKE = { 1.0f, 1.0f, 1.0f, 1.0f };
+static const Color DEBUG_COLOR_SHUTTLE = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 static void
 debug_add_line(Debug *debug,
@@ -315,161 +315,335 @@ debug_split_command(char *text,
     return count;
 }
 
-static DebugOption
-debug_find_option(const char *name)
+typedef enum DebugArgument
 {
-    for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
+    DEBUG_ARGUMENT_NONE,
+    DEBUG_ARGUMENT_COMMAND,
+    DEBUG_ARGUMENT_STATE,
+    DEBUG_ARGUMENT_BLOCK,
+    DEBUG_ARGUMENT_STATION,
+    DEBUG_ARGUMENT_NATION,
+    DEBUG_ARGUMENT_CLASS,
+    DEBUG_ARGUMENT_FREE,
+    DEBUG_ARGUMENT_TIME
+} DebugArgument;
+
+typedef enum DebugCommand
+{
+    DEBUG_COMMAND_HELP,
+    DEBUG_COMMAND_LIST,
+    DEBUG_COMMAND_TIME,
+    DEBUG_COMMAND_BLOCK,
+    DEBUG_COMMAND_STATION,
+    DEBUG_COMMAND_AGENT,
+    DEBUG_COMMAND_RAIDER,
+    DEBUG_COMMAND_SHUTTLE,
+    DEBUG_COMMAND_COUNT
+} DebugCommand;
+
+#define DEBUG_ARGUMENT_MAX 3
+
+typedef struct DebugCommandRecord
+{
+    const char *name;
+    const char *usage;
+    const char *text;
+    u8 argument[DEBUG_ARGUMENT_MAX];
+} DebugCommandRecord;
+
+static const DebugCommandRecord DEBUG_COMMAND_RECORD[DEBUG_COMMAND_COUNT] =
+{
     {
-        if (SDL_strcasecmp(name, DEBUG_OPTION_RECORD[option].name) == 0)
+        "help", "help [command]", "Show every command, or how to use one",
+        { DEBUG_ARGUMENT_COMMAND }
+    },
+    { "list", "list", "Show each option and whether it is on", { DEBUG_ARGUMENT_NONE } },
+    {
+        "time", "time <dawn|noon|dusk|midnight|0 to 1>", "Set the time of day",
+        { DEBUG_ARGUMENT_TIME }
+    },
+    {
+        "block", "block <name>", "Place a block, as block server3",
+        { DEBUG_ARGUMENT_BLOCK }
+    },
+    {
+        "station", "station <name>", "Place a station of that kind",
+        { DEBUG_ARGUMENT_STATION }
+    },
+    {
+        "agent", "agent <nation> [class] [free]", "Spawn a tribe's agent",
+        { DEBUG_ARGUMENT_NATION, DEBUG_ARGUMENT_CLASS, DEBUG_ARGUMENT_CLASS }
+    },
+    {
+        "raider", "raider [level] [free]", "Spawn a raider",
+        { DEBUG_ARGUMENT_FREE, DEBUG_ARGUMENT_FREE }
+    },
+    {
+        "shuttle", "shuttle", "Send a raider in on a shuttle",
+        { DEBUG_ARGUMENT_NONE }
+    }
+};
+
+typedef struct DebugTimeRecord
+{
+    const char *name;
+    f32 share;
+} DebugTimeRecord;
+
+static const DebugTimeRecord DEBUG_TIME_RECORD[] =
+{
+    { "midnight", 0.0f },
+    { "dawn", 0.25f },
+    { "noon", 0.5f },
+    { "dusk", 0.75f }
+};
+
+#define DEBUG_TIME_COUNT ((s32)(sizeof(DEBUG_TIME_RECORD) / sizeof(DEBUG_TIME_RECORD[0])))
+#define DEBUG_STATE_COUNT 2
+#define DEBUG_HINT_COUNT_MAX 12
+#define DEBUG_HINT_CAPACITY 192
+
+static const char *
+debug_get_candidate(const DebugArgument kind,
+                    const s32 index)
+{
+    static const char *const STATE_NAME[DEBUG_STATE_COUNT] = { "on", "off" };
+    s32 left = index;
+
+    switch (kind)
+    {
+        case DEBUG_ARGUMENT_COMMAND:
+            if (left < DEBUG_COMMAND_COUNT)
+            {
+                return DEBUG_COMMAND_RECORD[left].name;
+            }
+
+            left -= DEBUG_COMMAND_COUNT;
+
+            return left < DEBUG_OPTION_COUNT ? DEBUG_OPTION_RECORD[left].name : NULL;
+
+        case DEBUG_ARGUMENT_STATE:
+            return left < DEBUG_STATE_COUNT ? STATE_NAME[left] : NULL;
+
+        case DEBUG_ARGUMENT_BLOCK:
+            for (s32 block = 0; block < BLOCK_TYPE_COUNT; ++block)
+            {
+                if (block != BLOCK_TYPE_NONE && left-- == 0)
+                {
+                    return BLOCK_TYPE_NAME[block];
+                }
+            }
+
+            return NULL;
+
+        case DEBUG_ARGUMENT_STATION:
+            return left < STATION_TYPE_COUNT ? STATION_RECORD[left].name : NULL;
+
+        case DEBUG_ARGUMENT_NATION:
+            return left < NATION_TYPE_COUNT ? NATION_TYPE_NAME[left] : NULL;
+
+        case DEBUG_ARGUMENT_CLASS:
+            if (left < CLASS_COUNT)
+            {
+                return CLASS_NAME[left];
+            }
+
+            return left == CLASS_COUNT ? "free" : NULL;
+
+        case DEBUG_ARGUMENT_FREE:
+            return left == 0 ? "free" : NULL;
+
+        case DEBUG_ARGUMENT_TIME:
+            return left < DEBUG_TIME_COUNT ? DEBUG_TIME_RECORD[left].name : NULL;
+
+        default:
+            return NULL;
+    }
+}
+
+static s32
+debug_match(const DebugArgument kind,
+            const char *word)
+{
+    const size_t length = SDL_strlen(word);
+    s32 found = INDEX_NONE;
+    s32 count = 0;
+
+    for (s32 index = 0; debug_get_candidate(kind, index) != NULL; ++index)
+    {
+        const char *candidate = debug_get_candidate(kind, index);
+
+        if (SDL_strcasecmp(candidate, word) == 0)
         {
-            return (DebugOption)option;
+            return index;
+        }
+
+        if (length > 0 && SDL_strncasecmp(candidate, word, length) == 0)
+        {
+            found = index;
+            ++count;
         }
     }
 
-    return DEBUG_OPTION_COUNT;
+    return count == 1 ? found : INDEX_NONE;
 }
 
 static void
-debug_parse_spawn(Debug *debug,
-                  char *word[DEBUG_COMMAND_WORD_MAX],
-                  const s32 word_count)
+debug_reply_usage(Debug *debug,
+                  const char *usage)
+{
+    SDL_snprintf(debug->reply, sizeof(debug->reply), "Usage: %s", usage);
+}
+
+static const char *
+debug_get_usage(const s32 command)
+{
+    return command < DEBUG_COMMAND_COUNT ? DEBUG_COMMAND_RECORD[command].usage : "<option> [on|off]";
+}
+
+static void
+debug_run_option(Debug *debug,
+                 const DebugOption option,
+                 char *word[DEBUG_COMMAND_WORD_MAX],
+                 const s32 word_count)
+{
+    int is_on = !debug->option[option];
+
+    if (word_count > 1)
+    {
+        const s32 state = (
+            SDL_strcmp(word[1], "1") == 0 ? 0 : (
+                SDL_strcmp(word[1], "0") == 0 ? 1 : debug_match(DEBUG_ARGUMENT_STATE, word[1])
+            )
+        );
+
+        if (word_count > 2 || state == INDEX_NONE)
+        {
+            debug_reply_usage(debug, debug_get_usage(DEBUG_COMMAND_COUNT));
+
+            return;
+        }
+
+        is_on = state == 0;
+    }
+
+    debug->option[option] = (u8)is_on;
+
+    SDL_snprintf(
+        debug->reply,
+        sizeof(debug->reply),
+        "%s %s",
+        DEBUG_OPTION_RECORD[option].name,
+        is_on ? "on" : "off"
+    );
+}
+
+static void
+debug_run_spawn(Debug *debug,
+                const DebugCommand command,
+                char *word[DEBUG_COMMAND_WORD_MAX],
+                const s32 word_count)
 {
     DebugSpawnRequest request;
+    int is_valid = true;
 
     SDL_zero(request);
     request.class_type = (u8)CLASS_NONE;
     request.stays_put = 1;
 
-    const char *kind = word_count > 1 ? word[1] : "";
-
-    if (SDL_strcasecmp(kind, "block") == 0 || SDL_strcasecmp(kind, "station") == 0)
+    switch (command)
     {
-        const int is_station = SDL_strcasecmp(kind, "station") == 0;
+        case DEBUG_COMMAND_BLOCK:
+            is_valid = false;
 
-        for (s32 block = 0; word_count == 3 && !is_station && block < BLOCK_TYPE_COUNT; ++block)
-        {
-            if (block != BLOCK_TYPE_NONE && SDL_strcasecmp(word[2], BLOCK_TYPE_NAME[block]) == 0)
+            for (s32 block = 0; word_count == 2 && block < BLOCK_TYPE_COUNT; ++block)
             {
-                request.kind = (u8)DEBUG_SPAWN_KIND_BLOCK;
-                request.block_type = (BlockType)block;
+                if (block != BLOCK_TYPE_NONE && SDL_strcasecmp(word[1], BLOCK_TYPE_NAME[block]) == 0)
+                {
+                    request.kind = (u8)DEBUG_SPAWN_KIND_BLOCK;
+                    request.block_type = (BlockType)block;
+                    is_valid = true;
+                }
             }
-        }
 
-        for (
-            s32 station = 0;
-            word_count == 3 && is_station && station < STATION_TYPE_COUNT;
-            ++station
-        )
+            break;
+
+        case DEBUG_COMMAND_STATION:
         {
-            if (SDL_strcasecmp(word[2], STATION_RECORD[station].name) == 0)
+            const s32 station = word_count == 2 ? debug_match(DEBUG_ARGUMENT_STATION, word[1]) : -1;
+
+            is_valid = station != INDEX_NONE;
+
+            if (is_valid)
             {
                 request.kind = (u8)DEBUG_SPAWN_KIND_STATION;
                 request.block_type = STATION_RECORD[station].block_type;
             }
+
+            break;
         }
 
-        if (request.kind == DEBUG_SPAWN_KIND_NONE)
+        case DEBUG_COMMAND_AGENT:
         {
-            SDL_strlcpy(
-                debug->reply,
-                is_station
-                ? "Usage: spawn station storage|salvage|food|water|metalcrafting"
-                : "Usage: spawn block <name>, as spawn block server3",
-                sizeof(debug->reply)
-            );
+            const s32 nation = word_count >= 2 ? debug_match(DEBUG_ARGUMENT_NATION, word[1]) : -1;
 
-            return;
-        }
-    }
-    else if (SDL_strcasecmp(kind, "agent") == 0 || SDL_strcasecmp(kind, "raider") == 0)
-    {
-        const int is_agent = SDL_strcasecmp(kind, "agent") == 0;
-        int is_valid = !is_agent || word_count >= 3;
-        s32 next = 2;
+            is_valid = nation != INDEX_NONE;
+            request.kind = (u8)DEBUG_SPAWN_KIND_AGENT;
+            request.nation = is_valid ? (NationType)nation : NATION_TYPE_NONE;
 
-        request.kind = (u8)(is_agent ? DEBUG_SPAWN_KIND_AGENT : DEBUG_SPAWN_KIND_RAIDER);
-        request.nation = NATION_TYPE_NONE;
-
-        if (is_agent && is_valid)
-        {
-            for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
+            for (s32 index = 2; index < word_count && is_valid; ++index)
             {
-                request.nation = (
-                    SDL_strcasecmp(word[2], NATION_TYPE_NAME[nation]) == 0
-                    ? (NationType)nation
-                    : request.nation
-                );
-            }
+                const s32 match = debug_match(DEBUG_ARGUMENT_CLASS, word[index]);
 
-            is_valid = request.nation != NATION_TYPE_NONE;
-            next = 3;
-        }
-
-        for (s32 index = next; index < word_count && is_valid; ++index)
-        {
-            char *end = NULL;
-            const long level = SDL_strtol(word[index], &end, 10);
-            int is_known = false;
-
-            if (SDL_strcasecmp(word[index], "free") == 0)
-            {
-                request.stays_put = 0;
-                is_known = true;
-            }
-
-            for (
-                s32 kind_index = 0;
-                is_agent && !is_known && kind_index < CLASS_COUNT;
-                ++kind_index
-            )
-            {
-                if (SDL_strcasecmp(word[index], CLASS_NAME[kind_index]) == 0)
+                if (match == CLASS_COUNT)
                 {
-                    request.class_type = (u8)kind_index;
-                    is_known = true;
+                    request.stays_put = 0;
+                }
+                else if (match != INDEX_NONE)
+                {
+                    request.class_type = (u8)match;
+                }
+
+                is_valid = match != INDEX_NONE;
+            }
+
+            break;
+        }
+
+        case DEBUG_COMMAND_RAIDER:
+            request.kind = (u8)DEBUG_SPAWN_KIND_RAIDER;
+            request.nation = NATION_TYPE_NONE;
+
+            for (s32 index = 1; index < word_count && is_valid; ++index)
+            {
+                char *end = NULL;
+                const long level = SDL_strtol(word[index], &end, 10);
+
+                if (debug_match(DEBUG_ARGUMENT_FREE, word[index]) == 0)
+                {
+                    request.stays_put = 0;
+                }
+                else if (end != word[index] && *end == '\0' && level >= 1 && level <= 99)
+                {
+                    request.level = (s32)level;
+                }
+                else
+                {
+                    is_valid = false;
                 }
             }
 
-            if (
-                !is_agent &&
-                !is_known &&
-                end != word[index] &&
-                *end == '\0' &&
-                level >= 1 &&
-                level <= 99
-            )
-            {
-                request.level = (s32)level;
-                is_known = true;
-            }
+            break;
 
-            is_valid = is_known;
-        }
-
-        if (!is_valid)
-        {
-            SDL_strlcpy(
-                debug->reply,
-                is_agent
-                ? "Usage: spawn agent bear|eagle|lion|wolf [warrior|prophet|craftsman] [free]"
-                : "Usage: spawn raider [level] [free]",
-                sizeof(debug->reply)
-            );
-
-            return;
-        }
+        default:
+            request.kind = (u8)DEBUG_SPAWN_KIND_SHUTTLE;
+            is_valid = word_count == 1;
+            break;
     }
-    else if (SDL_strcasecmp(kind, "hoverbike") == 0 && word_count == 2)
+
+    if (!is_valid)
     {
-        request.kind = (u8)DEBUG_SPAWN_KIND_HOVERBIKE;
-    }
-    else
-    {
-        SDL_strlcpy(
-            debug->reply,
-            "Usage: spawn block|station|agent|raider|hoverbike ...",
-            sizeof(debug->reply)
-        );
+        debug_reply_usage(debug, DEBUG_COMMAND_RECORD[command].usage);
 
         return;
     }
@@ -555,7 +729,7 @@ debug_apply_spawn(Debug *debug,
 
     const s32 floor_number = world_get_floor(cell.z);
 
-    if (request.kind == DEBUG_SPAWN_KIND_HOVERBIKE)
+    if (request.kind == DEBUG_SPAWN_KIND_SHUTTLE)
     {
         const s32 floor_used = (
             floor_number < TOWER_FLOOR_COUNT ? floor_number : TOWER_FLOOR_COUNT - 1
@@ -579,11 +753,11 @@ debug_apply_spawn(Debug *debug,
             }
         }
 
-        if (!raider_send_hoverbike(world, population, nearest))
+        if (!raider_send_shuttle(world, population, nearest))
         {
             SDL_strlcpy(
                 debug->reply,
-                "No hoverbike to send: every one is out, or no room for another actor",
+                "No shuttle to send: every one is out, or no room for another actor",
                 sizeof(debug->reply)
             );
 
@@ -593,7 +767,7 @@ debug_apply_spawn(Debug *debug,
         SDL_snprintf(
             debug->reply,
             sizeof(debug->reply),
-            "Hoverbike on its way to the breach at %d %d on floor %d",
+            "Shuttle on its way to the breach at %d %d on floor %d",
             (int)world->breach[nearest].x,
             (int)world->breach[nearest].y,
             (int)floor_used
@@ -694,6 +868,124 @@ debug_apply_spawn(Debug *debug,
     );
 }
 
+static void
+debug_run_time(Debug *debug,
+               char *word[DEBUG_COMMAND_WORD_MAX],
+               const s32 word_count)
+{
+    char *end = NULL;
+    const s32 named = word_count == 2 ? debug_match(DEBUG_ARGUMENT_TIME, word[1]) : INDEX_NONE;
+    const f64 share = (
+        named != INDEX_NONE
+            ? (f64)DEBUG_TIME_RECORD[named].share
+            : (word_count == 2 ? SDL_strtod(word[1], &end) : -1.0)
+    );
+
+    if (
+        word_count != 2 ||
+        (named == INDEX_NONE && (end == word[1] || *end != '\0')) ||
+        share < 0.0 ||
+        share >= 1.0
+    )
+    {
+        debug_reply_usage(debug, DEBUG_COMMAND_RECORD[DEBUG_COMMAND_TIME].usage);
+
+        return;
+    }
+
+    debug->time_request = (f32)share;
+
+    if (named != INDEX_NONE)
+    {
+        SDL_snprintf(debug->reply, sizeof(debug->reply), "time %s", DEBUG_TIME_RECORD[named].name);
+    }
+    else
+    {
+        SDL_snprintf(debug->reply, sizeof(debug->reply), "time %.2f", share);
+    }
+}
+
+s32
+debug_get_help_line_count(void)
+{
+    return DEBUG_COMMAND_COUNT + 3;
+}
+
+void
+debug_format_help_line(const s32 index,
+                       char *text,
+                       const size_t capacity)
+{
+    text[0] = '\0';
+
+    if (index == 0)
+    {
+        SDL_strlcpy(
+            text,
+            "Tab completes a word and cycles the choices. A short form works: ag lion war",
+            capacity
+        );
+    }
+    else if (index <= DEBUG_COMMAND_COUNT)
+    {
+        const DebugCommandRecord *record = &DEBUG_COMMAND_RECORD[index - 1];
+
+        SDL_snprintf(text, capacity, "%s: %s", record->usage, record->text);
+    }
+    else if (index == DEBUG_COMMAND_COUNT + 1)
+    {
+        SDL_strlcpy(text, "<option> [on|off]: Toggle, or set, one of", capacity);
+
+        for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
+        {
+            SDL_strlcat(text, option == 0 ? " " : ", ", capacity);
+            SDL_strlcat(text, DEBUG_OPTION_RECORD[option].name, capacity);
+        }
+    }
+    else if (index == DEBUG_COMMAND_COUNT + 2)
+    {
+        SDL_strlcpy(text, "Blocks, stations and spawns go where the crosshair points", capacity);
+    }
+}
+
+static void
+debug_run_help(Debug *debug,
+               char *word[DEBUG_COMMAND_WORD_MAX],
+               const s32 word_count)
+{
+    if (word_count == 1)
+    {
+        debug->is_help_open = !debug->is_help_open;
+        debug->reply[0] = '\0';
+
+        return;
+    }
+
+    const s32 command = debug_match(DEBUG_ARGUMENT_COMMAND, word[1]);
+
+    if (word_count > 2 || command == INDEX_NONE)
+    {
+        debug_reply_usage(debug, DEBUG_COMMAND_RECORD[DEBUG_COMMAND_HELP].usage);
+
+        return;
+    }
+
+    if (command < DEBUG_COMMAND_COUNT)
+    {
+        SDL_snprintf(
+            debug->reply,
+            sizeof(debug->reply),
+            "%s: %s",
+            DEBUG_COMMAND_RECORD[command].usage,
+            DEBUG_COMMAND_RECORD[command].text
+        );
+    }
+    else
+    {
+        debug_reply_usage(debug, debug_get_usage(command));
+    }
+}
+
 void
 debug_run_command(Debug *debug,
                   const char *command)
@@ -703,120 +995,333 @@ debug_run_command(Debug *debug,
 
     SDL_strlcpy(text, command, sizeof(text));
 
-    const s32 word_count = debug_split_command(text, word);
+    s32 word_count = debug_split_command(text, word);
 
     if (word_count == 0)
     {
         return;
     }
 
-    if (SDL_strcasecmp(word[0], "set") == 0)
+    if (
+        word_count > 1 &&
+        (SDL_strcasecmp(word[0], "set") == 0 || SDL_strcasecmp(word[0], "spawn") == 0)
+    )
     {
-        if (word_count != 3)
+        for (s32 index = 1; index < word_count; ++index)
         {
-            SDL_strlcpy(debug->reply, "Usage: set <option> 0|1", sizeof(debug->reply));
-
-            return;
+            word[index - 1] = word[index];
         }
 
-        const DebugOption option = debug_find_option(word[1]);
+        --word_count;
+    }
 
-        if (option == DEBUG_OPTION_COUNT)
-        {
-            SDL_snprintf(debug->reply, sizeof(debug->reply), "Unknown option: %s", word[1]);
+    const s32 match = debug_match(DEBUG_ARGUMENT_COMMAND, word[0]);
 
-            return;
-        }
-
-        if (SDL_strcmp(word[2], "0") != 0 && SDL_strcmp(word[2], "1") != 0)
-        {
-            SDL_snprintf(
-                debug->reply,
-                sizeof(debug->reply),
-                "Use 0 or 1: set %s 1",
-                DEBUG_OPTION_RECORD[option].name
-            );
-
-            return;
-        }
-
-        debug->option[option] = word[2][0] == '1';
-
+    if (match == INDEX_NONE)
+    {
         SDL_snprintf(
             debug->reply,
             sizeof(debug->reply),
-            "%s %d",
-            DEBUG_OPTION_RECORD[option].name,
-            (int)debug->option[option]
+            "Unknown command: %s (help lists them)",
+            word[0]
         );
 
         return;
     }
 
-    if (SDL_strcasecmp(word[0], "list") == 0 && word_count == 1)
+    if (match >= DEBUG_COMMAND_COUNT)
     {
-        debug->reply[0] = '\0';
+        debug_run_option(debug, (DebugOption)(match - DEBUG_COMMAND_COUNT), word, word_count);
 
-        for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
+        return;
+    }
+
+    switch ((DebugCommand)match)
+    {
+        case DEBUG_COMMAND_HELP:
+            debug_run_help(debug, word, word_count);
+            break;
+
+        case DEBUG_COMMAND_LIST:
+            if (word_count != 1)
+            {
+                debug_reply_usage(debug, DEBUG_COMMAND_RECORD[match].usage);
+
+                break;
+            }
+
+            debug->reply[0] = '\0';
+
+            for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
+            {
+                char entry[DEBUG_REPLY_CAPACITY];
+
+                SDL_snprintf(
+                    entry,
+                    sizeof(entry),
+                    "%s%s %s",
+                    option > 0 ? "  " : "",
+                    DEBUG_OPTION_RECORD[option].name,
+                    debug->option[option] ? "on" : "off"
+                );
+                SDL_strlcat(debug->reply, entry, sizeof(debug->reply));
+            }
+
+            break;
+
+        case DEBUG_COMMAND_TIME:
+            debug_run_time(debug, word, word_count);
+            break;
+
+        default:
+            debug_run_spawn(debug, (DebugCommand)match, word, word_count);
+            break;
+    }
+}
+
+typedef struct DebugCompletion
+{
+    DebugArgument kind;
+    char partial[DEBUG_COMMAND_CAPACITY];
+    s32 start;
+    s32 command;
+} DebugCompletion;
+
+static void
+debug_read_completion(const Debug *debug,
+                      DebugCompletion *completion)
+{
+    char text[DEBUG_COMMAND_CAPACITY];
+    char *word[DEBUG_COMMAND_WORD_MAX];
+    const size_t length = SDL_strlen(debug->command);
+    const int ends_with_space = length == 0 || debug->command[length - 1] == ' ';
+
+    SDL_strlcpy(text, debug->command, sizeof(text));
+
+    const s32 word_count = debug_split_command(text, word);
+    const s32 current = ends_with_space ? word_count : word_count - 1;
+    s32 first = 0;
+
+    SDL_zerop(completion);
+    completion->kind = DEBUG_ARGUMENT_NONE;
+    completion->command = INDEX_NONE;
+
+    if (word_count >= DEBUG_COMMAND_WORD_MAX && ends_with_space)
+    {
+        return;
+    }
+
+    if (!ends_with_space)
+    {
+        SDL_strlcpy(completion->partial, word[word_count - 1], sizeof(completion->partial));
+    }
+
+    completion->start = (s32)(length - SDL_strlen(completion->partial));
+
+    if (
+        current > 0 &&
+        (SDL_strcasecmp(word[0], "set") == 0 || SDL_strcasecmp(word[0], "spawn") == 0)
+    )
+    {
+        first = 1;
+    }
+
+    if (current == first)
+    {
+        completion->kind = DEBUG_ARGUMENT_COMMAND;
+
+        return;
+    }
+
+    completion->command = debug_match(DEBUG_ARGUMENT_COMMAND, word[first]);
+
+    if (completion->command == INDEX_NONE)
+    {
+        return;
+    }
+
+    const s32 position = current - first - 1;
+
+    if (completion->command >= DEBUG_COMMAND_COUNT)
+    {
+        completion->kind = position == 0 ? DEBUG_ARGUMENT_STATE : DEBUG_ARGUMENT_NONE;
+    }
+    else if (position < DEBUG_ARGUMENT_MAX)
+    {
+        completion->kind = (DebugArgument)DEBUG_COMMAND_RECORD[completion->command].argument[position];
+    }
+}
+
+static s32
+debug_find_completions(const DebugCompletion *completion,
+                       const char *partial,
+                       s32 *match,
+                       const s32 capacity)
+{
+    const size_t length = SDL_strlen(partial);
+    s32 count = 0;
+
+    for (s32 index = 0; debug_get_candidate(completion->kind, index) != NULL; ++index)
+    {
+        if (
+            count < capacity &&
+            SDL_strncasecmp(debug_get_candidate(completion->kind, index), partial, length) == 0
+        )
         {
-            char entry[DEBUG_REPLY_CAPACITY];
+            match[count] = index;
+            ++count;
+        }
+    }
 
-            SDL_snprintf(
-                entry,
-                sizeof(entry),
-                "%s%s %d",
-                option > 0 ? "  " : "",
-                DEBUG_OPTION_RECORD[option].name,
-                (int)debug->option[option]
-            );
-            SDL_strlcat(debug->reply, entry, sizeof(debug->reply));
+    return count;
+}
+
+#define DEBUG_COMPLETION_CAPACITY 256
+
+static void
+debug_write_candidate(char *text,
+                      const size_t capacity,
+                      const DebugArgument kind,
+                      const s32 index)
+{
+    SDL_strlcpy(text, debug_get_candidate(kind, index), capacity);
+
+    for (char *cursor = text; *cursor != '\0'; ++cursor)
+    {
+        *cursor = (char)SDL_tolower((unsigned char)*cursor);
+    }
+}
+
+void
+debug_complete(Debug *debug)
+{
+    DebugCompletion completion;
+    s32 match[DEBUG_COMPLETION_CAPACITY];
+    char word[DEBUG_COMMAND_CAPACITY];
+
+    if (!debug->is_typing)
+    {
+        return;
+    }
+
+    if (debug->is_completing && SDL_strcmp(debug->command, debug->complete_result) == 0)
+    {
+        completion.kind = (DebugArgument)debug->complete_kind;
+        completion.start = debug->complete_start;
+        SDL_strlcpy(completion.partial, debug->complete_stem, sizeof(completion.partial));
+    }
+    else
+    {
+        debug_read_completion(debug, &completion);
+
+        debug->is_completing = false;
+        debug->complete_index = 0;
+        debug->complete_kind = (u8)completion.kind;
+        debug->complete_start = completion.start;
+        SDL_strlcpy(debug->complete_stem, completion.partial, sizeof(debug->complete_stem));
+    }
+
+    const s32 count = debug_find_completions(
+        &completion, completion.partial, match, DEBUG_COMPLETION_CAPACITY
+    );
+
+    if (count == 0)
+    {
+        return;
+    }
+
+    char result[DEBUG_COMMAND_CAPACITY];
+    const size_t partial_length = SDL_strlen(completion.partial);
+
+    SDL_strlcpy(result, debug->command, sizeof(result));
+    result[completion.start] = '\0';
+
+    if (count == 1)
+    {
+        debug_write_candidate(word, sizeof(word), completion.kind, match[0]);
+        SDL_strlcat(result, word, sizeof(result));
+        SDL_strlcat(result, " ", sizeof(result));
+        debug->is_completing = false;
+        SDL_strlcpy(debug->command, result, sizeof(debug->command));
+
+        return;
+    }
+
+    s32 shared = 0;
+    char first[DEBUG_COMMAND_CAPACITY];
+
+    debug_write_candidate(first, sizeof(first), completion.kind, match[0]);
+    shared = (s32)SDL_strlen(first);
+
+    for (s32 index = 1; index < count; ++index)
+    {
+        char other[DEBUG_COMMAND_CAPACITY];
+        s32 same = 0;
+
+        debug_write_candidate(other, sizeof(other), completion.kind, match[index]);
+
+        while (same < shared && first[same] == other[same])
+        {
+            ++same;
         }
 
-        return;
+        shared = same;
     }
 
-    if (SDL_strcasecmp(word[0], "time") == 0)
+    if (!debug->is_completing && (size_t)shared > partial_length)
     {
-        char *end = NULL;
-        const f64 share = word_count == 2 ? SDL_strtod(word[1], &end) : -1.0;
-
-        if (word_count != 2 || end == word[1] || *end != '\0' || share < 0.0 || share >= 1.0)
-        {
-            SDL_strlcpy(
-                debug->reply,
-                "Usage: time <share of the day, 0 midnight up to 1>",
-                sizeof(debug->reply)
-            );
-
-            return;
-        }
-
-        debug->time_request = (f32)share;
-
-        SDL_snprintf(debug->reply, sizeof(debug->reply), "time %.2f", share);
-
-        return;
+        first[shared] = '\0';
+        SDL_strlcat(result, first, sizeof(result));
+        debug->complete_index = 0;
     }
-
-    if (SDL_strcasecmp(word[0], "spawn") == 0)
+    else
     {
-        debug_parse_spawn(debug, word, word_count);
-
-        return;
-    }
-
-    if (SDL_strcasecmp(word[0], "help") == 0 && word_count == 1)
-    {
-        SDL_strlcpy(
-            debug->reply,
-            "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help",
-            sizeof(debug->reply)
+        debug_write_candidate(
+            word, sizeof(word), completion.kind, match[debug->complete_index % count]
         );
-
-        return;
+        SDL_strlcat(result, word, sizeof(result));
+        ++debug->complete_index;
     }
 
-    SDL_snprintf(debug->reply, sizeof(debug->reply), "Unknown command: %s", word[0]);
+    debug->is_completing = true;
+    SDL_strlcpy(debug->command, result, sizeof(debug->command));
+    SDL_strlcpy(debug->complete_result, result, sizeof(debug->complete_result));
+}
+
+void
+debug_format_hint(const Debug *debug,
+                  char *text,
+                  const size_t capacity)
+{
+    DebugCompletion completion;
+    s32 match[DEBUG_COMPLETION_CAPACITY];
+
+    text[0] = '\0';
+
+    debug_read_completion(debug, &completion);
+
+    if (completion.command != INDEX_NONE)
+    {
+        SDL_strlcpy(text, debug_get_usage(completion.command), capacity);
+    }
+
+    const s32 count = debug_find_completions(
+        &completion, completion.partial, match, DEBUG_COMPLETION_CAPACITY
+    );
+
+    for (s32 index = 0; index < count && index < DEBUG_HINT_COUNT_MAX; ++index)
+    {
+        char word[DEBUG_COMMAND_CAPACITY];
+
+        debug_write_candidate(word, sizeof(word), completion.kind, match[index]);
+        SDL_strlcat(text, index == 0 ? (text[0] != '\0' ? "   " : "") : "  ", capacity);
+        SDL_strlcat(text, word, capacity);
+    }
+
+    if (count > DEBUG_HINT_COUNT_MAX)
+    {
+        SDL_strlcat(text, "  ...", capacity);
+    }
 }
 
 static void
@@ -824,6 +1329,11 @@ debug_type(Debug *debug,
            const Platform *platform)
 {
     size_t length = SDL_strlen(debug->command);
+
+    if (platform->text_backspace_count > 0 || platform->text[0] != '\0')
+    {
+        debug->is_completing = false;
+    }
 
     for (s32 count = 0; count < platform->text_backspace_count && length > 0; ++count)
     {
@@ -860,6 +1370,8 @@ debug_update_input(Debug *debug,
     {
         debug->is_visible = !debug->is_visible;
         debug->is_typing = false;
+        debug->is_help_open = false;
+        debug->is_completing = false;
         debug->command[0] = '\0';
 
         return;
@@ -875,6 +1387,7 @@ debug_update_input(Debug *debug,
         if (can_start_typing && platform_button_is_pressed(platform, BUTTON_TYPE_RETURN))
         {
             debug->is_typing = true;
+            debug->is_completing = false;
             debug->command[0] = '\0';
         }
 
@@ -889,6 +1402,13 @@ debug_update_input(Debug *debug,
         return;
     }
 
+    if (platform_button_is_pressed(platform, BUTTON_TYPE_TAB))
+    {
+        debug_complete(debug);
+
+        return;
+    }
+
     debug_type(debug, platform);
 
     if (platform_button_is_pressed(platform, BUTTON_TYPE_RETURN))
@@ -896,6 +1416,7 @@ debug_update_input(Debug *debug,
         debug_run_command(debug, debug->command);
 
         debug->is_typing = false;
+        debug->is_completing = false;
         debug->command[0] = '\0';
     }
 }
@@ -940,21 +1461,21 @@ debug_add_breaches(Debug *debug,
         );
     }
 
-    for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
+    for (s32 slot = 0; slot < SHUTTLE_CAPACITY; ++slot)
     {
-        const Hoverbike *hoverbike = &population->hoverbike[slot];
+        const Shuttle *shuttle = &population->shuttle[slot];
 
-        if (!hoverbike->is_active)
+        if (!shuttle->is_active)
         {
             continue;
         }
 
-        const HoverbikeRoute route = raider_get_route(world, hoverbike->breach);
+        const ShuttleRoute route = raider_get_route(world, shuttle->breach);
 
-        debug_add_line(debug, route.start, route.approach, DEBUG_COLOR_HOVERBIKE);
-        debug_add_line(debug, route.approach, route.hover, DEBUG_COLOR_HOVERBIKE);
-        debug_add_line(debug, route.hover, route.departure, DEBUG_COLOR_HOVERBIKE);
-        debug_add_line(debug, route.departure, route.end, DEBUG_COLOR_HOVERBIKE);
+        debug_add_line(debug, route.start, route.approach, DEBUG_COLOR_SHUTTLE);
+        debug_add_line(debug, route.approach, route.hover, DEBUG_COLOR_SHUTTLE);
+        debug_add_line(debug, route.hover, route.departure, DEBUG_COLOR_SHUTTLE);
+        debug_add_line(debug, route.departure, route.end, DEBUG_COLOR_SHUTTLE);
     }
 }
 

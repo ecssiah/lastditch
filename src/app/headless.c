@@ -341,7 +341,7 @@ headless_write_report(FILE *stream,
     fprintf(stream, "\n%s: %s (day %d of %d)\n", heading, date, (int)day, (int)day_count);
     fprintf(
         stream,
-        "  %-6s %9s %6s %8s %5s %6s %6s %7s %7s %9s %8s %6s %5s %6s %5s %7s %7s %8s %5s %4s\n",
+        "  %-6s %9s %6s %8s %5s %6s %6s %7s %7s %9s %8s %6s %5s %6s %5s %7s %7s %8s %5s %5s %4s\n",
         "Tribe",
         "War/Pro/Cra",
         "Agents",
@@ -361,6 +361,7 @@ headless_write_report(FILE *stream,
         "Stacks",
         "Projects",
         "Homes",
+        "Upper",
         "Beds"
     );
 
@@ -369,6 +370,7 @@ headless_write_report(FILE *stream,
         const HeadlessNationTally *tally = &report->nation[nation];
         char classes[16];
         s32 homes = 0;
+        s32 upper = 0;
         s32 beds = 0;
         s32 couples = 0;
         s32 money = 0;
@@ -408,6 +410,7 @@ headless_write_report(FILE *stream,
             }
 
             ++homes;
+            upper += home->floor_number > ROOF_FLOOR_NUMBER;
 
             for (s32 slot = HOME_SLOT_STORAGE + 1; slot <= HOUSEHOLD_SIZE_MAX; ++slot)
             {
@@ -431,7 +434,7 @@ headless_write_report(FILE *stream,
 
         fprintf(
             stream,
-            "  %-6s %9s %6d %8d %5d %6d %6d %7d %7d %9.2f %8.2f %6d %5d %6d %5d %7d %7d %8d %5d %4d\n",
+            "  %-6s %9s %6d %8d %5d %6d %6d %7d %7d %9.2f %8.2f %6d %5d %6d %5d %7d %7d %8d %5d %5d %4d\n",
             NATION_TYPE_NAME[nation],
             classes,
             (int)tally->agent_count,
@@ -451,6 +454,7 @@ headless_write_report(FILE *stream,
             (int)population->nation_pile_value[nation],
             (int)projects[nation],
             (int)homes,
+            (int)upper,
             (int)beds
         );
     }

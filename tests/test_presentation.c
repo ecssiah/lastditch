@@ -17,7 +17,7 @@
 #include "app/skyline.h"
 #include "app/title.h"
 
-#define TEST_MESH_VERTEX_COUNT 17559336
+#define TEST_MESH_VERTEX_COUNT 17629668
 #define TEST_DEBUG_LINE_COUNT 187956
 #define TEST_PATH_SIZE 1100
 
@@ -852,8 +852,8 @@ test_presentation_screen(void)
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK_S32(screen.label_count, 4 + 1);
-    TEST_CHECK(strcmp(screen.label[0].text, "Position 128.0 116.0 98.6") == 0);
-    TEST_CHECK(strcmp(screen.label[1].text, "Cell 128 116 98") == 0);
+    TEST_CHECK(strcmp(screen.label[0].text, "Position 128.0 116.0 114.6") == 0);
+    TEST_CHECK(strcmp(screen.label[1].text, "Cell 128 116 114") == 0);
     TEST_CHECK(strcmp(screen.label[2].text, "Sector 4 3") == 0);
     TEST_CHECK(strcmp(screen.label[3].text, "Floor R-16") == 0);
     TEST_CHECK_F32(screen.label[0].x, 20.0f, 0.0f);
@@ -870,7 +870,7 @@ test_presentation_screen(void)
                strcmp(screen.label[0].text, "Position 40.3 200.8 20.0") == 0);
     TEST_CHECK(strcmp(screen.label[1].text, "Cell 40 200 20") == 0);
     TEST_CHECK(strcmp(screen.label[2].text, "Sector 1 6") == 0);
-    TEST_CHECK(strcmp(screen.label[3].text, "Floor T-3") == 0);
+    TEST_CHECK(strcmp(screen.label[3].text, "Floor T-2") == 0);
 
     control.position = vec3_make(-5.0f, 300.0f, -1.0f);
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
@@ -903,15 +903,58 @@ test_presentation_screen(void)
     const s32 label_count = screen.label_count;
 
     dialog_open(&population.dialog, agent->id, "Speaker", "Text");
+    debug.has_inspected = true;
+    debug.inspected_id = agent->id;
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
 
     TEST_CHECK_S32(
         screen.label_count,
         label_count + 2 + report.line_count[0] + report.line_count[1]);
 
+    dialog_close(&population.dialog);
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+
+    TEST_CHECK_S32(
+        screen.label_count,
+        label_count + report.line_count[0] + report.line_count[1]);
+
+    debug.inspected_id = agent->id + 100;
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+    TEST_CHECK_S32(screen.label_count, label_count);
+
+    debug.inspected_id = agent->id;
     debug.option[DEBUG_OPTION_INFO] = false;
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
-    TEST_CHECK_S32(screen.label_count, label_count + 2 - 4);
+    TEST_CHECK_S32(screen.label_count, label_count - 4);
+
+    debug.option[DEBUG_OPTION_INFO] = true;
+    debug.admin.is_open = true;
+    debug.admin.page = NATION_TYPE_LION;
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+    TEST_CHECK(strncmp(screen.label[0].text, "ADMIN", 5) == 0);
+    TEST_CHECK(strncmp(screen.label[1].text, "Lion: ", 6) == 0);
+    TEST_CHECK(screen.panel_count < SCREEN_PANEL_CAPACITY);
+    TEST_CHECK(screen.label_count < SCREEN_LABEL_CAPACITY);
+
+    debug.admin.is_detail = true;
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+    TEST_CHECK(screen.label_count > report.line_count[0] + report.line_count[1]);
+    TEST_CHECK(screen.label_count < SCREEN_LABEL_CAPACITY);
+
+    debug.admin.is_open = false;
+
+    debug.admin.is_detail = false;
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+
+    const s32 plain_count = screen.label_count;
+
+    debug.is_help_open = true;
+    screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
+    TEST_CHECK_S32(
+        screen.label_count,
+        plain_count - report.line_count[0] - report.line_count[1] + debug_get_help_line_count()
+    );
+    debug.is_help_open = false;
 }
 
 static void
@@ -1663,12 +1706,12 @@ test_presentation_model(void)
         TEST_CHECK(deck_vertex_count > 0);
         TEST_CHECK_S32(in_the_way_count, 0);
 
-        SDL_snprintf(path, sizeof(path), "%smodel/hoverbike.obj", test_get_asset_directory());
+        SDL_snprintf(path, sizeof(path), "%smodel/shuttle.obj", test_get_asset_directory());
 
         TEST_CHECK(mesh_load_model(path, &vertex));
         TEST_CHECK(vertex.count > 0);
 
-        test_presentation_pixel_grid(&vertex, HOVERBIKE_TEXTURE_SIZE);
+        test_presentation_pixel_grid(&vertex, SHUTTLE_TEXTURE_SIZE);
 
         const f32 rider_half_width = 0.40f;
         const f32 rider_height = RAIDER_CENTER_HEIGHT * 2.0f;
@@ -1690,9 +1733,9 @@ test_presentation_model(void)
             bike_left = f32_max(bike_left, y);
             bike_right = f32_min(bike_right, y);
 
-            if (z == HOVERBIKE_DECK_HEIGHT &&
+            if (z == SHUTTLE_DECK_HEIGHT &&
                 vertex.vertex[i].normal[2] > 0.5f &&
-                f32_abs(x - HOVERBIKE_CABIN_OFFSET) <= rider_half_width * 2.0f)
+                f32_abs(x - SHUTTLE_CABIN_OFFSET) <= rider_half_width * 2.0f)
             {
                 bike_deck_back = f32_min(bike_deck_back, x);
                 bike_deck_front = f32_max(bike_deck_front, x);
@@ -1701,20 +1744,20 @@ test_presentation_model(void)
 
             bike_in_the_way_count += (
                 y > -rider_half_width &&
-                x > HOVERBIKE_CABIN_OFFSET - rider_half_width &&
-                x < HOVERBIKE_CABIN_OFFSET + rider_half_width &&
-                z > HOVERBIKE_DECK_HEIGHT &&
-                z < HOVERBIKE_DECK_HEIGHT + rider_height
+                x > SHUTTLE_CABIN_OFFSET - rider_half_width &&
+                x < SHUTTLE_CABIN_OFFSET + rider_half_width &&
+                z > SHUTTLE_DECK_HEIGHT &&
+                z < SHUTTLE_DECK_HEIGHT + rider_height
             );
         }
 
         TEST_CHECK_F32(bike_lowest, 0.0f, 1e-4f);
-        TEST_CHECK(bike_deck_back < HOVERBIKE_CABIN_OFFSET - rider_half_width);
-        TEST_CHECK(bike_deck_front > HOVERBIKE_CABIN_OFFSET + rider_half_width);
+        TEST_CHECK(bike_deck_back < SHUTTLE_CABIN_OFFSET - rider_half_width);
+        TEST_CHECK(bike_deck_front > SHUTTLE_CABIN_OFFSET + rider_half_width);
         TEST_CHECK(bike_deck_left > rider_half_width);
         TEST_CHECK_S32(bike_in_the_way_count, 0);
-        TEST_CHECK(bike_left < HOVERBIKE_STANDOFF - 0.5f);
-        TEST_CHECK(bike_left > HOVERBIKE_STANDOFF - 0.75f);
+        TEST_CHECK(bike_left < SHUTTLE_STANDOFF - 0.5f);
+        TEST_CHECK(bike_left > SHUTTLE_STANDOFF - 0.75f);
         TEST_CHECK(-bike_right <= bike_left);
     }
 
@@ -1912,7 +1955,7 @@ test_presentation_debug_toggle(void)
     debug_update_input(&debug, &platform, true);
     TEST_CHECK(!debug.is_typing);
     TEST_CHECK(strcmp(debug.command, "") == 0);
-    TEST_CHECK(strcmp(debug.reply, "flying 1") == 0);
+    TEST_CHECK(strcmp(debug.reply, "flying on") == 0);
     TEST_CHECK(debug_option_is_active(&debug, DEBUG_OPTION_FLYING));
 
     test_presentation_press(&platform, BUTTON_TYPE_NONE);
@@ -1951,30 +1994,38 @@ test_presentation_debug_toggle(void)
     TEST_CHECK(debug_option_is_active(&debug, DEBUG_OPTION_FLYING));
 
     debug_run_command(&debug, "  SET   Flying   0 ");
-    TEST_CHECK(strcmp(debug.reply, "flying 0") == 0);
+    TEST_CHECK(strcmp(debug.reply, "flying off") == 0);
     TEST_CHECK(!debug.option[DEBUG_OPTION_FLYING]);
 
     debug_run_command(&debug, "set routes 0");
     TEST_CHECK(!debug.option[DEBUG_OPTION_ROUTES]);
 
     debug_run_command(&debug, "list");
-    TEST_CHECK(strcmp(debug.reply, "flying 0  areas 1  routes 0  info 1  breaches 1") == 0);
+    TEST_CHECK(strcmp(debug.reply, "flying off  areas on  routes off  info on  breaches on") == 0);
 
     debug_run_command(&debug, "set speed 1");
-    TEST_CHECK(strcmp(debug.reply, "Unknown option: speed") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Unknown command: speed (help lists them)") == 0);
 
     debug_run_command(&debug, "set areas 2");
-    TEST_CHECK(strcmp(debug.reply, "Use 0 or 1: set areas 1") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Usage: <option> [on|off]") == 0);
     TEST_CHECK(debug.option[DEBUG_OPTION_AREAS]);
 
-    debug_run_command(&debug, "set areas");
-    TEST_CHECK(strcmp(debug.reply, "Usage: set <option> 0|1") == 0);
+    debug_run_command(&debug, "areas");
+    TEST_CHECK(!debug.option[DEBUG_OPTION_AREAS]);
+    TEST_CHECK(strcmp(debug.reply, "areas off") == 0);
+    debug_run_command(&debug, "are on");
+    TEST_CHECK(debug.option[DEBUG_OPTION_AREAS]);
+    debug_run_command(&debug, "areas off");
+    TEST_CHECK(!debug.option[DEBUG_OPTION_AREAS]);
+    debug_run_command(&debug, "areas 1");
+    TEST_CHECK(debug.option[DEBUG_OPTION_AREAS]);
 
-    debug_run_command(&debug, "set areas 0 now");
-    TEST_CHECK(strcmp(debug.reply, "Usage: set <option> 0|1") == 0);
+    debug_run_command(&debug, "areas off now");
+    TEST_CHECK(strcmp(debug.reply, "Usage: <option> [on|off]") == 0);
+    TEST_CHECK(debug.option[DEBUG_OPTION_AREAS]);
 
-    debug_run_command(&debug, "fly");
-    TEST_CHECK(strcmp(debug.reply, "Unknown command: fly") == 0);
+    debug_run_command(&debug, "r");
+    TEST_CHECK(strcmp(debug.reply, "Unknown command: r (help lists them)") == 0);
 
     TEST_CHECK(debug.time_request < 0.0f);
     debug_run_command(&debug, "time 0.7");
@@ -1982,18 +2033,120 @@ test_presentation_debug_toggle(void)
     debug.time_request = -1.0f;
     debug_run_command(&debug, "time 1.5");
     TEST_CHECK(debug.time_request < 0.0f);
-    debug_run_command(&debug, "time dusk");
+    debug_run_command(&debug, "time later");
     TEST_CHECK(debug.time_request < 0.0f);
+    debug_run_command(&debug, "time dusk");
+    TEST_CHECK_F32(debug.time_request, 0.75f, 1e-6f);
+    debug.time_request = -1.0f;
+    debug_run_command(&debug, "time noon");
+    TEST_CHECK_F32(debug.time_request, 0.5f, 1e-6f);
+    debug.time_request = -1.0f;
 
+    TEST_CHECK(!debug.is_help_open);
     debug_run_command(&debug, "help");
-    TEST_CHECK(strcmp(
-        debug.reply,
-        "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help") == 0);
+    TEST_CHECK(debug.is_help_open);
+    TEST_CHECK(debug_get_help_line_count() > DEBUG_OPTION_COUNT);
+    debug_run_command(&debug, "help");
+    TEST_CHECK(!debug.is_help_open);
+
+    debug_run_command(&debug, "help agent");
+    TEST_CHECK(strncmp(debug.reply, "agent <nation> [class] [free]: ", 31) == 0);
+    debug_run_command(&debug, "help areas");
+    TEST_CHECK(strcmp(debug.reply, "Usage: <option> [on|off]") == 0);
+    debug_run_command(&debug, "help nothing");
+    TEST_CHECK(strcmp(debug.reply, "Usage: help [command]") == 0);
+
+    {
+        char line[SCREEN_LABEL_TEXT_CAPACITY];
+        s32 listed = 0;
+
+        for (s32 index = 0; index < debug_get_help_line_count(); ++index)
+        {
+            debug_format_help_line(index, line, sizeof(line));
+            TEST_CHECK(line[0] != '\0');
+            TEST_CHECK(strlen(line) < SCREEN_LABEL_TEXT_CAPACITY - 1);
+            listed += strstr(line, "shuttle") != NULL;
+        }
+
+        TEST_CHECK_S32(listed, 1);
+    }
+
+    debug.is_typing = true;
 
     debug_run_command(&debug, "   ");
-    TEST_CHECK(strcmp(
-        debug.reply,
-        "Commands: set <option> 0|1, list, time <share>, spawn <kind> ..., help") == 0);
+    TEST_CHECK(strcmp(debug.reply, "Usage: help [command]") == 0);
+
+    strcpy(debug.command, "ag");
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "agent ") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "agent bear") == 0);
+
+    strcpy(debug.command, "ti");
+    platform.text[0] = '\0';
+    platform.text_backspace_count = 0;
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_TAB);
+    debug_update_input(&debug, &platform, true);
+    TEST_CHECK(strcmp(debug.command, "time ") == 0);
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+
+    strcpy(debug.command, "agent l");
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "agent lion ") == 0);
+
+    strcpy(debug.command, "agent lion ");
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "agent lion warrior") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "agent lion prophet") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "agent lion craftsman") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "agent lion free") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "agent lion warrior") == 0);
+
+    strcpy(debug.command, "block ser");
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "block server") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strncmp(debug.command, "block server", 12) == 0 && strlen(debug.command) > 12);
+
+    strcpy(debug.command, "set fl");
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "set flying ") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "set flying o") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "set flying on") == 0);
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "set flying off") == 0);
+
+    strcpy(debug.command, "time d");
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "time d") == 0 || strncmp(debug.command, "time d", 6) == 0);
+
+    strcpy(debug.command, "zzz");
+    debug_complete(&debug);
+    TEST_CHECK(strcmp(debug.command, "zzz") == 0);
+
+    {
+        char hint[SCREEN_LABEL_TEXT_CAPACITY];
+
+        strcpy(debug.command, "agent ");
+        debug_format_hint(&debug, hint, sizeof(hint));
+        TEST_CHECK(strstr(hint, "agent <nation> [class] [free]") != NULL);
+        TEST_CHECK(strstr(hint, "bear  eagle  lion  wolf") != NULL);
+
+        strcpy(debug.command, "");
+        debug_format_hint(&debug, hint, sizeof(hint));
+        TEST_CHECK(strstr(hint, "help  list  time") != NULL && strstr(hint, "...") != NULL);
+    }
+
+    debug.is_typing = false;
+    debug.command[0] = '\0';
+    debug_run_command(&debug, "help areas");
 
     TEST_CHECK_S32(debug_get_first_line_vertex(&debug), 0);
 
@@ -2026,7 +2179,9 @@ test_presentation_debug_toggle(void)
     debug.is_typing = true;
     SDL_strlcpy(debug.command, "set info", sizeof(debug.command));
     screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
-    TEST_CHECK(strcmp(screen.label[5].text, "> set info_") == 0);
+    TEST_CHECK_S32(screen.label_count, 4 + 3);
+    TEST_CHECK(strcmp(screen.label[5].text, "info") == 0);
+    TEST_CHECK(strcmp(screen.label[6].text, "> set info_") == 0);
     debug.is_typing = false;
 
     debug_run_command(&debug, "set info 0");
@@ -2052,7 +2207,7 @@ test_presentation_debug_toggle(void)
 
         debug.is_typing = true;
         screen_update(&screen, &control, &menu, &population, 1000.0f, 800.0f, &debug, NULL);
-        TEST_CHECK_S32(screen.label_count, menu_labels + 2);
+        TEST_CHECK_S32(screen.label_count, menu_labels + 3);
         debug.is_typing = false;
     }
 
@@ -2560,11 +2715,11 @@ test_presentation_text_panels(void)
                     "set routes 0 and then a great deal more typed past the edge",
                     sizeof(debug.command));
         screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);
-        TEST_CHECK_S32(screen.label_count, 2);
-        test_presentation_check_text_panel(&screen, 0, 0, 2, width, height);
+        TEST_CHECK_S32(screen.label_count, 3);
+        test_presentation_check_text_panel(&screen, 0, 0, 3, width, height);
 
         {
-            const char *text = screen.label[1].text;
+            const char *text = screen.label[2].text;
             const size_t length = strlen(text);
 
             TEST_CHECK(length >= 2 && strcmp(text + length - 2, "e_") == 0);
@@ -3426,12 +3581,97 @@ test_presentation_editor(void)
     population_quit(&population);
 }
 
+static void
+test_presentation_admin(void)
+{
+    static Platform platform;
+    static Population population;
+    static Admin admin;
+    static char summary[ADMIN_SUMMARY_LINE_COUNT][ADMIN_LINE_CAPACITY];
+    char text[ADMIN_LINE_CAPACITY];
+
+    memset(&platform, 0, sizeof(platform));
+    memset(&admin, 0, sizeof(admin));
+    population_quit(&population);
+    memset(&population, 0, sizeof(population));
+    test_init_population(&population);
+    platform.frame_time = FIXED_FRAME_TIME_64;
+
+    while (admin_count_page(&population, NATION_TYPE_LION) <= ADMIN_VISIBLE_ROWS + 2)
+    {
+        population_spawn_agent(
+            &population, NATION_TYPE_LION, vec3_make(128.0f, 48.0f, 99.0f), 0.0f
+        );
+    }
+
+    const s32 count = admin_count_page(&population, NATION_TYPE_LION);
+
+    TEST_CHECK(count > ADMIN_VISIBLE_ROWS);
+    TEST_CHECK(admin_find_row(&population, NATION_TYPE_LION, count - 1) != NULL);
+    TEST_CHECK(admin_find_row(&population, NATION_TYPE_LION, count) == NULL);
+    TEST_CHECK_S32(admin_count_page(&population, ADMIN_PAGE_RAIDERS), 0);
+
+    admin_format_row(&population, admin_find_row(&population, NATION_TYPE_LION, 0), 0,
+                     text, sizeof(text));
+    TEST_CHECK(text[0] != '\0');
+    admin_format_summary(&population, NATION_TYPE_LION, summary);
+    TEST_CHECK(strncmp(summary[0], "Lion: ", 6) == 0);
+
+    test_presentation_press(&platform, BUTTON_TYPE_I);
+    admin_update(&admin, &platform, &population, false);
+    TEST_CHECK(!admin.is_open);
+
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK(admin.is_open);
+
+    test_presentation_press(&platform, BUTTON_TYPE_3);
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK_S32(admin.page, NATION_TYPE_LION);
+
+    test_presentation_press(&platform, BUTTON_TYPE_UP);
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK_S32(admin.row, 0);
+
+    test_presentation_press(&platform, BUTTON_TYPE_PAGE_DOWN);
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK_S32(admin.row, ADMIN_VISIBLE_ROWS);
+    TEST_CHECK_S32(admin.top, 1);
+
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_PAGE_DOWN);
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK(admin.row <= count - 1);
+
+    test_presentation_press(&platform, BUTTON_TYPE_RETURN);
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK(admin.is_detail);
+
+    test_presentation_press(&platform, BUTTON_TYPE_ESCAPE);
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK(admin.is_open && !admin.is_detail);
+
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_ESCAPE);
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK(!admin.is_open);
+
+    test_presentation_press(&platform, BUTTON_TYPE_NONE);
+    test_presentation_press(&platform, BUTTON_TYPE_I);
+    admin_update(&admin, &platform, &population, true);
+    TEST_CHECK(admin.is_open);
+    admin_update(&admin, &platform, &population, false);
+    TEST_CHECK(!admin.is_open);
+
+    population_quit(&population);
+}
+
 void
 test_presentation_run(void)
 {
     const World *world = test_get_world();
 
     test_presentation_screen();
+    test_presentation_admin();
     test_presentation_menu();
     test_presentation_title();
     test_presentation_debug_toggle();

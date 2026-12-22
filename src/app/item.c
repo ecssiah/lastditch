@@ -75,7 +75,7 @@ const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
 #include "nation_types.def"
 #undef NATION
 };
-const f32 EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_COUNT] = { 0.578125f, -0.1875f, -0.25f };
+const f32 EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_COUNT] = { 0.578125f, -0.34375f, -0.25f };
 const char *const EQUIPMENT_SLOT_NAME[EQUIPMENT_SLOT_COUNT] = { "Head", "Hand", "Waist" };
 
 Item

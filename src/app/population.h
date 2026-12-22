@@ -62,7 +62,7 @@ typedef struct Population
     Random hostile_random;
     Random life_random;
     Projectile projectile[PROJECTILE_CAPACITY];
-    Hoverbike hoverbike[HOVERBIKE_CAPACITY];
+    Shuttle shuttle[SHUTTLE_CAPACITY];
     s32 combat_step;
     s32 raider_arrival_wait;
     u8 raiders_are_placed;

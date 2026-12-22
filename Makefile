@@ -82,6 +82,7 @@ SIMULATION_SOURCES := src/core/memory.c	\
 	src/app/editor.c				\
 	src/app/screen.c					\
 	src/app/debug.c						\
+	src/app/admin.c						\
 	src/app/mesh.c						\
 	src/app/skyline.c					\
 	src/app/clock.c						\

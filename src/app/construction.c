@@ -856,7 +856,7 @@ construction_cells_are_clear(const World *world,
     {
         for (s32 x = bounds.min.x; x < bounds.max.x; ++x)
         {
-            for (s32 z = base + 1; z <= base + FLOOR_HEIGHT; ++z)
+            for (s32 z = base + 1; z <= base + FLOOR_CEILING_Z; ++z)
             {
                 if (world_is_solid(world, x, y, z))
                 {
@@ -1156,12 +1156,14 @@ construction_try_upper_room(const World *world,
                             Population *population,
                             const NationType nation,
                             const Structure *base,
+                            const int keeps_footprint,
                             PlanLayout *layout)
 {
     Random *random = &population->random;
     const IBounds2 below = construction_get_bounds(base);
     const s32 floor = base->floor_number + 1;
-    const s32 choice = random_uniform_s32(random, 0, 99);
+    const s32 drawn = random_uniform_s32(random, 0, 99);
+    const s32 choice = keeps_footprint ? 0 : drawn;
     const s32 side = random_uniform_s32(random, 0, PLAN_SIDE_COUNT - 1);
     const int is_patio = (
         choice >= CONSTRUCTION_UPPER_SAME_PERCENT &&
@@ -1833,11 +1835,11 @@ construction_start(World *world,
                     population,
                     structure_id,
                     SLICE_KIND_FLOOR,
-                    ivec3_make(x, y, base_z),
-                    1,
+                    ivec3_make(x, y, base_z - 1),
+                    2,
                     floor,
                     stage,
-                    floor_block,
+                    wall_block,
                     floor_block
                 );
             }
@@ -2035,11 +2037,11 @@ construction_start(World *world,
                     population,
                     structure_id,
                     SLICE_KIND_FLOOR,
-                    ivec3_make(x, y, world_get_height(floor + 1)),
-                    1,
+                    ivec3_make(x, y, world_get_height(floor + 1) - 1),
+                    2,
                     floor + 1,
                     PLAN_STAGE_ROOF,
-                    floor_block,
+                    wall_block,
                     floor_block
                 );
             }
@@ -2253,7 +2255,7 @@ construction_try_growth(const World *world,
             ) ||
             (
                 growth == PLAN_GROWTH_UPPER_ROOM &&
-                construction_try_upper_room(world, population, nation, from, layout)
+                construction_try_upper_room(world, population, nation, from, false, layout)
             ) ||
             (
                 growth == PLAN_GROWTH_HALLWAY &&
@@ -2643,7 +2645,7 @@ construction_find_stand(const World *world,
                             world,
                             (x + cell_x) / 2,
                             (y + cell_y) / 2,
-                            slice->z_min
+                            slice->z_min + slice->height - 1
                         )
                     ) ||
                     !world_is_standable(world, cell_x, cell_y, floor) ||
@@ -2740,6 +2742,72 @@ construction_choose_slice(const World *world,
     return best;
 }
 
+static s32
+construction_list_home_bases(const Population *population,
+                             const NationType nation,
+                             const Structure *base[PLAN_ANCHOR_CAPACITY])
+{
+    const StructureList *list = &population->structures;
+    s32 count = 0;
+
+    for (s32 index = 0; index < list->count && count < PLAN_ANCHOR_CAPACITY; ++index)
+    {
+        const Structure *room = &list->structure[index];
+
+        if (
+            room->nation_type == (u8)nation &&
+            room->kind == (u8)STRUCTURE_KIND_ROOM &&
+            room->is_complete &&
+            home_structure_is_home(population, room->id)
+        )
+        {
+            base[count++] = room;
+        }
+    }
+
+    return count;
+}
+
+static int
+construction_try_stacked_home(const World *world,
+                              Population *population,
+                              const NationType nation,
+                              PlanLayout *layout)
+{
+    static const Structure *base[PLAN_ANCHOR_CAPACITY];
+
+    const s32 base_count = construction_list_home_bases(population, nation, base);
+
+    if (
+        base_count == 0 ||
+        random_uniform_s32(&population->random, 0, 99) >= CONSTRUCTION_HOME_STACK_PERCENT
+    )
+    {
+        return false;
+    }
+
+    const s32 first = random_uniform_s32(&population->random, 0, base_count - 1);
+
+    for (s32 turn = 0; turn < base_count && turn < CONSTRUCTION_ATTEMPTS; ++turn)
+    {
+        if (
+            construction_try_upper_room(
+                world,
+                population,
+                nation,
+                base[(first + turn) % base_count],
+                true,
+                layout
+            )
+        )
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static Structure *
 construction_start_home(World *world,
                         Population *population,
@@ -2747,6 +2815,15 @@ construction_start_home(World *world,
 {
     static PlanLayout layout;
     const NationType nation = agent->nation_type;
+
+    if (construction_try_stacked_home(world, population, nation, &layout))
+    {
+        const s32 structure_id = construction_start(world, population, nation, &layout);
+
+        population->household[agent->household_id].structure_id = structure_id;
+
+        return structure_list_find(&population->structures, structure_id);
+    }
 
     for (s32 attempt = 0; attempt < CONSTRUCTION_ATTEMPTS; ++attempt)
     {

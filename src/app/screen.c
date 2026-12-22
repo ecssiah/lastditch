@@ -5,7 +5,9 @@
 
 #include "app/nation.h"
 #include "app/constants.h"
+#include "app/admin.h"
 #include "app/design.h"
+#include "app/life.h"
 #include "app/population.h"
 #include "app/report.h"
 #include "app/trade.h"
@@ -38,6 +40,10 @@
 #define SCREEN_DEBUG_WIDTH_MIN 420.0f
 #define SCREEN_REPORT_WIDTH 520.0f
 #define SCREEN_REPORT_TOP 116.0f
+#define SCREEN_HELP_LINE_CAPACITY 16
+#define SCREEN_ADMIN_WIDTH_MIN 900.0f
+#define SCREEN_ADMIN_DETAIL_TOP 150.0f
+#define SCREEN_ADMIN_LINE_CAPACITY (1 + ADMIN_SUMMARY_LINE_COUNT + ADMIN_VISIBLE_ROWS + 1)
 
 #define SCREEN_CROSSHAIR_ARM 6.0f
 #define SCREEN_CROSSHAIR_GAP 3.0f
@@ -1227,8 +1233,8 @@ screen_draw_debug_command_line(Screen *screen,
                                const f32 width,
                                const f32 height)
 {
-    char line[2][SCREEN_LABEL_TEXT_CAPACITY];
-    static const int keeps_end[2] = { false, true };
+    char line[3][SCREEN_LABEL_TEXT_CAPACITY];
+    int keeps_end[3] = { false, false, false };
     s32 line_count = 0;
 
     if (debug->reply[0] != '\0')
@@ -1239,13 +1245,24 @@ screen_draw_debug_command_line(Screen *screen,
 
     if (debug->is_typing)
     {
+        char hint[SCREEN_LABEL_TEXT_CAPACITY];
+
+        debug_format_hint(debug, hint, sizeof(hint));
+
+        if (hint[0] != '\0')
+        {
+            SDL_strlcpy(line[line_count], hint, SCREEN_LABEL_TEXT_CAPACITY);
+            ++line_count;
+        }
+
         SDL_snprintf(line[line_count], SCREEN_LABEL_TEXT_CAPACITY, "> %s_", debug->command);
+        keeps_end[line_count] = true;
     }
     else
     {
         SDL_strlcpy(
             line[line_count],
-            "Enter  type a debug command     ~  leave debug mode",
+            "Enter  type a command, help lists them     ~  leave debug mode",
             SCREEN_LABEL_TEXT_CAPACITY
         );
     }
@@ -1253,29 +1270,39 @@ screen_draw_debug_command_line(Screen *screen,
     ++line_count;
 
     screen_draw_text_panel(
-        screen, line, line_count, line_count == 2 ? keeps_end : keeps_end + 1,
+        screen, line, line_count, keeps_end,
         SCREEN_TEXT_PANEL_MARGIN, -1.0f, SCREEN_DEBUG_WIDTH_MIN, width, height
     );
 }
 
 static void
-screen_draw_agent_report(Screen *screen,
-                         const Population *population,
-                         const f32 width,
-                         const f32 height)
+screen_draw_debug_help(Screen *screen,
+                       const f32 width,
+                       const f32 height)
 {
-    if (!population->dialog.is_open)
+    char line[SCREEN_HELP_LINE_CAPACITY][SCREEN_LABEL_TEXT_CAPACITY];
+    static const int keeps_end[SCREEN_HELP_LINE_CAPACITY] = { false };
+    const s32 line_count = s32_min(debug_get_help_line_count(), SCREEN_HELP_LINE_CAPACITY);
+
+    for (s32 index = 0; index < line_count; ++index)
     {
-        return;
+        debug_format_help_line(index, line[index], SCREEN_LABEL_TEXT_CAPACITY);
     }
 
-    const Agent *agent = agent_list_find(&population->agents, population->dialog.speaker_id);
+    screen_draw_text_panel(
+        screen, line, line_count, keeps_end,
+        SCREEN_TEXT_PANEL_MARGIN, SCREEN_REPORT_TOP, SCREEN_DEBUG_WIDTH_MIN, width, height
+    );
+}
 
-    if (agent == NULL)
-    {
-        return;
-    }
-
+static void
+screen_draw_report(Screen *screen,
+                   const Population *population,
+                   const Agent *agent,
+                   const f32 top,
+                   const f32 width,
+                   const f32 height)
+{
     Report report;
 
     report_fill(&report, population, agent);
@@ -1295,12 +1322,117 @@ screen_draw_agent_report(Screen *screen,
             report.line_count[column],
             keeps_end,
             column_x[column],
-            SCREEN_REPORT_TOP,
+            top,
             SCREEN_REPORT_WIDTH,
             width,
             height
         );
     }
+}
+
+static void
+screen_draw_agent_report(Screen *screen,
+                         const Population *population,
+                         const Debug *debug,
+                         const f32 width,
+                         const f32 height)
+{
+    if (!debug->has_inspected)
+    {
+        return;
+    }
+
+    const Agent *agent = agent_list_find(&population->agents, debug->inspected_id);
+
+    if (agent != NULL)
+    {
+        screen_draw_report(screen, population, agent, SCREEN_REPORT_TOP, width, height);
+    }
+}
+
+static void
+screen_draw_admin(Screen *screen,
+                  const Admin *admin,
+                  const Population *population,
+                  const f32 width,
+                  const f32 height)
+{
+    static const int keeps_end[SCREEN_ADMIN_LINE_CAPACITY] = { false };
+    char line[SCREEN_ADMIN_LINE_CAPACITY][SCREEN_LABEL_TEXT_CAPACITY];
+    char summary[ADMIN_SUMMARY_LINE_COUNT][ADMIN_LINE_CAPACITY];
+    const s64 now = screen->clock != NULL ? (s64)clock_get_world_seconds(screen->clock) : 0;
+    const s32 count = admin_count_page(population, admin->page);
+    const Agent *selected = admin_find_row(population, admin->page, admin->row);
+    s32 line_count = 0;
+
+    SDL_snprintf(
+        line[line_count++],
+        SCREEN_LABEL_TEXT_CAPACITY,
+        "ADMIN  1-4 tribes  5 raiders  Up/Down  PgUp/PgDn  Enter %s  I leave",
+        admin->is_detail ? "list" : "details"
+    );
+
+    admin_format_summary(population, admin->page, summary);
+
+    for (s32 index = 0; index < ADMIN_SUMMARY_LINE_COUNT; ++index)
+    {
+        if (summary[index][0] != '\0')
+        {
+            SDL_strlcpy(line[line_count++], summary[index], SCREEN_LABEL_TEXT_CAPACITY);
+        }
+    }
+
+    if (admin->is_detail && selected != NULL)
+    {
+        screen_draw_text_panel(
+            screen, line, line_count, keeps_end,
+            SCREEN_TEXT_PANEL_MARGIN, SCREEN_TEXT_PANEL_MARGIN,
+            SCREEN_REPORT_WIDTH, width, height
+        );
+        screen_draw_report(
+            screen, population, selected, SCREEN_ADMIN_DETAIL_TOP, width, height
+        );
+
+        return;
+    }
+
+    const s32 last = s32_min(count, admin->top + ADMIN_VISIBLE_ROWS);
+
+    for (s32 row = admin->top; row < last; ++row)
+    {
+        const Agent *agent = admin_find_row(population, admin->page, row);
+        char text[ADMIN_LINE_CAPACITY];
+
+        admin_format_row(population, agent, now, text, sizeof(text));
+        SDL_snprintf(
+            line[line_count++],
+            SCREEN_LABEL_TEXT_CAPACITY,
+            "%s %s",
+            row == admin->row ? ">" : " ",
+            text
+        );
+    }
+
+    if (count == 0)
+    {
+        SDL_strlcpy(line[line_count++], "No one here", SCREEN_LABEL_TEXT_CAPACITY);
+    }
+    else
+    {
+        SDL_snprintf(
+            line[line_count++],
+            SCREEN_LABEL_TEXT_CAPACITY,
+            "%d of %d",
+            (int)(admin->row + 1),
+            (int)count
+        );
+    }
+
+    screen_draw_text_panel(
+        screen, line, line_count, keeps_end,
+        SCREEN_TEXT_PANEL_MARGIN, SCREEN_TEXT_PANEL_MARGIN,
+        SCREEN_ADMIN_WIDTH_MIN, width, height
+    );
 }
 
 void
@@ -1391,6 +1523,14 @@ screen_update(Screen *screen,
               const Editor *editor)
 {
     const int is_editing = editor != NULL && editor->is_open;
+    const int is_admin = (
+        debug != NULL &&
+        DEBUG_TOOLS_ENABLED &&
+        debug->is_visible &&
+        debug->admin.is_open &&
+        !menu->is_open &&
+        !is_editing
+    );
 
     screen->label_count = 0;
     screen->panel_count = 0;
@@ -1412,6 +1552,10 @@ screen_update(Screen *screen,
     {
         screen_draw_menu(screen, menu, population, width, height);
     }
+    else if (is_admin)
+    {
+        screen_draw_admin(screen, &debug->admin, population, width, height);
+    }
     else
     {
         screen_draw_dialog(screen, &population->dialog, width, height);
@@ -1419,7 +1563,16 @@ screen_update(Screen *screen,
         if (debug != NULL && debug_option_is_active(debug, DEBUG_OPTION_INFO))
         {
             screen_draw_debug_info(screen, control);
-            screen_draw_agent_report(screen, population, width, height);
+
+            if (!debug->is_help_open)
+            {
+                screen_draw_agent_report(screen, population, debug, width, height);
+            }
+        }
+
+        if (debug != NULL && DEBUG_TOOLS_ENABLED && debug->is_visible && debug->is_help_open)
+        {
+            screen_draw_debug_help(screen, width, height);
         }
     }
 
@@ -1427,6 +1580,7 @@ screen_update(Screen *screen,
         debug != NULL &&
         DEBUG_TOOLS_ENABLED &&
         debug->is_visible &&
+        !is_admin &&
         ((!menu->is_open && !is_editing) || debug->is_typing)
     )
     {
@@ -1438,7 +1592,7 @@ screen_update(Screen *screen,
         is_editing ? editor_get_layout(width, height).footer.y : height
     );
 
-    if (!is_editing && !menu->is_open)
+    if (!is_editing && !menu->is_open && !is_admin)
     {
         screen_draw_crosshair(screen, width, height);
     }
