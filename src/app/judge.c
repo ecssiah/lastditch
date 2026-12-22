@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/judge.c
-// Layer:   app
-// Purpose: Implementation of the judges declared in app/judge.h.
-// ============================================================================
-
 #include "app/judge.h"
 
 #include <string.h>
@@ -16,24 +10,14 @@
 #include "app/trade.h"
 #include "app/world.h"
 
-// How each nation's judge starts its nation off when the player does not embody it.
-const JudgeTemperamentRecord JUDGE_TEMPERAMENT_TABLE[NATION_TYPE_COUNT] =
+const JudgeTemperamentRecord JUDGE_TEMPERAMENT_RECORD[NATION_TYPE_COUNT] =
 {
-    // first floor, first focus
-    // Bear: cautious, stays near the surface and keeps its people settled.
     { 13, FOCUS_STABILITY },
-    // Eagle: bold, goes deep and grows.
     { 8, FOCUS_EXPANSION },
-    // Lion: devout.
     { 10, FOCUS_DEVOTION },
-    // Wolf: steady.
     { 10, FOCUS_STABILITY }
 };
 
-// Moves a nation's devotion and stability over the minutes a look stands for. Devotion grows with
-// the share of its agents at worship and loses a share of itself, so it settles where the two
-// balance. Stability moves a share of the way toward the stability the nation settles at: one half,
-// raised or lowered by its agents' wellbeing, its devotion and its focus.
 static void
 judge_move_measures(Population *population,
                     const NationType nation,
@@ -41,7 +25,7 @@ judge_move_measures(Population *population,
                     const s32 worshippers,
                     const f32 wellbeing)
 {
-    const FocusRecord *focus = &FOCUS_TABLE[population->nation_focus[nation]];
+    const FocusRecord *focus = &FOCUS_RECORD[population->nation_focus[nation]];
     const s32 agents = population->nation_agent_count[nation];
     const f32 worship_share = agents > 0 ? (f32)worshippers / (f32)agents : 0.0f;
     const f32 devotion = population->nation_devotion[nation];
@@ -70,13 +54,6 @@ judge_move_measures(Population *population,
     );
 }
 
-// Every judge's turn to look over its nation: refreshes what each nation's piles and the blocks its
-// agents hold are worth, whether its yard has room, how many of its agents live and worship, and
-// how long it waits before it looks for somewhere new to build; agents decide what to do from these
-// (app/survival.h). Then it moves each nation's devotion with the share of its agents at worship, a
-// slow decay and its focus, and its stability with its agents' wellbeing, its devotion and its
-// focus. Each nation, the player's too, then takes a step toward the split of callings its focus
-// aims for.
 void
 judge_update(World *world,
              Population *population,
@@ -112,12 +89,11 @@ judge_update(World *world,
         }
     }
 
-    // The minutes of game time this look stands for.
     const f32 minutes = (f32)steps / (f32)(60 * SIMULATION_STEPS_PER_SECOND);
 
-    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+    for (s32 index = 0; index < NATION_TYPE_COUNT; ++index)
     {
-        const NationType nation = (NationType)row;
+        const NationType nation = (NationType)index;
         const s32 agents = population->nation_agent_count[nation];
 
         population->nation_pile_value[nation] = trade_get_pile_value(world, nation);
@@ -139,8 +115,6 @@ judge_update(World *world,
             agents > 0 ? wellbeing[nation] / (f32)agents : 0.0f
         );
 
-        // Every tribe's agents spread themselves across the callings as the focus
-        // aims for, the player's too: the focus is the only rule the judge sets.
         rule_follow_focus(world, population, nation);
     }
 }

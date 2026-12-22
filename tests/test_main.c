@@ -1,11 +1,3 @@
-// ============================================================================
-// File:    tests/test_main.c
-// Layer:   test
-// Purpose: Entry point and framework of the test program. Runs every suite
-//          listed in TEST_SUITE_TABLE and reports the number of failed
-//          checks through the exit status.
-// ============================================================================
-
 #include "test.h"
 
 #include <stdio.h>
@@ -15,77 +7,39 @@
 #include "app/scavenge.h"
 #include "core/geometry.h"
 
-// Fixed sizes used by the test framework.
-
-// Rows of TEST_SUITE_TABLE.
 #define TEST_SUITE_COUNT 10
-// Size of the scratch arena of test_get_arena: room for a world's cells and more.
 #define TEST_ARENA_BYTES ((size_t)64 << 20)
-// Longest asset directory, with terminator.
 #define TEST_PATH_CAPACITY 1024
-// Longest report of a failed check kept by a tally, with terminator.
 #define TEST_FAILURE_TEXT_CAPACITY 256
-// Components test_keep_tribes_home gives each tribe: far more than it could spend in any
-// test.
 #define TEST_RICH_COMPONENTS 1000000
-// Rations, and as many water, test_keep_tribes_home puts in each tribe's store: more
-// than its agents could eat in any test.
 #define TEST_RICH_STORE 100000
 
-// Row type of TEST_SUITE_TABLE.
 typedef struct TestSuiteRecord
 {
-    // Name printed when the suite runs.
     const char *name;
-    // The suite.
     TestSuiteFunction run;
 } TestSuiteRecord;
 
-// What the framework remembers across checks and suites.
 typedef struct TestState
 {
-    // Checks evaluated so far.
     s32 check_count;
-
-    // Checks that failed so far.
     s32 failure_count;
-
-    // Tallies open, one inside another; 0 when checks count one by one.
     s32 tally_depth;
-
-    // Source file of the outermost open tally.
     const char *tally_file;
-
-    // Source line of the outermost open tally.
     s32 tally_line;
-
-    // Checks gathered by the outermost open tally.
     s32 tally_check_count;
-
-    // Gathered checks that failed.
     s32 tally_failure_count;
-
-    // Report of the first gathered check that failed.
     char tally_first_failure[TEST_FAILURE_TEXT_CAPACITY];
-
-    // Whether the shared world has been generated.
     int world_is_generated;
-
-    // The shared world fixture.
     World world;
-
-    // Scratch arena the tests set their own tables up from; see test_get_arena.
     MemoryArena arena;
-
-    // Asset directory, ending with a separator.
     char asset_directory[TEST_PATH_CAPACITY];
 } TestState;
 
-// Every test suite, in the order in which they run.
-static const TestSuiteRecord TEST_SUITE_TABLE[TEST_SUITE_COUNT] =
+static const TestSuiteRecord TEST_SUITE_RECORD[TEST_SUITE_COUNT] =
 {
     { "core",         test_core_run },
-    { "tables",       test_tables_run },
+    { "lists",        test_lists_run },
     { "world",        test_world_run },
     { "simulation",   test_simulation_run },
     { "navigation",   test_navigation_run },
@@ -96,10 +50,8 @@ static const TestSuiteRecord TEST_SUITE_TABLE[TEST_SUITE_COUNT] =
     { "presentation", test_presentation_run }
 };
 
-// The one instance of the framework state.
 static TestState test_state;
 
-// Counts the outcome of one check, or adds it to the open tally.
 static void
 test_record(const char *failure)
 {
@@ -129,7 +81,6 @@ test_record(const char *failure)
     }
 }
 
-// Records the outcome of one expectation and reports a failure on stderr.
 void
 test_check(const int passed,
            const char *expression,
@@ -148,7 +99,6 @@ test_check(const int passed,
     test_record(failure);
 }
 
-// Records the outcome of an integer comparison.
 void
 test_check_s32(const s32 actual,
                const s32 expected,
@@ -176,7 +126,6 @@ test_check_s32(const s32 actual,
     test_record(failure);
 }
 
-// Records the outcome of a floating point comparison, within a tolerance.
 void
 test_check_f32(const f32 actual,
                const f32 expected,
@@ -187,7 +136,6 @@ test_check_f32(const f32 actual,
 {
     char failure[TEST_FAILURE_TEXT_CAPACITY];
 
-    // Written so that a NaN fails the check.
     if (f32_abs(actual - expected) <= tolerance)
     {
         test_record(NULL);
@@ -206,7 +154,6 @@ test_check_f32(const f32 actual,
     test_record(failure);
 }
 
-// Starts gathering checks into a tally, or goes one tally deeper when one is already open.
 void
 test_tally_begin(const char *file,
                  const int line)
@@ -223,8 +170,6 @@ test_tally_begin(const char *file,
     test_state.tally_first_failure[0] = '\0';
 }
 
-// Closes the innermost tally. Closing the outermost asserts it as one check, reporting how many
-// of the gathered checks failed and the first of them.
 void
 test_tally_end(void)
 {
@@ -254,15 +199,12 @@ test_tally_end(void)
     test_record(failure);
 }
 
-// Returns the initial value of an FNV-1a hash.
 u64
 test_hash_begin(void)
 {
     return 0xCBF29CE484222325ULL;
 }
 
-// Folds a run of bytes into a 64-bit FNV-1a hash, used to compare whole table columns against
-// recorded values. Start from test_hash_begin().
 u64
 test_hash_bytes(u64 hash,
                 const void *data,
@@ -280,8 +222,6 @@ test_hash_bytes(u64 hash,
     return hash;
 }
 
-// Spawns the initial population and gives the player the Lion tribe, as a new game as the Lion
-// begins. Most tests start from it. The population must be zero-initialised.
 void
 test_init_population(Population *population)
 {
@@ -289,8 +229,6 @@ test_init_population(Population *population)
     population_choose_nation(population, NATION_TYPE_LION);
 }
 
-// Takes away the server blocks every nation's yard starts with, for a test about how agents fill
-// an empty yard or what a tribe has to trade. The world must be freshly generated.
 void
 test_clear_yard_stock(World *world)
 {
@@ -312,9 +250,6 @@ test_clear_yard_stock(World *world)
     }
 }
 
-// Leaves every tribe well off, with a full store and nothing to build, under Stability and fully
-// devout, so that its agents decide to rest at home. For a test about something else that must
-// not see them scavenge, build or go to worship, or change a shared world.
 void
 test_keep_tribes_home(Population *population)
 {
@@ -329,9 +264,6 @@ test_keep_tribes_home(Population *population)
     }
 }
 
-// Provides the generated world shared by the suites. Generating it takes about a second, so it
-// is done once, on first use. Suites must not modify it, although it is not const, because the
-// work functions take a mutable world.
 World *
 test_get_world(void)
 {
@@ -345,9 +277,6 @@ test_get_world(void)
     return &test_state.world;
 }
 
-// Gives a test an empty arena to set its own tables up from: the one scratch arena of the test
-// program, taken back whole each time it is asked for, so that a test's tables never outlive the
-// test.
 MemoryArena *
 test_get_arena(void)
 {
@@ -363,15 +292,12 @@ test_get_arena(void)
     return &test_state.arena;
 }
 
-// Provides the location of the game's assets for suites that load files: the directory given on
-// the command line, ending with a separator, or "assets/" when none was given.
 const char *
 test_get_asset_directory(void)
 {
     return test_state.asset_directory;
 }
 
-// Runs every test suite. Returns 0 when every check passed, 1 otherwise.
 int
 main(int argc,
      char **argv)
@@ -393,15 +319,13 @@ main(int argc,
         strcat(test_state.asset_directory, "/");
     }
 
-    for (s32 row = 0; row < TEST_SUITE_COUNT; ++row)
+    for (s32 i = 0; i < TEST_SUITE_COUNT; ++i)
     {
         const s32 failures_before = test_state.failure_count;
         const s32 checks_before = test_state.check_count;
 
-        TEST_SUITE_TABLE[row].run();
+        TEST_SUITE_RECORD[i].run();
 
-        // A tally left open, by a return out of the middle of its loop, would swallow
-        // every check after it.
         if (test_state.tally_depth != 0)
         {
             test_state.tally_depth = 0;
@@ -417,7 +341,7 @@ main(int argc,
 
         printf(
             "suite %-12s %6ld checks, %ld failed\n",
-            TEST_SUITE_TABLE[row].name,
+            TEST_SUITE_RECORD[i].name,
             (long)(test_state.check_count - checks_before),
             (long)(test_state.failure_count - failures_before)
         );

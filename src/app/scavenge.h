@@ -1,12 +1,3 @@
-// ============================================================================
-// File:    src/app/scavenge.h
-// Layer:   app
-// Purpose: The tasks of scavenging: agents go down the elevator, wander a floor
-//          until they see a resource, pick it up, carry it to their yard behind the
-//          temple and stack it with similar blocks they can see there, or start a new
-//          pile in the backmost free spot.
-// ============================================================================
-
 #ifndef APP_SCAVENGE_H
 #define APP_SCAVENGE_H
 
@@ -19,18 +10,12 @@
 struct World;
 struct Population;
 
-// Value of a limit that lets an agent go anywhere it can see.
-// No limit on how far an agent may go.
 #define SCAVENGE_LIMIT_NONE (-1)
 
-// What the current task's phase means while the task looks for somewhere to walk.
 typedef enum SearchPhase
 {
-    // Looking ahead for somewhere to walk.
     SEARCH_PHASE_LOOKING,
-    // Found nowhere: turning around to look the other way.
     SEARCH_PHASE_TURNING,
-    // Found somewhere and walking there, for a task that ends on arrival.
     SEARCH_PHASE_WALKING
 } SearchPhase;
 

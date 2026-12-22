@@ -1,15 +1,7 @@
-// ============================================================================
-// File:    src/app/held_block.c
-// Layer:   app
-// Purpose: Implementation of the held block declared in app/held_block.h.
-// ============================================================================
-
 #include "app/held_block.h"
 
 #include "app/world.h"
 
-// Moves a block from the world into an actor's hands. Returns false, changing nothing, when the
-// actor already holds a block or the cell holds none.
 int
 held_block_pick_up(World *world,
                    Agent *agent,
@@ -31,8 +23,6 @@ held_block_pick_up(World *world,
     return true;
 }
 
-// Moves an actor's held block into the world. Returns false, changing nothing, when the actor holds
-// no block or the cell cannot take one: it is outside the world, filled or occupied.
 int
 held_block_place(World *world,
                  AgentList *agents,
@@ -57,9 +47,6 @@ held_block_place(World *world,
     return true;
 }
 
-// Tests whether a block in a cell would overlap any living actor's collider, looking only at the
-// actors the grid has about the cell, and at any added since it was built. Returns true when an
-// actor is in the way.
 int
 held_block_cell_is_occupied(AgentList *agents,
                             const ActorGridIndex *grid,
@@ -70,8 +57,6 @@ held_block_cell_is_occupied(AgentList *agents,
     Agent *found[AGENT_CAPACITY];
     s32 count = 0;
 
-    // The actors about the cell, on the floors a collider reaching into it could
-    // stand on, and any added since the grid was built.
     const s32 floor_min = s32_max(0, (z - HELD_BLOCK_REACH_Z) / FLOOR_SIZE_Z);
     const s32 floor_max = s32_min(FLOOR_COUNT - 1, (z + HELD_BLOCK_REACH_Z) / FLOOR_SIZE_Z);
 
@@ -101,7 +86,6 @@ held_block_cell_is_occupied(AgentList *agents,
     {
         const Agent *agent = found[index];
 
-        // A body is built over, or around.
         if (agent->condition == AGENT_CONDITION_ALIVE &&
             agent->position.x + agent->collider_radius.x > (f32)x &&
             agent->position.x - agent->collider_radius.x < (f32)(x + 1) &&
@@ -117,7 +101,6 @@ held_block_cell_is_occupied(AgentList *agents,
     return false;
 }
 
-// Finds where a held block is drawn: in front of the actor, along the heading its model faces.
 Vec3
 held_block_get_center(const Agent *agent)
 {

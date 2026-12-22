@@ -340,7 +340,7 @@ The options:
 Later the player will be able to set out how a tribe is to be ruled and have it played out
 this way before the game itself starts.
 
-The build guide (`docs/build.md`) also covers macOS, reference tables and shaders.
+The build guide (`docs/build.md`) also covers macOS, reference data and shaders.
 
 ## Editor navigation
 
@@ -393,8 +393,8 @@ storage block or plating station does is still tied to the one in each nation's 
 
 - `docs/build.md`: How the project is built and tested.
 - `docs/data_model.md`: How the simulation's data is organised: the structs, their ids, the indexes, the reference
-  tables and the systems that work on them.
-- `docs/documentation_standard.md`: The rules every source comment follows.
+  data and the systems that work on them.
+- `docs/documentation_standard.md`: Source files hold no comments; what is documented, and where.
 - `docs/style_guide.md`: How the C code is laid out and named.
 - `docs/behavior.md`: Agent behavior. Not designed yet.
 - `docs/design.md`: The game's overview and its intentions.

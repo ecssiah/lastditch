@@ -1,35 +1,17 @@
-// ============================================================================
-// File:    src/app/menu.c
-// Layer:   app
-// Purpose: Implementation of the primary menu declared in app/menu.h.
-// ============================================================================
-
 #include "app/menu.h"
 
-// Proportions of the primary menu, in screen pixels unless a name says otherwise.
-// Gap around the menu, as a fraction of the screen size.
 #define MENU_MARGIN        0.12f
-// Width of the menu's frame.
 #define MENU_BORDER        6.0f
-// Height of the row of tabs.
 #define MENU_TAB_HEIGHT    64.0f
-// Distance of a page's content from its left edge.
 #define MENU_CONTENT_INSET 28.0f
-// Distance of a page's first button from its top edge, below its first line.
 #define MENU_CONTENT_TOP   84.0f
-// Width of a button.
 #define MENU_BUTTON_WIDTH  280.0f
-// Height of a button.
 #define MENU_BUTTON_HEIGHT 60.0f
-// Gap between the buttons of a page.
 #define MENU_BUTTON_GAP    12.0f
-// Gap between the columns of a page.
 #define MENU_COLUMN_GAP    28.0f
 
-// The pages of the primary menu. Adding a page is adding a row.
-const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
+const MenuPageRecord MENU_PAGE_RECORD[MENU_PAGE_COUNT] =
 {
-    // name     tab text       button
     { "Judge",  "1  Judge",    BUTTON_TYPE_1 },
     { "Rule",   "2  Rule",     BUTTON_TYPE_2 },
     { "Design", "3  Design",   BUTTON_TYPE_3 },
@@ -37,10 +19,8 @@ const MenuPageRecord MENU_PAGE_TABLE[MENU_PAGE_COUNT] =
     { "System", "5  System",   BUTTON_TYPE_5 }
 };
 
-// The buttons of the primary menu. Adding a button is adding a row.
-const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
+const MenuButtonRecord MENU_BUTTON_RECORD[MENU_BUTTON_COUNT] =
 {
-    // page             column  slot                    text        action
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Save Game", MENU_ACTION_SAVE_GAME },
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Load Game", MENU_ACTION_SHOW_SAVES },
     { MENU_PAGE_SYSTEM, 0, MENU_BUTTON_SLOT_WHOLE, "Exit",      MENU_ACTION_QUIT },
@@ -76,8 +56,6 @@ const MenuButtonRecord MENU_BUTTON_TABLE[MENU_BUTTON_COUNT] =
     { MENU_PAGE_TIME,   0, MENU_BUTTON_SLOT_WHOLE, "Fast Forward", MENU_ACTION_FAST_FORWARD }
 };
 
-// Finds the design a button of the Design page opens, or DESIGN_TARGET_COUNT for an action that
-// opens none.
 DesignTarget
 menu_get_design_target(const MenuAction action)
 {
@@ -106,7 +84,6 @@ menu_get_design_target(const MenuAction action)
     }
 }
 
-// Finds the focus a button of the Rule page gives, or FOCUS_COUNT for an action that gives none.
 FocusType
 menu_get_focus(const MenuAction action)
 {
@@ -126,8 +103,6 @@ menu_get_focus(const MenuAction action)
     }
 }
 
-// Finds which field of the fast forward target a button of the Time page moves, and which way. The
-// field is FAST_FORWARD_FIELD_COUNT for an action that moves none.
 FastForwardField
 menu_get_target_change(const MenuAction action,
                        s32 *change)
@@ -173,7 +148,6 @@ menu_get_target_change(const MenuAction action,
     }
 }
 
-// Closes the menu and selects its first page.
 void
 menu_init(Menu *menu)
 {
@@ -185,7 +159,6 @@ menu_init(Menu *menu)
     menu->action = MENU_ACTION_NONE;
 }
 
-// Computes where the parts of the menu lie on a screen.
 MenuLayout
 menu_get_layout(const f32 width,
                 const f32 height)
@@ -210,8 +183,6 @@ menu_get_layout(const f32 width,
     return layout;
 }
 
-// Computes where a page's tab lies on a screen: its share of the row of tabs, the pages' tabs side
-// by side in MENU_PAGE_TABLE order.
 MenuRect
 menu_get_tab_rect(const s32 page,
                   const f32 width,
@@ -229,8 +200,6 @@ menu_get_tab_rect(const s32 page,
     return rect;
 }
 
-// Finds the page whose tab is under the pointer and returns its row of MENU_PAGE_TABLE, or
-// INDEX_NONE.
 static s32
 menu_find_hover_tab(const Platform *platform)
 {
@@ -252,8 +221,6 @@ menu_find_hover_tab(const Platform *platform)
     return INDEX_NONE;
 }
 
-// Says whether a button of this slot is the last of its row, so that the next button goes on the
-// row below.
 static int
 menu_slot_ends_row(const MenuButtonSlot slot)
 {
@@ -264,8 +231,6 @@ menu_slot_ends_row(const MenuButtonSlot slot)
     );
 }
 
-// Computes where a button lies on a screen: below the page's first line, after the rows before it
-// in the same column of the same page. A button of a pair is a square as tall as a row.
 MenuRect
 menu_get_button_rect(const s32 button,
                      const f32 width,
@@ -274,34 +239,33 @@ menu_get_button_rect(const s32 button,
     const MenuLayout layout = menu_get_layout(width, height);
     s32 position = 0;
 
-    for (s32 row = 0; row < button; ++row)
+    for (s32 index = 0; index < button; ++index)
     {
-        position += MENU_BUTTON_TABLE[row].page == MENU_BUTTON_TABLE[button].page &&
-            MENU_BUTTON_TABLE[row].column == MENU_BUTTON_TABLE[button].column &&
-            menu_slot_ends_row(MENU_BUTTON_TABLE[row].slot);
+        position += MENU_BUTTON_RECORD[index].page == MENU_BUTTON_RECORD[button].page &&
+            MENU_BUTTON_RECORD[index].column == MENU_BUTTON_RECORD[button].column &&
+            menu_slot_ends_row(MENU_BUTTON_RECORD[index].slot);
     }
 
     MenuRect rect;
     rect.x =
         layout.page.x +
         MENU_CONTENT_INSET +
-        (f32)MENU_BUTTON_TABLE[button].column *
+        (f32)MENU_BUTTON_RECORD[button].column *
         (MENU_BUTTON_WIDTH + MENU_COLUMN_GAP);
-    
+
     rect.y =
         layout.page.y +
         MENU_CONTENT_TOP +
         (f32)position *
         (MENU_BUTTON_HEIGHT + MENU_BUTTON_GAP);
-    
-    const MenuButtonSlot slot = MENU_BUTTON_TABLE[button].slot;
+
+    const MenuButtonSlot slot = MENU_BUTTON_RECORD[button].slot;
     const int is_rule_button = (
         slot == MENU_BUTTON_SLOT_RULE_FIRST ||
         slot == MENU_BUTTON_SLOT_RULE_SECOND ||
         slot == MENU_BUTTON_SLOT_RULE_THIRD
     );
 
-    // A half of a row is a square button, as tall as it is wide.
     rect.width = slot == MENU_BUTTON_SLOT_WHOLE ? MENU_BUTTON_WIDTH : MENU_BUTTON_HEIGHT;
     rect.height = MENU_BUTTON_HEIGHT;
 
@@ -310,7 +274,6 @@ menu_get_button_rect(const s32 button,
         rect.x += rect.width + MENU_BUTTON_GAP;
     }
 
-    // The buttons of a rule stand side by side after the rule's name.
     if (is_rule_button)
     {
         const f32 index = (f32)(slot - MENU_BUTTON_SLOT_RULE_FIRST);
@@ -322,17 +285,16 @@ menu_get_button_rect(const s32 button,
     return rect;
 }
 
-// Finds the button of the current page under the pointer and returns its row, or INDEX_NONE.
 static s32
 menu_find_hover_button(const Menu *menu,
                        const Platform *platform)
 {
-    for (s32 row = 0; row < MENU_BUTTON_COUNT; ++row)
+    for (s32 button = 0; button < MENU_BUTTON_COUNT; ++button)
     {
-        if (MENU_BUTTON_TABLE[row].page == menu->page)
+        if (MENU_BUTTON_RECORD[button].page == menu->page)
         {
             const MenuRect rect = menu_get_button_rect(
-                row,
+                button,
                 (f32)platform->window_width,
                 (f32)platform->window_height
             );
@@ -340,7 +302,7 @@ menu_find_hover_button(const Menu *menu,
             if (platform->pointer_x >= rect.x && platform->pointer_x < rect.x + rect.width &&
                 platform->pointer_y >= rect.y && platform->pointer_y < rect.y + rect.height)
             {
-                return row;
+                return button;
             }
         }
     }
@@ -348,10 +310,6 @@ menu_find_hover_button(const Menu *menu,
     return INDEX_NONE;
 }
 
-// Runs one frame of the menu: BUTTON_TYPE_TAB opens or closes it and, while it is open, a page's
-// key or a click on its tab selects that page and the mouse works the buttons of the page. A tab is
-// selected as soon as it is pressed. A button fires when the mouse is released over the button the
-// press began on, so a press can be abandoned by moving off it.
 void
 menu_update(Menu *menu,
             const Platform *platform)
@@ -381,7 +339,7 @@ menu_update(Menu *menu,
             platform_button_is_pressed(platform, BUTTON_TYPE_MOUSE_1)
         );
         const int is_pressed =
-            platform_button_is_pressed(platform, MENU_PAGE_TABLE[page].button);
+            platform_button_is_pressed(platform, MENU_PAGE_RECORD[page].button);
 
         if ((is_pressed || is_clicked) && menu->page != (MenuPageType)page)
         {
@@ -401,7 +359,7 @@ menu_update(Menu *menu,
     {
         if (menu->pressed_button != INDEX_NONE && menu->pressed_button == menu->hover_button)
         {
-            menu->action = MENU_BUTTON_TABLE[menu->pressed_button].action;
+            menu->action = MENU_BUTTON_RECORD[menu->pressed_button].action;
         }
 
         menu->pressed_button = INDEX_NONE;

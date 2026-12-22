@@ -51,23 +51,23 @@ game to the bit and load each other's saved games.
 
 Some models, textures and voxel designs under `assets/` are generated, and the generated files are
 checked in. The generator is a C program built from `tools/` with the same compiler and SDL
-libraries as the game. It is driven by tables of data: `tools/model_data.c` holds every model built
+libraries as the game. It is driven by arrays of records: `tools/model_data.c` holds every model built
 from boxes, and `tools/texture_data.c` holds the insignia and the raiders' recolored look. After
 changing them, regenerate and commit the results:
 
 - `make assets` writes every generated asset into `assets/`.
 - `./build/lastditch_assets assets hoverbike` writes only the named ones. The names are those of
-  the table rows.
+  the entries.
 
-## Reference tables
+## Reference data
 
-The C preprocessor reads three plain-text files in `data/`. Row order defines the numeric IDs and
-must stay stable for existing rows.
+The C preprocessor reads three plain-text files in `data/`. Entry order defines the numeric IDs and
+must stay stable for existing entries.
 
-- `nation_types.def`: rows are `NATION(ID, name, texture, DIRECTION)`, where the direction is the
+- `nation_types.def`: entries are `NATION(ID, name, texture, DIRECTION)`, where the direction is the
   side of the tower the nation belongs to.
-- `face_types.def`: rows are `FACE(ID, texture)`.
-- `block_types.def`: rows are `BLOCK(ID, name, FACE)` for a single texture, or
+- `face_types.def`: entries are `FACE(ID, texture)`.
+- `block_types.def`: entries are `BLOCK(ID, name, FACE)` for a single texture, or
   `BLOCK_FACES(ID, name, EAST, WEST, NORTH, SOUTH, UP, DOWN)` for six textures.
 
 IDs and face references use uppercase identifiers. Names and texture filenames use lowercase names

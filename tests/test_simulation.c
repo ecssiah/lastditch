@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    tests/test_simulation.c
-// Layer:   test
-// Purpose: Checks of the simulation: the initial population, actor physics,
-//          the work schedule and player control.
-// ============================================================================
-
 #include "test.h"
 
 #include <string.h>
@@ -28,54 +21,26 @@
 #include "app/trade.h"
 #include "platform/platform.h"
 
-// Row counts and run lengths used by the simulation checks.
-// Rows of TEST_SPAWN_TABLE: 8 agents per nation, then every nation's judge.
 #define TEST_SPAWN_COUNT 36
-// First row of TEST_SPAWN_TABLE that holds a judge.
-#define TEST_SPAWN_NATION_JUDGE_ROW 32
-// Row of TEST_SPAWN_TABLE that holds the Lion's judge, whom the tests play.
-#define TEST_SPAWN_LION_JUDGE_ROW 34
-// Simulation steps run by the whole-population check: 30 seconds.
+#define TEST_SPAWN_NATION_JUDGE_INDEX 32
+#define TEST_SPAWN_LION_JUDGE_INDEX 34
 #define TEST_SIMULATION_STEP_COUNT STEPS_FROM_SECONDS(30)
-// Steps of play before the memory test starts counting: a few seconds.
 #define TEST_SIMULATION_MEMORY_WARM_STEPS STEPS_FROM_SECONDS(10)
-// Steps of play the memory test counts through: 5 minutes.
 #define TEST_SIMULATION_MEMORY_STEPS STEPS_FROM_SECONDS(300)
-// Plating each tribe of the memory test starts with, so that it builds at once.
 #define TEST_SIMULATION_MEMORY_PLATING 100000
-// Simulation steps the save test plays before saving, and again after loading: 10
-// seconds.
 #define TEST_SIMULATION_SAVE_STEPS STEPS_FROM_SECONDS(10)
-// Days of world time of the headless run with the raiders in: two weeks, long enough
-// for some to fall.
 #define TEST_SIMULATION_HEADLESS_FIGHT_DAYS (2 * CALENDAR_DAYS_PER_WEEK)
 
-// Row type of TEST_SPAWN_TABLE.
 typedef struct TestSpawnRecord
 {
-    // Key of the actor.
     s32 actor_id;
-
-    // Nation of the actor.
     NationType nation_type;
-
-    // Spawn position along X.
     s32 x;
-
-    // Spawn position along Y.
     s32 y;
-
-    // Spawn position along Z.
     s32 z;
 } TestSpawnRecord;
 
-// The initial population, recorded from the log of an earlier build of the application
-// (logs/engine_2026_11_24_17_39_46.log), in actor_id order. population_init must reproduce it
-// exactly, which pins down the random number generator, the integer distribution and the order in
-// which the nations are spawned. The agents' keys are one lower than the log's, since the player's
-// judge no longer comes first: every nation's judge comes after the agents, drawing no random
-// numbers, and stands at its home until the player chooses one.
-static const TestSpawnRecord TEST_SPAWN_TABLE[TEST_SPAWN_COUNT] =
+static const TestSpawnRecord TEST_SPAWN_RECORD[TEST_SPAWN_COUNT] =
 {
     {  0, NATION_TYPE_WOLF, 204, 130, 99 },
     {  1, NATION_TYPE_WOLF, 208, 129, 99 },
@@ -115,7 +80,6 @@ static const TestSpawnRecord TEST_SPAWN_TABLE[TEST_SPAWN_COUNT] =
     { 35, NATION_TYPE_BEAR, 128, 208, 100 }
 };
 
-// Hashes the block of every cell of the world, in cell order.
 static u64
 test_simulation_hash_blocks(const World *world)
 {
@@ -129,15 +93,11 @@ test_simulation_hash_blocks(const World *world)
     return hash;
 }
 
-// Checks the initial population against the recorded spawn table and the relation between the
-// agents and their tasks.
 static void
 test_simulation_population(const Population *population)
 {
     const AgentList *agents = &population->agents;
 
-    // Everyone of a nation has a name of its gender from its list, and nobody shares
-    // one with another of the same nation. Each nation is half men and half women.
     s32 gender_count[NATION_TYPE_COUNT][GENDER_COUNT];
 
     memset(gender_count, 0, sizeof(gender_count));
@@ -178,8 +138,6 @@ test_simulation_population(const Population *population)
     }
     TEST_TALLY_END();
 
-    // The agents and judges of the spawn table, then each nation's trader, who has no
-    // tasks any more than a judge does.
     TEST_CHECK_S32(agents->count, TEST_SPAWN_COUNT + NATION_TYPE_COUNT);
     TEST_CHECK_S32(
         TEST_SPAWN_COUNT,
@@ -205,14 +163,14 @@ test_simulation_population(const Population *population)
         TEST_CHECK_S32(population->ship[nation].trader_id, agent->id);
     }
     TEST_TALLY_END();
-    TEST_CHECK_S32(population->judge_id, TEST_SPAWN_TABLE[TEST_SPAWN_LION_JUDGE_ROW].actor_id);
+    TEST_CHECK_S32(population->judge_id, TEST_SPAWN_RECORD[TEST_SPAWN_LION_JUDGE_INDEX].actor_id);
 
     TEST_TALLY_BEGIN();
     for (s32 index = 0; index < agents->count && index < TEST_SPAWN_COUNT; ++index)
     {
         const Agent *agent = &agents->agent[index];
-        const TestSpawnRecord *spawn = &TEST_SPAWN_TABLE[index];
-        const int is_judge = index >= TEST_SPAWN_NATION_JUDGE_ROW;
+        const TestSpawnRecord *spawn = &TEST_SPAWN_RECORD[index];
+        const int is_judge = index >= TEST_SPAWN_NATION_JUDGE_INDEX;
 
         TEST_CHECK_S32(agent->id, spawn->actor_id);
         TEST_CHECK_S32(agent->nation_type, spawn->nation_type);
@@ -232,8 +190,6 @@ test_simulation_population(const Population *population)
     }
     TEST_TALLY_END();
 
-    // Every agent has a body to dress. Each judge wears the crown of its nation, and
-    // each agent the hat of its class, or nothing while it has none.
     s32 judge_count[NATION_TYPE_COUNT];
     memset(judge_count, 0, sizeof(judge_count));
 
@@ -269,15 +225,13 @@ test_simulation_population(const Population *population)
     TEST_TALLY_END();
 
     TEST_TALLY_BEGIN();
-    // Every nation has exactly one judge.
-    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+    for (s32 i = 0; i < NATION_TYPE_COUNT; ++i)
     {
-        TEST_CHECK_S32(judge_count[row], 1);
+        TEST_CHECK_S32(judge_count[i], 1);
     }
     TEST_TALLY_END();
 
     TEST_TALLY_BEGIN();
-    // Exactly the agents steer themselves.
     for (s32 index = 0; index < agents->count; ++index)
     {
         const Agent *agent = &agents->agent[index];
@@ -292,30 +246,19 @@ test_simulation_population(const Population *population)
     TEST_TALLY_END();
 }
 
-// Adds a motionless agent with the judge's collider to a list, for the physics checks. Returns the
-// new agent.
 static Agent *
 test_simulation_add_actor(AgentList *agents,
                           const Vec3 position)
 {
-    AgentRecord record;
+    Agent *agent = agent_list_add(agents, AGENT_ROLE_NONE, NATION_TYPE_WOLF, position, 0.0f);
 
-    memset(&record, 0, sizeof(record));
+    agent->move_speed = 1.0f;
+    agent->turn_speed = 5.0f;
+    agent->collider_radius = vec3_make(0.30f, 0.30f, 0.90f);
 
-    record.role = AGENT_ROLE_NONE;
-    record.nation_type = NATION_TYPE_WOLF;
-    record.move_speed = 1.0f;
-    record.turn_speed = 5.0f;
-    record.position = position;
-    record.position_target = position;
-    record.collision_enabled = true;
-    record.collider_radius = vec3_make(0.30f, 0.30f, 0.90f);
-
-    return agent_list_add(agents, &record);
+    return agent;
 }
 
-// Checks gravity and motion over the cells on a small hand-built world, as every unit the
-// simulation steers moves: a slab to land on, a wall to walk into and a ceiling to hit.
 static void
 test_simulation_physics(void)
 {
@@ -323,12 +266,10 @@ test_simulation_physics(void)
 
     world_quit(&world);
     memset(&world, 0, sizeof(world));
-    world_init_tables(&world);
+    world_init_lists(&world);
     AgentList agents;
     agent_list_init(&agents, test_get_arena(), 64);
 
-    // A slab whose top surface is at z = 11, a wall at x = 60 and a
-    // ceiling whose underside is at z = 15 over part of the slab.
     world_set_shape(
         &world,
         STRUCTURE_SHAPE_CUBE,
@@ -359,7 +300,6 @@ test_simulation_physics(void)
     diver->velocity.z = -MAX_VELOCITY;
     ghost->collision_enabled = 0;
 
-    // The first step applies gravity before moving.
     physics_update_actor(&world, faller);
 
     TEST_CHECK_F32(
@@ -378,32 +318,25 @@ test_simulation_physics(void)
         physics_update_actor(&world, ghost);
     }
 
-    // The faller rests on the slab: collider bottom exactly on its surface.
     TEST_CHECK_F32(faller->position.z, 11.0f + 0.90f, 0.0f);
     TEST_CHECK_F32(faller->position.x, 55.5f, 0.0f);
     TEST_CHECK_F32(faller->velocity.z, 0.0f, 0.0f);
     TEST_CHECK_S32(faller->is_grounded, 1);
 
-    // The walker stops with its middle short of the wall's column and stays
-    // grounded; its velocity along X is cleared.
     TEST_CHECK(walker->position.x < 60.0f && walker->position.x > 59.0f);
     TEST_CHECK_F32(walker->velocity.x, 0.0f, 0.0f);
     TEST_CHECK_F32(walker->position.z, 11.9f, 1e-5f);
     TEST_CHECK_S32(walker->is_grounded, 1);
 
-    // The jumper hits the ceiling, falls back and lands where it started.
     TEST_CHECK_F32(jumper->position.z, 11.9f, 1e-5f);
     TEST_CHECK_S32(jumper->is_grounded, 1);
 
-    // Even at terminal velocity an actor cannot pass through the slab.
     TEST_CHECK_F32(diver->position.z, 11.9f, 1e-5f);
     TEST_CHECK_S32(diver->is_grounded, 1);
 
-    // Without collision an actor falls through everything.
     TEST_CHECK(ghost->position.z < 0.0f);
     TEST_CHECK_S32(ghost->is_grounded, 0);
 
-    // Hitting the ceiling stops upward motion at its underside.
     jumper->velocity.z = ACTOR_DEFAULT_JUMP_SPEED;
     physics_update_actor(&world, jumper);
     physics_update_actor(&world, jumper);
@@ -413,11 +346,6 @@ test_simulation_physics(void)
     TEST_CHECK(jumper->position.z <= 15.0f - 0.90f + 1e-5f);
     TEST_CHECK(jumper->velocity.z <= 0.0f);
 
-    // Sub-stepping: an actor that moves three cells sideways in one step
-    // while falling must not skip over a low wall whose top it starts
-    // above. The wall occupies x = 30, z = 11 and 12; the actor starts with
-    // its collider bottom at 13.2 and sinks below the wall's top before it
-    // reaches it, so it must be stopped by the wall's side.
     world_set_shape(
         &world,
         STRUCTURE_SHAPE_CUBE,
@@ -439,10 +367,6 @@ test_simulation_physics(void)
     world_quit(&world);
 }
 
-// Checks the capsule collider of the actor the player drives on a small hand-built world: it lands,
-// is stopped by a wall and cannot pass through a floor at full speed; and climbing a ladder off the
-// center of the opening in the floor above, it slides into the opening and climbs through, as a
-// unit moving over the cells climbs its own column.
 static void
 test_simulation_capsule(void)
 {
@@ -450,13 +374,10 @@ test_simulation_capsule(void)
 
     world_quit(&world);
     memset(&world, 0, sizeof(world));
-    world_init_tables(&world);
+    world_init_lists(&world);
     AgentList agents;
     agent_list_init(&agents, test_get_arena(), 64);
 
-    // A floor whose top is at z = 11, a wall at x = 60, and a floor above whose top
-    // is at z = 16, with an opening at x = 45, y = 45 over a ladder that reaches
-    // from the lower floor to walking height above the upper one.
     world_set_shape(
         &world,
         STRUCTURE_SHAPE_CUBE,
@@ -478,7 +399,6 @@ test_simulation_capsule(void)
     world_set_block(&world, 45, 45, 15, BLOCK_TYPE_NONE);
     ladder_list_add_span(&world.ladder, 45, 45, 11, 16 + WALK_CLEARANCE_Z, DIRECTION_NORTH);
 
-    // Off the opening's center by more than the gap about a collider in it.
     const f32 offset = 0.35f;
     const f32 radius = 0.30f;
     Agent *faller = test_simulation_add_actor(&agents, vec3_make(55.5f, 70.5f, 14.0f));
@@ -506,27 +426,20 @@ test_simulation_capsule(void)
         physics_update_actor(&world, climber);
     }
 
-    // It lands on the floor, its bottom on the surface, and stands there.
     TEST_CHECK_F32(faller->position.z, 11.0f + 0.90f, 1e-4f);
     TEST_CHECK_F32(faller->position.x, 55.5f, 1e-5f);
     TEST_CHECK_F32(faller->velocity.z, 0.0f, 1e-5f);
     TEST_CHECK_S32(faller->is_grounded, 1);
 
-    // Walking into the wall stops it against the wall, still on the floor.
     TEST_CHECK_F32(walker->position.x, 60.0f - radius, 1e-4f);
     TEST_CHECK_F32(walker->position.z, 11.9f, 1e-4f);
     TEST_CHECK_S32(walker->is_grounded, 1);
 
-    // Even at terminal velocity it cannot pass through the floor.
     TEST_CHECK_F32(diver->position.z, 11.9f, 1e-4f);
 
-    // A unit moving over the cells climbs its column, whose middle is the opening, and
-    // stands level with the floor above where it began.
     TEST_CHECK_F32(boxed->position.z, 16.0f + 0.90f, 1e-3f);
     TEST_CHECK_F32(boxed->position.x, 45.5f + offset, 0.0f);
 
-    // The capsule slides into the opening and climbs through it, to stand level
-    // with the floor above, inside the opening's column.
     TEST_CHECK_F32(climber->position.z, 16.0f + 0.90f, 1e-3f);
     TEST_CHECK(climber->position.x + radius <= 46.0f + 1e-4f);
     TEST_CHECK(climber->position.x - radius >= 45.0f - 1e-4f);
@@ -534,10 +447,6 @@ test_simulation_capsule(void)
     world_quit(&world);
 }
 
-// Checks actors on the elevator's ladder in the real world: nothing collides with it, walking in
-// holds an actor at the height it came in at, climbing moves it only as climb_direction says and
-// stops level with the roof at the top, and it can walk off at the top. Walking off over the open
-// shaft lets it fall.
 static void
 test_simulation_ladder(const World *world)
 {
@@ -556,8 +465,6 @@ test_simulation_ladder(const World *world)
         vec3_make(center_x, center_y - 3.0f, roof_height));
 
     TEST_TALLY_BEGIN();
-    // On the roof's rim it stands on the floor, and it walks straight into the
-    // ladder at the height it is at: no collision, and no falling down the shaft.
     for (s32 step = 0; step < STEPS_FROM_SECONDS(1); ++step)
     {
         rider->velocity.x = 0.0f;
@@ -572,7 +479,6 @@ test_simulation_ladder(const World *world)
     TEST_CHECK_F32(rider->position.y, center_y, 1e-3f);
     TEST_CHECK(rider->is_grounded);
 
-    // Inside it, it is held there for as long as it likes.
     rider->velocity.y = 0.0f;
 
     TEST_TALLY_BEGIN();
@@ -585,7 +491,6 @@ test_simulation_ladder(const World *world)
     }
     TEST_TALLY_END();
 
-    // Climbing up from the top goes nowhere: the feet stay level with the roof.
     rider->climb_direction = 1.0f;
 
     for (s32 step = 0; step < STEPS_FROM_SECONDS(2); ++step)
@@ -595,7 +500,6 @@ test_simulation_ladder(const World *world)
 
     TEST_CHECK_F32(rider->position.z, roof_height, 1e-3f);
 
-    // Climbing down moves it at the climbing speed, through the floors.
     rider->climb_direction = -1.0f;
     physics_update_actor(world, rider);
     TEST_CHECK_F32(
@@ -613,7 +517,6 @@ test_simulation_ladder(const World *world)
 
     TEST_CHECK(rider->position.z <= mid_height);
 
-    // Letting go of the key holds it at this height, between floors or not.
     {
         const f32 held = rider->position.z;
 
@@ -627,7 +530,6 @@ test_simulation_ladder(const World *world)
         TEST_CHECK_F32(rider->position.z, held, 1e-3f);
     }
 
-    // At the bottom the floor stops it.
     rider->climb_direction = -1.0f;
 
     for (s32 step = 0; step < STEPS_FROM_MILLISECONDS(66667); ++step)
@@ -637,7 +539,6 @@ test_simulation_ladder(const World *world)
 
     TEST_CHECK_F32(rider->position.z, base_height, 1e-3f);
 
-    // Back up to the top, stopping level with the roof.
     rider->climb_direction = 1.0f;
 
     for (s32 step = 0; step < STEPS_FROM_MILLISECONDS(66667); ++step)
@@ -648,8 +549,6 @@ test_simulation_ladder(const World *world)
     TEST_CHECK_F32(rider->position.z, roof_height, 1e-3f);
     TEST_CHECK_F32(rider->position.x, center_x, 1e-3f);
 
-    // It walks off onto the rim and is held up by the floor there, not the ladder:
-    // climbing does nothing any more.
     for (s32 step = 0; step < STEPS_FROM_SECONDS(1); ++step)
     {
         rider->velocity.y = -3.0f;
@@ -669,7 +568,6 @@ test_simulation_ladder(const World *world)
 
     TEST_CHECK_F32(rider->position.z, roof_height, 0.05f);
 
-    // Walking off the other way, over the open shaft, it falls.
     rider->climb_direction = 0.0f;
     rider->position.y = center_y;
 
@@ -682,11 +580,8 @@ test_simulation_ladder(const World *world)
 
     TEST_CHECK(rider->position.y - 0.30f > (f32)(ELEVATOR_LINK_Y + 1));
     TEST_CHECK(rider->position.z < roof_height - 1.0f);
-
 }
 
-// Checks that an agent with no tasks is left alone by the schedule: it keeps the velocity it was
-// given and moves along it, while it still turns towards its target.
 static void
 test_simulation_unsteered(World *world)
 {
@@ -695,7 +590,7 @@ test_simulation_unsteered(World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     random_seed(&population.random, POPULATION_SEED);
 
     Agent *bystander = test_simulation_add_actor(
@@ -712,7 +607,6 @@ test_simulation_unsteered(World *world)
 
     action_init(&action);
 
-    // Most of a second of game time, and then the rest of it.
     const s32 turning_steps = STEPS_FROM_MILLISECONDS(800);
     const s32 total_steps = STEPS_FROM_SECONDS(1);
 
@@ -721,8 +615,6 @@ test_simulation_unsteered(World *world)
         action_update(&action, world, &population);
     }
 
-    // Orientation runs on every step: the heading has been turning towards
-    // the target all along, without reaching it yet.
     TEST_CHECK(turner->movement_yaw > 60.0f && turner->movement_yaw < 90.0f);
     TEST_CHECK_F32(bystander->movement_yaw, 0.0f, 0.0f);
 
@@ -741,8 +633,6 @@ test_simulation_unsteered(World *world)
     population_quit(&population);
 }
 
-// Checks the work schedule arithmetic and a long run of the whole simulation on the generated
-// world: every actor must end up standing on a block, outside every block and inside the world.
 static void
 test_simulation_schedule(World *world,
                          Population *population)
@@ -782,15 +672,12 @@ test_simulation_schedule(World *world,
 
     TEST_CHECK(action.tick_count == TEST_SIMULATION_STEP_COUNT);
 
-    // The scheduled systems read the world but never write to it.
     TEST_CHECK(
         test_simulation_hash_blocks(world) == block_hash_before);
     TEST_CHECK(world->area.revision == area_revision_before);
 
-    // The judge has no tasks: it only fell straight down at its nation's home,
-    // where it was spawned, and stands there facing the tower.
     const Agent *judge = agent_list_find(agents, population->judge_id);
-    const TestSpawnRecord *judge_spawn = &TEST_SPAWN_TABLE[TEST_SPAWN_LION_JUDGE_ROW];
+    const TestSpawnRecord *judge_spawn = &TEST_SPAWN_RECORD[TEST_SPAWN_LION_JUDGE_INDEX];
 
     TEST_CHECK_F32(judge->position.x, (f32)judge_spawn->x, 0.0f);
     TEST_CHECK_F32(judge->position.y, (f32)judge_spawn->y, 0.0f);
@@ -799,8 +686,6 @@ test_simulation_schedule(World *world,
     TEST_CHECK_F32(judge->movement_yaw, 90.0f, 0.0f);
 
     TEST_TALLY_BEGIN();
-    // The raiders came after the spawned population and the traders, all of them on
-    // the tower's floors below the roof, and, of no nation, with no name.
     for (s32 index = TEST_SPAWN_COUNT + NATION_TYPE_COUNT; index < agents->count; ++index)
     {
         const Agent *agent = &agents->agent[index];
@@ -815,11 +700,11 @@ test_simulation_schedule(World *world,
     TEST_CHECK(agents->count > TEST_SPAWN_COUNT);
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < TEST_SPAWN_COUNT; ++row)
+    for (s32 i = 0; i < TEST_SPAWN_COUNT; ++i)
     {
-        const Agent *agent = &agents->agent[row];
+        const Agent *agent = &agents->agent[i];
         const Vec3 position = agent->position;
-        const TestSpawnRecord *spawn = &TEST_SPAWN_TABLE[row];
+        const TestSpawnRecord *spawn = &TEST_SPAWN_RECORD[i];
         const IVec3 feet = world_position_to_cell_coordinate(
             position.x,
             position.y,
@@ -831,9 +716,6 @@ test_simulation_schedule(World *world,
         TEST_CHECK(!world_is_solid(world, body.x, body.y, body.z));
         TEST_CHECK(agent->movement_yaw >= 0.0f && agent->movement_yaw <= 360.0f);
 
-        // A grounded actor has a block under its collider. Its center may
-        // overhang an edge, so the block is searched under the whole
-        // footprint of the collider.
         {
             const s32 min_x = (s32)f32_floor(position.x - agent->collider_radius.x);
             const s32 max_x = (s32)f32_floor(position.x + agent->collider_radius.x);
@@ -852,8 +734,7 @@ test_simulation_schedule(World *world,
             TEST_CHECK(is_supported);
         }
 
-        // The other nations' judges have no tasks, so they stay where they landed.
-        if (row >= TEST_SPAWN_NATION_JUDGE_ROW)
+        if (i >= TEST_SPAWN_NATION_JUDGE_INDEX)
         {
             TEST_CHECK_F32(position.x, (f32)spawn->x, 0.0f);
             TEST_CHECK_F32(position.y, (f32)spawn->y, 0.0f);
@@ -866,14 +747,9 @@ test_simulation_schedule(World *world,
     }
     TEST_TALLY_END();
 
-    // Agents wander: in thirty seconds most of them have left their spawn
-    // cell. (The exact paths depend on the platform's math library, so
-    // only the tendency is checked.)
-    TEST_CHECK(moved_count > (TEST_SPAWN_NATION_JUDGE_ROW - 1) / 2);
+    TEST_CHECK(moved_count > (TEST_SPAWN_NATION_JUDGE_INDEX - 1) / 2);
 }
 
-// Advances a fake platform by one frame with a given set of held buttons, the way
-// platform_begin_frame would.
 static void
 test_simulation_press(Platform *platform,
                       const ButtonType button_a,
@@ -890,21 +766,17 @@ test_simulation_press(Platform *platform,
     platform->pointer_delta_y = 0.0;
 }
 
-// Checks player control with a fake platform: button edges, driving and turning the judge, jumping,
-// the possession toggle and the free camera.
 static void
 test_simulation_control(Population *population)
 {
     static Platform platform;
     static Control control;
     Agent *judge = agent_list_find(&population->agents, population->judge_id);
-    // Whether the debug view, and with it the free camera, is on.
     int is_flying = false;
 
     memset(&platform, 0, sizeof(platform));
     platform.aspect_ratio = 2.0f;
 
-    // Button edges.
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
 
     TEST_CHECK(platform_button_is_down(&platform, BUTTON_TYPE_W));
@@ -926,8 +798,6 @@ test_simulation_control(Population *population)
     TEST_CHECK_S32(control.actor_id, population->judge_id);
     TEST_CHECK_F32(control.view_matrix.entry[0][0], 1.0f, 0.0f);
 
-    // With nothing pressed the camera sits at the judge's eyes and the
-    // projection follows the platform's aspect ratio.
     control_update(&control, &platform, population, true, is_flying, 1.0f);
 
     TEST_CHECK_F32(control.position.x, judge->position.x, 0.0f);
@@ -939,18 +809,14 @@ test_simulation_control(Population *population)
     TEST_CHECK_F32(judge->velocity.x, 0.0f, 0.0f);
     TEST_CHECK_F32(judge->velocity.y, 0.0f, 0.0f);
 
-    // The judge the player drives collides as a capsule.
     TEST_CHECK_S32(judge->motion, AGENT_MOTION_PHYSICS);
 
-    // While the menu holds the input, the judge takes no orders, whatever is pressed.
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_SPACE);
     control_update(&control, &platform, population, false, is_flying, 1.0f);
     TEST_CHECK_F32(judge->velocity.x, 0.0f, 0.0f);
     TEST_CHECK_F32(judge->velocity.y, 0.0f, 0.0f);
     TEST_CHECK_S32(control.actor_id, population->judge_id);
 
-    // The judge faces +Y (yaw 90): forward is +Y, strafing right is +X,
-    // and a diagonal is no faster than a straight line.
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
     control_update(&control, &platform, population, true, is_flying, 1.0f);
 
@@ -975,7 +841,6 @@ test_simulation_control(Population *population)
         JUDGE_DEFAULT_MOVE_SPEED * JUDGE_DEFAULT_MOVE_SPEED, 1e-3f
     );
 
-    // Pointer motion turns the rotation target while moving forward.
     test_simulation_press(&platform, BUTTON_TYPE_W, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 100.0;
     platform.pointer_delta_y = -50.0;
@@ -989,7 +854,6 @@ test_simulation_control(Population *population)
     TEST_CHECK_F32(judge->rotation_target.x, 50.0f * CAMERA_SENSITIVITY_Y, 1e-4f);
     TEST_CHECK_F32(control.rotation.z, judge->rotation_target.z, 0.0f);
 
-    // Pitch is limited.
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_y = -10000.0;
     control_update(&control, &platform, population, true, is_flying, 1.0f);
@@ -1002,7 +866,6 @@ test_simulation_control(Population *population)
 
     TEST_CHECK_F32(judge->rotation_target.x, -CAMERA_PITCH_LIMIT, 0.0f);
 
-    // Pointer motion below the dead zone is ignored.
     Vec3 before = judge->rotation_target;
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     platform.pointer_delta_x = 0.000001;
@@ -1010,7 +873,6 @@ test_simulation_control(Population *population)
 
     TEST_CHECK_F32(judge->rotation_target.z, before.z, 0.0f);
 
-    // A jump needs the actor to be grounded and fires on the press only.
     judge->is_grounded = 0;
     test_simulation_press(&platform, BUTTON_TYPE_SPACE, BUTTON_TYPE_NONE);
     control_update(&control, &platform, population, true, is_flying, 1.0f);
@@ -1031,7 +893,6 @@ test_simulation_control(Population *population)
 
     TEST_CHECK_F32(judge->velocity.z, 1.0f, 0.0f);
 
-    // Asking for the free camera lets go of the judge, which stops where it stands.
     is_flying = true;
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     control_update(&control, &platform, population, true, is_flying, 1.0f);
@@ -1041,8 +902,6 @@ test_simulation_control(Population *population)
     TEST_CHECK_F32(judge->velocity.z, 0.0f, 0.0f);
     TEST_CHECK_S32(judge->motion, AGENT_MOTION_GRID);
 
-    // The free camera flies: E raises it, W moves it along its forward
-    // direction, and the judge is no longer driven.
     before = control.position;
     test_simulation_press(&platform, BUTTON_TYPE_E, BUTTON_TYPE_NONE);
     control_update(&control, &platform, population, true, is_flying, 1.0f);
@@ -1073,7 +932,6 @@ test_simulation_control(Population *population)
 
     TEST_CHECK_F32(control.rotation.z, before.z - 10.0f * CAMERA_SENSITIVITY_X, 1e-4f);
 
-    // Leaving it takes the judge back and restores its speed.
     is_flying = false;
     test_simulation_press(&platform, BUTTON_TYPE_NONE, BUTTON_TYPE_NONE);
     control_update(&control, &platform, population, true, is_flying, 1.0f);
@@ -1083,8 +941,6 @@ test_simulation_control(Population *population)
     TEST_CHECK_F32(control.position.z, judge->position.z + 0.7f, 0.0f);
     TEST_CHECK_S32(judge->motion, AGENT_MOTION_PHYSICS);
 
-    // Driving the judge, E and Q say which way it climbs, for as long as they are
-    // held, unless the menu holds the player's input.
     test_simulation_press(&platform, BUTTON_TYPE_E, BUTTON_TYPE_NONE);
     control_update(&control, &platform, population, true, is_flying, 1.0f);
     TEST_CHECK_F32(judge->climb_direction, 1.0f, 0.0f);
@@ -1101,7 +957,6 @@ test_simulation_control(Population *population)
     control_update(&control, &platform, population, false, is_flying, 1.0f);
     TEST_CHECK_F32(judge->climb_direction, 0.0f, 0.0f);
 
-    // Releasing the judge in the middle of a climb leaves it holding still.
     control_update(&control, &platform, population, true, is_flying, 1.0f);
     TEST_CHECK_F32(judge->climb_direction, 1.0f, 0.0f);
 
@@ -1112,7 +967,6 @@ test_simulation_control(Population *population)
     TEST_CHECK_S32(control.actor_id, AGENT_ID_NONE);
     TEST_CHECK_F32(judge->climb_direction, 0.0f, 0.0f);
 
-    // The free camera does not wait for the menu to let go of the input.
     is_flying = false;
     control_update(&control, &platform, population, false, is_flying, 1.0f);
     TEST_CHECK_S32(control.actor_id, population->judge_id);
@@ -1122,9 +976,6 @@ test_simulation_control(Population *population)
     TEST_CHECK_S32(control.actor_id, AGENT_ID_NONE);
 }
 
-// Checks the world clock: a game starts in the morning, a whole day and night takes DAY_STEPS, the
-// daylight blends without a jump all the way round, midday is the brightest and the night dims the
-// world without blacking it out.
 static void
 test_simulation_clock(void)
 {
@@ -1135,7 +986,6 @@ test_simulation_clock(void)
 
     TEST_CHECK_F32(start, (f32)CALENDAR_START_HOUR / (f32)CALENDAR_HOURS_PER_DAY, 1e-4f);
 
-    // The game begins on the first day of the first year, early in the morning.
     const CalendarDate begun = clock_get_date(&clock);
 
     TEST_CHECK_S32(begun.year, CALENDAR_FIRST_YEAR);
@@ -1154,14 +1004,12 @@ test_simulation_clock(void)
     TEST_CHECK_F32(clock_get_day_share(&clock), start, 1e-4f);
     TEST_CHECK_F32((f32)clock_get_seconds(&clock), (f32)DAY_LENGTH_SECONDS, 1e-3f);
 
-    // A whole day of steps is a whole day of the world.
     TEST_CHECK_S32(clock_get_date(&clock).day, 1);
     TEST_CHECK_S32(clock_get_date(&clock).hour, CALENDAR_START_HOUR);
     TEST_CHECK(
         clock_get_world_seconds(&clock) ==
         (u64)(CALENDAR_START_HOUR + CALENDAR_HOURS_PER_DAY) * 3600u);
 
-    // The step at a time is the first that reaches it.
     const u64 noon = (u64)CALENDAR_SECONDS_PER_DAY + 12u * 3600u + 7u;
     const u64 noon_step = clock_get_step_at(noon);
     Clock probe;
@@ -1171,7 +1019,6 @@ test_simulation_clock(void)
     TEST_CHECK(clock_get_world_seconds(&probe) < noon);
     TEST_CHECK(clock_get_step_at(0) == 0);
 
-    // Moving to a time of day goes forward to it, and never back.
     const u64 before = clock.step;
 
     clock_move_to_day_share(&clock, 0.75f);
@@ -1211,7 +1058,6 @@ test_simulation_clock(void)
 
         darkest = light < darkest ? light : darkest;
 
-        // The clouds are brighter than their shadows at every moment.
         TEST_CHECK(daylight.cloud_bright.r >= daylight.cloud_dark.r);
 
         previous = daylight;
@@ -1224,8 +1070,6 @@ test_simulation_clock(void)
     TEST_CHECK(darkest <= 0.75f);
 }
 
-// Checks the calendar: its months, weeks and New Year Month, leap years, and that a date written
-// from a count of seconds counts back to the same seconds, year after year.
 static void
 test_simulation_calendar(void)
 {
@@ -1237,7 +1081,6 @@ test_simulation_calendar(void)
     TEST_CHECK_S32(calendar_get_month_days(4, CALENDAR_NEW_YEAR_MONTH), 2);
     TEST_CHECK(!calendar_is_leap_year(1) && calendar_is_leap_year(4) && calendar_is_leap_year(8));
 
-    // The last moment of the first year, and the first of the second.
     const u64 year_end = (u64)CALENDAR_DAYS_PER_YEAR * (u64)CALENDAR_SECONDS_PER_DAY;
     const CalendarDate last = calendar_from_seconds(year_end - 1u);
     const CalendarDate next = calendar_from_seconds(year_end);
@@ -1254,13 +1097,11 @@ test_simulation_calendar(void)
     TEST_CHECK_S32(next.day, 0);
     TEST_CHECK_S32(next.week_day, 0);
 
-    // Every month starts a week.
     CalendarDate date = next;
     date.month = 5;
     date.day = CALENDAR_DAYS_PER_WEEK + 3;
     TEST_CHECK_S32(calendar_from_seconds(calendar_to_seconds(date)).week_day, 3);
 
-    // The New Year Month of a leap year has a second day.
     date.year = 4;
     date.month = CALENDAR_NEW_YEAR_MONTH;
     date.day = 1;
@@ -1273,7 +1114,6 @@ test_simulation_calendar(void)
         calendar_from_seconds(calendar_to_seconds(date) + (u64)CALENDAR_SECONDS_PER_DAY).year,
         5);
 
-    // Dates count back to the seconds they came from, across many years.
     s32 round_trip_count = 0;
     const s32 sample_count = 2000;
 
@@ -1298,10 +1138,6 @@ test_simulation_calendar(void)
     TEST_CHECK(strcmp(text, "Day 1 of New Year Month, Year 1, 23:59") == 0);
 }
 
-// Checks fast forwarding: the target starts a day ahead on the hour, its fields move and wrap as
-// the menu moves them, a target that is not ahead does not start, a run goes no faster than its
-// pace, stops exactly at its target and can be stopped part way. It runs a world of its own, so
-// that the shared one stays as the other suites expect it.
 static void
 test_simulation_fast_forward(void)
 {
@@ -1331,7 +1167,6 @@ test_simulation_fast_forward(void)
     TEST_CHECK(target_seconds > now_seconds);
     TEST_CHECK(target_seconds <= now_seconds + (u64)CALENDAR_SECONDS_PER_DAY);
 
-    // Fields wrap within their range, and a day keeps within its month.
     FastForward adjusted = fast_forward;
     adjusted.target.hour = 23;
     fast_forward_adjust_target(&adjusted, FAST_FORWARD_FIELD_HOUR, 1);
@@ -1348,13 +1183,11 @@ test_simulation_fast_forward(void)
     fast_forward_adjust_target(&adjusted, FAST_FORWARD_FIELD_YEAR, -1);
     TEST_CHECK_S32(adjusted.target.year, CALENDAR_FIRST_YEAR);
 
-    // A target behind the clock does not start a run.
     FastForward behind = fast_forward;
     behind.target = calendar_from_seconds(now_seconds > 3600u ? now_seconds - 3600u : 0u);
     TEST_CHECK(!fast_forward_start(&behind, &world->clock));
     TEST_CHECK(!behind.is_running);
 
-    // A run an hour ahead.
     fast_forward.target = calendar_from_seconds(now_seconds - now_seconds % 3600u + 3600u);
 
     TEST_CHECK(fast_forward_start(&fast_forward, &world->clock));
@@ -1363,14 +1196,9 @@ test_simulation_fast_forward(void)
 
     const u64 total = fast_forward.target_step - world->clock.step;
 
-    // A tenth of a second of a run held to its pace takes a twentieth of the steps
-    // of a two second run.
     const s32 first = fast_forward_run(&fast_forward, &action, world, population, 0.1, 10.0);
     TEST_CHECK(first >= (s32)(total / 20u) - 1 && first <= (s32)(total / 20u) + 1);
 
-    // The day now stands alone on the first line, its day, month and year only; then
-    // the target with its time, the speed as a multiple of real time, and the share
-    // of the run complete.
     {
         char now[CALENDAR_TEXT_CAPACITY];
         char complete[FAST_FORWARD_STATUS_LINE_CAPACITY];
@@ -1391,7 +1219,6 @@ test_simulation_fast_forward(void)
     }
     TEST_CHECK(fast_forward_get_progress(&fast_forward, &world->clock) > 0.0f);
 
-    // Given time enough, it goes the rest of the way and stops exactly there.
     while (fast_forward.is_running)
     {
         fast_forward_run(&fast_forward, &action, world, population, 10.0, 10.0);
@@ -1401,7 +1228,6 @@ test_simulation_fast_forward(void)
     TEST_CHECK(clock_get_world_seconds(&world->clock) >= calendar_to_seconds(fast_forward.target));
     TEST_CHECK_F32(fast_forward_get_progress(&fast_forward, &world->clock), 1.0f, 1e-6f);
 
-    // A run can be stopped part way.
     fast_forward_init(&fast_forward, &world->clock);
     TEST_CHECK(fast_forward_start(&fast_forward, &world->clock));
     fast_forward_run(&fast_forward, &action, world, population, 0.01, 10.0);
@@ -1413,8 +1239,6 @@ test_simulation_fast_forward(void)
     world_quit(world);
 }
 
-// Counts the blocks of the system's heap in use, where the platform tells. Returns the number of
-// blocks, or the bytes in use where only that is told; -1 where the platform tells neither.
 static s64
 test_simulation_heap_blocks(void)
 {
@@ -1433,10 +1257,6 @@ test_simulation_heap_blocks(void)
 #endif
 }
 
-// Tests that the simulation takes all of its memory when it starts and none while it runs: through
-// minutes of play, with every tribe at work, the raiders placed and arriving, fights fought and
-// buildings raised, no arena takes another block and the system's heap holds no more than it did
-// once play was under way.
 static void
 test_simulation_memory(void)
 {
@@ -1451,15 +1271,12 @@ test_simulation_memory(void)
     test_init_population(&population);
     action_init(&action);
 
-    // The tribes build as well as scavenge, held to no limit, so that rooms are carved
-    // and areas added all along.
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         population.nation_plating[nation] = TEST_SIMULATION_MEMORY_PLATING;
         population.nation_structure_limit[nation] = STRUCTURE_CAPACITY;
     }
 
-    // The first steps place the raiders and settle the log's buffers.
     for (s32 step = 0; step < TEST_SIMULATION_MEMORY_WARM_STEPS; ++step)
     {
         action_update(&action, &world, &population);
@@ -1477,7 +1294,6 @@ test_simulation_memory(void)
     TEST_CHECK(memory_get_block_count() == arena_blocks);
     TEST_CHECK(heap_blocks < 0 || test_simulation_heap_blocks() == heap_blocks);
 
-    // There was work for the memory to do.
     TEST_CHECK(population.structures.count > structure_count);
     TEST_CHECK(population.agents.count > TEST_SPAWN_COUNT);
 
@@ -1485,8 +1301,6 @@ test_simulation_memory(void)
     world_quit(&world);
 }
 
-// Tests the actors physics leaves out: a box standing still on a block is left exactly as it is, to
-// the bit, for as long as it stands; once the block under it is gone it falls.
 static void
 test_simulation_rest(void)
 {
@@ -1494,11 +1308,10 @@ test_simulation_rest(void)
 
     world_quit(&world);
     memset(&world, 0, sizeof(world));
-    world_init_tables(&world);
+    world_init_lists(&world);
     AgentList agents;
     agent_list_init(&agents, test_get_arena(), 64);
 
-    // A slab whose top is at z = 11.
     world_set_shape(
         &world,
         STRUCTURE_SHAPE_CUBE,
@@ -1508,7 +1321,6 @@ test_simulation_rest(void)
 
     Agent *stander = test_simulation_add_actor(&agents, vec3_make(45.5f, 45.5f, 13.0f));
 
-    // It lands, and stands.
     for (s32 step = 0; step < STEPS_FROM_SECONDS(2); ++step)
     {
         physics_update_actor(&world, stander);
@@ -1532,7 +1344,6 @@ test_simulation_rest(void)
     }
     TEST_TALLY_END();
 
-    // Take the block from under it, and it falls.
     world_set_block(&world, 45, 45, 10, BLOCK_TYPE_NONE);
 
     for (s32 step = 0; step < STEPS_FROM_MILLISECONDS(500); ++step)
@@ -1546,8 +1357,6 @@ test_simulation_rest(void)
     world_quit(&world);
 }
 
-// Tests turning: an actor turns to its target, comes to rest on it exactly and is then left alone;
-// a new target sets it turning again.
 static void
 test_simulation_facing(void)
 {
@@ -1555,7 +1364,7 @@ test_simulation_facing(void)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
 
     Agent *turner = test_simulation_add_actor(&population.agents, vec3_make(10.5f, 10.5f, 10.0f));
     s32 steps = 0;
@@ -1567,15 +1376,12 @@ test_simulation_facing(void)
         work_orient(NULL, &population);
     }
 
-    // It came to rest exactly on its heading, after turning a while.
     TEST_CHECK(steps > 1);
     TEST_CHECK_F32(turner->movement_yaw, 90.0f, 0.0f);
 
-    // At rest, it stays so.
     work_orient(NULL, &population);
     TEST_CHECK_F32(turner->movement_yaw, 90.0f, 0.0f);
 
-    // A new target sets it turning.
     turner->rotation_target.z = 180.0f;
     work_orient(NULL, &population);
 
@@ -1584,8 +1390,6 @@ test_simulation_facing(void)
     population_quit(&population);
 }
 
-// Tests what is kept to draw between steps: after a step, an actor's previous position and heading
-// are where the step found it.
 static void
 test_simulation_remember(World *world)
 {
@@ -1594,14 +1398,13 @@ test_simulation_remember(World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     action_init(&action);
 
     Agent *walker = test_simulation_add_actor(
         &population.agents,
         vec3_make(100.5f, 100.5f, (f32)ROOF_Z + 1.9f));
 
-    // A new actor is drawn where it is.
     TEST_CHECK_F32(walker->previous_position.x, 100.5f, 0.0f);
 
     walker->velocity.x = 1.0f;
@@ -1625,8 +1428,6 @@ test_simulation_remember(World *world)
     population_quit(&population);
 }
 
-// Tests the decision steps: in any DECISION_STEPS steps in a row every actor decides exactly once,
-// and the actors' decisions are spread across the steps rather than all made on one.
 static void
 test_simulation_deciding(void)
 {
@@ -1660,7 +1461,6 @@ test_simulation_deciding(void)
     TEST_TALLY_END();
 }
 
-// Gives the squared length of a vector across the floor. Returns dx * dx + dy * dy.
 static f32
 test_simulation_length_squared(const f32 dx,
                                const f32 dy)
@@ -1668,8 +1468,6 @@ test_simulation_length_squared(const f32 dx,
     return dx * dx + dy * dy;
 }
 
-// Tests the trader going back aboard: at its post it faces the tower; when the ship starts loading
-// it turns round where it stands, and then walks back to the ship facing it.
 static void
 test_simulation_trader(void)
 {
@@ -1679,22 +1477,19 @@ test_simulation_trader(void)
     test_init_population(&population);
 
     Ship *ship = population.ship;
-    const s32 row = 0;
-    Agent *trader = agent_list_find(&population.agents, ship[row].trader_id);
+    const s32 nation_index = 0;
+    Agent *trader = agent_list_find(&population.agents, ship[nation_index].trader_id);
     const s32 turn_steps = (s32)f32_ceil(TRADER_TURN_SHARE * (f32)SHIP_TRADER_WALK_STEPS);
 
-    // The trader is one of its nation's people: in its look, a merchant in the cap of
-    // its calling, moved by its ship and nothing else. It is not one of the nation's
-    // agents, so nothing counts it among them or plans for it.
     TEST_CHECK(trader != NULL);
     TEST_CHECK_S32(trader->role, AGENT_ROLE_TRADER);
-    TEST_CHECK_S32(trader->nation_type, (NationType)row);
+    TEST_CHECK_S32(trader->nation_type, (NationType)nation_index);
     TEST_CHECK_S32(trader->specialization, SPECIALIZATION_ECONOMIC);
     TEST_CHECK_S32(trader->is_kinematic, 1);
     TEST_CHECK_S32(trader->collision_enabled, 0);
     TEST_CHECK(!agent_has_tasks(trader));
     TEST_CHECK(!agent_has_needs(trader));
-    TEST_CHECK_S32(population.nation_agent_count[row], INITIAL_POPULATION_SIZE);
+    TEST_CHECK_S32(population.nation_agent_count[nation_index], INITIAL_POPULATION_SIZE);
 
     {
         const Item *hat = equipment_get_worn(trader, EQUIPMENT_SLOT_HEAD);
@@ -1702,7 +1497,6 @@ test_simulation_trader(void)
         TEST_CHECK(hat != NULL && hat->type == SPECIALIZATION_HAT[SPECIALIZATION_ECONOMIC]);
     }
 
-    // Each nation has its own.
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
     {
         const Agent *other = agent_list_find(&population.agents, ship[nation].trader_id);
@@ -1711,16 +1505,15 @@ test_simulation_trader(void)
         TEST_CHECK_S32(other->role, AGENT_ROLE_TRADER);
     }
 
-    // The ship starts loading, its trader at its post facing the tower.
-    ship[row].phase = (u8)SHIP_PHASE_OPEN;
-    ship[row].steps_left = 1;
+    ship[nation_index].phase = (u8)SHIP_PHASE_OPEN;
+    ship[nation_index].steps_left = 1;
     trade_update_ships(&population);
 
-    TEST_CHECK_S32(ship[row].phase, SHIP_PHASE_LOADING);
+    TEST_CHECK_S32(ship[nation_index].phase, SHIP_PHASE_LOADING);
 
     const f32 post_x = trader->position.x;
     const f32 post_y = trader->position.y;
-    const f32 facing_ship = ship[row].yaw;
+    const f32 facing_ship = ship[nation_index].yaw;
 
     TEST_CHECK_F32(
         f32_abs(angle_get_shortest_delta(trader->movement_yaw, facing_ship)),
@@ -1728,7 +1521,6 @@ test_simulation_trader(void)
         1e-3f);
 
     TEST_TALLY_BEGIN();
-    // It turns round where it stands, and only then sets off.
     for (s32 step = 1; step <= turn_steps; ++step)
     {
         trade_update_ships(&population);
@@ -1745,10 +1537,9 @@ test_simulation_trader(void)
 
     TEST_CHECK_F32(angle_get_shortest_delta(trader->movement_yaw, facing_ship), 0.0f, 1e-3f);
 
-    // Then it walks back aboard facing the ship, getting nearer it every step.
     f32 last = test_simulation_length_squared(
-        trader->position.x - ship[row].position.x,
-        trader->position.y - ship[row].position.y);
+        trader->position.x - ship[nation_index].position.x,
+        trader->position.y - ship[nation_index].position.y);
 
     TEST_TALLY_BEGIN();
     for (s32 step = 0; step < 5; ++step)
@@ -1756,8 +1547,8 @@ test_simulation_trader(void)
         trade_update_ships(&population);
 
         const f32 now = test_simulation_length_squared(
-            trader->position.x - ship[row].position.x,
-            trader->position.y - ship[row].position.y);
+            trader->position.x - ship[nation_index].position.x,
+            trader->position.y - ship[nation_index].position.y);
 
         TEST_CHECK(now < last);
         TEST_CHECK_F32(
@@ -1771,8 +1562,6 @@ test_simulation_trader(void)
     population_quit(&population);
 }
 
-// Tests that an agent loses no step between tasks: tasks that finish in a step hand on to the next
-// in the same step, so two short pauses and the start of a longer one all pass in one step.
 static void
 test_simulation_task_rounds(World *world)
 {
@@ -1780,7 +1569,7 @@ test_simulation_task_rounds(World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
 
     Agent *agent = test_simulation_add_actor(
         &population.agents,
@@ -1800,9 +1589,6 @@ test_simulation_task_rounds(World *world)
     population_quit(&population);
 }
 
-// Tests the start of a game: until the player chooses a tribe every judge rules for itself and none
-// is the player's; choosing one gives the player that tribe's judge, standing at its home, and
-// leaves the others to rule.
 static void
 test_simulation_choose_nation(void)
 {
@@ -1842,8 +1628,6 @@ test_simulation_choose_nation(void)
     population_quit(&population);
 }
 
-// Checks that two games stand exactly alike: the clock, the blocks of the world, and where every
-// actor is and which way it is headed.
 static void
 test_simulation_same_game(const World *world,
                           const Population *population,
@@ -1873,10 +1657,6 @@ test_simulation_same_game(const World *world,
     TEST_TALLY_END();
 }
 
-// Tests saved games: a game saved part way through and read into another world and population, at
-// other places in memory, is the same game, and goes on exactly as the one saved does. A file cut
-// short is refused without touching the game in hand. A game written to a file is listed in its
-// directory, with its tribe and date, and loads from there.
 static void
 test_simulation_save(void)
 {
@@ -1914,7 +1694,6 @@ test_simulation_save(void)
 
     TEST_CHECK(save_write_stream(stream, NATION_TYPE_LION, &action, &world, &population, &culture));
 
-    // Read back from its start, it is the same game, in tables of its own.
     SDL_SeekIO(stream, 0, SDL_IO_SEEK_SET);
     TEST_CHECK_S32(
         save_read_stream(
@@ -1937,7 +1716,6 @@ test_simulation_save(void)
 
     test_simulation_same_game(&world, &population, &other_world, &other_population);
 
-    // Both go on alike: every random stream and every table came across.
     for (s32 step = 0; step < TEST_SIMULATION_SAVE_STEPS; ++step)
     {
         action_update(&action, &world, &population);
@@ -1946,7 +1724,6 @@ test_simulation_save(void)
 
     test_simulation_same_game(&world, &population, &other_world, &other_population);
 
-    // A file cut short is refused, and the game in hand stays as it is.
     {
         const Sint64 size = SDL_GetIOSize(stream);
         const void *bytes = SDL_GetPointerProperty(
@@ -1974,7 +1751,6 @@ test_simulation_save(void)
 
     SDL_CloseIO(stream);
 
-    // Written to a file, it is listed with its tribe and date, and loads.
     {
         SaveList list;
 
@@ -1986,10 +1762,10 @@ test_simulation_save(void)
 
         save_list_scan(&list, directory);
 
-        TEST_CHECK_S32(list.row_count, 1);
-        TEST_CHECK(strcmp(list.name[0], name) == 0);
-        TEST_CHECK_S32(list.nation[0], NATION_TYPE_LION);
-        TEST_CHECK(SDL_strstr(list.date[0], "Year") != NULL);
+        TEST_CHECK_S32(list.count, 1);
+        TEST_CHECK(strcmp(list.save[0].name, name) == 0);
+        TEST_CHECK_S32(list.save[0].nation, NATION_TYPE_LION);
+        TEST_CHECK(SDL_strstr(list.save[0].date, "Year") != NULL);
 
         TEST_CHECK_S32(
             save_read_game(
@@ -2002,9 +1778,8 @@ test_simulation_save(void)
             SAVE_READ_DONE);
         test_simulation_same_game(&world, &population, &other_world, &other_population);
 
-        // No directory, no games.
         save_list_scan(&list, NULL);
-        TEST_CHECK_S32(list.row_count, 0);
+        TEST_CHECK_S32(list.count, 0);
 
         SDL_RemovePath(path);
         SDL_RemovePath(directory);
@@ -2016,10 +1791,6 @@ test_simulation_save(void)
     world_quit(&other_world);
 }
 
-// Tests the headless run, which balancing depends on: its command line, good and bad; two short
-// runs with the raiders kept out, which end alike, cover exactly their days, lose nobody and
-// account for every agent; and one with the raiders in, whose tallies of the killed match the
-// bodies lying in the tower and whose births match the children.
 static void
 test_simulation_headless(void)
 {
@@ -2109,8 +1880,6 @@ test_simulation_headless(void)
     }
     TEST_TALLY_END();
 
-    // With the raiders in for long enough that some fall, and too short a time for
-    // any body to decay, every death and birth is still to be seen in the tower.
     options.days = TEST_SIMULATION_HEADLESS_FIGHT_DAYS;
     options.report_days = options.days;
     options.raiders_are_enabled = true;
@@ -2166,8 +1935,6 @@ test_simulation_headless(void)
     world_quit(&world);
 }
 
-// Tests that the simulation is deterministic: two games begun alike, the raiders and every system
-// at work, stand exactly alike after minutes of play.
 static void
 test_simulation_determinism(void)
 {
@@ -2204,7 +1971,6 @@ test_simulation_determinism(void)
     world_quit(&other_world);
 }
 
-// Runs the checks of the simulation: population, physics, the work schedule and player control.
 void
 test_simulation_run(void)
 {
@@ -2229,8 +1995,6 @@ test_simulation_run(void)
     test_simulation_ladder(world);
     test_simulation_unsteered(world);
 
-    // The schedule runs on the shared world, which the tribes must not change: they
-    // stay at home and wander.
     test_keep_tribes_home(&population);
     test_simulation_schedule(world, &population);
 

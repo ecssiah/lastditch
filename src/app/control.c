@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/control.c
-// Layer:   app
-// Purpose: Implementation of player control declared in app/control.h.
-// ============================================================================
-
 #include "app/control.h"
 
 #include <assert.h>
@@ -13,28 +7,15 @@
 #include "app/constants.h"
 #include "core/log.h"
 
-// Parameters of the perspective projection.
-
-// Vertical field of view, in degrees.
 #define CONTROL_FIELD_OF_VIEW 60.0f
-// Distance of the near clipping plane.
 #define CONTROL_NEAR_PLANE 0.1f
-// Distance of the far clipping plane: past the farthest corner of the skyline, which
-// is long lost in the haze by then.
 #define CONTROL_FAR_PLANE 2000.0f
-// Height of an actor's eyes above its collider center.
 #define CONTROL_EYE_HEIGHT 0.7f
 
-// The view from above the tower while no game is under way.
-
-// Distance of the camera from the middle of the roof, across it, in cells.
 #define CONTROL_OVERVIEW_DISTANCE 150.0f
-// Height of the camera above the roof, in cells.
 #define CONTROL_OVERVIEW_HEIGHT 90.0f
-// Speed of the camera's circle about the tower, in degrees per second.
 #define CONTROL_OVERVIEW_TURN_SPEED 3.0f
 
-// Decodes this frame's button and pointer state into intent.
 static void
 control_gather_inputs(Control *control,
                       const Platform *platform,
@@ -71,8 +52,6 @@ control_gather_inputs(Control *control,
         input->move.y -= 1.0f;
     }
 
-    // Horizontal motion is normalized before the vertical component is
-    // added, so moving diagonally is no faster than moving straight.
     input->move = vec3_normalize(input->move);
 
     if (platform_button_is_down(platform, BUTTON_TYPE_E))
@@ -97,7 +76,6 @@ control_gather_inputs(Control *control,
     }
 }
 
-// Limits a pitch angle so the camera cannot flip over.
 static f32
 control_clamp_pitch(const f32 pitch)
 {
@@ -114,7 +92,6 @@ control_clamp_pitch(const f32 pitch)
     return pitch;
 }
 
-// Steers the free camera: moves it along its own axes and turns it with the pointer.
 static void
 control_drive(Control *control)
 {
@@ -144,11 +121,6 @@ control_drive(Control *control)
     );
 }
 
-// Steers the possessed actor: sets its horizontal velocity from the movement intent relative to its
-// heading, turns its rotation target with the pointer, starts a jump when requested and sets which
-// way it climbs a ladder it touches. The actor the player drives moves with continuous collision,
-// as a capsule, so that it can be steered anywhere and slides around the edge of a ladder's opening
-// it comes at off center.
 static void
 control_drive_actor(const Control *control,
                     Agent *agent)
@@ -184,8 +156,6 @@ control_drive_actor(const Control *control,
     }
 }
 
-// Places the camera at the eyes of the possessed actor, as it is drawn between simulation steps,
-// looking the way the player turns it.
 static void
 control_sync_to_actor(Control *control,
                       const Agent *agent,
@@ -198,7 +168,6 @@ control_sync_to_actor(Control *control,
         eye_offset
     );
     control->rotation = agent->rotation_target;
-    // The view turns with the pointer every frame, not with the simulation's steps.
     control->orientation = quaternion_from_euler_degrees(
         control->rotation.x,
         control->rotation.y,
@@ -206,9 +175,6 @@ control_sync_to_actor(Control *control,
     );
 }
 
-// Switches between driving the judge and flying the free camera, a debug tool. Releasing the judge
-// stops it where it stands and has it move over the cells as the units the simulation steers do;
-// taking it back restores its walking speed.
 static void
 control_toggle_possession(Control *control,
                           Population *population)
@@ -237,8 +203,6 @@ control_toggle_possession(Control *control,
     control->actor_id = is_taking ? actor_id : AGENT_ID_NONE;
 }
 
-// Places the camera above the tower, looking down across the roof at its middle from the edge of
-// the city, on a slow circle about it: the view while no game is under way. It holds no actor.
 void
 control_view_overview(Control *control,
                       const Platform *platform,
@@ -256,7 +220,6 @@ control_view_overview(Control *control,
         WORLD_CENTER_F32 + around.sin * CONTROL_OVERVIEW_DISTANCE,
         (f32)ROOF_Z + CONTROL_OVERVIEW_HEIGHT
     );
-    // It looks back across the roof at its middle.
     control->rotation = vec3_make(pitch, 0.0f, angle + 180.0f);
     control->orientation = quaternion_from_euler_degrees(
         control->rotation.x,
@@ -273,7 +236,6 @@ control_view_overview(Control *control,
     control->view_matrix = mat4_view(control->position, control->orientation);
 }
 
-// Resets the camera and takes possession of the judge.
 void
 control_init(Control *control,
              const Population *population)
@@ -298,9 +260,6 @@ control_init(Control *control,
     LOG_INFO("CONTROL INIT");
 }
 
-// Runs one frame of player control: lets go of the judge for the free camera or takes it back as
-// is_flying says, decodes input, steers the possessed actor or the free camera and recomputes the
-// camera matrices.
 void
 control_update(Control *control,
                const Platform *platform,
@@ -316,8 +275,6 @@ control_update(Control *control,
         CONTROL_FAR_PLANE
     );
 
-    // The free camera is a debug tool: without DEBUG_TOOLS_ENABLED the player
-    // always sees through the judge's eyes.
     const int wants_flying = DEBUG_TOOLS_ENABLED && is_flying;
 
     if (wants_flying != (control->actor_id == AGENT_ID_NONE))

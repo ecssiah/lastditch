@@ -1,14 +1,13 @@
 # Data model
 
-Last Ditch keeps its simulation state in plain structs. There are two databases, `World`
-and `Population`, and each is one struct that holds its parts directly: a few arrays set up
-once at the start, and a handful of lists, pools and per-nation arrays inside it. Behaviour
-lives in systems: plain functions that take the databases, or the agent they work on, and
+Last Ditch keeps its simulation state in plain structs. `World` and `Population` hold all of
+it, and each is one struct that holds its parts directly: a few arrays set up once at the
+start, and a handful of lists, pools and per-nation arrays inside it. Behaviour lives in
+systems: plain functions that take `World` and `Population`, or the agent they work on, and
 change them. There are no objects that own both data and behaviour.
 
-This document describes the conventions and then the structs. It is a map; the
-authoritative description of every type, member and function is the comment next to its
-declaration (see documentation_standard.md).
+This document describes the conventions and then the structs. It is a map; the members and
+signatures themselves are in the headers, which hold no comments.
 
 ## 1. Concepts and conventions
 
@@ -24,8 +23,7 @@ a pass works one axis at a time (`agent->position.v[AXIS_Z]`).
 - Members are named after what they hold, in the singular.
 - A member uses the narrowest type that holds its domain: `u8` for flags and for the
   enumerations that are stored small, `s32` for counts and ids, `f32` for amounts.
-- A member that refers to another thing holds its id and is tagged `[FK -> Type.member]`
-  in its comment. A member worked out from others is tagged `[derived]`.
+- A member that refers to another thing holds its id, not a pointer.
 - An item is a fat struct: `Item` holds every characteristic any item has, a characteristic
   that means nothing to a type stays zero, and an item is moved whole, by plain copy, from
   the world to an inventory to a slot of the body. A new characteristic is one new member
@@ -33,7 +31,7 @@ a pass works one axis at a time (`agent->position.v[AXIS_Z]`).
 - Structs whose layout is dictated by the GPU (vertex structs) are exactly the layout that
   is uploaded.
 
-### The two databases
+### World and Population
 
 `World` (`src/app/world.h`) holds the places: the cells, the areas and the links between
 them, the ladders, the breaches, the items lying about and the clock. `Population`
@@ -103,15 +101,15 @@ before the first step.
 
 ### Memory is taken once
 
-Each database takes one block of memory from the system when it starts, a `MemoryArena`
-(`src/core/memory.h`): `World` takes `WORLD_MEMORY_BYTES` in `world_init`, `Population`
+`World`, `Population` and the renderer each take one block of memory from the system when
+they start, a `MemoryArena` (`src/core/memory.h`): `World` takes `WORLD_MEMORY_BYTES` in `world_init`, `Population`
 takes `POPULATION_MEMORY_BYTES` in `population_init`, and the renderer takes
-`RENDER_MEMORY_BYTES` for its staging tables in `render_init`. Every array and list is set
-up from its database's block once, by its `*_init` function, with room for every entry it
-will ever hold: the capacities are the `Constants: memory` of `src/app/constants.h`, set
+`RENDER_MEMORY_BYTES` for its staging lists in `render_init`. Every array and list is set
+up from its owner's block once, by its `*_init` function, with room for every entry it
+will ever hold: the capacities are constants of `src/app/constants.h`, set
 well above what a long game needs (`AGENT_CAPACITY`, `AREA_CAPACITY`, `LINK_CAPACITY`,
 `LADDER_CAPACITY`, `STRUCTURE_CAPACITY` and so on). Nothing grows after that and nothing is
-freed on its own; the whole block goes back at once when the database is released.
+freed on its own; the whole block goes back at once when its owner is released.
 
 An add checks its list's room and a full list is a fault of its capacity: it is logged and
 the program exits. Where play itself can fill a list, the code asks first and backs off:
@@ -128,16 +126,16 @@ design's mesh is refilled in place, its buffer made again only when the mesh out
 The test `test_simulation_memory` plays minutes of every system at work and checks that
 the system's heap holds no more blocks at the end than at the start.
 
-Because every list is set up in the same order and at the same capacity, a database's
-arena is laid out the same way every time: only where it lies in memory differs. That is
-what saved games rest on. `snapshot_write` (`src/core/snapshot.h`) writes a database's
+Because every list is set up in the same order and at the same capacity, the arenas of
+`World` and `Population` are laid out the same way every time: only where they lie in memory
+differs. That is what saved games rest on. `snapshot_write` (`src/core/snapshot.h`) writes the
 struct as it is and its arena as far as it is used, long runs of one byte as counts.
-`snapshot_read` reads one into a database freshly set up with `world_init_tables` or
-`population_init_tables`: a word of the struct holding a pointer into the fresh arena, at
+`snapshot_read` reads it back into one freshly set up with `world_init_lists` or
+`population_init_lists`: a word of the struct holding a pointer into the fresh arena, at
 the offset the saved word held into the saved one, keeps the fresh pointer; everything
-else comes from the file, and the arena keeps its own record. So every pointer a database
-holds must point into its own arena; a pointer to anything else would come back stale. A
-database must also hold no pointer to a thing that moves: ids, not pointers, are what is
+else comes from the file, and the arena keeps its own record. So every pointer `World` or
+`Population` holds must point into its own arena; a pointer to anything else would come back stale.
+Neither may hold a pointer to a thing that moves: ids, not pointers, are what is
 kept. `SAVE_FORMAT_VERSION` (`src/app/save.h`) is bumped whenever the layout of `World`,
 `Population`, `Culture` or `Action` changes, since the size check alone misses a
 reordering.
@@ -197,8 +195,9 @@ An `Agent` carries these parts, each described member by member in `agent.h`:
 - Fighting and raiders: `level`, `home_floor`, `stay_steps`, `stays_put`, `target_id`,
   `fire_cooldown`, `struck_step`.
 
-A new agent is made from an `AgentRecord`, which holds what it must start with; every other
-member starts as its comment in `agent.h` says. An actor keeps a body: a gender and
+A new agent is made by `agent_list_add`, which takes its role, nation, position and heading and
+gives every other member its starting value, with a grown member's speeds and collider;
+whatever makes some other kind of agent changes what differs. An actor keeps a body: a gender and
 `is_child` pick the body drawn, `ACTOR_BODY_OF(gender, is_child)` (man, woman, boy or
 girl: `actor_<body>.obj`), and its texture layer (`look * ACTOR_BODY_COUNT + body`).
 Everyone of a nation has a name of its gender from its nation's list, drawn by
@@ -286,7 +285,7 @@ from their lists by `*_build` (the structure grid is also added to as each proje
 `AreaList` and `LinkList` each have a `revision` that every add or removal increments, and
 the area indexes remember the revisions they were built from, so an index query asserts
 that they still match and a stale index is caught immediately in debug builds. Indexes
-are derived data, and so are saved with the database as it was.
+are derived data, and so are saved with the rest as they were.
 
 ### Change sets batch edits
 
@@ -295,54 +294,53 @@ own feet. `AreaChangeSet` holds staged inserts, an `AreaList` of their own, and 
 deletes by area id; the pass fills it during the scan and calls `area_change_set_apply`
 when the scan is over.
 
-### Reference tables hold what is fixed
+### Reference data holds what is fixed
 
-Data that never changes at run time is a `const` table compiled into the program:
+Data that never changes at run time is a `const` array compiled into the program:
 
-- tables keyed by an enum are one `const` array per attribute, indexed by the enum
-  (`DIRECTION_NORMAL`, `DIRECTION_STRIDE`, `BLOCK_FACE_TYPE`, ...);
-- tables that are authored as lists of rows (`AREA_STRUCTURE_TABLE`, `TERRITORY_TABLE`,
-  `WORK_TABLE`, ...) are `const` arrays of a `Record` struct, one initialiser per row,
-  because that is the readable way to write and review rows with many attributes.
+- an array indexed by an enum holds one value for each of the enum's values, one array per
+  attribute (`DIRECTION_NORMAL`, `DIRECTION_STRIDE`, `BLOCK_FACE_TYPE`, ...);
+- data with many attributes (`AREA_STRUCTURE_RECORD`, `TERRITORY_RECORD`, `WORK_RECORD`, ...)
+  is a `const` array of a `Record` struct, one initialiser per entry, because that is the
+  readable way to write and review it.
 
-The block, face and nation tables, and each nation's personal names with the gender of
+The block, face and nation names, and each nation's personal names with the gender of
 each (`NATION_PERSONAL_NAME`, `NATION_PERSONAL_NAME_GENDER`, from `data/names_<nation>.def`),
 are defined in `data/*.def` (see build.md); the others are written by hand in the `src/app`
-module that uses them, beside the code that reads them. Row order defines the ids, so
-existing rows are never reordered or removed.
+module that uses them, beside the code that reads them. Entry order defines the ids, so
+existing entries are never reordered or removed.
 
-Reference tables replace branching code. What a direction's normal is, what gets built for
+Reference data replaces branching code. What a direction's normal is, what gets built for
 an area type, which systems run on which step and which key drives which button are all
-rows, not `switch` statements.
+entries in an array, not `switch` statements.
 
 ### Staging buffers
 
 Some renderer buffers exist only to carry data from one step of a pipeline to the next (the
 visible faces of the sector being meshed, this frame's text vertices). They are emptied and
 refilled each time and keep their storage between uses so that steady-state frames do not
-allocate. They are set up once from the renderer's arena by `*_table_init` functions in the
-renderer's own modules (`mesh.h`, `screen.h`), each a count and arrays of a fixed
-capacity, and none of them is part of the simulation or of a save.
+allocate. They are set up once from the renderer's arena by the `*_list_init` functions of
+`mesh.h` and by `render_init_staging`, each a list of a fixed capacity, or are fixed arrays
+with a count (`screen.h`), and none of them is part of the simulation or of a save.
 
 ### Records and state
 
-A `Record` is a value that describes one thing to make: `AgentRecord` passed to
-`agent_list_add`, and the row type of hand-written reference tables. A `State` struct is a
+A `Record` is the entry type of a hand-written reference array. A `State` struct is a
 singleton: the composition of a subsystem's data (`World`, `Population`, `Control`,
 `Render`, ...).
 
 ### Systems
 
-A system is a function that works on the databases. The simulation systems share one
-signature (`WorkFunction`) and are scheduled by the `WORK_TABLE` reference table: each row
+A system is a function that works on `World` and `Population`. The simulation systems share one
+signature (`WorkFunction`) and are scheduled by the `WORK_RECORD` array: each entry
 names a system, how often it runs and with which phase.
 
 ## 2. The structs
 
-The authoritative description of each member is its comment in the header; this section
+This section
 says what each struct is for and how it relates to the others.
 
-### World database (`World`, `src/app/world.h`)
+### World (`World`, `src/app/world.h`)
 
 - `Cell` (`world.h`): a block type and a direction mask. Faces are not stored per cell.
 - `Area` and `AreaList` (`area.h`): an area is an id, an `AreaType`, a floor number and
@@ -361,9 +359,9 @@ says what each struct is for and how it relates to the others.
 - `Breach` (`world.h`): see above.
 - `WorldItem` and `WorldItemList` (`item.h`): see above.
 
-### Population database (`Population`, `src/app/population.h`)
+### Population (`Population`, `src/app/population.h`)
 
-- `Agent`, `AgentRecord`, `AgentList` (`agent.h`): see "Agents and how they are found".
+- `Agent`, `AgentList` (`agent.h`): see "Agents and how they are found".
 - `Item` (`item.h`): one stack of one thing, with a type, a name, a description, an amount
   and a quality between 0.0 and 1.0, a strength, a quantity and a nation (the color of a
   crown's stone). Usable items alike in everything else stack in one inventory entry, with
@@ -411,7 +409,7 @@ the camera flies freely or shows the view from above the tower.
   never changes another's. It holds `voxel[slot][nation]` (`VoxelDesign`),
   `pattern[slot][nation]` (`PatternDesign`), `revision[target][nation]`,
   `generation[target][nation]` and `pattern_generation[slot][nation][generation]`. A
-  target's slot is in `DESIGN_TARGET_TABLE`. A revision counts up on every adoption, which
+  target's slot is in `DESIGN_TARGET_RECORD`. A revision counts up on every adoption, which
   is how the renderer knows to upload a design again. A pattern's generations keep what was
   built with it as it was: adopting writes the generation in use, and
   `culture_begin_generation` starts another. Each generation has its own face and block
@@ -431,91 +429,88 @@ the camera flies freely or shows the view from above the tower.
   step. The palette is the player's own, starts as `DESIGN_PALETTE`, and is kept in
   `palette.txt` in the player's directory.
 
-### Reference tables
+### Reference data
 
-Each item is: table, its key, its contents, where it is defined.
+Each item is: array, what indexes it, what it holds, where it is defined.
 
-- `FACE_TYPE_NAME`: key `FaceTypeId`; contents name = texture file base name; defined in `data/face_types.def`.
-- `BLOCK_TYPE_NAME`: key `BlockTypeId`; contents name; defined in `data/block_types.def`.
-- `BLOCK_FACE_TYPE`: key (`BlockTypeId`, `Direction`); contents face type shown on each side; defined in `data/block_types.def`.
-- `NATION_TYPE_NAME`, `NATION_TEXTURE_NAME`, `NATION_DIRECTION`: key `NationTypeId`; contents name, actor texture, side of the tower: the source of every position in the nation's territory; defined in `data/nation_types.def`.
-- `ITEM_TYPE_NAME`, `ITEM_DISPLAY_NAME`, `ITEM_DESCRIPTION`, `ITEM_CATEGORY`, `ITEM_EQUIPMENT_SLOT`: key `ItemType`; contents base name of its model, name and short description of a new item, what it is for and the slot it is worn in; defined in `src/app/item.c`.
-- `ITEM_TEXTURE_NAME`: key item texture layer; contents base name of the layer's image; defined in `src/app/item.c`.
-- `EQUIPMENT_SLOT_HEIGHT`: key `EquipmentSlot`; contents height of what the slot holds, above the wearer's center; defined in `src/app/item.c`.
-- `SPECIALIZATION_NAME`: key `SpecializationType`; contents name of each specialization; defined in `src/app/agent.c`.
-- `NATION_SPAWN_ORDER`: key row; contents the order in which nations' agents spawn; defined in `src/app/nation.c`.
-- `DIRECTION_NORMAL`, `DIRECTION_OPPOSITE`, `DIRECTION_STRIDE`, `DIRECTION_NAME`: key `Direction`; contents cell offset, opposite direction, cell index stride, name; defined in `src/app/direction.c`.
-- `SECTION_TABLE`: key `SectionType`; contents origin, size and area type of the 25 sections of a tower floor; defined in `src/app/blueprint.c`.
-- `ELEVATOR_ACCESS_TABLE`: key row; contents column and side of each of the elevator's four access points; defined in `src/app/blueprint.c`.
-- `AREA_STRUCTURE_TABLE`: key (`area_type`, position); contents block-writing operations that build an area of each type; defined in `src/app/blueprint.c`.
-- `TERRITORY_TABLE`: key `nation_type`; contents blocks of each nation's temple and totems; defined in `src/app/blueprint.c`.
-- `PLATFORM_STAMP_TABLE`: key row; contents blocks of a platform, including its starting stock, in the nation's frame; defined in `src/app/blueprint.c`.
-- `CONTENT_BLOCK_TABLE`: key (`content_level`, `block_type`); contents block types of room content per level; defined in `src/app/blueprint.c`.
-- `STATION_TABLE`: key `StationType`; contents each station's name and block: the storage block and the plating station; defined in `src/app/block.c`.
-- `WORK_TABLE`: key row; contents the simulation schedule: frequency, phase, system; defined in `src/app/action.c`.
-- `PLATFORM_KEY_BINDING_TABLE`, `PLATFORM_MOUSE_BINDING_TABLE`: key scancode / mouse button; contents which physical input drives which `ButtonType`; defined in `src/platform/platform.c`.
-- `RENDER_PIPELINE_TABLE`: key `RenderPipelineType`; contents shader, primitive type, vertex size, depth/cull/blend, sampler use; defined in `src/app/render.c`.
-- `RENDER_VERTEX_ATTRIBUTE_TABLE`: key (`pipeline_type`, `location`); contents vertex shader inputs of each pipeline; defined in `src/app/render.c`.
-- `VOXEL_VERTEX_TABLE`, `VOXEL_VERTEX_INDEX_TABLE`: key `Direction` / vertex; contents cube face corners and triangulation; defined in `src/app/mesh.c`.
-- `STRUCTURE_SHAPE_BOUNDARY_COUNT`: key `StructureShape`; contents how a shape selects cells of a region; defined in `src/app/world.c`.
-- `DEBUG_FLOOR_TABLE`: key floor; contents floors shown by the debug overlay; defined in `src/app/debug.c`.
-- `DEBUG_OPTION_TABLE`: key `DebugOption`; contents name the command line knows each debug option by, and whether it is on at the start; defined in `src/app/debug.c`.
-- `MENU_PAGE_TABLE`: key `MenuPageType`; contents name, tab text and button of each page of the primary menu; defined in `src/app/menu.c`.
-- `MENU_BUTTON_TABLE`: key row; contents page, column, slot (a whole row, half of a pair, or one of the three buttons of a rule beside its name), text and action of each menu button; defined in `src/app/menu.c`.
-- `ACTIVITY_TABLE`: key `ActivityType`; contents name of each activity an agent sets itself to, and what it does to rest; defined in `src/app/survival.c`.
-- `FOCUS_TABLE`: key `FocusType`; contents name of each focus, the levers it sets for a nation's agents, what it does to stability and devotion, and the split of callings a judge aims for under it; defined in `src/app/rule.c`.
-- `SERVER_BLOCK_TABLE`: key block type; contents gathering cost and components of each server block; defined in `src/app/block.c`.
-- `SHIP_PHASE_STEPS`, `SHIP_PHASE_NAME`: key `ShipPhase`; contents how long each phase of a ship's round lasts and what it is called; defined in `src/app/trade.c`.
-- `SHIP_WARNING_TABLE`: key `steps_before`; contents what the player is told as its ship draws near; defined in `src/app/trade.c`.
-- `JUDGE_TEMPERAMENT_TABLE`: key `NationTypeId`; contents the lowest floor and the first focus of each nation's judge; defined in `src/app/judge.c`.
-- `TASK_TABLE`: key `TaskType`; contents name of each kind of task, one step of its work, whether it finishes when the agent is interrupted; defined in `src/app/task.c`.
-- `DESIGN_TARGET_TABLE`: key `DesignTarget`; contents kind, slot, worn item, name and purpose of each design a tribe has, the base name of its templates, the name of its save file and what the player is told when it is adopted; defined in `src/app/design.c`.
-- `DESIGN_PALETTE`: key row; contents the colors offered to design with; defined in `src/app/design.c`.
-- `DESIGN_FACE_SHADE`: key `Direction`; contents brightness of a voxel's face by the way it looks; defined in `src/app/design.c`.
-- `DESIGN_HEAD_BOX`: key row; contents the wearer's head as seen from the head slot; defined in `src/app/design.c`.
-- `EDITOR_BUTTON_TABLE`: key row; contents text, action, place and kinds of design of each editor button; defined in `src/app/editor.c`.
-- `COLOR_*`: key name; contents named colors; defined in `src/core/color.c`.
+- `FACE_TYPE_NAME`: indexed by `FaceTypeId`; holds name = texture file base name; defined in `data/face_types.def`.
+- `BLOCK_TYPE_NAME`: indexed by `BlockTypeId`; holds name; defined in `data/block_types.def`.
+- `BLOCK_FACE_TYPE`: indexed by `BlockTypeId`, `Direction`; holds face type shown on each side; defined in `data/block_types.def`.
+- `NATION_TYPE_NAME`, `NATION_TEXTURE_NAME`, `NATION_DIRECTION`: indexed by `NationTypeId`; holds name, actor texture, side of the tower: the source of every position in the nation's territory; defined in `data/nation_types.def`.
+- `ITEM_TYPE_NAME`, `ITEM_DISPLAY_NAME`, `ITEM_DESCRIPTION`, `ITEM_CATEGORY`, `ITEM_EQUIPMENT_SLOT`: indexed by `ItemType`; holds base name of its model, name and short description of a new item, what it is for and the slot it is worn in; defined in `src/app/item.c`.
+- `ITEM_TEXTURE_NAME`: indexed by item texture layer; holds base name of the layer's image; defined in `src/app/item.c`.
+- `EQUIPMENT_SLOT_HEIGHT`: indexed by `EquipmentSlot`; holds height of what the slot holds, above the wearer's center; defined in `src/app/item.c`.
+- `SPECIALIZATION_NAME`: indexed by `SpecializationType`; holds name of each specialization; defined in `src/app/agent.c`.
+- `NATION_SPAWN_ORDER`: not indexed by an enum; holds the order in which nations' agents spawn; defined in `src/app/nation.c`.
+- `DIRECTION_NORMAL`, `DIRECTION_OPPOSITE`, `DIRECTION_STRIDE`, `DIRECTION_NAME`: indexed by `Direction`; holds cell offset, opposite direction, cell index stride, name; defined in `src/app/direction.c`.
+- `SECTION_RECORD`: indexed by `SectionType`; holds origin, size and area type of the 25 sections of a tower floor; defined in `src/app/blueprint.c`.
+- `ELEVATOR_ACCESS_RECORD`: not indexed by an enum; holds column and side of each of the elevator's four access points; defined in `src/app/blueprint.c`.
+- `AREA_STRUCTURE_RECORD`: in order of `area_type`, then position; holds block-writing operations that build an area of each type; defined in `src/app/blueprint.c`.
+- `TERRITORY_RECORD`: one entry for each `nation_type`; holds blocks of each nation's temple and totems; defined in `src/app/blueprint.c`.
+- `PLATFORM_STAMP_RECORD`: not indexed by an enum; holds blocks of a platform, including its starting stock, in the nation's frame; defined in `src/app/blueprint.c`.
+- `CONTENT_BLOCK_RECORD`: in order of `content_level`; holds block types of room content per level; defined in `src/app/blueprint.c`.
+- `STATION_RECORD`: indexed by `StationType`; holds each station's name and block: the storage block and the plating station; defined in `src/app/block.c`.
+- `WORK_RECORD`: not indexed by an enum; holds the simulation schedule: frequency, phase, system; defined in `src/app/action.c`.
+- `PLATFORM_KEY_BINDING_RECORD`, `PLATFORM_MOUSE_BINDING_RECORD`: one entry for each scancode or mouse button; holds which physical input drives which `ButtonType`; defined in `src/platform/platform.c`.
+- `RENDER_PIPELINE_RECORD`: indexed by `RenderPipelineType`; holds shader, primitive type, vertex size, depth/cull/blend, sampler use; defined in `src/app/render.c`.
+- `RENDER_VERTEX_ATTRIBUTE_RECORD`: one entry for each `pipeline_type` and `location`; holds vertex shader inputs of each pipeline; defined in `src/app/render.c`.
+- `VOXEL_FACE_CORNER`, `VOXEL_TRIANGLE_CORNER`: indexed by `Direction` and vertex; holds cube face corners and triangulation; defined in `src/app/mesh.c`.
+- `STRUCTURE_SHAPE_BOUNDARY_COUNT`: indexed by `StructureShape`; holds how a shape selects cells of a region; defined in `src/app/world.c`.
+- `DEBUG_OPTION_RECORD`: indexed by `DebugOption`; holds name the command line knows each debug option by, and whether it is on at the start; defined in `src/app/debug.c`.
+- `MENU_PAGE_RECORD`: indexed by `MenuPageType`; holds name, tab text and button of each page of the primary menu; defined in `src/app/menu.c`.
+- `MENU_BUTTON_RECORD`: not indexed by an enum; holds page, column, slot (a whole row, half of a pair, or one of the three buttons of a rule beside its name), text and action of each menu button; defined in `src/app/menu.c`.
+- `ACTIVITY_RECORD`: indexed by `ActivityType`; holds name of each activity an agent sets itself to, and what it does to rest; defined in `src/app/survival.c`.
+- `FOCUS_RECORD`: indexed by `FocusType`; holds name of each focus, the levers it sets for a nation's agents, what it does to stability and devotion, and the split of callings a judge aims for under it; defined in `src/app/rule.c`.
+- `SERVER_BLOCK_RECORD`: indexed by server block type; holds gathering cost and components of each server block; defined in `src/app/block.c`.
+- `SHIP_PHASE_STEPS`, `SHIP_PHASE_NAME`: indexed by `ShipPhase`; holds how long each phase of a ship's round lasts and what it is called; defined in `src/app/trade.c`.
+- `SHIP_WARNING_RECORD`: one entry for each `steps_before`; holds what the player is told as its ship draws near; defined in `src/app/trade.c`.
+- `JUDGE_TEMPERAMENT_RECORD`: indexed by `NationTypeId`; holds the lowest floor and the first focus of each nation's judge; defined in `src/app/judge.c`.
+- `TASK_RECORD`: indexed by `TaskType`; holds name of each kind of task, one step of its work, whether it finishes when the agent is interrupted; defined in `src/app/task.c`.
+- `DESIGN_TARGET_RECORD`: indexed by `DesignTarget`; holds kind, slot, worn item, name and purpose of each design a tribe has, the base name of its templates, the name of its save file and what the player is told when it is adopted; defined in `src/app/design.c`.
+- `DESIGN_PALETTE`: not indexed by an enum; holds the colors offered to design with; defined in `src/app/design.c`.
+- `DESIGN_FACE_SHADE`: indexed by `Direction`; holds brightness of a voxel's face by the way it looks; defined in `src/app/design.c`.
+- `DESIGN_HEAD_BOX`: not indexed by an enum; holds the wearer's head as seen from the head slot; defined in `src/app/design.c`.
+- `EDITOR_BUTTON_RECORD`: not indexed by an enum; holds text, action, place and kinds of design of each editor button; defined in `src/app/editor.c`.
+- `COLOR_*`: each named on its own; holds named colors; defined in `src/core/color.c`.
 
 ### Games (`src/app/save.h`, `src/app/title.h`)
 
-Each item is: struct, what it is, its fields, notes.
+Each item is: struct, what it is, its members, notes.
 
 - `SaveHeader`:
   - Kind: Record
-  - Key: none
-  - Columns: `magic`, `version`, `nation` [FK → nation], `action_size`, `culture_size`, `world_size`, `population_size`, `world_used`, `population_used`, `file_size`, `saved_time`, `date`
+  - Members: `magic`, `version`, `nation` [ref -> NationTypeId], `action_size`, `culture_size`, `world_size`, `population_size`, `world_used`, `population_used`, `file_size`, `saved_time`, `date`
   - Notes: The start of a saved game. A file whose magic, `SAVE_FORMAT_VERSION`, sizes or length do not match this build is refused before anything is replaced.
-- `SaveList`: a fixed list of entries; fields `name`, `nation` [FK → nation], `saved_time`, `date`; notes: The saved games in the player's `saves/` directory that this build can load, the latest `SAVE_LIST_CAPACITY` first. Filled by `save_list_scan` each time the list is shown.
-- `TITLE_ELEMENT_TABLE`:
-  - Kind: Reference
-  - Key: row
-  - Columns: `view`, `kind`, `text`, `action`, `index`, `top`, `height`, `column`, `column_count`
+- `SaveList`: a fixed list of `SavedGame` entries, each with `name`, `nation` [ref -> NationTypeId], `saved_time` and `date`; notes: The saved games in the player's `saves/` directory that this build can load, the latest `SAVE_LIST_CAPACITY` first. Filled by `save_list_scan` each time the list is shown.
+- `TITLE_ELEMENT_RECORD`:
+  - Kind: Reference, one entry for each element of the window
+  - Members: `view`, `kind`, `text`, `action`, `index`, `top`, `height`, `column`, `column_count`
   - Notes: The window at the start of a session: New Game, a symbol for each tribe, the line naming the tribe chosen, Load Game and Exit; and a row for each saved game listed, and Back.
-- `Title`: kind State; no key; columns `is_open`, `is_in_game`, `view`, `tribe`, `save_count`, `hover_element`, `pressed_element`, `action`, `action_index`; notes: The window's state. `is_in_game` is set when the System page opens the list over a game.
+- `Title`: kind State; members `is_open`, `is_in_game`, `view`, `tribe`, `save_count`, `hover_element`, `pressed_element`, `action`, `action_index`; notes: The window's state. `is_in_game` is set when the System page opens the list over a game.
 
-### Presentation tables
+### Presentation data
 
-Each item is: table, its kind, its key, its contents, its owner.
+Each item is: data, its contents, its owner.
 
-- `ScreenLabelTable`: kind Table (rebuilt per frame); key row; contents text, x, y and alignment of each HUD label; owner `Screen`.
-- `ScreenPanelTable`: kind Table (rebuilt per frame); key row; contents x, y, width, height, color of each solid panel; owner `Screen`.
-- `ScreenSymbolTable`: kind Table (rebuilt per frame); key row; contents x, y, size and nation of each tribe's symbol shown, drawn over the panels with `TextContext.symbol_texture`; owner `Screen`.
-- `UiVertexTable`: kind Staging; key row; contents this frame's panel vertices; owner `UiContext`.
-- `DebugVertexTable`: kind Table; key row (two rows per line); contents debug line end points in GPU layout; owner `Debug`.
-- `SectorQuadTable`: kind Staging; key (local x, y, z, direction); contents visible faces of the sector being meshed; owner `VoxelContext`.
-- `VoxelVertexTable`: kind Staging; key row; contents packed vertices of the sector being meshed; owner `VoxelContext`.
-- `BlockGpuTable`: kind Table; key block type (implicit); contents one uploaded cube and its vertex count per block type; owner `VoxelContext`.
-- `ModelContext.ladder_buffer`: kind State; no key; contents one cell of ladder, drawn per cell; owner `ModelContext`.
-- `ModelContext.ship_buffer`: kind State; no key; contents the trading ship, drawn once per ship in sight; owner `ModelContext`.
-- `ItemModelGpuTable`: kind Table; key item type (implicit); contents vertex buffer, vertex count per item type; owner `ModelContext`.
-- `ModelVertexTable`: kind Staging; key row; contents vertices of the model being loaded; owner `ModelContext`.
-- `SectorGpuTable`: kind Table; key sector index (implicit); contents vertex buffer and vertex count per sector; owner `VoxelContext`.
-- `ModelGpuTable`: kind Table; key nation type (implicit); contents texture layer, vertex buffer, vertex count per nation; owner `ModelContext`.
-- `DesignGpuTable`: kind Table; key (voxel slot, nation type) (implicit); contents vertex buffer, vertex count of each nation's crown and class hats; owner `DesignContext`.
-- `DesignContext.revision`: kind State columns; key (`DesignTarget`, nation type); contents the culture revision each uploaded design shows; owner `DesignContext`.
-- `TextCacheTable`: kind Table; key label row (implicit); contents SDL_ttf text object and the text it was laid out with; owner `TextContext`.
-- `TextVertexTable`, `TextIndexTable`, `DrawBatchTable`: kind Staging; key row; contents this frame's text geometry and draw calls; owner `TextContext`.
-- `Platform.button_current`, `Platform.button_previous`: kind State columns; key `ButtonType`; contents held state this frame and last frame; owner `Platform`.
+- `ScreenLabel`: up to `SCREEN_LABEL_CAPACITY`, rebuilt per frame; text, x, y, alignment and size of each HUD label; owner `Screen`.
+- `ScreenPanel`: up to `SCREEN_PANEL_CAPACITY`, rebuilt per frame; x, y, width, height, color and corner colors of each solid panel; owner `Screen`.
+- `ScreenSymbol`: up to one a nation, rebuilt per frame; x, y, size and nation of each tribe's symbol shown, drawn over the panels with `TextContext.symbol_texture`; owner `Screen`.
+- `UiVertexList`: staging; this frame's panel vertices; owner `UiContext`.
+- `DebugLineList`: debug line end points in GPU layout, two vertices to a line; owner `Debug`.
+- `SectorQuadList`: staging; a `SectorQuad` (local x, y, z, direction, face type) for each visible face of the sector being meshed; owner `VoxelContext`.
+- `VoxelVertexList`: staging; packed vertices of the sector being meshed; owner `VoxelContext`.
+- `VoxelContext.sector`: a `GpuMesh` (vertex buffer, capacity, vertex count) by sector index; owner `VoxelContext`.
+- `VoxelContext.block`: a `GpuMesh` of one cube by block type; owner `VoxelContext`.
+- `ModelContext.ladder_buffer`: one cell of ladder, drawn per cell; owner `ModelContext`.
+- `ModelContext.ship_buffer`: the trading ship, drawn once per ship in sight; owner `ModelContext`.
+- `ModelContext.item_model`: a `GpuMesh` by item type; owner `ModelContext`.
+- `ModelContext.model`: an `ActorModel` (texture layer and `GpuMesh`) by look and body; owner `ModelContext`.
+- `ModelVertexList`: staging; vertices of the model being loaded; owner `ModelContext`.
+- `DesignContext.voxel`: a `GpuMesh` of each nation's crown and class hats, by voxel slot and nation type; owner `DesignContext`.
+- `DesignContext.revision`: the culture revision each uploaded design shows, by `DesignTarget` and nation type; owner `DesignContext`.
+- `TextContext.cache`: a `TextCache` by label, the SDL_ttf text object and the text it was laid out with; owner `TextContext`.
+- `TextVertexList`, `TextIndexList`, `DrawBatchList`: staging; this frame's text geometry and draw calls; owner `TextContext`.
+- `Platform.button_current`, `Platform.button_previous`: arrays indexed by `ButtonType`; contents held state this frame and last frame; owner `Platform`.
 
 ## 3. Systems and the data they touch
 
@@ -534,7 +529,7 @@ frame. That is drawing only: the simulation never reads it, so it stays determin
 
 Not everything runs at the step rate. What moves is carried out every step: motion,
 following routes, turning, projectiles, the hoverbikes, and the work of the task in
-hand. Decisions run on slower clocks. A `WORK_TABLE` row's frequency runs a whole system
+hand. Decisions run on slower clocks. A `WORK_RECORD` entry's frequency runs a whole system
 every so many steps: the judges every `JUDGE_DECISION_STEPS`, the raiders' stays every
 `DECISION_STEPS`. A decision each actor makes for itself is staggered instead, so that
 the actors' decisions spread across the steps: `population_is_deciding` gives each actor
@@ -544,7 +539,7 @@ looks again for somewhere better; a fighter looks for an enemy every
 staggered the same way. A slower system counts its timers down by the steps it stands
 for, so durations keep their length in game time.
 
-Simulation systems, in the order `WORK_TABLE` runs them within a step:
+Simulation systems, in the order `WORK_RECORD` runs them within a step:
 
 Each item is: system, when it runs, what it reads, what it writes.
 
@@ -555,17 +550,17 @@ Each item is: system, when it runs, what it reads, what it writes.
   - Writes: `nation_pile_value`, `nation_held_value`, `nation_yard_is_full`, `nation_agent_count`, `nation_construction_wait`, stability and devotion
 - `work_life` (`life_update`):
   - Runs: every `LIFE_STEPS`
-  - Reads: world clock; each agent's `birth_seconds`, `last_birth_seconds`, `death_seconds`, `gender`, `is_child`, `condition`, needs; `nation_focus`, `FOCUS_TABLE`
+  - Reads: world clock; each agent's `birth_seconds`, `last_birth_seconds`, `death_seconds`, `gender`, `is_child`, `condition`, needs; `nation_focus`, `FOCUS_RECORD`
   - Writes: children grown, children born, the old taken and decayed bodies removed from `Population.agents`, `life_random`, `Population.message`
 - `work_clock` (`clock_advance`): runs every step; reads `World.clock`; writes `World.clock.step`.
 - `work_messages` (`message_log_update`): runs every step; reads and writes `Population.message`.
-- `work_ships` (`trade_update_ships`): runs every step; reads `Population.ship`, `SHIP_PHASE_STEPS`, `SHIP_WARNING_TABLE`; writes `Population.ship`, the traders' positions, `Population.message`.
+- `work_ships` (`trade_update_ships`): runs every step; reads `Population.ship`, `SHIP_PHASE_STEPS`, `SHIP_WARNING_RECORD`; writes `Population.ship`, the traders' positions, `Population.message`.
 - `work_raiders` (`raider_update`):
   - Runs: every step
   - Reads: `World.breach`, areas, cell block types, `Population.hoverbike`, each agent's `role`, `condition`, `home_floor`
   - Writes: `Population.hoverbike`, `Population.raider_arrival_wait`, `Population.hostile_random`; new raiders added to `Population.agents`
 - `work_raider_stays` (`raider_update_stays`): runs every `DECISION_STEPS`; reads each agent's `role`, `condition`, `stays_put`, `home_floor`, `target_id`; writes `stay_steps`.
-- `work_needs` (`need_update`): runs every step; reads the needs of each agent with `agent_has_needs`, `ACTIVITY_TABLE`, `activity`, `position`; writes the needs and `strength`.
+- `work_needs` (`need_update`): runs every step; reads the needs of each agent with `agent_has_needs`, `ACTIVITY_RECORD`, `activity`, `position`; writes the needs and `strength`.
 - `work_tasks` (`task_update`):
   - Runs: every step, after building `Population.actor_grid`
   - Reads: the task list and path of each agent with `agent_has_tasks`, the nation arrays of `Population`, items, needs, `Population.ship`, `position`, `held_block`, `technical_ability`, `strength`, `specialization`, the world's areas and cells
@@ -583,36 +578,36 @@ Per-frame systems, in the order `app_update` runs them:
 
 Each item is: system, what it reads, what it writes.
 
-- `platform_begin_frame`: reads SDL events and clock; the binding tables; writes `Platform`.
-- `action_update`: reads `WORK_TABLE`; writes `Action.tick_count`, plus the due systems above.
-- `menu_update`: reads `Platform` buttons; `MENU_PAGE_TABLE`; writes `Menu`.
+- `platform_begin_frame`: reads SDL events and clock; the binding arrays; writes `Platform`.
+- `action_update`: reads `WORK_RECORD`; writes `Action.tick_count`, plus the due systems above.
+- `menu_update`: reads `Platform` buttons; `MENU_PAGE_RECORD`; writes `Menu`.
 - `app_update`, carrying out `Menu.action`: reads `Menu.action`; writes what the rule functions write: an agent's `specialization` and its tasks.
 - `debug_update_visibility`: reads `Platform` buttons; writes `Debug.is_visible`.
 - `control_update`: reads `Platform` buttons and pointer; the possessed agent, found by `Control.actor_id`; writes `Control`; the possessed agent's `velocity`, `rotation_target`, `move_speed`.
 - `render_update`:
-  - Reads: `Control` camera; the agents' `nation_type`, `position`, `movement_yaw`, `held_block`, `specialization`, items, worn items and needs; `World.item`; `Population.ship`, `Population.message`, the nation arrays of `Population`; paths; `World.sector_dirty`; GPU tables
-  - Writes: `ScreenLabelTable`, `ScreenPanelTable`, `DebugVertexTable` route rows, text and panel staging tables, dynamic GPU buffers
+  - Reads: `Control` camera; the agents' `nation_type`, `position`, `movement_yaw`, `held_block`, `specialization`, items, worn items and needs; `World.item`; `Population.ship`, `Population.message`, the nation arrays of `Population`; paths; `World.sector_dirty`; GPU meshes
+  - Writes: `Screen`'s labels, panels and symbols, the route lines of `DebugLineList`, text and panel staging lists, dynamic GPU buffers
 
-World generation (`world_init`) is a pipeline of passes over the world
-database; each pass is a function in `src/app/world.c`:
+World generation (`world_init`) is a pipeline of passes over `World`; each
+pass is a function in `src/app/world.c`:
 
 Each item is: pass number, the pass, what it reads, what it writes.
 
-- Pass 1: `world_init_tables`; sets up the cell array, the lists and the indexes from the world's arena, all empty.
+- Pass 1: `world_init_lists`; sets up the cell array, the lists and the indexes from the world's arena, all empty.
 - Pass 2: `world_construct_tower_frame` and `world_construct_breaches`; read nothing; write the cells' block types, `World.breach`, `World.random`.
-- Pass 3: `world_layout_tower_areas`; reads `SECTION_TABLE`; writes `World.area` (via `AreaChangeSet`), `World.random`.
+- Pass 3: `world_layout_tower_areas`; reads `SECTION_RECORD`; writes `World.area` (via `AreaChangeSet`), `World.random`.
 - Pass 4: `world_layout_roof_areas`; reads nothing; writes `World.area`.
 - Pass 5: `world_layout_elevator_areas`; reads the areas; writes `World.area` (via `world_place_area`).
-- Pass 6: `world_layout_territory` x 4, which also places the storage block, and `world_stock_yard` x 4; read `TERRITORY_TABLE`, `NATION_DIRECTION`, `PLATFORM_STAMP_TABLE`; write the areas and block types.
+- Pass 6: `world_layout_territory` x 4, which also places the storage block, and `world_stock_yard` x 4; read `TERRITORY_RECORD`, `NATION_DIRECTION`, `PLATFORM_STAMP_RECORD`; write the areas and block types.
 - Pass 7: `area_floor_index_build`; reads the areas; writes `World.area_floor_index`.
 - Pass 8: `world_calculate_links`; reads the areas and the floor index; writes `World.link`.
-- Pass 9: `world_construct_areas`; reads each area against `AREA_STRUCTURE_TABLE` by area type; writes block types.
+- Pass 9: `world_construct_areas`; reads each area against `AREA_STRUCTURE_RECORD` by area type; writes block types.
 - Pass 10: `world_construct_doors`; reads the links and areas; writes block types.
 - Pass 11: `world_resolve_links`; reads the areas and block types; writes `World.link`.
 - Pass 12: `world_calculate_elevator_links` and `world_calculate_temple_links`; read the areas and the floor index; write `World.link`.
-- Pass 13: `world_place_content` x each tower floor: rows of server racks in every room, one random draw for each rack's block type; reads the areas, `CONTENT_BLOCK_TABLE`; writes block types, `World.random`.
+- Pass 13: `world_place_content` x each tower floor: rows of server racks in every room, one random draw for each rack's block type; reads the areas, `CONTENT_BLOCK_RECORD`; writes block types, `World.random`.
 - Pass 14: `area_link_index_build`; reads the areas and links; writes `World.area_link_index`.
-- Pass 15: `world_calculate_direction_masks`; reads block types and the direction tables; writes the cells' `direction_mask`.
+- Pass 15: `world_calculate_direction_masks`; reads block types and the direction arrays; writes the cells' `direction_mask`.
 
 After `world_init` returns, areas and links are read-only. Blocks change only
 through `world_edit_block`, which keeps the direction masks correct and flags the
@@ -637,7 +632,7 @@ it to any other level. In distance it is the `FLOOR_SIZE_Z` cells it really clim
 floor change costs and takes the same as walking that many cells, so an agent crosses
 each cell at the same speed vertically as horizontally. No link stores a height.
 The actor is interpolated between the two levels. The elevator has four access points,
-`ELEVATOR_ACCESS_TABLE`: one on each side of the open shaft, one cell into it, each a
+`ELEVATOR_ACCESS_RECORD`: one on each side of the open shaft, one cell into it, each a
 quarter turn of the last about the world center. Each has a link for every floor, so every floor
 transition has four. They are the only links between the lower floors and between those
 floors and the roof. A route takes whichever is cheapest, and an agent changing floors
@@ -704,7 +699,7 @@ gives way to the next. A failed one abandons the list. An agent with no tasks de
 for itself what to do next, through `survival_plan` (see "Survival").
 
 `task_interrupt` cuts an agent's list short, as when its calling changes while it deals
-with the trader. A kind of task with `finishes_when_interrupted` set in `TASK_TABLE`
+with the trader. A kind of task with `finishes_when_interrupted` set in `TASK_RECORD`
 stays on the list, along with the tasks before it; everything else is dropped. Only
 stashing a block, storing provisions, building a slice and fleeing finish. Whatever stays
 is finished first, and the agent decides again when the list runs out.
@@ -817,7 +812,7 @@ Nobody tells an agent what to do. Whenever its list runs out, `survival_plan` ha
 an `ActivityType` for itself with `survival_choose_activity`, stores it in
 `Agent.activity`, and plans the next step of it. The choice looks only at the agent's
 own needs and at what its tribe has, by the levers of its judge's focus
-(`FOCUS_TABLE[nation_focus]`), in this order:
+(`FOCUS_RECORD[nation_focus]`), in this order:
 
 - Rest when its rest is below the focus's `rest_below`, or below its `rest_until` while
   it is already resting (fully, in unrest), or when it wants food or water the store has.
@@ -878,7 +873,7 @@ its age. Judges and traders age but are not yet taken.
 
 A judge rules only its own nation, and its rules work on how agents go about their own
 lives, the choices above, and never tell them what to do. The first rule is the focus,
-`nation_focus`, a row of `FOCUS_TABLE`: Expansion, Devotion or Stability. A row holds the
+`nation_focus`, an entry of `FOCUS_RECORD`: Expansion, Devotion or Stability. An entry holds the
 levers it sets (`rest_below`, `rest_until`, `stock_per_agent`, `reserve_per_agent`,
 `structure_limit`, `devotion_aim`, `everyone_worships`, `births_per_woman`), what it does
 to stability and devotion (`stability_shift`, `devotion_per_minute`), and the split of
@@ -917,12 +912,12 @@ Its contents are the counts `nation_rations` and `nation_water`, which start at
 `NATION_RATIONS_START` and `NATION_WATER_START`. `trade_get_pile_value` counts the
 components in a nation's stash piles and on its platform.
 
-`SERVER_BLOCK_TABLE` gives each server block its gathering cost and its components.
+`SERVER_BLOCK_RECORD` gives each server block its gathering cost and its components.
 `block_get_gather_work` adds a quarter of the cost for each floor below the first, and
-deep floors hold costlier types as well, through `CONTENT_BLOCK_TABLE`.
+deep floors hold costlier types as well, through `CONTENT_BLOCK_RECORD`.
 
 Each agent's `food`, `water` and `energy` are its needs. Food and water always run down.
-`ACTIVITY_TABLE[activity].energy_per_step` runs rest down or, while resting on the roof
+`ACTIVITY_RECORD[activity].energy_per_step` runs rest down or, while resting on the roof
 only, back up. Rest recovers slowly with food or water at nothing. `need_get_strength` turns the lowest need into `Agent.strength`, which scales
 walking, climbing and gathering.
 
@@ -963,7 +958,7 @@ actors. Nothing strikes it in a fight, as nothing strikes a judge.
 nation: it refreshes the figures its agents decide from and moves its stability and
 devotion. `nation_judge_is_ai` is set for every nation until the player chooses a tribe,
 and for all but the player's after. Every nation, the player's included, takes a step each
-look toward the split of callings its focus aims for, through `rule_follow_focus`. `JUDGE_TEMPERAMENT_TABLE` sets the lowest floor and the first
+look toward the split of callings its focus aims for, through `rule_follow_focus`. `JUDGE_TEMPERAMENT_RECORD` sets the lowest floor and the first
 focus of each nation; its split of callings starts as that focus aims for.
 
 ### Messages
@@ -975,7 +970,7 @@ each message by the step, and it disappears after `MESSAGE_LIFETIME_STEPS`.
 not the menu is open. A new message starts a line low and scrolls in, pushing the
 others up.
 
-`SHIP_WARNING_TABLE` in `trade.c` warns the player of its own nation's ship: 30 and 10
+`SHIP_WARNING_RECORD` in `trade.c` warns the player of its own nation's ship: 30 and 10
 seconds before it docks, and as it docks. The time counts down to docking, so the ship
 comes into sight `SHIP_FLIGHT_STEPS` before the last warning.
 
@@ -997,13 +992,13 @@ axis aligned, and every pixel of surface has exactly one texel, so that all thei
 render at the size of a block's. A texture may be larger than 64 texels to hold more
 faces; only the ratio matters. The ladder and actor models and their textures are
 checked-in assets with no generator in the repository. Everything else is written by
-the asset generator, `build/lastditch_assets` (`make assets`), from tables of data in
+the asset generator, `build/lastditch_assets` (`make assets`), from arrays of records in
 `tools/`: the head items, the firearm, the shield, the trading ship and the hoverbike
-are rows of `BOX_MODEL_TABLE` (`tools/model_data.c`), each a table of boxes and
+are entries of `BOX_MODEL_RECORD` (`tools/model_data.c`), each an array of boxes and
 materials from which `box_model_generate` writes the model, a texture painted for it
 and, for what a tribe can redesign, its voxel designs; the insignia templates are a
-row of `TILE_PATTERN_TABLE`, a list of bands painted by `tile_pattern_generate`; and the
-raiders' look is a row of `RECOLOR_TABLE` (`tools/texture_data.c`).
+an entry of `TILE_PATTERN_RECORD`, a list of bands painted by `tile_pattern_generate`; and the
+raiders' look is an entry of `RECOLOR_RECORD` (`tools/texture_data.c`).
 `test_presentation_pixel_grid` holds the models to the grid, and voxel designs are on it
 by construction.
 
@@ -1015,7 +1010,7 @@ its center, so its pixels stay lined up with the actor's as the actor moves.
 ### Designs and cultures
 
 A design is something the player makes for their tribe, always for one purpose, named in
-`DESIGN_TARGET_TABLE` and shown to the player while they make it: the judge's crown and
+`DESIGN_TARGET_RECORD` and shown to the player while they make it: the judge's crown and
 the three class hats, each a `VoxelDesign`, and the tribal insignia, a `PatternDesign`. Both are on the pixel grid
 above. A voxel is one pixel of the block grid along each axis, and a pattern is one
 block face, so a design is made at the size it is seen in the world. The player never
@@ -1073,7 +1068,7 @@ nothing, when the item is not equipment or the slot is taken; no system calls it
 everything worn starts on. `equipment_take_off` empties a slot. `render_draw_equipment`
 draws what actors wear, except on the actor the camera looks out of. The head slot is at
 the actor model's brow, `EQUIPMENT_SLOT_HEIGHT`, and the models and textures of what is
-worn there are generated from their rows of `BOX_MODEL_TABLE` in `tools/model_data.c`.
+worn there are generated from their entries of `BOX_MODEL_RECORD` in `tools/model_data.c`.
 
 An agent's class shows on its head: `SPECIALIZATION_HAT` gives a military cap to the
 military, a head wrap to the religious and a merchant's cap to the economic, and an
@@ -1113,7 +1108,7 @@ time.
 
 `save_write_game` writes a `SaveHeader`, the `Action` and `Culture` structs as they are,
 and snapshots of the `World` and the `Population`, beside the file and then over it.
-`save_read_stream` checks the header, then quits both databases, sets their tables up
+`save_read_stream` checks the header, then quits the `World` and the `Population`, sets their lists up
 afresh and reads the snapshots into them, and marks every sector to be meshed again. It
 answers `SAVE_READ_DONE`, `SAVE_READ_REFUSED`, when nothing was replaced, or
 `SAVE_READ_FAILED`, when a file spoiled past its header has left nothing to go on with, in
@@ -1146,16 +1141,15 @@ Each item is: operation, its idiom.
 - Follow a reference to an area or link: `area = area_list_find(&world->area, link->area_1_id);`
 - Scan with a predicate: `for (i = 0; i < list->count; ++i) { if (list->agent[i].role != AGENT_ROLE_MEMBER) continue; ... }`
 - Find what is near a place: use the index, not a scan: `actor_grid_find`, `structure_grid_find`, `world_find_area`, `ladder_list_find_at`, `area_link_index_get_indices`.
-- Add an agent: fill an `AgentRecord` and call `agent_list_add`, after checking `population_has_room_for_actor` where play can reach it. The new agent is at the end of the list and moves nobody.
+- Add an agent: call `agent_list_add` and set what differs on the agent it returns, after checking `population_has_room_for_actor` where play can reach it. The new agent is at the end of the list and moves nobody.
 - Remove an agent: `population_remove_actor(population, agent_id)`. Agents after it move down one place, so pointers into the list and any actor grid built before are stale.
-- Join with a reference table: loop over the reference table and skip rows whose key does not match (see `world_construct_areas`).
+- Pick from a reference array: loop over it and skip the entries that do not match (see `world_construct_areas`).
 - Edit areas while scanning: stage the edits in an `AreaChangeSet` and apply after the scan.
-- Add a member to a struct: add it to the struct with its comment, give it its starting value where the thing is made (`agent_list_add`, for an agent), document it in the header and, if it is in `World`, `Population`, `Culture` or `Action`, bump `SAVE_FORMAT_VERSION`. Only the systems that need it change.
+- Add a member to a struct: add it to the struct, give it its starting value where the thing is made (`agent_list_add`, for an agent), document it here and, if it is in `World`, `Population`, `Culture` or `Action`, bump `SAVE_FORMAT_VERSION`. Only the systems that need it change.
 - Add a kind of thing that only some agents have: add the members to `Agent`, give it a test like `agent_has_needs` that says who has it, and have the systems that use it ask the test rather than branch on a role.
 
 ## 5. Memory
 
 The cell array is by far the largest structure: 16,777,216 cells of two one-byte members,
 32 MiB. Every other runtime array is small (about a thousand areas, a few thousand links,
-tens of agents). Staging buffers grow to the largest sector or frame they have seen and then
-stay that size.
+tens of agents). Staging lists and GPU buffers are set up at a fixed capacity and keep that size.

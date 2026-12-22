@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/platform/platform.c
-// Layer:   platform
-// Purpose: Implementation of the platform layer declared in
-//          platform/platform.h.
-// ============================================================================
-
 #include "platform/platform.h"
 
 #include <assert.h>
@@ -13,8 +6,7 @@
 #include "app/constants.h"
 #include "core/log.h"
 
-// Which keyboard key drives which button. Rows are in no particular order; the table is scanned.
-const KeyBindingRecord PLATFORM_KEY_BINDING_TABLE[PLATFORM_KEY_BINDING_COUNT] =
+const KeyBindingRecord PLATFORM_KEY_BINDING_RECORD[PLATFORM_KEY_BINDING_COUNT] =
 {
     { SDL_SCANCODE_A,      BUTTON_TYPE_A },
     { SDL_SCANCODE_D,      BUTTON_TYPE_D },
@@ -44,49 +36,41 @@ const KeyBindingRecord PLATFORM_KEY_BINDING_TABLE[PLATFORM_KEY_BINDING_COUNT] =
     { SDL_SCANCODE_Y,      BUTTON_TYPE_Y }
 };
 
-// Which mouse button drives which button. Rows are in no particular order; the table is scanned.
-const MouseBindingRecord PLATFORM_MOUSE_BINDING_TABLE[PLATFORM_MOUSE_BINDING_COUNT] =
+const MouseBindingRecord PLATFORM_MOUSE_BINDING_RECORD[PLATFORM_MOUSE_BINDING_COUNT] =
 {
     { SDL_BUTTON_LEFT,   BUTTON_TYPE_MOUSE_1 },
     { SDL_BUTTON_RIGHT,  BUTTON_TYPE_MOUSE_2 },
     { SDL_BUTTON_MIDDLE, BUTTON_TYPE_MOUSE_3 }
 };
 
-// Looks up the button a keyboard key drives. Returns the bound button, or BUTTON_TYPE_NONE for
-// unbound keys.
 static ButtonType
 platform_button_from_scancode(const SDL_Scancode scancode)
 {
-    for (s32 row = 0; row < PLATFORM_KEY_BINDING_COUNT; ++row)
+    for (s32 index = 0; index < PLATFORM_KEY_BINDING_COUNT; ++index)
     {
-        if (PLATFORM_KEY_BINDING_TABLE[row].scancode == scancode)
+        if (PLATFORM_KEY_BINDING_RECORD[index].scancode == scancode)
         {
-// Which keyboard key drives which button. Rows are in no particular order; the table is scanned.
-            return PLATFORM_KEY_BINDING_TABLE[row].button;
+            return PLATFORM_KEY_BINDING_RECORD[index].button;
         }
     }
 
     return BUTTON_TYPE_NONE;
 }
 
-// Looks up the button a mouse button drives. Returns the bound button, or BUTTON_TYPE_NONE for
-// unbound buttons.
 static ButtonType
 platform_button_from_mouse(const u8 mouse_button)
 {
-    for (s32 row = 0; row < PLATFORM_MOUSE_BINDING_COUNT; ++row)
+    for (s32 index = 0; index < PLATFORM_MOUSE_BINDING_COUNT; ++index)
     {
-        if (PLATFORM_MOUSE_BINDING_TABLE[row].mouse_button == mouse_button)
+        if (PLATFORM_MOUSE_BINDING_RECORD[index].mouse_button == mouse_button)
         {
-// Which mouse button drives which button. Rows are in no particular order; the table is scanned.
-            return PLATFORM_MOUSE_BINDING_TABLE[row].button;
+            return PLATFORM_MOUSE_BINDING_RECORD[index].button;
         }
     }
 
     return BUTTON_TYPE_NONE;
 }
 
-// Records the held state of a button for the current frame.
 static void
 platform_set_button(Platform *platform,
                     const ButtonType button,
@@ -98,7 +82,6 @@ platform_set_button(Platform *platform,
     }
 }
 
-// Refreshes the cached drawable size and aspect ratio from the window.
 static void
 platform_update_framebuffer_size(Platform *platform)
 {
@@ -117,7 +100,6 @@ platform_update_framebuffer_size(Platform *platform)
     }
 }
 
-// Advances the frame clock.
 static void
 platform_update_time(Platform *platform)
 {
@@ -132,7 +114,6 @@ platform_update_time(Platform *platform)
     );
 }
 
-// Applies one SDL event to the platform state.
 static void
 platform_handle_event(Platform *platform,
                       const SDL_Event *event)
@@ -153,7 +134,6 @@ platform_handle_event(Platform *platform,
 
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
-            // Typed text deletes on every repeat of a held Backspace.
             if (
                 platform->is_text_input &&
                 event->key.down &&
@@ -217,8 +197,6 @@ platform_handle_event(Platform *platform,
     }
 }
 
-// Starts SDL, opens the window, captures the mouse, finds the player's own directory and starts the
-// frame clock.
 void
 platform_init(Platform *platform)
 {
@@ -254,7 +232,6 @@ platform_init(Platform *platform)
     {
         LOG_ERROR("SDL base path retrieval failed: %s", SDL_GetError());
 
-        // Fall back to paths relative to the working directory.
         platform->base_path = "";
     }
 
@@ -271,7 +248,6 @@ platform_init(Platform *platform)
     platform->time_previous_ns = SDL_GetTicksNS();
 }
 
-// Closes the window and shuts SDL down.
 void
 platform_quit(Platform *platform)
 {
@@ -287,8 +263,6 @@ platform_quit(Platform *platform)
     SDL_Quit();
 }
 
-// Starts a frame: advances the clock, moves the current button state to the previous column and
-// processes every pending window and input event.
 void
 platform_begin_frame(Platform *platform)
 {
@@ -327,9 +301,6 @@ platform_begin_frame(Platform *platform)
     }
 }
 
-// Hands the mouse to the camera, hiding the cursor, or frees it so that it points at things on the
-// screen. Does nothing when the state does not change. The next frame's pointer motion is
-// discarded, so the camera does not jump.
 void
 platform_set_pointer_captured(Platform *platform,
                               const int captured)
@@ -348,8 +319,6 @@ platform_set_pointer_captured(Platform *platform,
     platform->ignore_pointer_delta = true;
 }
 
-// Starts or stops taking typed text. While it is taken, each frame's text and backspaces are kept
-// in platform.text and platform.text_backspace_count. Does nothing when the state does not change.
 void
 platform_set_text_input(Platform *platform,
                         const int is_on)
@@ -371,14 +340,12 @@ platform_set_text_input(Platform *platform,
     platform->is_text_input = is_on != 0;
 }
 
-// Asks the application to stop after the current frame.
 void
 platform_request_quit(Platform *platform)
 {
     platform->active = false;
 }
 
-// Queries the size of the window's drawable surface.
 void
 platform_get_framebuffer_size(const Platform *platform,
                               s32 *width,
@@ -393,7 +360,6 @@ platform_get_framebuffer_size(const Platform *platform,
     *height = pixel_height;
 }
 
-// Tests whether a button is held this frame. Returns true while the button is held.
 int
 platform_button_is_down(const Platform *platform,
                         const ButtonType button)
@@ -401,7 +367,6 @@ platform_button_is_down(const Platform *platform,
     return platform->button_current[button] != 0;
 }
 
-// Tests whether a button went down this frame. Returns true on the first frame the button is held.
 int
 platform_button_is_pressed(const Platform *platform,
                            const ButtonType button)
@@ -409,8 +374,6 @@ platform_button_is_pressed(const Platform *platform,
     return platform->button_current[button] != 0 && platform->button_previous[button] == 0;
 }
 
-// Tests whether a button went up this frame. Returns true on the first frame the button is no
-// longer held.
 int
 platform_button_is_released(const Platform *platform,
                             const ButtonType button)
@@ -418,9 +381,6 @@ platform_button_is_released(const Platform *platform,
     return platform->button_current[button] == 0 && platform->button_previous[button] != 0;
 }
 
-// Turns a path relative to the application directory (where the assets are installed next to the
-// executable) into a path that can be opened regardless of the working directory. Returns true on
-// success; false when the buffer is too small, in which case path holds an empty string.
 int
 platform_resolve_path(const Platform *platform,
                       const char *relative_path,

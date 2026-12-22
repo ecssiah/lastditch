@@ -1,17 +1,3 @@
-// ============================================================================
-// File:    tools/asset_tool.c
-// Layer:   tool
-// Purpose: The asset generator, build/lastditch_assets: writes the generated
-//          models, textures and voxel designs into the assets directory from the
-//          tables of tools/asset_data.h. Every row of every table is one asset;
-//          the generator knows none of them by name.
-//
-//          Usage: lastditch_assets <assets directory> [name ...]
-//          With names, only the assets of those names are written: a model, an
-//          actor body with its looks, a tile or a recolored texture. `make assets` writes them
-//          all into assets/.
-// ============================================================================
-
 #include <stdlib.h>
 #include <string.h>
 
@@ -19,8 +5,6 @@
 
 #include "asset_data.h"
 
-// Tests whether an asset is to be written: every one is when no names are given. Returns true when
-// it is to be written.
 static int
 asset_tool_is_asked_for(const char *name,
                         const int name_count,
@@ -36,8 +20,6 @@ asset_tool_is_asked_for(const char *name,
     return is_asked_for;
 }
 
-// Writes every asset asked for, from every table in turn. Returns EXIT_SUCCESS, or EXIT_FAILURE on
-// a bad command line or a name that is no asset; the tool stops on any other error.
 int
 main(int argc,
      char **argv)
@@ -54,45 +36,43 @@ main(int argc,
     char **names = argv + 2;
     int written_count = 0;
 
-    for (s32 row = 0; row < BOX_MODEL_COUNT; ++row)
+    for (s32 i = 0; i < BOX_MODEL_COUNT; ++i)
     {
-        if (asset_tool_is_asked_for(BOX_MODEL_TABLE[row].name, name_count, names))
+        if (asset_tool_is_asked_for(BOX_MODEL_RECORD[i].name, name_count, names))
         {
-            box_model_generate(&BOX_MODEL_TABLE[row], asset_directory);
+            box_model_generate(&BOX_MODEL_RECORD[i], asset_directory);
             ++written_count;
         }
     }
 
-    // The bodies come before the recolored textures, some of which are made from
-    // their looks.
-    for (s32 row = 0; row < ACTOR_BODY_TABLE_COUNT; ++row)
+    for (s32 i = 0; i < ACTOR_BODY_RECORD_COUNT; ++i)
     {
-        if (asset_tool_is_asked_for(ACTOR_BODY_TABLE[row].name, name_count, names))
+        if (asset_tool_is_asked_for(ACTOR_BODY_RECORD[i].name, name_count, names))
         {
             actor_model_generate(
-                &ACTOR_BODY_TABLE[row],
-                ACTOR_LOOK_TABLE,
-                ACTOR_LOOK_TABLE_COUNT,
+                &ACTOR_BODY_RECORD[i],
+                ACTOR_LOOK_RECORD,
+                ACTOR_LOOK_RECORD_COUNT,
                 asset_directory
             );
             ++written_count;
         }
     }
 
-    for (s32 row = 0; row < TILE_PATTERN_COUNT; ++row)
+    for (s32 i = 0; i < TILE_PATTERN_COUNT; ++i)
     {
-        if (asset_tool_is_asked_for(TILE_PATTERN_TABLE[row].name, name_count, names))
+        if (asset_tool_is_asked_for(TILE_PATTERN_RECORD[i].name, name_count, names))
         {
-            tile_pattern_generate(&TILE_PATTERN_TABLE[row], asset_directory);
+            tile_pattern_generate(&TILE_PATTERN_RECORD[i], asset_directory);
             ++written_count;
         }
     }
 
-    for (s32 row = 0; row < RECOLOR_COUNT; ++row)
+    for (s32 i = 0; i < RECOLOR_COUNT; ++i)
     {
-        if (asset_tool_is_asked_for(RECOLOR_TABLE[row].name, name_count, names))
+        if (asset_tool_is_asked_for(RECOLOR_RECORD[i].name, name_count, names))
         {
-            recolor_generate(&RECOLOR_TABLE[row], asset_directory);
+            recolor_generate(&RECOLOR_RECORD[i], asset_directory);
             ++written_count;
         }
     }

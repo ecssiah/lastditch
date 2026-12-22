@@ -1,5 +1,3 @@
-/* Row order defines the IDs. BLOCK uses one texture on every face.
- * BLOCK_FACES lists textures in east, west, north, south, up, down order. */
 BLOCK(CARVED1, carved1, CARVED1)
 BLOCK(CARVED2, carved2, CARVED2)
 BLOCK(CARVED3, carved3, CARVED3)

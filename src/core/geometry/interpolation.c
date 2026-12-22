@@ -1,16 +1,7 @@
-// ============================================================================
-// File:    src/core/geometry/interpolation.c
-// Layer:   core
-// Purpose: Implementation of the interpolation helpers declared in
-//          core/geometry/interpolation.h.
-// ============================================================================
-
 #include "core/geometry/interpolation.h"
 
 #include "core/geometry/scalar.h"
 
-// Returns the signed rotation that takes one angle to another by the shorter way around the circle,
-// in degrees, wrapped into [-180, 180].
 f32
 angle_get_shortest_delta(const f32 current,
                          const f32 target)
@@ -30,9 +21,6 @@ angle_get_shortest_delta(const f32 current,
     return delta;
 }
 
-// Moves an angle towards a target with exponential smoothing, so the motion does not depend on the
-// length of the time step. Larger rates turn faster; once the two coincide the result is the
-// target.
 f32
 angle_interpolate_to(const f32 current_angle,
                      const f32 target_angle,
@@ -50,8 +38,6 @@ angle_interpolate_to(const f32 current_angle,
     return target_angle;
 }
 
-// Interpolates between two orientations along the shortest arc (slerp), falling back to normalized
-// linear interpolation when they are nearly equal. The amount is clamped to [0, 1].
 Quaternion
 quaternion_spherical_interpolation_to(const Quaternion current,
                                       const Quaternion target,

@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/app/construction.c
-// Layer:   app
-// Purpose: Implementation of the construction behavior declared in
-//          app/construction.h, and the planning of the buildings themselves.
-// ============================================================================
-
 #include "app/construction.h"
 
 #include <assert.h>
@@ -22,8 +15,6 @@
 #include "core/geometry.h"
 #include "core/log.h"
 
-// Sets up an empty list with room for a number of projects and of slices, both arrays taken from an
-// arena. The list is released with the arena.
 void
 structure_list_init(StructureList *list,
                     MemoryArena *arena,
@@ -39,8 +30,6 @@ structure_list_init(StructureList *list,
     list->slice_capacity = slice_capacity;
 }
 
-// Appends a room with no slices, doors or ladder, in a cluster of its own on the roof, made of the
-// first metal; the caller sets what it really is.
 Structure *
 structure_list_add(StructureList *list,
                    const NationType nation_type,
@@ -83,7 +72,6 @@ structure_list_add(StructureList *list,
     return structure;
 }
 
-// Gives the project with an id, or NULL if the list has none.
 Structure *
 structure_list_find(const StructureList *list,
                     const s32 id)
@@ -96,7 +84,6 @@ structure_list_find(const StructureList *list,
     return &list->structure[id];
 }
 
-// Appends one slice of a building, not yet built and showing no insignia.
 Slice *
 structure_list_add_slice(StructureList *list,
                          const s32 structure,
@@ -138,31 +125,26 @@ structure_list_add_slice(StructureList *list,
     return slice;
 }
 
-// Finds which square along one side of a floor a cell falls in. Returns the square, from 0 to
-// STRUCTURE_GRID_SIDE - 1.
 static s32
 structure_grid_get_side_square(const s32 value)
 {
     return s32_max(0, s32_min(value / STRUCTURE_GRID_SQUARE_CELLS, STRUCTURE_GRID_SIDE - 1));
 }
 
-// Sets up the index, empty, from an arena.
 void
 structure_grid_init(StructureGridIndex *index,
                     MemoryArena *arena,
                     const s32 capacity)
 {
-    index->first_row = (s32 *)memory_arena_push(arena, sizeof(s32), STRUCTURE_GRID_SQUARE_COUNT);
-    index->next_row = (s32 *)memory_arena_push(arena, sizeof(s32), capacity);
+    index->first_index = (s32 *)memory_arena_push(arena, sizeof(s32), STRUCTURE_GRID_SQUARE_COUNT);
+    index->next_index = (s32 *)memory_arena_push(arena, sizeof(s32), capacity);
 
     for (s32 square = 0; square < STRUCTURE_GRID_SQUARE_COUNT; ++square)
     {
-        index->first_row[square] = INDEX_NONE;
+        index->first_index[square] = INDEX_NONE;
     }
 }
 
-// Puts a project in the square of the lower corner of its bounds. A project longer than
-// STRUCTURE_GRID_REACH is a fault, logged before the game exits.
 void
 structure_grid_add(StructureGridIndex *index,
                    const s32 structure_id,
@@ -184,12 +166,10 @@ structure_grid_add(StructureGridIndex *index,
         structure_grid_get_side_square(bounds.min.y) * STRUCTURE_GRID_SIDE +
         floor_number * STRUCTURE_GRID_SIDE * STRUCTURE_GRID_SIDE;
 
-    index->next_row[structure_id] = index->first_row[square];
-    index->first_row[square] = structure_id;
+    index->next_index[structure_id] = index->first_index[square];
+    index->first_index[square] = structure_id;
 }
 
-// Lists the projects of one floor that may overlap a rectangle: every one that does, and others
-// near it, for the caller to look at more closely. They are listed in ascending id.
 s32
 structure_grid_find(const StructureGridIndex *index,
                     const StructureList *list,
@@ -205,8 +185,6 @@ structure_grid_find(const StructureGridIndex *index,
         return 0;
     }
 
-    // A project overlapping the rectangle has its lower corner at most
-    // STRUCTURE_GRID_REACH before it, and before its upper edge.
     const s32 square_x_min = structure_grid_get_side_square(bounds.min.x - STRUCTURE_GRID_REACH);
     const s32 square_x_max = structure_grid_get_side_square(bounds.max.x - 1);
     const s32 square_y_min = structure_grid_get_side_square(bounds.min.y - STRUCTURE_GRID_REACH);
@@ -223,16 +201,15 @@ structure_grid_find(const StructureGridIndex *index,
             );
 
             for (
-                s32 id = index->first_row[square];
+                s32 id = index->first_index[square];
                 id != INDEX_NONE;
-                id = index->next_row[id]
+                id = index->next_index[id]
             )
             {
                 memory_require_room("structure grid search", count + 1, capacity);
 
                 Structure *structure = &list->structure[id];
 
-                // Kept in ascending order as it is listed.
                 s32 at = count++;
 
                 while (at > 0 && found[at - 1]->id > id)
@@ -249,43 +226,25 @@ structure_grid_find(const StructureGridIndex *index,
     return count;
 }
 
-// The order in which a project goes up, and the limits of laying one out.
-// How far an agent may stand from a wall, ladder or doorway it builds, along each axis.
 #define PLAN_REACH 4
-// Stage of the doorways cut and the floor laid before a project's walls.
 #define PLAN_STAGE_PREPARE 0
-// Stage of a project's walls.
 #define PLAN_STAGE_WALLS 1
-// Stage of a room's ladder up to its roof.
 #define PLAN_STAGE_LADDER 2
-// Stage of a room's roof.
 #define PLAN_STAGE_ROOF 3
-// Sides of a room: east, west, north, south.
 #define PLAN_SIDE_COUNT 4
-// Number of basic metal block types.
 #define PLAN_METAL_COUNT 5
-// Limit on the plating of a slice that lets any slice be chosen.
 #define PLAN_PARTS_ANY 0x7FFFFFFF
-// Most complete rooms a nation's agent weighs at once when it chooses what to build.
 #define PLAN_ANCHOR_CAPACITY 512
-// Kinds of growth a nation chooses between.
 #define PLAN_GROWTH_COUNT 4
 
-// The ways a nation's buildings grow.
 typedef enum PlanGrowth
 {
-    // A room on the roof, built on to a room there, with a door between them.
     PLAN_GROWTH_GROUND_ROOM,
-    // A room on the roof of a room, reaching a little past its edges.
     PLAN_GROWTH_UPPER_ROOM,
-    // A hallway between two rooms of one floor that face each other across a gap.
     PLAN_GROWTH_HALLWAY,
-    // A room on the roof on its own, the start of a new building.
     PLAN_GROWTH_NEW_BUILDING
 } PlanGrowth;
 
-// How likely a nation is to try each way of growing, once it has its first rooms. Rows are in
-// PlanGrowth order.
 static const s32 PLAN_GROWTH_WEIGHT[PLAN_GROWTH_COUNT] =
 {
     CONSTRUCTION_GROUND_ROOM_WEIGHT,
@@ -294,84 +253,36 @@ static const s32 PLAN_GROWTH_WEIGHT[PLAN_GROWTH_COUNT] =
     CONSTRUCTION_NEW_BUILDING_WEIGHT
 };
 
-// A door of a project being laid out: its two cells in the wall, and the link that joins it into
-// the world.
 typedef struct PlanDoor
 {
-    // First cell of the door in the wall along X.
     s32 x;
-
-    // First cell of the door in the wall along Y.
     s32 y;
-
-    // AXIS_X or AXIS_Y: the axis along which the wall runs; the door's two cells lie
-    // along it.
     s32 axis;
-
-    // Lower cell across the border at the door, along X.
     s32 link_x;
-
-    // Lower cell across the border at the door, along Y.
     s32 link_y;
-
-    // The cell just past the wall along X, in the area the door opens into.
     s32 far_x;
-
-    // The cell just past the wall along Y.
     s32 far_y;
 } PlanDoor;
 
-// A project being laid out, kept only while it is checked and turned into a project.
 typedef struct PlanLayout
 {
-    // StructureKind of the project.
     StructureKind kind;
-
-    // Outer edge of the project, its walls included.
     IBounds2 bounds;
-
-    // Floor it is walked on.
     s32 floor_number;
-
-    // Building it belongs to; INDEX_NONE for a new one.
     s32 cluster;
-
-    // Room it is built on to or starts from, or INDEX_NONE.
     s32 parent;
-
-    // Room a hallway reaches, or INDEX_NONE.
     s32 other;
-
-    // Doors of a room: its door out first, then the one into its parent, if any; or
-    // the two ends of a hallway, at its parent first.
     PlanDoor door[STRUCTURE_DOOR_COUNT];
-
-    // Number of doors.
     s32 door_count;
-
-    // Doorways to cut into the walls of other rooms, a cell of wall each, in pairs.
     IVec2 opening[2 * CONSTRUCTION_DOOR_WIDTH];
-
-    // Number of cells of doorway to cut.
     s32 opening_count;
-
-    // Column of a room's ladder along X.
     s32 ladder_x;
-
-    // Column of a room's ladder along Y.
     s32 ladder_y;
-
-    // [FK -> Direction] Wall of its cell the ladder is mounted on.
     u8 ladder_direction;
-
-    // AXIS_X or AXIS_Y: the axis a hallway runs along.
     s32 axis;
-
-    // Non-zero when a hallway starts at its lower end along its axis.
     int starts_at_min;
 } PlanLayout;
 
-// Gives the outer edge of a project.
 static IBounds2
 construction_get_bounds(const Structure *structure)
 {
@@ -383,7 +294,6 @@ construction_get_bounds(const Structure *structure)
     );
 }
 
-// Grows a rectangle by a margin on every side.
 static IBounds2
 construction_expand(const IBounds2 bounds,
                     const s32 margin)
@@ -396,7 +306,6 @@ construction_expand(const IBounds2 bounds,
     );
 }
 
-// Tests whether a rectangle contains a cell.
 static int
 construction_contains(const IBounds2 bounds,
                       const s32 x,
@@ -405,10 +314,6 @@ construction_contains(const IBounds2 bounds,
     return x >= bounds.min.x && x < bounds.max.x && y >= bounds.min.y && y < bounds.max.y;
 }
 
-// Tests whether a column of the roof is closed to a nation's buildings: outside its own quarter of
-// the roof or near another's, near the edge of the tower or the elevator's shaft, on the path down
-// the middle of its quarter, or on or near its temple, its yard, its station, its store or its
-// totems.
 static int
 construction_cell_is_reserved(const NationType nation,
                               const s32 x,
@@ -423,8 +328,6 @@ construction_cell_is_reserved(const NationType nation,
         return true;
     }
 
-    // Twice the offset of the cell's middle from the world's, along the nation's
-    // direction and across it.
     const s32 offset_x = 2 * x + 1 - 2 * WORLD_CENTER_S32;
     const s32 offset_y = 2 * y + 1 - 2 * WORLD_CENTER_S32;
     const s32 depth = offset_x * normal[AXIS_X] + offset_y * normal[AXIS_Y];
@@ -495,7 +398,6 @@ construction_cell_is_reserved(const NationType nation,
     return false;
 }
 
-// Tests whether any column of a rectangle is closed to a nation.
 static int
 construction_bounds_are_reserved(const NationType nation,
                                  const IBounds2 bounds)
@@ -514,8 +416,6 @@ construction_bounds_are_reserved(const NationType nation,
     return false;
 }
 
-// Finds a project of any nation on a floor that overlaps a rectangle by more than a touching edge.
-// Returns the project, or NULL.
 static const Structure *
 construction_find_structure(const Population *population,
                             const IBounds2 bounds,
@@ -550,10 +450,6 @@ construction_find_structure(const Population *population,
     return NULL;
 }
 
-// Tells whether floor may be laid in a column above the roof, for a project reaching out past what
-// it is built on: over the air, or over the finished roof of a room. A hallway below has its
-// ceiling lower than the floor above, so nothing is laid over one, and nothing over a room still
-// going up.
 static int
 construction_cell_can_be_floored(const World *world,
                                  const Population *population,
@@ -581,9 +477,6 @@ construction_cell_can_be_floored(const World *world,
     return area == NULL || area->area_type == AREA_TYPE_FREE;
 }
 
-// Tests the gap every building keeps around itself, at every height, as the crowns of trees do:
-// nothing of another building may come within CONSTRUCTION_CROWN_GAP of the rectangle. The
-// buildings a hallway joins are its own.
 static int
 construction_crown_is_clear(const Population *population,
                             const IBounds2 bounds,
@@ -593,7 +486,6 @@ construction_crown_is_clear(const Population *population,
     const IBounds2 crown = construction_expand(bounds, CONSTRUCTION_CROWN_GAP);
     Structure *found[STRUCTURE_CAPACITY];
 
-    // The gap is kept on every floor.
     for (s32 floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
     {
         const s32 count = structure_grid_find(
@@ -623,7 +515,6 @@ construction_crown_is_clear(const Population *population,
     return true;
 }
 
-// Tests whether a ladder from the floor below comes up in a column.
 static int
 construction_cell_is_landing(const World *world,
                              const s32 x,
@@ -638,7 +529,6 @@ construction_cell_is_landing(const World *world,
         return false;
     }
 
-    // A ladder comes up in the area holding its top, as one of that area's links.
     s32 count = 0;
     const s32 *indices = area_link_index_get_indices(
         &world->area_link_index,
@@ -666,9 +556,6 @@ construction_cell_is_landing(const World *world,
     return false;
 }
 
-// Counts the standable columns of a floor, inside a window, that can be walked to from a set of
-// starting columns without passing through a rectangle. On the roof the start is the elevator's
-// rim; higher up it is every column a ladder comes up in, and only open areas count as floor.
 static s32
 construction_count_reachable(const World *world,
                              const IBounds2 window,
@@ -688,8 +575,6 @@ construction_count_reachable(const World *world,
         memset(&seen[y][window.min.x], 0, (size_t)(window.max.x - window.min.x));
     }
 
-    // A column counts as floor here when it can be stood on and, above the roof, lies in
-    // an open area: a room's inside is reached through its doors, not across its roof.
     #define CONSTRUCTION_IS_FLOOR(cx, cy) \
         ( \
             construction_contains(window, (cx), (cy)) && \
@@ -717,8 +602,6 @@ construction_count_reachable(const World *world,
     }
     else
     {
-        // The ladders that come up in the window: links of the areas the window
-        // overlaps, each coming up in the area holding its top.
         static Area *area_found[AREA_CAPACITY];
         const s32 area_count = area_floor_index_find_overlapping(
             &world->area_floor_index,
@@ -791,9 +674,6 @@ construction_count_reachable(const World *world,
     return tail;
 }
 
-// Tests that a project would cut no part of its floor off: every column that can be walked to now,
-// but for its own, can be walked to once it stands. On the roof the whole roof is tested; higher
-// up, the roofs around it that ladders reach.
 static int
 construction_keeps_floor_connected(const World *world,
                                    const IBounds2 bounds,
@@ -825,15 +705,12 @@ construction_keeps_floor_connected(const World *world,
         &inside
     );
 
-    // What was reachable inside the project's own bounds is lost to it; nothing else may be.
     return (
         construction_count_reachable(world, window, floor_number, bounds, none, &unused) ==
         before - inside
     );
 }
 
-// Lays out a door in one side of a room: its two cells in the wall, and the link that joins it to
-// what lies beyond.
 static PlanDoor
 construction_make_door(const IBounds2 bounds,
                        const s32 side,
@@ -869,9 +746,6 @@ construction_make_door(const IBounds2 bounds,
     return door;
 }
 
-// Tests that what lies past a door is open floor of the area it is to open into: the two columns
-// beyond its first cell and beyond its second can be stood on, lie in one open area, the same for
-// all of them, and in nothing built or being built.
 static int
 construction_door_opens_on_floor(const World *world,
                                  const Population *population,
@@ -912,15 +786,14 @@ construction_door_opens_on_floor(const World *world,
     return true;
 }
 
-// Tests whether a cell of wall is one of a layout's doors.
 static int
 construction_cell_is_door(const PlanLayout *layout,
                           const s32 x,
                           const s32 y)
 {
-    for (s32 row = 0; row < layout->door_count; ++row)
+    for (s32 index = 0; index < layout->door_count; ++index)
     {
-        const PlanDoor *door = &layout->door[row];
+        const PlanDoor *door = &layout->door[index];
 
         for (s32 width = 0; width < CONSTRUCTION_DOOR_WIDTH; ++width)
         {
@@ -937,8 +810,6 @@ construction_cell_is_door(const PlanLayout *layout,
     return false;
 }
 
-// Places a room's ladder in a corner of its inside, against its west or east wall, clear of where
-// any of its doors is walked through.
 static void
 construction_choose_ladder(PlanLayout *layout,
                            Population *population)
@@ -948,14 +819,11 @@ construction_choose_ladder(PlanLayout *layout,
     const int is_east = corner % 2 == 1;
     const int is_north = corner >= 2;
 
-    // Doors keep two cells from a room's corners, so its corners are never in their way.
     layout->ladder_x = is_east ? b.max.x - 2 : b.min.x + 1;
     layout->ladder_y = is_north ? b.max.y - 2 : b.min.y + 1;
     layout->ladder_direction = (u8)(is_east ? DIRECTION_EAST : DIRECTION_WEST);
 }
 
-// Tests that nothing stands in a rectangle on a floor, from the layer above its slab up to the slab
-// of the floor above.
 static int
 construction_cells_are_clear(const World *world,
                              const IBounds2 bounds,
@@ -980,8 +848,6 @@ construction_cells_are_clear(const World *world,
     return true;
 }
 
-// Tests that no column of a rectangle lies on a crossing between areas of its floor, a door, or
-// where a ladder comes up.
 static int
 construction_cells_avoid_crossings(const World *world,
                                    const IBounds2 bounds,
@@ -1004,8 +870,6 @@ construction_cells_avoid_crossings(const World *world,
     return true;
 }
 
-// Tests that a room's roof would have room: nothing is built or being built over it on the floor
-// above.
 static int
 construction_room_is_clear_above(const Population *population,
                                  const IBounds2 bounds,
@@ -1022,9 +886,6 @@ construction_room_is_clear_above(const Population *population,
     );
 }
 
-// Tests whether a cell of a finished room's wall is plain wall, from its floor to the floor above,
-// that a doorway can be cut into: no door is in it, it shows no insignia, and no window is in it or
-// beside it, so that a doorway never runs into a window.
 static int
 construction_wall_cell_is_plain(const Population *population,
                                 const Structure *room,
@@ -1073,10 +934,6 @@ construction_wall_cell_is_plain(const Population *population,
     return false;
 }
 
-// Tries to lay out a room on the roof built on to a room there, on one of its sides, sharing a
-// stretch of wall long enough for a door with a cell of wall to either side, with a door out on its
-// far side. Some are wings instead, standing a short gap apart, facing the parent along a stretch
-// long enough for a hallway, with only their door out. Returns true when it fits.
 static int
 construction_try_ground_room(const World *world,
                              Population *population,
@@ -1100,16 +957,11 @@ construction_try_ground_room(const World *world,
     const s32 floor = parent->floor_number;
     IBounds2 b;
 
-    // Most rooms are built against their parent, with a door between them. Some stand a
-    // short gap apart from it instead, a wing of the same building, facing it along a
-    // stretch that a hallway can later join them across.
     const int is_wing = random_uniform_s32(random, 0, 99) < CONSTRUCTION_WING_PERCENT;
     const s32 gap = is_wing
         ? random_uniform_s32(random, CONSTRUCTION_DOOR_DEPTH, CONSTRUCTION_WING_GAP_MAX)
         : 0;
 
-    // The new room slides along the side it is built on, keeping a stretch of shared wall
-    // that a door and a cell of wall either side of it fit into, or that a hallway does.
     const s32 span = s32_max(CONSTRUCTION_DOOR_WIDTH + 4, CONSTRUCTION_HALLWAY_WIDTH + 2);
 
     if (side < 2)
@@ -1146,7 +998,6 @@ construction_try_ground_room(const World *world,
     layout->parent = parent->id;
     layout->other = INDEX_NONE;
 
-    // The door out is on the side facing away from the parent.
     const s32 out_side = side ^ 1;
     const s32 out_min = side < 2 ? b.min.y + 2 : b.min.x + 2;
     const s32 out_max = side < 2
@@ -1166,7 +1017,6 @@ construction_try_ground_room(const World *world,
         layout->parent = INDEX_NONE;
     }
 
-    // The parent's wall facing the new room's door is cut through as well.
     const PlanDoor *inner = &layout->door[1];
 
     for (s32 width = 0; width < CONSTRUCTION_DOOR_WIDTH && !is_wing; ++width)
@@ -1180,8 +1030,6 @@ construction_try_ground_room(const World *world,
 
         layout->opening[layout->opening_count++] = ivec2_make(x, y);
 
-        // The parent's ladder is never in the doorway's way, and the wall cut into is
-        // plain wall.
         if ((x + (side == 0 ? -1 : side == 1 ? 1 : 0) == parent->ladder_x &&
              y + (side == 2 ? -1 : side == 3 ? 1 : 0) == parent->ladder_y) ||
             !construction_wall_cell_is_plain(population, parent, x, y))
@@ -1210,8 +1058,6 @@ construction_try_ground_room(const World *world,
     );
 }
 
-// Tries to lay out a room on the roof on its own, somewhere in the nation's quarter, the start of a
-// new building. Returns true when it fits.
 static int
 construction_try_new_building(const World *world,
                               Population *population,
@@ -1283,12 +1129,6 @@ construction_try_new_building(const World *world,
     );
 }
 
-// Tries to lay out a room on the roof of a room, keeping to the floor plan below as a building
-// does. Most often it covers the room below exactly, and is reached by the ladder that comes up
-// from it. Sometimes it stops short of one side, leaving a patio along that side with a door out on
-// to it. Rarely it reaches out past one side, over the air. Its own ladder goes on up from the
-// column the ladder from below comes up in whenever that column still stands against a west or east
-// wall of it. Returns true when it fits.
 static int
 construction_try_upper_room(const World *world,
                             Population *population,
@@ -1316,7 +1156,6 @@ construction_try_upper_room(const World *world,
         return false;
     }
 
-    // One side moves, out or in; the others keep to the room below.
     if (side == 0)
     {
         b.max.x += shift;
@@ -1346,8 +1185,6 @@ construction_try_upper_room(const World *world,
         return false;
     }
 
-    // The ladder from the room below comes up inside the new room, or on the patio; never
-    // in its walls.
     const s32 landing_x = base->ladder_x;
     const s32 landing_y = base->ladder_y;
     const int lands_inside = (
@@ -1362,8 +1199,6 @@ construction_try_upper_room(const World *world,
         return false;
     }
 
-    // Past the room below, the floor is laid out over the air, where nothing may be, or
-    // over the finished roof of a room beside it, never over a hallway.
     for (s32 y = b.min.y; y < b.max.y; ++y)
     {
         for (s32 x = b.min.x; x < b.max.x; ++x)
@@ -1394,8 +1229,6 @@ construction_try_upper_room(const World *world,
     layout->other = INDEX_NONE;
     layout->door_count = 0;
 
-    // A patio is reached through a door out on to it, from the new room or, when the
-    // ladder comes up on the patio, into it.
     if (is_patio)
     {
         const s32 door_min = side < 2 ? b.min.y + 2 : b.min.x + 2;
@@ -1433,10 +1266,6 @@ construction_try_upper_room(const World *world,
         return false;
     }
 
-    // The ladder from below goes on up from the same column whenever it can: when it
-    // comes up inside the new room against the same wall of it, clear of its door, so
-    // that a building's ladders climb one shaft. A room's ladder always stands against
-    // its west or east wall, a cell in, which tells which wall it is mounted on.
     const u8 landing_direction = (
         (u8)(landing_x == below.min.x + 1 ? DIRECTION_WEST : DIRECTION_EAST)
     );
@@ -1453,8 +1282,6 @@ construction_try_upper_room(const World *world,
     }
     else
     {
-        // Only when it cannot does the new room's own ladder stand in another corner than
-        // the one the ladder from below comes up in.
         for (s32 turn = 0; turn < PLAN_SIDE_COUNT; ++turn)
         {
             construction_choose_ladder(layout, population);
@@ -1486,12 +1313,6 @@ construction_try_upper_room(const World *world,
     );
 }
 
-// Tries to lay out a hallway from a room, straight out of one of its sides, to the nearest finished
-// room of the nation on the same floor whose wall faces it across a gap no longer than
-// CONSTRUCTION_HALLWAY_MAX, where their walls face each other along a stretch the hallway fits. Its
-// walkway is two cells wide, between two walls, and doorways are cut into both rooms at its ends.
-// On the roof it must cut no part of the roof off; higher up, its floor is laid over the air, or
-// over the finished roofs of rooms below, never over another hallway. Returns true when it fits.
 static int
 construction_try_hallway(const World *world,
                          Population *population,
@@ -1508,7 +1329,6 @@ construction_try_hallway(const World *world,
     s32 length = 0;
     s32 lane_min = 0;
     s32 lane_max = -1;
-    // Every room that could face a side of this one across a gap a hallway spans.
     Structure *near[STRUCTURE_CAPACITY];
     const s32 near_count = structure_grid_find(
         &population->structure_grid,
@@ -1519,7 +1339,6 @@ construction_try_hallway(const World *world,
         STRUCTURE_CAPACITY
     );
 
-    // Each side is looked out of in turn, from a random one, until a room faces it.
     for (s32 turn = 0; turn < PLAN_SIDE_COUNT && target == NULL; ++turn)
     {
         side = (first_side + turn) % PLAN_SIDE_COUNT;
@@ -1530,10 +1349,6 @@ construction_try_hallway(const World *world,
             ? a.max.x
             : (side == 1 ? a.min.x - 1 : side == 2 ? a.max.y : a.min.y - 1);
 
-        // The nearest finished room of the nation on the same floor whose wall faces this
-        // side across the gap, along a stretch wide enough for the hallway. The hallway's
-        // first wall lies along the side; its walkway is the two cells after, which keep a
-        // cell from the corners of both rooms.
         for (s32 index = 0; index < near_count; ++index)
         {
             const Structure *candidate = near[index];
@@ -1589,9 +1404,6 @@ construction_try_hallway(const World *world,
         : (side == 1 ? a.min.x - 1 : side == 2 ? a.max.y : a.min.y - 1);
     const IBounds2 r = construction_get_bounds(target);
 
-    // The hallway's lane is the first, from a random one, along which both doorways cut
-    // only plain wall: no door of either room, no insignia, and not where a room's ladder
-    // stands just inside.
     const s32 lane_first = random_uniform_s32(random, lane_min, lane_max);
     s32 lane = INDEX_NONE;
 
@@ -1653,8 +1465,6 @@ construction_try_hallway(const World *world,
     layout->ladder_x = INDEX_NONE;
     layout->ladder_y = INDEX_NONE;
 
-    // Each end is a door through the wall of a room, seen from the hallway's side, so
-    // its link lies across that wall.
     layout->door[0] = construction_make_door(a, side, lane + 1);
     layout->door[1] = construction_make_door(r, side ^ 1, lane + 1);
     layout->door_count = 2;
@@ -1672,8 +1482,6 @@ construction_try_hallway(const World *world,
         }
     }
 
-    // Higher up, the walkway is laid over the air, or over finished roofs, never over
-    // another hallway.
     for (s32 y = b.min.y; y < b.max.y && floor > ROOF_FLOOR_NUMBER; ++y)
     {
         for (s32 x = b.min.x; x < b.max.x; ++x)
@@ -1693,7 +1501,6 @@ construction_try_hallway(const World *world,
         construction_keeps_floor_connected(world, b, floor);
 }
 
-// Adds one slice of a project. Returns its index in the slice array.
 static s32
 construction_add_slice(Population *population,
                        const s32 structure,
@@ -1720,8 +1527,6 @@ construction_add_slice(Population *population,
     return (s32)(slice - population->structures.slice);
 }
 
-// Joins one of a project's doors into the world: from the project's area to the area beyond the
-// door.
 static void
 construction_join_door(World *world,
                        const Structure *structure,
@@ -1748,9 +1553,6 @@ construction_join_door(World *world,
     }
 }
 
-// Lays out a window in each side of a room that faces out: two cells of its wall, a cell of wall
-// kept between them and its corners and its doors, never in its insignia or in the wall its ladder
-// is mounted on, and with nothing built or standing beyond them on its floor.
 static s32
 construction_choose_windows(const World *world,
                             Population *population,
@@ -1789,7 +1591,6 @@ construction_choose_windows(const World *world,
             const s32 along = low + (first - low + turn) % (high - low + 1);
             int fits = true;
 
-            // The window's own cells, and the cell of wall to either side of it.
             for (s32 offset = -1; offset <= CONSTRUCTION_WINDOW_WIDTH && fits; ++offset)
             {
                 const s32 x = runs_y ? wall : along + offset;
@@ -1836,7 +1637,6 @@ construction_choose_windows(const World *world,
     return count;
 }
 
-// Tests whether a cell of wall is in one of a room's windows.
 static int
 construction_cell_is_window(const IVec2 *window,
                             const s32 count,
@@ -1854,10 +1654,6 @@ construction_cell_is_window(const IVec2 *window,
     return false;
 }
 
-// Fills in the windows of the other projects of a floor that a new project is built against: where
-// the cell beyond a window lies inside the new project, so that it would look into its wall, the
-// new project fills the window with a slice of the other's wall, made ready before its own walls go
-// up.
 static void
 construction_fill_covered_windows(Population *population,
                                   const Structure *structure,
@@ -1904,15 +1700,6 @@ construction_fill_covered_windows(Population *population,
     }
 }
 
-// Starts a project from its layout: stores it, and adds its slices stage by stage. A room gets the
-// doorway into its parent cut and the floor it reaches out over laid, then its walls, with its
-// doors, the tribe's corner posts at its corners, a window in each side that faces out and, in the
-// first room of a building and some of the others, the nation's insignia a cell from a corner, then
-// its ladder, then its roof. Any window of another project that the new one is built against is
-// filled in as it is made ready. A hallway gets its doorways cut, then its floor laid a row at a
-// time out from the room it starts from, then the walls along both its sides, then a ceiling over
-// its walkway, leaving a passage two cells wide and as high as a door. Each is given its area at
-// once: a room joined through its doors, a hallway to the room it starts from.
 static s32
 construction_start(World *world,
                    Population *population,
@@ -1925,7 +1712,7 @@ construction_start(World *world,
     const s32 floor = layout->floor_number;
     const s32 base_z = world_get_height(floor);
     Structure *structure = structure_list_add(list, nation, list->slice_count);
-    const s32 row = structure->id;
+    const s32 structure_id = structure->id;
 
     structure->kind = (u8)layout->kind;
     structure->floor_number = floor;
@@ -1933,7 +1720,7 @@ construction_start(World *world,
     structure->top_min_y = b.min.y;
     structure->top_max_x = b.max.x;
     structure->top_max_y = b.max.y;
-    structure_grid_add(&population->structure_grid, row, b, floor);
+    structure_grid_add(&population->structure_grid, structure_id, b, floor);
     structure->parent = layout->parent;
     structure->other = layout->other;
     structure->ladder_x = layout->kind == STRUCTURE_KIND_ROOM ? layout->ladder_x : -1;
@@ -1949,11 +1736,9 @@ construction_start(World *world,
         structure->door_far_y[door] = layout->door[door].far_y;
     }
 
-    // A building keeps its metals: every project after its first takes them from one of
-    // its own, and a new building draws three, whichever they are.
     const Structure *same = NULL;
 
-    for (s32 other = 0; other < row && layout->cluster != INDEX_NONE; ++other)
+    for (s32 other = 0; other < structure_id && layout->cluster != INDEX_NONE; ++other)
     {
         same = list->structure[other].cluster == layout->cluster ? &list->structure[other] : same;
     }
@@ -1986,7 +1771,7 @@ construction_start(World *world,
     {
         construction_add_slice(
             population,
-            row,
+            structure_id,
             SLICE_KIND_OPENING,
             ivec3_make(layout->opening[cell].x, layout->opening[cell].y, base_z + 1),
             CONSTRUCTION_DOOR_HEIGHT,
@@ -1999,9 +1784,6 @@ construction_start(World *world,
 
     construction_fill_covered_windows(population, structure, b, floor);
 
-    // A hallway's floor goes out from the room it starts from a row at a time, each row a
-    // stage of its own, so that every row is laid by an agent standing on the row before,
-    // which can always be walked to.
     const IVec2 size = ibounds2_size(b);
     const s32 length = layout->kind == STRUCTURE_KIND_HALLWAY
         ? (layout->axis == AXIS_X ? size.x : size.y)
@@ -2010,8 +1792,6 @@ construction_start(World *world,
         ? PLAN_STAGE_WALLS + length
         : PLAN_STAGE_WALLS;
 
-    // Floor is laid wherever the project reaches out over nothing, except where a ladder
-    // from the floor below comes up: that hole is the way up, and is left open.
     for (s32 y = b.min.y; y < b.max.y && floor > ROOF_FLOOR_NUMBER; ++y)
     {
         for (s32 x = b.min.x; x < b.max.x; ++x)
@@ -2029,7 +1809,7 @@ construction_start(World *world,
 
                 construction_add_slice(
                     population,
-                    row,
+                    structure_id,
                     SLICE_KIND_FLOOR,
                     ivec3_make(x, y, base_z),
                     1,
@@ -2044,8 +1824,6 @@ construction_start(World *world,
 
     if (layout->kind == STRUCTURE_KIND_HALLWAY)
     {
-        // A passage as high as a door between its two walls, under a ceiling a block thick
-        // that the walls carry.
         for (s32 wall = 0; wall < 2; ++wall)
         {
             for (s32 along = 0; along < length; ++along)
@@ -2058,7 +1836,7 @@ construction_start(World *world,
                     : b.min.y + along;
                 const s32 wall_index = construction_add_slice(
                     population,
-                    row,
+                    structure_id,
                     SLICE_KIND_WALL,
                     ivec3_make(x, y, base_z + 1),
                     CONSTRUCTION_DOOR_HEIGHT + 1,
@@ -2084,7 +1862,7 @@ construction_start(World *world,
 
                 construction_add_slice(
                     population,
-                    row,
+                    structure_id,
                     SLICE_KIND_WALL,
                     ivec3_make(x, y, base_z + 1 + CONSTRUCTION_DOOR_HEIGHT),
                     1,
@@ -2098,8 +1876,6 @@ construction_start(World *world,
 
         structure->slice_count = list->slice_count - structure->first_slice;
 
-        // The hallway is its own area from the start, reached from the room it starts
-        // from; the far room is joined once it is done.
         const Area *area = world_carve_area(world, b, floor, AREA_TYPE_ROOM);
         const Structure *parent = structure_list_find(list, layout->parent);
         const Area *from = area_list_find(&world->area, parent->area_id);
@@ -2118,13 +1894,9 @@ construction_start(World *world,
             );
         }
 
-        return row;
+        return structure_id;
     }
 
-    // The first room of a building always shows who built it, and the others sometimes
-    // do. The insignia goes a cell in from a corner of the first side with no door beside
-    // it. Doors and doorways keep two cells from the corners, so no doorway later cut into
-    // the wall, for a room built on to this one or a hallway, ever takes it.
     const int shows_insignia = (
         same == NULL || random_uniform_s32(random, 0, 99) < CONSTRUCTION_INSIGNIA_PERCENT
     );
@@ -2168,17 +1940,15 @@ construction_start(World *world,
                 continue;
             }
 
-            // A column of wall with a window in it is its sill and its head, the window
-            // left open between them.
             if (construction_cell_is_window(window, window_count, x, y))
             {
                 const s32 sill = construction_add_slice(
-                    population, row, SLICE_KIND_WALL, ivec3_make(x, y, base_z + 1),
+                    population, structure_id, SLICE_KIND_WALL, ivec3_make(x, y, base_z + 1),
                     CONSTRUCTION_WINDOW_SILL, floor, PLAN_STAGE_WALLS, base_block, wall_block
                 );
                 const s32 head = construction_add_slice(
                     population,
-                    row,
+                    structure_id,
                     SLICE_KIND_WALL,
                     ivec3_make(
                         x,
@@ -2200,7 +1970,7 @@ construction_start(World *world,
 
             const int is_door = construction_cell_is_door(layout, x, y);
             const s32 wall_index = construction_add_slice(
-                population, row, SLICE_KIND_WALL,
+                population, structure_id, SLICE_KIND_WALL,
                 ivec3_make(x, y, base_z + 1 + (is_door ? CONSTRUCTION_DOOR_HEIGHT : 0)),
                 FLOOR_HEIGHT - (is_door ? CONSTRUCTION_DOOR_HEIGHT : 0),
                 floor, PLAN_STAGE_WALLS,
@@ -2213,8 +1983,6 @@ construction_start(World *world,
                 list->slice[wall_index].insignia_z = base_z + 1 + CONSTRUCTION_INSIGNIA_LAYER;
             }
 
-            // Every corner of a room is the tribe's corner post, from its floor to the floor
-            // above, never through either.
             list->slice[wall_index].is_post = (
                 (x == b.min.x || x == b.max.x - 1) && (y == b.min.y || y == b.max.y - 1)
             );
@@ -2223,7 +1991,7 @@ construction_start(World *world,
 
     const s32 ladder = construction_add_slice(
         population,
-        row,
+        structure_id,
         SLICE_KIND_LADDER,
         ivec3_make(layout->ladder_x, layout->ladder_y, base_z + 1),
         FLOOR_SIZE_Z + WALK_CLEARANCE_Z,
@@ -2243,7 +2011,7 @@ construction_start(World *world,
             {
                 construction_add_slice(
                     population,
-                    row,
+                    structure_id,
                     SLICE_KIND_FLOOR,
                     ivec3_make(x, y, world_get_height(floor + 1)),
                     1,
@@ -2258,9 +2026,6 @@ construction_start(World *world,
 
     structure->slice_count = list->slice_count - structure->first_slice;
 
-    // The room is an area of its own from the start, reached through its doors, so that
-    // routes in and out of it hold while its walls go up, however it lies across the
-    // areas of the floor it is built on.
     const Area *area = world_carve_area(world, b, floor, AREA_TYPE_ROOM);
 
     structure->area_id = area->area_id;
@@ -2271,10 +2036,9 @@ construction_start(World *world,
         construction_join_door(world, structure, door);
     }
 
-    return row;
+    return structure_id;
 }
 
-// Counts the rooms a nation has started.
 static s32
 construction_count_rooms(const Population *population,
                          const NationType nation)
@@ -2293,8 +2057,6 @@ construction_count_rooms(const Population *population,
     return count;
 }
 
-// Tests whether a nation may start another project: whether it has fewer, rooms and hallways
-// together, than its limit.
 static int
 construction_may_start(const Population *population,
                        const NationType nation)
@@ -2310,9 +2072,6 @@ construction_may_start(const Population *population,
     return count < population->nation_structure_limit[nation];
 }
 
-// Lists the finished rooms of a nation that an agent of it has in sight, to build on to: those
-// within CONSTRUCTION_SIGHT of where it stands, or all of them, which it knows of, if none are. A
-// NULL agent sees them all.
 static s32
 construction_list_anchors(const Population *population,
                           const NationType nation,
@@ -2326,8 +2085,6 @@ construction_list_anchors(const Population *population,
     Structure *seen[STRUCTURE_CAPACITY];
     s32 seen_count = 0;
 
-    // The rooms in sight, on any floor: those whose middle is within
-    // CONSTRUCTION_SIGHT lie within a square that far about the agent.
     if (!sees_all)
     {
         const IBounds2 sight = ibounds2_make(
@@ -2349,7 +2106,6 @@ construction_list_anchors(const Population *population,
             );
         }
 
-        // Each floor's are in ascending order; together they must be too.
         for (s32 index = 1; index < seen_count; ++index)
         {
             Structure *held = seen[index];
@@ -2368,7 +2124,6 @@ construction_list_anchors(const Population *population,
     for (s32 pass = sees_all ? 1 : 0; pass < 2; ++pass)
     {
         s32 count = 0;
-        // Out of sight, the agent knows of all its tribe's rooms.
         const s32 listed = pass == 0 ? seen_count : list->count;
 
         for (s32 index = 0; index < listed && count < PLAN_ANCHOR_CAPACITY; ++index)
@@ -2402,8 +2157,6 @@ construction_list_anchors(const Population *population,
     return 0;
 }
 
-// Tries a number of times to lay out one way of growing, from the rooms the agent has in sight.
-// Returns true when one fits.
 static int
 construction_try_growth(const World *world,
                         Population *population,
@@ -2413,7 +2166,6 @@ construction_try_growth(const World *world,
                         const s32 anchor_count,
                         PlanLayout *layout)
 {
-    // A hallway is looked for from every room in sight, from a random one on.
     if (growth == PLAN_GROWTH_HALLWAY)
     {
         const s32 first = anchor_count > 0
@@ -2483,8 +2235,6 @@ construction_try_growth(const World *world,
     return false;
 }
 
-// Finds a finished wing of one of a nation's buildings that no hallway joins yet: a room on the
-// roof of the building's but standing apart from it. Returns the wing, or NULL.
 static Structure *
 construction_find_lone_wing(const Population *population,
                             const NationType nation)
@@ -2495,8 +2245,6 @@ construction_find_lone_wing(const Population *population,
     {
         Structure *wing = &list->structure[index];
 
-        // A wing is a room on the roof that was built on to nothing, in a building that
-        // another room founded.
         if (
             wing->nation_type != (u8)nation ||
             wing->kind != (u8)STRUCTURE_KIND_ROOM ||
@@ -2530,7 +2278,6 @@ construction_find_lone_wing(const Population *population,
     return NULL;
 }
 
-// Finds the project a nation is working on. Returns it, or NULL when it has none unfinished.
 static Structure *
 construction_find_unfinished(const Population *population,
                              const NationType nation)
@@ -2550,7 +2297,6 @@ construction_find_unfinished(const Population *population,
     return NULL;
 }
 
-// Tells how much plating an agent carries.
 static s32
 construction_get_carried_plating(const Agent *agent)
 {
@@ -2559,8 +2305,6 @@ construction_get_carried_plating(const Agent *agent)
     return index == INDEX_NONE ? 0 : agent->item[index].quantity;
 }
 
-// Puts the plating an agent carries back with its nation's, when it has to abandon its tasks, so
-// that no plating is ever lost.
 void
 construction_return_load(Population *population,
                          Agent *agent)
@@ -2575,9 +2319,6 @@ construction_return_load(Population *population,
     }
 }
 
-// Tests whether a nation has building left to do: a project unfinished, or, while it has fewer
-// projects than its limit, room to grow its buildings, unless it found none the last time it looked
-// and is waiting to look again.
 int
 construction_nation_has_work(const Population *population,
                              const NationType nation)
@@ -2589,8 +2330,6 @@ construction_nation_has_work(const Population *population,
         ));
 }
 
-// Tests whether any building has been built with a block chosen when it was set: a generation of an
-// insignia.
 int
 construction_block_is_built(const Population *population,
                             const BlockType block_type)
@@ -2608,7 +2347,6 @@ construction_block_is_built(const Population *population,
     return false;
 }
 
-// Tests whether a nation's plating station stands.
 static int
 construction_station_stands(const World *world,
                             const NationType nation)
@@ -2618,7 +2356,6 @@ construction_station_stands(const World *world,
     return world_get_block_type(world, cell.x, cell.y, cell.z) == BLOCK_TYPE_PLATING_STATION;
 }
 
-// Stands a nation's plating station once it has taken all of its parts and nobody is in the way.
 static void
 construction_try_finish_station(World *world,
                                 Population *population,
@@ -2644,15 +2381,12 @@ construction_try_finish_station(World *world,
     }
 }
 
-// Tells how much plating a slice takes: a cell of plating for each of its cells, but nothing for a
-// doorway, which only takes wall away.
 static s32
 construction_slice_parts(const Slice *slice)
 {
     return slice->kind == SLICE_KIND_OPENING ? 0 : slice->height * PLATING_PER_BLOCK;
 }
 
-// Tests whether another agent has taken on a slice.
 static int
 construction_slice_is_chosen(const Population *population,
                              const Agent *agent,
@@ -2684,8 +2418,6 @@ construction_slice_is_chosen(const Population *population,
     return false;
 }
 
-// Finds the stage of a building whose slices can be started now: the first with any still to build.
-// Returns the stage, or INDEX_NONE when every slice is built.
 static s32
 construction_find_current_stage(const Population *population,
                                 const Structure *structure)
@@ -2706,10 +2438,6 @@ construction_find_current_stage(const Population *population,
     return stage;
 }
 
-// Tests whether the building's current stage needs a wall where an agent on a floor would stand in
-// a column. An agent there is in the way and, once the walls either side of it are up, walled in.
-// The walls of later stages are no concern yet: the floor under them has to be walked on to be
-// finished.
 static int
 construction_column_is_needed(const Population *population,
                               const Structure *structure,
@@ -2744,9 +2472,6 @@ construction_column_is_needed(const Population *population,
     return false;
 }
 
-// Tests whether a column inside a hallway being built can be walked to: its doorway into the room
-// it starts from can be walked through, and a walk across the hallway's floor from there reaches
-// the column. Until a hallway is finished, that is its only way in.
 static int
 construction_hallway_reaches(const World *world,
                              const Structure *structure,
@@ -2775,7 +2500,6 @@ construction_hallway_reaches(const World *world,
 
     memset(seen, 0, sizeof(seen));
 
-    // The walk starts from the hallway's cell of the doorway's crossing.
     const s32 across = axis == AXIS_X ? AXIS_Y : AXIS_X;
     s32 start[AXIS_COUNT] = { door_x, door_y, 0 };
 
@@ -2817,9 +2541,6 @@ construction_hallway_reaches(const World *world,
     return false;
 }
 
-// Finds where an agent can stand to build a slice: the nearest standable column around it, on the
-// slice's floor, where the building does not still need a wall. A block of floor is laid straight
-// on from what already stands. Returns false when there is nowhere to stand yet.
 static int
 construction_find_stand(const World *world,
                         const Population *population,
@@ -2836,10 +2557,6 @@ construction_find_stand(const World *world,
     const int is_floor = slice->kind == SLICE_KIND_FLOOR;
     const s32 reach_max = is_floor ? 2 : PLAN_REACH;
 
-    // A block of a roof is laid by an agent standing on that roof, so that it grows out
-    // from the ladder that reaches it, all of it joined, and never from the roof next
-    // door, which a gap would keep apart from it. The floor of a room or a hallway reaches
-    // out over the air from the floor it starts from.
     const Area *found_area = is_floor ? world_find_area(world, x, y, floor) : NULL;
     const Area *floor_area = found_area != NULL &&
     found_area->area_type == AREA_TYPE_FREE
@@ -2857,10 +2574,6 @@ construction_find_stand(const World *world,
                 const s32 far_x = s32_max(x - cell_x, cell_x - x);
                 const s32 far_y = s32_max(y - cell_y, cell_y - y);
 
-                // Routes do not cut corners, so a diagonal block of floor could be left
-                // with no way on to it. A block of floor is laid from next to it, or reached
-                // across a block already laid, in a straight line, so that a walkway can be
-                // laid out over the air from where an agent can stand.
                 if (
                     s32_max(far_x, far_y) != reach ||
                     (is_floor && far_x + far_y != reach) ||
@@ -2919,9 +2632,6 @@ construction_find_stand(const World *world,
     return false;
 }
 
-// Chooses the slice an agent takes on next: of the current stage's slices that nobody else has
-// taken, that can be reached and that take no more than the plating allowed, the nearest. Returns
-// the index of the slice, or INDEX_NONE when none can be started.
 static s32
 construction_choose_slice(const World *world,
                           const Population *population,
@@ -2972,14 +2682,6 @@ construction_choose_slice(const World *world,
     return best;
 }
 
-// Finds the project a nation is working on, starting the next if it has none under way. The agent
-// choosing grows the nation's buildings from the rooms it has in sight: a nation's first room
-// starts a building, its next few are built on to it, and after that it tries one way of growing,
-// chosen at random by PLAN_GROWTH_WEIGHT, then the others, and a new building last. A wing that
-// stands apart from its building is usually joined to it by a hallway first. If nothing fits from
-// what it sees, it tries again from every room of the nation; if nothing fits at all, the nation
-// waits CONSTRUCTION_RETRY_STEPS before it looks again. Returns the project, or NULL when there is
-// nothing left to build.
 static Structure *
 construction_get_building(World *world,
                           Population *population,
@@ -3021,7 +2723,6 @@ construction_get_building(World *world,
         ++first;
     }
 
-    // The first room starts a building and the next few are built on to it.
     if (rooms == 0)
     {
         first = PLAN_GROWTH_NEW_BUILDING;
@@ -3031,7 +2732,6 @@ construction_get_building(World *world,
         first = PLAN_GROWTH_GROUND_ROOM;
     }
 
-    // A wing standing apart is soon joined to its building by a hallway.
     const Structure *wing = construction_find_lone_wing(population, nation);
 
     if (
@@ -3057,8 +2757,6 @@ construction_get_building(World *world,
             ? construction_list_anchors(population, nation, agent, anchor)
             : construction_list_anchors(population, nation, NULL, anchor);
 
-        // The way chosen first, then the others; a new building is tried last of all,
-        // when what stands will take nothing more.
         for (s32 turn = 0; turn < PLAN_GROWTH_COUNT + 1; ++turn)
         {
             const PlanGrowth growth = turn == 0
@@ -3098,7 +2796,6 @@ construction_get_building(World *world,
     return NULL;
 }
 
-// Counts the other agents of a nation already on their way with a server block, or to fetch one.
 static s32
 construction_count_fetchers(const Population *population,
                             const Agent *agent,
@@ -3128,7 +2825,6 @@ construction_count_fetchers(const Population *population,
     return count;
 }
 
-// Has an agent wait a little before it looks again for something to do.
 static void
 construction_append_pause(Agent *agent)
 {
@@ -3142,9 +2838,6 @@ construction_append_pause(Agent *agent)
     );
 }
 
-// Finds the stash pile of a nation whose top block is worth the least. Even the cheapest block
-// gives plenty of plating, and the dear ones buy far more at the trader. Returns false when the
-// nation has no server blocks in its piles.
 static int
 construction_find_cheapest_pile(const World *world,
                                 const NationType nation,
@@ -3181,8 +2874,6 @@ construction_find_cheapest_pile(const World *world,
     return best > 0;
 }
 
-// Has an agent get a server block: from the platform or a pile when there is one and not too many
-// others are at it already, and otherwise by scavenging for one on the floor just below the roof.
 static void
 construction_append_fetch(const World *world,
                           Population *population,
@@ -3197,7 +2888,6 @@ construction_append_fetch(const World *world,
         !construction_find_cheapest_pile(world, nation, &x, &y)
     )
     {
-        // The floor just below the roof holds the basic server blocks, and is the nearest.
         const s32 floor_number = ROOF_FLOOR_NUMBER - 1;
 
         if (world_get_floor((s32)f32_floor(agent->position.z)) != floor_number)
@@ -3267,8 +2957,6 @@ construction_append_fetch(const World *world,
     task_append(agent, TASK_TYPE_TAKE_BLOCK, x, y, ROOF_FLOOR_NUMBER, 0);
 }
 
-// Has an agent go beside its nation's plating station, or where it is to stand, and do a task
-// there.
 static void
 construction_append_station_task(const World *world,
                                  Agent *agent,
@@ -3305,11 +2993,6 @@ construction_append_station_task(const World *world,
     task_append(agent, type, 0, 0, ROOF_FLOOR_NUMBER, 0);
 }
 
-// The next step of building for an agent with no tasks: put to use what it holds, put away its
-// provisions and feed itself, and then do the first thing its nation lacks: a plating station,
-// plating or blocks in the building. It fetches server blocks from the platform or the piles, or
-// scavenges for them if there are none. Returns false, adding no tasks, when the nation has nothing
-// left to build and the agent holds nothing.
 int
 construction_plan(World *world,
                   Population *population,
@@ -3329,7 +3012,6 @@ construction_plan(World *world,
             construction_nation_has_work(population, nation)
         )
         {
-            // The station has all its parts and only waits for someone to move off its cell.
             if (
                 !station_stands &&
                 population->nation_station_parts[nation] >= PLATING_STATION_PARTS
@@ -3365,8 +3047,6 @@ construction_plan(World *world,
         return true;
     }
 
-    // Plating left over from the last trip goes into the next slice it is enough for,
-    // straight from the agent's hands; what no slice can use goes back to the nation.
     const s32 carried = construction_get_carried_plating(agent);
 
     if (carried > 0)
@@ -3401,7 +3081,6 @@ construction_plan(World *world,
 
     if (!station_stands)
     {
-        // Parts already delivered may be waiting on someone standing in the way.
         if (population->nation_station_parts[nation] >= PLATING_STATION_PARTS)
         {
             construction_append_pause(agent);
@@ -3422,7 +3101,6 @@ construction_plan(World *world,
 
     const Structure *structure = construction_get_building(world, population, nation, agent);
 
-    // The parts of a whole slice first: a slice is never begun without them.
     const s32 slice = structure == NULL
         ? (s32)INDEX_NONE
         : construction_choose_slice(world, population, agent, structure, PLAN_PARTS_ANY);
@@ -3433,7 +3111,6 @@ construction_plan(World *world,
         return true;
     }
 
-    // A doorway takes nothing from the station: the agent goes straight to it.
     if (construction_slice_parts(&population->structures.slice[slice]) == 0)
     {
         task_append(
@@ -3458,7 +3135,6 @@ construction_plan(World *world,
 
     construction_append_station_task(world, agent, TASK_TYPE_FORM_SLICE);
 
-    // The slice is the agent's from here on, so that no two take the same one.
     if (agent->task[agent->task_count - 1].type == TASK_TYPE_FORM_SLICE)
     {
         agent->task[agent->task_count - 1].x = slice;
@@ -3467,8 +3143,6 @@ construction_plan(World *world,
     return true;
 }
 
-// Finds what an agent says of the construction work it is doing. Returns what it says, or NULL when
-// it is doing no such work.
 const char *
 construction_describe_work(const Population *population,
                            const Agent *agent)
@@ -3504,9 +3178,6 @@ construction_describe_work(const Population *population,
     return NULL;
 }
 
-// One step of working a held server block into the nation's plating station. The station stands
-// once it has taken PLATING_STATION_PARTS blocks. Returns DONE once the block is used or the
-// station already stands, else RUNNING.
 TaskStatus
 construction_update_raise(World *world,
                           Population *population,
@@ -3514,8 +3185,6 @@ construction_update_raise(World *world,
 {
     const NationType nation = agent->nation_type;
 
-    // A station with all its parts needs no more, and this block can go to plating once it
-    // stands.
     if (construction_station_stands(world, nation) ||
         block_get_components(agent->held_block) == 0 ||
         population->nation_station_parts[nation] >= PLATING_STATION_PARTS)
@@ -3536,8 +3205,6 @@ construction_update_raise(World *world,
     return TASK_STATUS_DONE;
 }
 
-// One step of recovering plating from a held server block at the station. Returns DONE once the
-// block is used, FAILED when there is no station, else RUNNING.
 TaskStatus
 construction_update_recover(World *world,
                             Population *population,
@@ -3567,9 +3234,6 @@ construction_update_recover(World *world,
     return TASK_STATUS_DONE;
 }
 
-// One step of getting the plating for the agent's chosen slice at the station. When it is done the
-// plating is in its inventory, its hands are still free, and the task becomes building the slice.
-// Returns DONE when the plating for the whole slice is no longer there, else RUNNING.
 TaskStatus
 construction_update_form(World *world,
                          Population *population,
@@ -3580,8 +3244,6 @@ construction_update_form(World *world,
     const Slice *slice = &population->structures.slice[slice_index];
     const s32 parts = construction_slice_parts(slice);
 
-    // A block of floor is soon laid, so the agent takes enough for the blocks around it
-    // too, as much as the nation has.
     const s32 taken = slice->kind == SLICE_KIND_FLOOR
         ? s32_max(
               parts,
@@ -3592,7 +3254,6 @@ construction_update_form(World *world,
           )
         : parts;
 
-    // Someone else used the plating on the way here: there is no starting without it.
     if (!construction_station_stands(world, nation) || population->nation_plating[nation] < parts)
     {
         return TASK_STATUS_DONE;
@@ -3614,16 +3275,12 @@ construction_update_form(World *world,
 
     population->nation_plating[nation] -= taken;
 
-    // Forming is over: this task becomes the one that builds the slice.
     task_pop_front(agent);
     task_push_front(agent, TASK_TYPE_BUILD_SLICE, slice_index, 0, ROOF_FLOOR_NUMBER, 0);
 
     return TASK_STATUS_RUNNING;
 }
 
-// Marks a slice built and moves its project on: a finished ladder makes a room's roof part of the
-// world; a finished hallway is joined to the room it reaches, which makes the two buildings it
-// joins one. When every slice is built the project is finished.
 static void
 construction_finish_slice(World *world,
                           Population *population,
@@ -3677,7 +3334,6 @@ construction_finish_slice(World *world,
 
         structure->is_joined = 1;
 
-        // The two buildings are one from now on.
         for (s32 index = 0; index < list->count; ++index)
         {
             if (list->structure[index].cluster == other_cluster)
@@ -3691,8 +3347,6 @@ construction_finish_slice(World *world,
     {
         structure->is_complete = 1;
 
-        // A room's roof is joined to the roofs beside it once it is all laid, so that no
-        // route is planned across it before it can be walked.
         if (structure->kind == (u8)STRUCTURE_KIND_ROOM)
         {
             Area *roof = world_find_area(
@@ -3710,7 +3364,6 @@ construction_finish_slice(World *world,
     }
 }
 
-// Uses up what one cell of a slice takes of the plating an agent carries.
 static void
 construction_use_plating(Agent *agent)
 {
@@ -3729,9 +3382,6 @@ construction_use_plating(Agent *agent)
     }
 }
 
-// Tests whether a block in a cell would leave an actor next to it with no way to walk off. Routes
-// do not cut corners, so an actor at the corner of a wall going up can be shut in by the two cells
-// either side of it.
 static int
 construction_block_would_box_in(const World *world,
                                 Population *population,
@@ -3741,7 +3391,6 @@ construction_block_would_box_in(const World *world,
 {
     const s32 floor = world_get_floor(z);
 
-    // Above an actor's head the block changes nothing about where it can walk.
     if (
         z >= world_get_height(floor) + 1 + WALK_CLEARANCE_Z ||
         !world_is_standable(world, x, y, floor)
@@ -3769,7 +3418,6 @@ construction_block_would_box_in(const World *world,
         const s32 actor_x = (s32)f32_floor(other->position.x);
         const s32 actor_y = (s32)f32_floor(other->position.y);
 
-        // The dead need no way out.
         if (
             other->condition != AGENT_CONDITION_ALIVE ||
             world_get_floor((s32)f32_floor(other->position.z)) != floor ||
@@ -3779,7 +3427,6 @@ construction_block_would_box_in(const World *world,
             continue;
         }
 
-        // A ladder is a way out in itself.
         int has_exit = world_is_ladder(world, actor_x, actor_y, world_get_height(floor) + 1);
 
         for (s32 direction = 0; direction < DIRECTION_UP && !has_exit; ++direction)
@@ -3801,10 +3448,6 @@ construction_block_would_box_in(const World *world,
     return false;
 }
 
-// One step of building a slice: walks to where it can be built, then adds its cells from the bottom
-// up, taking CONSTRUCTION_SET_STEPS over each. This task finishes when the agent is interrupted, so
-// no slice is left half built. Returns DONE once the slice is built, or abandoned before its first
-// cell, else RUNNING.
 TaskStatus
 construction_update_build(World *world,
                           Population *population,
@@ -3820,7 +3463,6 @@ construction_update_build(World *world,
         s32 stand_x;
         s32 stand_y;
 
-        // No way to it after all: nothing is started, and the parts go back.
         if (!construction_find_stand(world, population, agent, slice_index, &stand_x, &stand_y))
         {
             construction_return_load(population, agent);
@@ -3856,9 +3498,6 @@ construction_update_build(World *world,
     }
     else
     {
-        // Someone is standing in the cell, or would be shut in by the block, which is only for
-        // a moment: wait for them. Until the first block is down there is still time to
-        // choose another slice.
         if (
             held_block_cell_is_occupied(&population->agents, &population->actor_grid, x, y, z) ||
             construction_block_would_box_in(world, population, x, y, z)
@@ -3893,8 +3532,6 @@ construction_update_build(World *world,
 
         world_edit_block(world, x, y, z, block_type);
 
-        // The generation of the design set here is kept: a later design does not
-        // change what was built with this one.
         if (is_insignia || is_post)
         {
             slice->insignia_block = block_type;

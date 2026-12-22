@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/headless.c
-// Layer:   app
-// Purpose: Implementation of the headless run declared in app/headless.h.
-// ============================================================================
-
 #include "app/headless.h"
 
 #include <SDL3/SDL_stdinc.h>
@@ -16,21 +10,13 @@
 #include "app/rule.h"
 #include "app/world.h"
 
-// The living of the tower at one moment: each tribe's agents and children, and the raiders.
 typedef struct HeadlessCount
 {
-    // Living agents of each tribe, children among them.
     s32 agent_count[NATION_TYPE_COUNT];
-
-    // Living children of each tribe.
     s32 child_count[NATION_TYPE_COUNT];
-
-    // Living raiders.
     s32 raider_count;
 } HeadlessCount;
 
-// Fills options with the defaults: HEADLESS_DEFAULT_DAYS, reports every
-// HEADLESS_DEFAULT_REPORT_DAYS, every judge ruling for itself, raiders in the tower.
 void
 headless_set_default_options(HeadlessOptions *options)
 {
@@ -40,8 +26,6 @@ headless_set_default_options(HeadlessOptions *options)
     options->raiders_are_enabled = true;
 }
 
-// Tests whether the command line asks for a headless run. Returns true when one of them is
-// --headless.
 int
 headless_is_requested(const int argc,
                       char **argv)
@@ -57,7 +41,6 @@ headless_is_requested(const int argc,
     return false;
 }
 
-// Reads the whole number that follows an option. Returns true when a number of 1 or more follows.
 static int
 headless_read_count(const int argc,
                     char **argv,
@@ -83,10 +66,6 @@ headless_read_count(const int argc,
     return true;
 }
 
-// Reads the options of a headless run from the command line, over the defaults: --days N, --months
-// N and --years N add to the length (the default is used only if none is given); --report-days N;
-// --nation bear|eagle|lion|wolf|none; --no-raiders. --headless itself is passed over. Returns true
-// when every argument was understood and the options make sense.
 int
 headless_parse_options(HeadlessOptions *options,
                        const int argc,
@@ -154,9 +133,9 @@ headless_parse_options(HeadlessOptions *options,
             const char *name = index + 1 < argc ? argv[index + 1] : "";
             s32 nation = SDL_strcmp(name, "none") == 0 ? NATION_TYPE_NONE : INDEX_NONE;
 
-            for (s32 row = 0; row < NATION_TYPE_COUNT && nation == INDEX_NONE; ++row)
+            for (s32 i = 0; i < NATION_TYPE_COUNT && nation == INDEX_NONE; ++i)
             {
-                nation = SDL_strcmp(name, NATION_TYPE_NAME[row]) == 0 ? row : INDEX_NONE;
+                nation = SDL_strcmp(name, NATION_TYPE_NAME[i]) == 0 ? i : INDEX_NONE;
             }
 
             if (nation == INDEX_NONE)
@@ -186,7 +165,6 @@ headless_parse_options(HeadlessOptions *options,
     return true;
 }
 
-// Writes how to run headless and the options it takes.
 void
 headless_write_usage(FILE *stream)
 {
@@ -207,7 +185,6 @@ headless_write_usage(FILE *stream)
     );
 }
 
-// Counts the living of the tower.
 static void
 headless_count(const Population *population,
                HeadlessCount *count)
@@ -238,9 +215,6 @@ headless_count(const Population *population,
     }
 }
 
-// Adds what one step brought to the tallies: the agents and raiders killed in it, by their
-// death_seconds, and the children born in it, the agents with a mother and a key past every key
-// there was before. Keys only ever grow, so a birth is found whenever in the step it came.
 static void
 headless_tally_step(const Population *population,
                     const s64 since,
@@ -258,7 +232,6 @@ headless_tally_step(const Population *population,
             agent->nation_type < NATION_TYPE_COUNT
         );
 
-        // Deaths are stamped by the fighting, which runs after the clock in the step.
         if (agent->condition == AGENT_CONDITION_DEAD && agent->death_seconds > since)
         {
             if (is_agent)
@@ -287,8 +260,6 @@ headless_tally_step(const Population *population,
     }
 }
 
-// Finishes a stretch's tally from the living at its start and end: the agents at the end, and those
-// old age took, which are the ones neither killed nor still living.
 static void
 headless_close_stretch(const HeadlessCount *start,
                        const HeadlessCount *end,
@@ -311,8 +282,6 @@ headless_close_stretch(const HeadlessCount *start,
     report->raider_count = end->raider_count;
 }
 
-// Writes one report: a heading with the date and the day of the run, then a line for each tribe and
-// one for the raiders.
 static void
 headless_write_report(FILE *stream,
                       const char *heading,
@@ -362,7 +331,7 @@ headless_write_report(FILE *stream,
             stream,
             "  %-6s %-10s %6d %8d %5d %6d %7d %9.2f %8.2f %7d %8d\n",
             NATION_TYPE_NAME[nation],
-            FOCUS_TABLE[population->nation_focus[nation]].name,
+            FOCUS_RECORD[population->nation_focus[nation]].name,
             (int)tally->agent_count,
             (int)tally->child_count,
             (int)tally->born_count,
@@ -384,13 +353,6 @@ headless_write_report(FILE *stream,
     fflush(stream);
 }
 
-// Sets up a new world and population as a new game does, with the options' player's tribe, and runs
-// the simulation for the options' days, leaving both as they stand at the end, for the caller to
-// look at, play on from or take down with population_quit and world_quit. Every report_days, and at
-// the end, it writes a report to the stream: the date, and for each tribe its focus, living agents
-// and children, births, deaths by fighting and by old age over the stretch, stability, devotion,
-// credit and projects; and the raiders in the tower and killed. The last report covers the whole
-// run, and gives the speed it ran at.
 void
 headless_run(const HeadlessOptions *options,
              World *world,

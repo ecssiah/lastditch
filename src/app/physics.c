@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/physics.c
-// Layer:   app
-// Purpose: Implementation of actor physics declared in app/physics.h.
-// ============================================================================
-
 #include "app/physics.h"
 
 #include <string.h>
@@ -11,7 +5,6 @@
 #include "app/constants.h"
 #include "core/geometry.h"
 
-// Computes the box an actor's collider occupies, clipped to the extent of the world.
 static void
 physics_get_collider_bounds(const Agent *agent,
                             f32 *bounds_min,
@@ -29,7 +22,6 @@ physics_get_collider_bounds(const Agent *agent,
     }
 }
 
-// Finds the range of cells that a world-space box touches.
 static void
 physics_get_grid_overlap(const f32 *bounds_min,
                          const f32 *bounds_max,
@@ -43,9 +35,6 @@ physics_get_grid_overlap(const f32 *bounds_min,
     }
 }
 
-// Finds the ladder an actor's collider touches and returns it, or NULL. The dead
-// hold on to nothing: one killed on a ladder falls down it, and a body falling past one is not
-// caught.
 static const Ladder *
 physics_find_ladder(const World *world,
                     const Agent *agent)
@@ -66,9 +55,6 @@ physics_find_ladder(const World *world,
     );
 }
 
-// Finds the vertical velocity of an actor on a ladder. Climbing up stops with its feet level with
-// the floor at the top, from where it can walk off, since the ladder reaches WALK_CLEARANCE_Z cells
-// above that.
 static f32
 physics_get_ladder_velocity(const Agent *agent,
                             const Ladder *ladder)
@@ -85,9 +71,6 @@ physics_get_ladder_velocity(const Agent *agent,
     return f32_min(velocity, f32_max(room, 0.0f) / FIXED_FRAME_TIME_32);
 }
 
-// Finds how far an actor's capsule collider reaches into a block, and the way out. The capsule is
-// the points within collider_radius[AXIS_X] of an upright segment, ending that radius short of the
-// top and bottom of the collider's box.
 static int
 physics_get_capsule_contact(const Agent *agent,
                             const s32 cell[AXIS_COUNT],
@@ -103,8 +86,6 @@ physics_get_capsule_contact(const Agent *agent,
     const f32 cell_x = (f32)cell[AXIS_X];
     const f32 cell_y = (f32)cell[AXIS_Y];
     const f32 cell_z = (f32)cell[AXIS_Z];
-    // The segment is upright and the block is square to the axes, so the nearest
-    // points of the two are found one axis at a time.
     const f32 dx = x - f32_clamp(x, cell_x, cell_x + 1.0f);
     const f32 dy = y - f32_clamp(y, cell_y, cell_y + 1.0f);
     const f32 dz = low > cell_z + 1.0f
@@ -129,8 +110,6 @@ physics_get_capsule_contact(const Agent *agent,
         return true;
     }
 
-    // The segment itself runs through the block: it leaves by the shortest way
-    // out of the six.
     const f32 way_out[6] = {
         cell_x + 1.0f - x + radius,
         x - cell_x + radius,
@@ -157,10 +136,6 @@ physics_get_capsule_contact(const Agent *agent,
     return true;
 }
 
-// Pushes an actor's capsule collider out of the blocks it reaches into, the deepest first, up to
-// CAPSULE_PUSH_COUNT of them. Each push takes away the share of the actor's velocity that heads
-// into the block, leaving what runs along its surface, and a push mostly upward lands it on the
-// ground.
 static void
 physics_push_capsule(const World *world,
                      Agent *agent)
@@ -239,8 +214,6 @@ physics_push_capsule(const World *world,
     }
 }
 
-// Moves an actor with a capsule collider by one simulation step, in sub-steps of no more than
-// CAPSULE_STEP_LENGTH, pushing it out of the blocks it meets after each.
 static void
 physics_move_capsule(const World *world,
                      Agent *agent)
@@ -272,13 +245,8 @@ physics_move_capsule(const World *world,
     }
 }
 
-// How an actor moving over the cells is moved.
-// Longest move across the floor in one sub-step, in cells: short enough that no
-// column of cells is passed over unlooked at.
 #define PHYSICS_GRID_STEP_LENGTH 0.5f
 
-// Tests whether a block stands in a column of cells at the height of an actor's body, from its feet
-// to its head.
 static int
 physics_column_is_blocked(const World *world,
                           const s32 x,
@@ -301,7 +269,6 @@ physics_column_is_blocked(const World *world,
     return false;
 }
 
-// Tests whether a cell holds a block.
 static int
 physics_cell_is_solid(const World *world,
                       const s32 x,
@@ -314,8 +281,6 @@ physics_cell_is_solid(const World *world,
     );
 }
 
-// Gives the change in an actor's vertical velocity from gravity in one simulation step: stronger
-// falling than rising.
 static f32
 physics_get_gravity_step(const f32 velocity_z)
 {
@@ -324,9 +289,6 @@ physics_get_gravity_step(const f32 velocity_z)
         : FIXED_FRAME_TIME_32 * RISING_GRAVITY_MODIFIER * GRAVITY;
 }
 
-// Tests whether a step over the cells would leave an actor exactly as it is: it stands still, not
-// climbing, with its feet exactly on the top of the block under its middle. Gravity would only land
-// it where it stands, and a ladder it touched would hold it there just the same.
 static int
 physics_is_standing(const World *world,
                     const Agent *agent)
@@ -353,9 +315,6 @@ physics_is_standing(const World *world,
     );
 }
 
-// Finds the cells an actor's collider reaches into, by their bounds on each axis. Ladders lie on
-// whole cells, so whether the collider touches one depends on these bounds alone, and can only
-// change when they do.
 static void
 physics_get_footprint(const Agent *agent,
                       s32 bounds[6])
@@ -368,17 +327,10 @@ physics_get_footprint(const Agent *agent,
     bounds[5] = (s32)f32_ceil(agent->position.z + agent->collider_radius.z);
 }
 
-// Moves an actor over the cells by one simulation step, looking only at the column of cells under
-// its middle and the ladders it touches. The step is cut into sub-steps of at most
-// PHYSICS_GRID_STEP_LENGTH, so no cell is passed unlooked at. In each, the actor goes along the
-// floor and stops short of a column with a block at the height of its body. A ladder it comes to
-// holds it at its height from then on, as climb_direction says; otherwise it rises or falls,
-// landing on the top of the first block below its feet or stopping under one above its head.
 static void
 physics_move_on_grid(const World *world,
                      Agent *agent)
 {
-    // One standing still on a block is left exactly as a step would leave it.
     if (physics_is_standing(world, agent))
     {
         return;
@@ -427,8 +379,6 @@ physics_move_on_grid(const World *world,
             agent->position.y = next_y;
         }
 
-        // A ladder it comes to holds it from here on. It can only have come to one
-        // when its collider has come into other cells.
         if (ladder == NULL)
         {
             s32 moved_footprint[6];
@@ -455,7 +405,6 @@ physics_move_on_grid(const World *world,
 
         if (rise < 0.0f)
         {
-            // The highest block top it passes on the way down holds it.
             for (
                 s32 level = (s32)f32_floor(feet);
                 (f32)level >= feet + rise && !is_stopped;
@@ -489,20 +438,12 @@ physics_move_on_grid(const World *world,
         }
     }
 
-    // A ladder is as good as a floor: routes walk across it and it is walked off.
     if (ladder != NULL)
     {
         agent->is_grounded = 1;
     }
 }
 
-// Advances one actor by one simulation step: applies gravity to its vertical velocity, then moves
-// it by its motion. An actor of AGENT_MOTION_GRID, every unit the simulation steers, moves over the
-// cells, and one standing still on a block is not stepped at all. The actor the player drives,
-// AGENT_MOTION_PHYSICS, moves as a capsule with continuous collision, pushed back out of the blocks
-// it meets so that it slides around an edge it catches on. An actor touching a ladder has no
-// gravity: it stays at its height, counts as grounded, and moves vertically only as its
-// climb_direction says.
 void
 physics_update_actor(const World *world,
                      Agent *agent)
@@ -540,7 +481,6 @@ physics_update_actor(const World *world,
         }
     }
 
-    // A ladder is as good as a floor: routes walk across it and it is walked off.
     if (ladder != NULL)
     {
         agent->is_grounded = 1;

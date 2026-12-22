@@ -1,11 +1,3 @@
-// ============================================================================
-// File:    src/lastditch.c
-// Layer:   app
-// Purpose: Program entry point: creates the application and runs its frame
-//          loop until the user quits, or, given --headless, runs the simulation
-//          alone with no window and reports on it (app/headless.h).
-// ============================================================================
-
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -14,15 +6,8 @@
 
 #include "core/log.h"
 
-// The one instance of the application. It has static storage because it is far too large for the
-// stack and lives for the whole run; static storage also zero-initialises it, which app_init
-// requires.
 static App lastditch_app;
 
-// Runs the simulation headless, as the command line's options say, in the application's own storage
-// for the world, population and schedule, and writes its reports to standard output. The log's
-// messages go to its files, and only warnings and worse to the console. Returns EXIT_SUCCESS, or
-// EXIT_FAILURE for options it does not understand.
 static int
 lastditch_run_headless(const int argc,
                        char **argv)
@@ -58,8 +43,6 @@ lastditch_run_headless(const int argc,
     return EXIT_SUCCESS;
 }
 
-// Runs the application, or a headless run if the command line asks for one with --headless. Returns
-// 0 when the application exits normally; see lastditch_run_headless.
 int
 main(int argc,
      char **argv)

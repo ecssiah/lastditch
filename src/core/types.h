@@ -1,12 +1,3 @@
-// ============================================================================
-// File:    src/core/types.h
-// Layer:   core
-// Purpose: Fixed-width scalar aliases and the small set of language-level
-//          helpers shared by every module. The exact-width types are taken
-//          from SDL, which provides them on every platform the application
-//          targets.
-// ============================================================================
-
 #ifndef CORE_TYPES_H
 #define CORE_TYPES_H
 
@@ -14,28 +5,21 @@
 
 #include <SDL3/SDL_stdinc.h>
 
-// Unsigned integers of exactly 8, 16, 32 and 64 bits. Their width is part of the data layout and
-// must not depend on the compiler.
 typedef Uint8 u8;
 typedef Uint16 u16;
 typedef Uint32 u32;
 typedef Uint64 u64;
 
-// Signed integers of exactly 8, 16, 32 and 64 bits. s32 is the type of every id, index and
-// count in the application.
 typedef Sint8 s8;
 typedef Sint16 s16;
 typedef Sint32 s32;
 typedef Sint64 s64;
 
-// IEEE-754 single and double precision floating point numbers.
 typedef float f32;
 typedef double f64;
 
-// Value of an index that names nothing, as returned by a search that finds nothing.
 #define INDEX_NONE (-1)
 
-// Number of elements in a true array (not a pointer) as an s32, the type used for all counts.
 #define ARRAY_COUNT(array) ((s32)(sizeof(array) / sizeof((array)[0])))
 
 #endif

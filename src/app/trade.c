@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/trade.c
-// Layer:   app
-// Purpose: Implementation of trading declared in app/trade.h.
-// ============================================================================
-
 #include "app/trade.h"
 
 #include <string.h>
@@ -23,8 +17,6 @@
 #include "core/geometry.h"
 #include "core/log.h"
 
-// How many simulation steps each phase lasts (SHIP_PHASE_STEPS), and what it is called when shown
-// to the player (SHIP_PHASE_NAME), in ShipPhase order.
 const s32 SHIP_PHASE_STEPS[SHIP_PHASE_COUNT] =
 {
     SHIP_AWAY_STEPS,
@@ -45,47 +37,31 @@ const char *const SHIP_PHASE_NAME[SHIP_PHASE_COUNT] =
     "leaving"
 };
 
-// Tests whether the ships have been set up by trade_init_ships. A ship that has been set up
-// always has steps left in its phase. Returns true when they have.
 static int
 trade_has_ships(const Population *population)
 {
     return population->ship[0].steps_left > 0;
 }
 
-// Where agents wait on the platform, in the layout of nation_get_layout_bounds.
-// Nearest row agents wait on, out from the tower edge.
 #define TRADE_WAIT_DEPTH_MIN 1
-// Farthest row agents wait on: one short of the trader.
 #define TRADE_WAIT_DEPTH_MAX 4
-// Farthest to either side of the trader that agents wait.
 #define TRADE_WAIT_ALONG_MAX 5
 
-// Row count of SHIP_WARNING_TABLE.
-// Rows of SHIP_WARNING_TABLE.
 #define SHIP_WARNING_COUNT 3
 
-// Row type of SHIP_WARNING_TABLE.
 typedef struct ShipWarningRecord
 {
-    // Simulation steps before the ship docks at which the warning is given.
     s32 steps_before;
-    // What the player is told.
     const char *text;
 } ShipWarningRecord;
 
-// What the player is told as its nation's ship draws near. Adding a warning is adding a row. Rows
-// are in the order given, soonest first.
-static const ShipWarningRecord SHIP_WARNING_TABLE[SHIP_WARNING_COUNT] =
+static const ShipWarningRecord SHIP_WARNING_RECORD[SHIP_WARNING_COUNT] =
 {
     { 30 * (s32)FRAMES_PER_SECOND, "Trading ship 30 seconds away" },
     { 10 * (s32)FRAMES_PER_SECOND, "Trading ship 10 seconds away" },
     { 0,                           "Trading ship arriving" }
 };
 
-// Tells the player when the ship of its own nation is a warning's distance from docking. Coming in
-// is the phases before docking; the moment it docks is the first step of unloading. Before the
-// player has chosen a tribe, as in a headless run with none, there is no one to warn.
 static void
 trade_warn_player(Population *population)
 {
@@ -118,17 +94,15 @@ trade_warn_player(Population *population)
             break;
     }
 
-    for (s32 row = 0; row < SHIP_WARNING_COUNT; ++row)
+    for (s32 index = 0; index < SHIP_WARNING_COUNT; ++index)
     {
-        // A ship is never 0 steps from docking while it is still flying.
-        if (steps_before == SHIP_WARNING_TABLE[row].steps_before)
+        if (steps_before == SHIP_WARNING_RECORD[index].steps_before)
         {
-            message_log_send(&population->message, SHIP_WARNING_TABLE[row].text);
+            message_log_send(&population->message, SHIP_WARNING_RECORD[index].text);
         }
     }
 }
 
-// Finds a point out from the middle of a nation's stretch of tower edge. Returns the point.
 static Vec3
 trade_get_platform_point(const NationType nation,
                          const s32 depth,
@@ -144,12 +118,6 @@ trade_get_platform_point(const NationType nation,
     );
 }
 
-// Sets where a ship and its trader are, from the ship's phase and how far along it is. A ship flies
-// parallel to the tower edge: it comes down from one side to the dock beside the platform and
-// carries on to the other side when it leaves, slowing as it docks and picking up speed as it goes.
-// Its trader rides standing in the middle of its hold, and once it docks walks out through the door
-// to its post, facing the tower. To go back it turns round at its post, over TRADER_TURN_SHARE of
-// the walk, and walks back aboard facing the ship, as it rides away.
 static void
 trade_place_ship(Population *population,
                  const NationType nation)
@@ -174,13 +142,8 @@ trade_place_ship(Population *population,
     const f32 along_y = (f32)normal[AXIS_X];
     const f32 done = 1.0f - (f32)ship->steps_left / (f32)SHIP_PHASE_STEPS[phase];
 
-    // How far along its flight the ship is, from -1.0 where it comes into sight,
-    // through 0.0 at the dock, to 1.0 where it goes out of sight.
     f32 flight = 0.0f;
-    // How far from the hold the trader is, from 0.0 aboard to 1.0 at its post.
     f32 out = 0.0f;
-    // How far round the trader has turned, from 0.0 facing the tower to 1.0 facing
-    // the ship.
     f32 turn = 0.0f;
 
     switch (phase)
@@ -237,40 +200,30 @@ trade_place_ship(Population *population,
     trader->position.y = ship->position.y + (stand.y - ship->position.y) * out;
     trader->position.z = ship->position.z + 1.0f + TRADER_CENTER_HEIGHT;
 
-    // Facing the tower is facing away from the way the ship looks; it turns round
-    // through the half circle to face the ship. Its target heading goes with it, so
-    // that nothing turns it back.
     const f32 trader_yaw = ship->yaw + 180.0f + 180.0f * turn;
 
     trader->movement_yaw = trader_yaw >= 360.0f ? trader_yaw - 360.0f : trader_yaw;
     trader->rotation_target.z = trader->movement_yaw;
 }
 
-// Adds a nation's trader: one of its people, named from its list, in its look, a merchant in the
-// merchant's cap of the nation's design, in the personal shield every one of them wears. It is not
-// an agent that steers itself, so it has no tasks, route or needs; the ship system moves it, so
-// physics leaves it alone, and it never collides. Returns the id of the trader.
 static s32
 trade_add_trader(Population *population,
                  const NationType nation,
                  const f32 yaw)
 {
-    AgentRecord trader;
-    trader.role = AGENT_ROLE_TRADER;
-    trader.nation_type = nation;
-    trader.move_speed = 0.0f;
-    trader.turn_speed = 0.0f;
-    trader.position = vec3_make(0.0f, 0.0f, 0.0f);
-    trader.position_target = trader.position;
-    trader.rotation_target = vec3_make(0.0f, 0.0f, yaw);
-    trader.movement_yaw = yaw;
-    trader.velocity = vec3_make(0.0f, 0.0f, 0.0f);
-    trader.collision_enabled = false;
-    trader.collider_radius = vec3_make(0.30f, 0.30f, TRADER_CENTER_HEIGHT);
-    trader.is_grounded = true;
+    Agent *agent = agent_list_add(
+        &population->agents,
+        AGENT_ROLE_TRADER,
+        nation,
+        vec3_make(0.0f, 0.0f, 0.0f),
+        yaw
+    );
 
-    Agent *agent = agent_list_add(&population->agents, &trader);
-
+    agent->move_speed = 0.0f;
+    agent->turn_speed = 0.0f;
+    agent->collision_enabled = 0;
+    agent->collider_radius = vec3_make(0.30f, 0.30f, TRADER_CENTER_HEIGHT);
+    agent->is_grounded = 1;
     agent->is_kinematic = 1;
     population_assign_gender(population, agent);
     population_name_actor(population, agent);
@@ -283,9 +236,6 @@ trade_add_trader(Population *population,
     return agent->id;
 }
 
-// Puts every nation's ship into its round, each at a different point so that they do not all dock
-// at once, with its trader aboard: one of the nation's people, in its look, a merchant in the
-// merchant's cap of the nation's design, in a personal shield.
 void
 trade_init_ships(Population *population)
 {
@@ -307,7 +257,6 @@ trade_init_ships(Population *population)
 
         trade_place_ship(population, (NationType)nation);
 
-        // They are drawn where they are until the first step moves them.
         Agent *trader = agent_list_find(&population->agents, ship->trader_id);
 
         ship->previous_position = ship->position;
@@ -317,10 +266,6 @@ trade_init_ships(Population *population)
     }
 }
 
-// Advances every ship and trader by one simulation step. A ship restocks while it is away, comes
-// down from one side to dock beside its nation's platform; its trader walks out of the hold, waits
-// to trade and walks back, and the ship carries on out the other side. The player is warned as the
-// ship of its own nation draws near.
 void
 trade_update_ships(Population *population)
 {
@@ -353,8 +298,6 @@ trade_update_ships(Population *population)
     trade_warn_player(population);
 }
 
-// Finds how long a nation has until its trader is ready. Returns the simulation steps left, or 0
-// while the trader is trading. A ship that has closed counts the steps to its next visit.
 s32
 trade_steps_until_open(const Population *population,
                        const NationType nation)
@@ -381,8 +324,6 @@ trade_steps_until_open(const Population *population,
     return steps;
 }
 
-// Adds up the components of the server blocks a nation has to trade: those in its stash piles and
-// those standing on its platform.
 s32
 trade_get_pile_value(const World *world,
                      const NationType nation)
@@ -404,7 +345,6 @@ trade_get_pile_value(const World *world,
         }
     }
 
-    // What stands on the platform is the nation's too.
     const IBounds2 platform = nation_get_platform_bounds(nation);
 
     for (s32 y = platform.min.y; y < platform.max.y; ++y)
@@ -423,14 +363,12 @@ trade_get_pile_value(const World *world,
     return value;
 }
 
-// Tests whether an item belongs in the storage block. Returns true for a ration or water.
 static int
 trade_item_is_provision(const Item *item)
 {
     return item->type == ITEM_TYPE_RATION || item->type == ITEM_TYPE_WATER;
 }
 
-// Tests whether an agent carries rations or water. Returns true when it has provisions to store.
 int
 trade_agent_carries_provisions(const Population *population,
                                const Agent *agent)
@@ -448,7 +386,6 @@ trade_agent_carries_provisions(const Population *population,
     return false;
 }
 
-// Gives an agent the tasks that take its provisions to the storage block.
 void
 trade_append_store_tasks(const World *world,
                          Population *population,
@@ -491,7 +428,6 @@ trade_append_store_tasks(const World *world,
     }
 }
 
-// Adds a walk to a random place in front of the trader.
 static void
 trade_append_walk_to_platform(Population *population,
                               Agent *agent,
@@ -519,8 +455,6 @@ trade_append_walk_to_platform(Population *population,
     );
 }
 
-// Finds a column of server blocks standing on a nation's platform: the stock it starts with, a few
-// steps from the trader. Returns false when none is left.
 int
 trade_find_platform_stock(const World *world,
                           const NationType nation,
@@ -546,8 +480,6 @@ trade_find_platform_stock(const World *world,
     return false;
 }
 
-// Finds the stash pile of a nation whose top block is worth the most, so that agents bring what
-// buys the most for one trip. Returns false when the nation has no server blocks in its piles.
 static int
 trade_find_pile(const World *world,
                 const NationType nation,
@@ -578,10 +510,6 @@ trade_find_pile(const World *world,
     return best > 0;
 }
 
-// The next step of trading for an agent with no tasks: store the provisions it carries, or else
-// join the trader's line with its held block or, when the nation can still pay for something,
-// empty-handed, or else fetch a block, from the platform's stock while it lasts and then from a
-// pile. An agent with nothing to offer waits on the platform.
 void
 trade_plan(World *world,
            Population *population,
@@ -590,7 +518,6 @@ trade_plan(World *world,
     const NationType nation = agent->nation_type;
     const int has_room = inventory_count_quantity(agent) < INVENTORY_CAPACITY;
 
-    // Plating left over from building goes back to the nation's.
     construction_return_load(population, agent);
 
     if (trade_agent_carries_provisions(population, agent))
@@ -599,8 +526,6 @@ trade_plan(World *world,
         return;
     }
 
-    // With credit in hand there is no need to fetch another block.
-    // A block with no components in it is no use to the trader, so it goes home.
     if (
         agent->held_block != BLOCK_TYPE_NONE &&
         block_get_components(agent->held_block) == 0
@@ -680,8 +605,6 @@ trade_plan(World *world,
     );
 }
 
-// Takes the top server block of a pile into an agent's hands. Returns DONE, whether the block was
-// taken or someone else was first.
 TaskStatus
 trade_update_take_block(World *world,
                         Population *population,
@@ -701,8 +624,6 @@ trade_update_take_block(World *world,
     return TASK_STATUS_DONE;
 }
 
-// Buys one provision of a type for an agent's nation, if the trader has it and the nation can pay.
-// Returns true when it was bought.
 static int
 trade_buy_one(Population *population,
               const NationType nation,
@@ -731,9 +652,6 @@ trade_buy_one(Population *population,
     return true;
 }
 
-// Finds an agent's place in its trader's line: how many of its nation's agents in line hold a lower
-// ticket. An agent that leaves the line for any reason, an interruption included, stops counting,
-// so those behind it move up. Returns the place, 0 for the front of the line.
 s32
 trade_get_line_place(const Population *population,
                      const Agent *agent,
@@ -761,8 +679,6 @@ trade_get_line_place(const Population *population,
     return place;
 }
 
-// Finds where a place in a trader's line stands. The line runs straight back from the trader
-// towards the tower.
 IVec2
 trade_get_line_spot(const NationType nation,
                     const s32 place)
@@ -774,8 +690,6 @@ trade_get_line_spot(const NationType nation,
     return cell.min;
 }
 
-// Completes a deal with the trader: credits an agent's held block to its nation and sells it all it
-// can carry of whichever provision the nation has least of.
 static void
 trade_deal(Population *population,
            Agent *agent)
@@ -792,7 +706,6 @@ trade_deal(Population *population,
         inventory_count_quantity(agent) < INVENTORY_CAPACITY
     )
     {
-        // Counting what this agent already carries spreads one trip across both.
         s32 carried_rations = population->nation_rations[nation];
         s32 carried_water = population->nation_water[nation];
 
@@ -815,13 +728,6 @@ trade_deal(Population *population,
     }
 }
 
-// One step of standing in the trader's line. The agent takes a ticket, walks to its place and faces
-// the trader, moving up as those ahead finish. The trader deals with one agent at a time: at the
-// front, once the trader is at its post, it takes TRADE_DEAL_STEPS to hand over the held block for
-// its components and to buy all the agent can carry of whichever provision the nation has least of.
-// Everyone waits while a sold out trader is there, for the next ship. Returns DONE after dealing,
-// or when it reaches the front with nothing to pay with, FAILED when there is no way to its place,
-// else RUNNING.
 TaskStatus
 trade_update_offer(World *world,
                    Population *population,
@@ -833,7 +739,6 @@ trade_update_offer(World *world,
 
     (void)world;
 
-    // Joining the line takes the next ticket.
     if (task->phase == 0)
     {
         task->phase = 1;
@@ -857,7 +762,6 @@ trade_update_offer(World *world,
             return TASK_STATUS_FAILED;
         }
 
-        // Moving up means a new route; one on a ladder finishes climbing first.
         if (
             !agent->is_kinematic &&
             (
@@ -873,10 +777,8 @@ trade_update_offer(World *world,
         return TASK_STATUS_RUNNING;
     }
 
-    // Everyone in line faces the trader.
     agent->rotation_target.z = ship->yaw;
 
-    // Only the front of the line deals, and only with the trader at its post.
     if (place > 0 || ship->phase != SHIP_PHASE_OPEN)
     {
         task->counter = 0;
@@ -885,7 +787,6 @@ trade_update_offer(World *world,
 
     const int is_sold_out = ship->ration_stock <= 0 && ship->water_stock <= 0;
 
-    // A sold out trader has no use for anything: the line waits for the next ship.
     if (is_sold_out)
     {
         task->counter = 0;
@@ -899,8 +800,6 @@ trade_update_offer(World *world,
     const int can_buy = (ship->ration_stock > 0 && components >= TRADE_PRICE_RATION) ||
         (ship->water_stock > 0 && components >= TRADE_PRICE_WATER);
 
-    // Others ahead spent the credit it came with. It steps out rather than hold up the
-    // line, and goes to fetch a block.
     if (!can_buy)
     {
         return TASK_STATUS_DONE;
@@ -916,8 +815,6 @@ trade_update_offer(World *world,
     return TASK_STATUS_DONE;
 }
 
-// Moves all the provisions an agent carries into its nation's store. This task finishes when the
-// agent is interrupted, so bought provisions always reach the store.
 TaskStatus
 trade_update_store(World *world,
                    Population *population,

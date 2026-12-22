@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/fast_forward.c
-// Layer:   app
-// Purpose: Implementation of fast forwarding declared in app/fast_forward.h.
-// ============================================================================
-
 #include "app/fast_forward.h"
 
 #include <assert.h>
@@ -11,7 +5,6 @@
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
 
-// Wraps a value into a range starting at 0.
 static s32
 fast_forward_wrap(const s32 value,
                   const s32 count)
@@ -19,8 +12,6 @@ fast_forward_wrap(const s32 value,
     return ((value % count) + count) % count;
 }
 
-// Moves the day of the target to the last day of its month, if it lies past it, and finds the day
-// of the week it falls on.
 static void
 fast_forward_fit_day(FastForward *fast_forward)
 {
@@ -39,7 +30,6 @@ fast_forward_fit_day(FastForward *fast_forward)
     );
 }
 
-// Sets no run under way, with the target one day ahead of the clock, on the hour.
 void
 fast_forward_init(FastForward *fast_forward,
                   const Clock *clock)
@@ -59,9 +49,6 @@ fast_forward_init(FastForward *fast_forward,
     );
 }
 
-// Moves one field of the target up or down by one. The hour, day and month wrap around within the
-// day, month and year; the year goes no lower than the first. A day past the end of a shorter month
-// moves to its last day.
 void
 fast_forward_adjust_target(FastForward *fast_forward,
                            const FastForwardField field,
@@ -101,8 +88,6 @@ fast_forward_adjust_target(FastForward *fast_forward,
     fast_forward_fit_day(fast_forward);
 }
 
-// Begins a run to the target, if it lies ahead of the clock. Returns false, beginning nothing, when
-// the target is not ahead of the clock.
 int
 fast_forward_start(FastForward *fast_forward,
                    const Clock *clock)
@@ -124,9 +109,6 @@ fast_forward_start(FastForward *fast_forward,
     return true;
 }
 
-// Takes the simulation steps of one frame of a run: as many as the pace allows for the frame's
-// length and as fit in the budget, and never past the target. The run ends when the clock reaches
-// the target.
 s32
 fast_forward_run(FastForward *fast_forward,
                  Action *action,
@@ -154,8 +136,6 @@ fast_forward_run(FastForward *fast_forward,
         ++step_count;
     }
 
-    // Whatever the pace allowed that the budget left untaken is not carried over,
-    // or a run held back by a slow machine would race once it could.
     if (fast_forward->steps_owed > 1.0)
     {
         fast_forward->steps_owed = 1.0;
@@ -165,8 +145,6 @@ fast_forward_run(FastForward *fast_forward,
 
     if (step_count > 0 && frame_time > 0.0)
     {
-        // The speed is steps over the whole frame, drawing included, as the player
-        // sees it go.
         const f64 measured = (f64)step_count / (frame_time > elapsed ? frame_time : elapsed);
 
         fast_forward->rate = fast_forward->rate == 0.0
@@ -182,14 +160,12 @@ fast_forward_run(FastForward *fast_forward,
     return step_count;
 }
 
-// Ends a run where it is.
 void
 fast_forward_stop(FastForward *fast_forward)
 {
     fast_forward->is_running = false;
 }
 
-// Tells how much of a run is done, from 0.0 at its start to 1.0 at its target.
 f32
 fast_forward_get_progress(const FastForward *fast_forward,
                           const Clock *clock)
@@ -207,10 +183,6 @@ fast_forward_get_progress(const FastForward *fast_forward,
     return done > 1.0 ? 1.0f : (f32)done;
 }
 
-// Writes the lines of the screen shown during a run: the day now, its day, month and year only, on
-// its own; then the target, its time, day, month and year; the speed, as a multiple of real time;
-// and the share of the run complete, rounded down. The time of day now is not shown: it changes too
-// fast to read.
 void
 fast_forward_format_status(
     const FastForward *fast_forward,
@@ -248,6 +220,5 @@ fast_forward_format_status(
         SDL_strlcpy(line[2], "Speed:   measuring", FAST_FORWARD_STATUS_LINE_CAPACITY);
     }
 
-    // Rounded down, so that it reads 100% only when the run is done.
     SDL_snprintf(line[3], FAST_FORWARD_STATUS_LINE_CAPACITY, "%d%% complete", (int)(done * 100.0f));
 }

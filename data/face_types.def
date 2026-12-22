@@ -1,4 +1,3 @@
-/* Face name and texture basename. Row order defines the IDs. */
 FACE(CARVED1, carved1)
 FACE(CARVED2, carved2)
 FACE(CARVED3, carved3)

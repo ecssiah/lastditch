@@ -1,17 +1,8 @@
-// ============================================================================
-// File:    src/app/area.c
-// Layer:   app
-// Purpose: Storage and maintenance of the area list, the link list, their
-//          indexes and the area change set declared in app/area.h.
-// ============================================================================
-
 #include "app/area.h"
 
 #include <assert.h>
 #include <string.h>
 
-
-// Sets up an empty area list that can hold capacity areas, taking its room from the arena.
 void
 area_list_init(AreaList *list,
                MemoryArena *arena,
@@ -23,14 +14,12 @@ area_list_init(AreaList *list,
     list->capacity = capacity;
 }
 
-// Issues the next area id, greater than every id issued before it.
 s32
 area_list_issue_id(AreaList *list)
 {
     return list->next_id++;
 }
 
-// Adds an area in id order, shifting the areas after it, and returns where it was stored.
 Area *
 area_list_insert(AreaList *list,
                  const Area *area)
@@ -72,7 +61,6 @@ area_list_insert(AreaList *list,
     return &list->area[low];
 }
 
-// Removes the area with the given id, shifting the areas after it.
 void
 area_list_delete(AreaList *list,
                  const s32 area_id)
@@ -98,7 +86,6 @@ area_list_delete(AreaList *list,
     list->revision += 1;
 }
 
-// Finds the area with the given id by binary search, or returns NULL.
 Area *
 area_list_find(const AreaList *list,
                const s32 area_id)
@@ -128,7 +115,6 @@ area_list_find(const AreaList *list,
     return NULL;
 }
 
-// Gives the place of an area of the list in its array.
 s32
 area_list_get_index(const AreaList *list,
                     const Area *area)
@@ -140,7 +126,6 @@ area_list_get_index(const AreaList *list,
     return index;
 }
 
-// Empties the list. Ids already issued are not reissued.
 void
 area_list_clear(AreaList *list)
 {
@@ -148,7 +133,6 @@ area_list_clear(AreaList *list)
     list->revision += 1;
 }
 
-// Sets up an empty link list that can hold capacity links, taking its room from the arena.
 void
 link_list_init(LinkList *list,
                MemoryArena *arena,
@@ -160,14 +144,12 @@ link_list_init(LinkList *list,
     list->capacity = capacity;
 }
 
-// Issues the next link id, greater than every id issued before it.
 s32
 link_list_issue_id(LinkList *list)
 {
     return list->next_id++;
 }
 
-// Adds a link in id order, shifting the links after it, and returns where it was stored.
 Link *
 link_list_insert(LinkList *list,
                  const Link *link)
@@ -208,7 +190,6 @@ link_list_insert(LinkList *list,
     return &list->link[low];
 }
 
-// Removes the link with the given id, shifting the links after it.
 void
 link_list_delete(LinkList *list,
                  const s32 link_id)
@@ -234,7 +215,6 @@ link_list_delete(LinkList *list,
     list->revision += 1;
 }
 
-// Finds the link with the given id by binary search, or returns NULL.
 Link *
 link_list_find(const LinkList *list,
                const s32 link_id)
@@ -264,7 +244,6 @@ link_list_find(const LinkList *list,
     return NULL;
 }
 
-// Gives the place of a link of the list in its array.
 s32
 link_list_get_index(const LinkList *list,
                     const Link *link)
@@ -276,7 +255,6 @@ link_list_get_index(const LinkList *list,
     return index;
 }
 
-// Sets up an empty floor index with room for area_capacity areas.
 void
 area_floor_index_init(AreaFloorIndex *index,
                       MemoryArena *arena,
@@ -284,10 +262,10 @@ area_floor_index_init(AreaFloorIndex *index,
 {
     memset(index, 0, sizeof(*index));
 
-    index->area_row = (s32 *)memory_arena_push(arena, sizeof(s32), area_capacity);
-    index->row_capacity = area_capacity;
+    index->area_index = (s32 *)memory_arena_push(arena, sizeof(s32), area_capacity);
+    index->area_index_capacity = area_capacity;
     index->square_offset = (s32 *)memory_arena_push(arena, sizeof(s32), AREA_SQUARE_COUNT + 1);
-    index->square_area_row = (s32 *)memory_arena_push(
+    index->square_area_index = (s32 *)memory_arena_push(
         arena,
         sizeof(s32),
         AREA_SQUARE_ENTRY_CAPACITY
@@ -295,7 +273,6 @@ area_floor_index_init(AreaFloorIndex *index,
     index->square_capacity = AREA_SQUARE_ENTRY_CAPACITY;
 }
 
-// Finds the squares of its floor an area reaches into, along one axis.
 static void
 area_get_square_range(const s32 bounds_min,
                       const s32 bounds_max,
@@ -306,7 +283,6 @@ area_get_square_range(const s32 bounds_min,
     *last = s32_min(AREA_SQUARE_SIDE - 1, (bounds_max - 1) / AREA_SQUARE_CELLS);
 }
 
-// Sets up an empty link index with room for the given numbers of areas and links.
 void
 area_link_index_init(AreaLinkIndex *index,
                      MemoryArena *arena,
@@ -318,10 +294,9 @@ area_link_index_init(AreaLinkIndex *index,
     index->offset = (s32 *)memory_arena_push(arena, sizeof(s32), area_capacity + 2);
     index->offset_capacity = area_capacity + 2;
     index->link_index = (s32 *)memory_arena_push(arena, sizeof(s32), 2 * link_capacity);
-    index->row_capacity = 2 * link_capacity;
+    index->link_index_capacity = 2 * link_capacity;
 }
 
-// Sets up an empty change set that can stage capacity inserts and capacity deletes.
 void
 area_change_set_init(AreaChangeSet *change_set,
                      MemoryArena *arena,
@@ -335,12 +310,11 @@ area_change_set_init(AreaChangeSet *change_set,
     change_set->delete_capacity = capacity;
 }
 
-// Sorts the areas of the list by floor and by square, each group in id order.
 void
 area_floor_index_build(AreaFloorIndex *index,
                        const AreaList *list)
 {
-    memory_require_room("area floor index", list->count, index->row_capacity);
+    memory_require_room("area floor index", list->count, index->area_index_capacity);
 
     s32 floor_number;
     for (floor_number = 0; floor_number <= FLOOR_COUNT; ++floor_number)
@@ -348,28 +322,23 @@ area_floor_index_build(AreaFloorIndex *index,
         index->offset[floor_number] = 0;
     }
 
-    // Count the areas of each floor, one slot to the right, ...
     for (s32 area_index = 0; area_index < list->count; ++area_index)
     {
         index->offset[list->area[area_index].floor_number + 1] += 1;
     }
 
     s32 cursor[FLOOR_COUNT];
-    // ... turn the counts into the start offset of each floor, ...
     for (floor_number = 0; floor_number < FLOOR_COUNT; ++floor_number)
     {
         index->offset[floor_number + 1] += index->offset[floor_number];
         cursor[floor_number] = index->offset[floor_number];
     }
 
-    // ... and drop each area into the next free entry of its floor. Areas are visited in id
-    // order, so every group ends up in id order as well.
     for (s32 area_index = 0; area_index < list->count; ++area_index)
     {
-        index->area_row[cursor[list->area[area_index].floor_number]++] = area_index;
+        index->area_index[cursor[list->area[area_index].floor_number]++] = area_index;
     }
 
-    // The squares, sorted the same way: counted, offset, and filled in id order.
     memset(index->square_offset, 0, sizeof(s32) * (AREA_SQUARE_COUNT + 1));
 
     for (s32 pass = 0; pass < 2; ++pass)
@@ -398,7 +367,7 @@ area_floor_index_build(AreaFloorIndex *index,
                     }
                     else
                     {
-                        index->square_area_row[index->square_offset[square]++] = area_index;
+                        index->square_area_index[index->square_offset[square]++] = area_index;
                     }
                 }
             }
@@ -419,7 +388,6 @@ area_floor_index_build(AreaFloorIndex *index,
         }
     }
 
-    // Filling moved each square's offset to the start of the next; move them back.
     for (s32 square = AREA_SQUARE_COUNT; square > 0; --square)
     {
         index->square_offset[square] = index->square_offset[square - 1];
@@ -429,8 +397,6 @@ area_floor_index_build(AreaFloorIndex *index,
     index->area_revision = list->revision;
 }
 
-// Finds every area overlapping the bounds on a floor, in ascending area index order, and returns
-// how many. Asks for room and exits when capacity is too small.
 s32
 area_floor_index_find_overlapping(const AreaFloorIndex *index,
                                   const AreaList *list,
@@ -476,15 +442,13 @@ area_floor_index_find_overlapping(const AreaFloorIndex *index,
                 ++entry
             )
             {
-                Area *area = &list->area[index->square_area_row[entry]];
+                Area *area = &list->area[index->square_area_index[entry]];
 
                 if (!ibounds2_overlaps(area->bounds, bounds))
                 {
                     continue;
                 }
 
-                // An area reaching into several squares is listed once; the list is kept in
-                // ascending order as it grows, and areas are in id order in the array.
                 s32 at = count;
 
                 while (at > 0 && found[at - 1] > area)
@@ -513,7 +477,6 @@ area_floor_index_find_overlapping(const AreaFloorIndex *index,
     return count;
 }
 
-// Gives the indices of the areas of a floor, in id order, and how many there are.
 const s32 *
 area_floor_index_get_indices(const AreaFloorIndex *index,
                              const AreaList *list,
@@ -527,10 +490,9 @@ area_floor_index_get_indices(const AreaFloorIndex *index,
 
     *count = index->offset[floor_number + 1] - index->offset[floor_number];
 
-    return index->area_row + index->offset[floor_number];
+    return index->area_index + index->offset[floor_number];
 }
 
-// Groups the links by the areas they join, each group in id order.
 void
 area_link_index_build(AreaLinkIndex *index,
                       const AreaList *areas,
@@ -539,9 +501,8 @@ area_link_index_build(AreaLinkIndex *index,
     const s32 area_count = areas->count;
     const s32 entry_count = 2 * links->count;
 
-    // The build needs one scratch slot beyond the area_count + 1 offsets.
     memory_require_room("area link index offsets", area_count + 2, index->offset_capacity);
-    memory_require_room("area link index", entry_count, index->row_capacity);
+    memory_require_room("area link index", entry_count, index->link_index_capacity);
 
     s32 link_i;
 
@@ -550,7 +511,6 @@ area_link_index_build(AreaLinkIndex *index,
         index->offset[area_i] = 0;
     }
 
-    // Count the links of each area, two slots to the right, ...
     for (link_i = 0; link_i < links->count; ++link_i)
     {
         const Area *area_1 = area_list_find(areas, links->link[link_i].area_1_id);
@@ -562,16 +522,11 @@ area_link_index_build(AreaLinkIndex *index,
         index->offset[area_list_get_index(areas, area_2) + 2] += 1;
     }
 
-    // ... turn the counts into start offsets, now one slot to the right, ...
     for (s32 area_i = 0; area_i < area_count; ++area_i)
     {
         index->offset[area_i + 2] += index->offset[area_i + 1];
     }
 
-    // ... and use each start offset as the fill cursor of its area. When the loop ends every
-    // cursor has advanced to the end of its group, which is the start of the next one: the
-    // offsets are then in their final slots. Links are visited in id order, so every group ends
-    // up in id order.
     for (link_i = 0; link_i < links->count; ++link_i)
     {
         const Area *area_1 = area_list_find(areas, links->link[link_i].area_1_id);
@@ -585,7 +540,6 @@ area_link_index_build(AreaLinkIndex *index,
     index->link_revision = links->revision;
 }
 
-// Gives the indices of the links touching an area, in id order, and how many there are.
 const s32 *
 area_link_index_get_indices(const AreaLinkIndex *index,
                             const AreaList *areas,
@@ -603,7 +557,6 @@ area_link_index_get_indices(const AreaLinkIndex *index,
     return index->link_index + index->offset[area_index];
 }
 
-// Stages an area to be inserted when the change set is applied.
 void
 area_change_set_stage_insert(AreaChangeSet *change_set,
                              const Area *area)
@@ -611,7 +564,6 @@ area_change_set_stage_insert(AreaChangeSet *change_set,
     area_list_insert(&change_set->insert, area);
 }
 
-// Stages the deletion of an area to happen when the change set is applied.
 void
 area_change_set_stage_delete(AreaChangeSet *change_set,
                              const s32 area_id)
@@ -625,7 +577,6 @@ area_change_set_stage_delete(AreaChangeSet *change_set,
     change_set->delete_area_id[change_set->delete_count++] = area_id;
 }
 
-// Applies the staged deletes, then the staged inserts, and empties the change set.
 void
 area_change_set_apply(AreaChangeSet *change_set,
                       AreaList *list)
@@ -644,7 +595,6 @@ area_change_set_apply(AreaChangeSet *change_set,
     area_list_clear(&change_set->insert);
 }
 
-// Finds the area holding a cell of a floor, or returns NULL when none does.
 Area *
 area_floor_index_find(const AreaFloorIndex *index,
                       const AreaList *list,
@@ -678,7 +628,7 @@ area_floor_index_find(const AreaFloorIndex *index,
         ++entry
     )
     {
-        Area *area = &list->area[index->square_area_row[entry]];
+        Area *area = &list->area[index->square_area_index[entry]];
 
         if (
             x >= area->bounds.min.x && x < area->bounds.max.x &&

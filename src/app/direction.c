@@ -1,17 +1,9 @@
-// ============================================================================
-// File:    src/app/direction.c
-// Layer:   app
-// Purpose: Definitions of the direction reference tables and helpers
-//          declared in app/direction.h.
-// ============================================================================
-
 #include "app/direction.h"
 
 #include <assert.h>
 
 #include "app/constants.h"
 
-// Unit step along each direction, as cell coordinate offsets. Rows are in Direction order.
 const s32 DIRECTION_NORMAL[DIRECTION_COUNT][AXIS_COUNT] =
 {
     { +1,  0,  0 },
@@ -22,7 +14,6 @@ const s32 DIRECTION_NORMAL[DIRECTION_COUNT][AXIS_COUNT] =
     {  0,  0, -1 }
 };
 
-// The direction pointing the other way along the same axis. Rows are in Direction order.
 const u8 DIRECTION_OPPOSITE[DIRECTION_COUNT] =
 {
     DIRECTION_WEST,
@@ -33,8 +24,6 @@ const u8 DIRECTION_OPPOSITE[DIRECTION_COUNT] =
     DIRECTION_UP
 };
 
-// Distance in the cell table between a cell and its neighbour in each direction: add the stride to
-// a cell index to step once. Rows are in Direction order.
 const s32 DIRECTION_STRIDE[DIRECTION_COUNT] =
 {
     +WORLD_STRIDE_X,
@@ -45,7 +34,6 @@ const s32 DIRECTION_STRIDE[DIRECTION_COUNT] =
     -WORLD_STRIDE_Z
 };
 
-// Display name of each direction. Rows are in Direction order.
 const char *const DIRECTION_NAME[DIRECTION_COUNT] =
 {
     "East",
@@ -56,9 +44,6 @@ const char *const DIRECTION_NAME[DIRECTION_COUNT] =
     "Down"
 };
 
-// Extracts the lowest direction present in a direction mask, which must have at least one of the
-// six bits set. Clearing that bit and calling again walks every direction of the mask in Direction
-// order.
 Direction
 direction_from_mask(const u8 mask)
 {
@@ -76,8 +61,6 @@ direction_from_mask(const u8 mask)
     return (Direction)direction_index;
 }
 
-// Converts a heading in degrees to a unit vector in the horizontal plane. A heading of 0 faces +X
-// and 90 faces +Y.
 Vec2
 direction_from_angle(const f32 rotation_degrees)
 {
@@ -87,8 +70,6 @@ direction_from_angle(const f32 rotation_degrees)
     );
 }
 
-// Rotates a point about a pivot by the quarter turn that takes north to the given horizontal
-// direction. North means no rotation, and a vertical direction returns the point unchanged.
 IVec2
 direction_rotate_point(const IVec2 point,
                        const IVec2 pivot,

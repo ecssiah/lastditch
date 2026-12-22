@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/app/task.c
-// Layer:   app
-// Purpose: Implementation of the task system declared in app/task.h, and of the
-//          simple tasks that belong to no particular behavior.
-// ============================================================================
-
 #include "app/task.h"
 
 #include <assert.h>
@@ -22,7 +15,6 @@
 #include "app/trade.h"
 #include "app/world.h"
 
-// Adds a task to the end of an agent's list.
 void
 task_append(Agent *agent,
             const TaskType type,
@@ -45,8 +37,6 @@ task_append(Agent *agent,
     ++agent->task_count;
 }
 
-// Puts a task in front of an agent's list: it becomes the current task, and the one that was
-// current resumes when it is done.
 void
 task_push_front(Agent *agent,
                 const TaskType type,
@@ -74,7 +64,6 @@ task_push_front(Agent *agent,
     ++agent->task_count;
 }
 
-// Removes an agent's current task; the next one becomes current.
 void
 task_pop_front(Agent *agent)
 {
@@ -88,8 +77,6 @@ task_pop_front(Agent *agent)
     --agent->task_count;
 }
 
-// Walks an agent to the task's cell: requests the route when the task starts, then waits for it to
-// finish. Returns DONE on arrival, FAILED when there is no way there, else RUNNING.
 static TaskStatus
 task_update_walk(World *world,
                  Population *population,
@@ -118,7 +105,6 @@ task_update_walk(World *world,
         : TASK_STATUS_RUNNING;
 }
 
-// Counts down the steps of a pause. Returns DONE when the pause is over, else RUNNING.
 static TaskStatus
 task_update_pause(World *world,
                   Population *population,
@@ -130,11 +116,6 @@ task_update_pause(World *world,
     return --agent->task[0].counter <= 0 ? TASK_STATUS_DONE : TASK_STATUS_RUNNING;
 }
 
-// One leg of wandering around the task's cell, staying within the task's counter of it along each
-// axis: looks ahead for somewhere to walk, as a search does, and walks there. An agent with no
-// route looks at once; one still on a route looks again for somewhere to go instead only on its
-// decision steps, as population_is_deciding says. Returns DONE on arrival, FAILED when there is no
-// way there, else RUNNING. The task may be replaced by standing idle; see scavenge_search_move.
 static TaskStatus
 task_update_wander(World *world,
                    Population *population,
@@ -155,14 +136,11 @@ task_update_wander(World *world,
 
     if (status != PATH_STATUS_IDLE && status != PATH_STATUS_UNREACHABLE)
     {
-        // Whether somewhere better has come into view is a decision, made on the
-        // agent's own decision steps.
         if (!population_is_deciding(world->clock.step, agent->id))
         {
             return TASK_STATUS_RUNNING;
         }
 
-        // The agent cannot turn around while a route is still steering it.
         if (scavenge_wander(
                 world,
                 population,
@@ -186,9 +164,6 @@ task_update_wander(World *world,
     return TASK_STATUS_RUNNING;
 }
 
-// Stands still. A task with a counter ends when it runs out; one started at zero, for a unit put
-// down to hold its ground, lasts until it is interrupted. Returns DONE once the counter runs out,
-// else RUNNING.
 static TaskStatus
 task_update_idle(World *world,
                  Population *population,
@@ -207,11 +182,8 @@ task_update_idle(World *world,
     return --*counter > 0 ? TASK_STATUS_RUNNING : TASK_STATUS_DONE;
 }
 
-// What each kind of task does, and what happens to it when the agent is interrupted. Adding a kind
-// of task is adding a row.
-const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
+const TaskRecord TASK_RECORD[TASK_TYPE_COUNT] =
 {
-    // name               update                  finishes when interrupted
     { "Walk",             task_update_walk,       false },
     { "Pause",            task_update_pause,      false },
     { "Search resource",  scavenge_update_search, false },
@@ -233,22 +205,13 @@ const TaskRecord TASK_TABLE[TASK_TYPE_COUNT] =
     { "Depart",           raider_update_depart, false }
 };
 
-// How far an agent may get through its list in one step.
-// Most tasks an agent works on in one simulation step: one that finishes hands on to
-// the next at once, so that no step is lost between tasks, up to this many.
 #define TASK_ROUNDS_PER_STEP 4
 
-// One simulation step of one agent: with no tasks, a raider makes its own plan, one that stays put
-// stands idle, and anyone else loots a body in view or decides for itself (survival_plan); then it
-// works on the current one. A task that finishes hands on to the next in the same step, planning
-// again if the list is empty, up to TASK_ROUNDS_PER_STEP tasks, so that an agent loses no time
-// between tasks however long a step is. The dead do nothing.
 static void
 task_step_agent(World *world,
                 Population *population,
                 Agent *agent)
 {
-    // The dead do nothing more.
     if (agent->condition != AGENT_CONDITION_ALIVE)
     {
         return;
@@ -258,15 +221,12 @@ task_step_agent(World *world,
     {
         if (agent->task_count == 0)
         {
-            // A raider makes its own plans. Anyone else first sees to a body in view
-            // that has something for it, then decides for itself what to do.
             if (agent->role == AGENT_ROLE_RAIDER)
             {
                 raider_plan(world, population, agent);
             }
             else if (agent->stays_put)
             {
-                // One put down to hold its ground stands there.
                 task_append(
                     agent,
                     TASK_TYPE_IDLE,
@@ -286,7 +246,7 @@ task_step_agent(World *world,
             }
         }
 
-        const TaskStatus status = TASK_TABLE[agent->task[0].type].update(
+        const TaskStatus status = TASK_RECORD[agent->task[0].type].update(
             world,
             population,
             agent);
@@ -303,8 +263,6 @@ task_step_agent(World *world,
 
             agent->task_count = 0;
 
-            // An agent that cannot get where it was going stands a while before it
-            // decides again, rather than asking for the same failing route every step.
             if (agent->path.status == PATH_STATUS_UNREACHABLE)
             {
                 task_append(agent, TASK_TYPE_PAUSE, 0, 0, 0, NAVIGATION_FAILED_PAUSE_STEPS);
@@ -315,8 +273,6 @@ task_step_agent(World *world,
     }
 }
 
-// Advances every agent by one simulation step: has it decide on more tasks if it has none, then
-// works on the current one.
 void
 task_update(World *world,
             Population *population)
@@ -332,9 +288,6 @@ task_update(World *world,
     }
 }
 
-// Interrupts an agent, as when its calling changes. If any task on its list finishes when
-// interrupted, that task and those before it stay and the rest are dropped; otherwise the whole
-// list is dropped. An agent left with nothing decides again at once.
 void
 task_interrupt(World *world,
                Population *population,
@@ -344,7 +297,7 @@ task_interrupt(World *world,
 
     for (s32 index = 0; index < agent->task_count; ++index)
     {
-        if (TASK_TABLE[agent->task[index].type].finishes_when_interrupted)
+        if (TASK_RECORD[agent->task[index].type].finishes_when_interrupted)
         {
             keep_count = index + 1;
         }

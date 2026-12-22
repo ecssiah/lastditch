@@ -1,23 +1,15 @@
-// ============================================================================
-// File:    tools/tile_pattern.c
-// Layer:   tool
-// Purpose: Implementation of the banded tiles declared in tools/tile_pattern.h.
-// ============================================================================
-
 #include "tile_pattern.h"
 
 #include "asset_data.h"
 #include "image.h"
 
-// The tile being painted.
 static Image tile_pattern_image;
 
-// Gives a band's color for a nation, scaled.
 static ToolColor
 tile_pattern_get_color(const TileColorRecord *color,
                        const s32 nation)
 {
-    const ToolColor base = color->takes_nation_color ? NATION_COLOR_TABLE[nation] : color->color;
+    const ToolColor base = color->takes_nation_color ? TOOL_NATION_COLOR[nation] : color->color;
     ToolColor scaled;
 
     scaled.red = tool_channel((f64)base.red * color->factor, 0);
@@ -27,8 +19,6 @@ tile_pattern_get_color(const TileColorRecord *color,
     return scaled;
 }
 
-// Finds the band a pixel of a tile falls in, and its color there. Returns true when a band covers
-// the pixel.
 static int
 tile_pattern_paint(const TilePatternRecord *pattern,
                    const s32 nation,
@@ -40,14 +30,13 @@ tile_pattern_paint(const TilePatternRecord *pattern,
     const s32 from_x = SDL_min(x, last - x);
     const s32 from_y = SDL_min(y, last - y);
     const s32 edge = SDL_min(from_x, from_y);
-    // Distances from the center, which lies between the two middle pixels.
     const s32 cx = SDL_abs(x * 2 - last) / 2;
     const s32 cy = SDL_abs(y * 2 - last) / 2;
     const s32 diamond = cx + cy;
 
-    for (s32 row = 0; row < pattern->band_count; ++row)
+    for (s32 i = 0; i < pattern->band_count; ++i)
     {
-        const TileBandRecord *band = &pattern->bands[row];
+        const TileBandRecord *band = &pattern->bands[i];
         const s32 distance = band->measure == TILE_MEASURE_EDGE ? edge : diamond;
 
         if (band->measure != TILE_MEASURE_ANY && (distance < band->first || distance > band->last))
@@ -59,8 +48,6 @@ tile_pattern_paint(const TilePatternRecord *pattern,
         {
             case TILE_FILL_TEETH:
             {
-                // Along the edge the pixel is nearest: its top or bottom, unless
-                // nearer a side.
                 const s32 along = from_y == edge || from_y < from_x ? x : y;
                 const s32 tooth = along % band->period;
                 const s32 tip = SDL_min(tooth, band->period - 1 - tooth) - 1;
@@ -102,8 +89,6 @@ tile_pattern_paint(const TilePatternRecord *pattern,
     return false;
 }
 
-// Paints and writes a tile for every nation, each pixel the color of the first band it falls in,
-// with a wobble. The tool stops on a pixel no band covers.
 void
 tile_pattern_generate(const TilePatternRecord *pattern,
                       const char *asset_directory)
@@ -148,7 +133,7 @@ tile_pattern_generate(const TilePatternRecord *pattern,
             asset_directory,
             pattern->directory,
             pattern->name,
-            NATION_NAME_TABLE[nation]
+            TOOL_NATION_NAME[nation]
         );
         image_save_png(image, path);
     }

@@ -3,7 +3,7 @@
 ## Layout
 
 - Indent with 4 spaces, never tabs.
-- A line is at most 100 characters, comments included.
+- A line is at most 100 characters.
 - Braces go on their own lines (Allman style), for every if, else, for, while and
   function. A simple if with a one statement body can omit its braces.
 - The return type goes on its own line above the function name.
@@ -49,12 +49,12 @@
 
 ## Functions
 
-- A function does one thing, and its name says what. A function that needs a comment to
-  separate its parts is two functions.
+- A function does one thing, and its name says what. A function whose parts need labels to
+  be told apart is two functions.
 - A function that is only used in its file is static.
-- Order in a file: constants, reference tables, static helpers, then the functions the header
+- Order in a file: constants, reference data, static helpers, then the functions the header
   declares.
-- No end-of-line comments. Every comment goes on the line above the code it describes.
+- No comments of any kind, unless one is explicitly requested. See documentation_standard.md.
 
 ## Checking
 

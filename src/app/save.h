@@ -1,15 +1,3 @@
-// ============================================================================
-// File:    src/app/save.h
-// Layer:   app
-// Purpose: Saved games: a file that holds everything a game is, its world, its
-//          population, the designs of every tribe and the schedule's random stream,
-//          and the list of the saved games in the player's own directory. A game is
-//          written as snapshots of its databases (core/snapshot.h), behind a header
-//          that says which tribe the player rules, when it was saved, and the sizes
-//          of everything, so that a file written by another build is refused before
-//          anything of the game in hand is touched.
-// ============================================================================
-
 #ifndef APP_SAVE_H
 #define APP_SAVE_H
 
@@ -26,89 +14,47 @@
 #include "app/world.h"
 #include "core/types.h"
 
-// Where saved games are kept and how many are listed.
-// Version of the file format; a file of any other version is refused.
 #define SAVE_FORMAT_VERSION 13
-// Directory of the saved games inside the player's own directory.
 #define SAVE_DIRECTORY_NAME "saves/"
-// Ending of the name of every saved game.
 #define SAVE_FILE_EXTENSION ".ldsave"
-// Longest name of a saved game's file, with its terminator.
 #define SAVE_NAME_CAPACITY 128
-// Most saved games listed to load, the latest first.
 #define SAVE_LIST_CAPACITY 6
 
-// How reading a saved game went, and so what is left of the game in hand.
 typedef enum SaveReadResult
 {
-    // The saved game was read in place of the game in hand.
     SAVE_READ_DONE,
-    // The file is not a game this build can load; the game in hand is untouched.
     SAVE_READ_REFUSED,
-    // The file was spoiled past its header; the game in hand is lost, and the
-    // databases hold nothing to go on with.
     SAVE_READ_FAILED
 } SaveReadResult;
 
-// The start of a saved game: what it is, which tribe the player rules in it, when it was saved and
-// how large each part of it is.
 typedef struct SaveHeader
 {
-    // "LDSAVE", padded with zeros.
     char magic[8];
-
-    // SAVE_FORMAT_VERSION of the file.
     u32 version;
-
-    // [FK -> NationTypeId] Tribe whose judge the player embodies.
     u32 nation;
-
-    // Size of the Action struct saved.
     u64 action_size;
-
-    // Size of the Culture struct saved.
     u64 culture_size;
-
-    // Size of the World struct saved.
     u64 world_size;
-
-    // Size of the Population struct saved.
     u64 population_size;
-
-    // Bytes of the world's arena in use.
     u64 world_used;
-
-    // Bytes of the population's arena in use.
     u64 population_used;
-
-    // Size of the whole file, header included, so that a file cut short is refused
-    // before the game in hand is replaced.
     u64 file_size;
-
-    // When the game was saved, as SDL_Time.
     s64 saved_time;
-
-    // The date in the world when it was saved, as calendar_format writes it.
     char date[CALENDAR_TEXT_CAPACITY];
 } SaveHeader;
 
-// The saved games found in the saves directory, one row each, to choose from when loading.
+typedef struct SavedGame
+{
+    char name[SAVE_NAME_CAPACITY];
+    u8 nation;
+    s64 saved_time;
+    char date[CALENDAR_TEXT_CAPACITY];
+} SavedGame;
+
 typedef struct SaveList
 {
-    // Number of rows stored.
-    s32 row_count;
-
-    // Name of the file, in the saves directory.
-    char name[SAVE_LIST_CAPACITY][SAVE_NAME_CAPACITY];
-
-    // [FK -> NationTypeId] Tribe the player rules in the game.
-    u8 nation[SAVE_LIST_CAPACITY];
-
-    // When it was saved, as SDL_Time.
-    s64 saved_time[SAVE_LIST_CAPACITY];
-
-    // The date in the world when it was saved.
-    char date[SAVE_LIST_CAPACITY][CALENDAR_TEXT_CAPACITY];
+    s32 count;
+    SavedGame save[SAVE_LIST_CAPACITY];
 } SaveList;
 
 int save_get_directory(const char *pref_path,

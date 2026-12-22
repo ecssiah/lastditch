@@ -1,15 +1,7 @@
-// ============================================================================
-// File:    src/core/geometry/bounds.c
-// Layer:   core
-// Purpose: Implementation of the bounds operations declared in
-//          core/geometry/bounds.h.
-// ============================================================================
-
 #include "core/geometry/bounds.h"
 
 #include "core/geometry/scalar.h"
 
-// Builds a rectangle from its corner coordinates.
 IBounds2
 ibounds2_make(const s32 min_x,
               const s32 min_y,
@@ -24,14 +16,12 @@ ibounds2_make(const s32 min_x,
     return bounds;
 }
 
-// Computes the extent of a rectangle along both axes.
 IVec2
 ibounds2_size(const IBounds2 bounds)
 {
     return ivec2_make(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y);
 }
 
-// Tests whether two rectangles share at least one cell.
 int
 ibounds2_overlaps(const IBounds2 left,
                   const IBounds2 right)
@@ -45,8 +35,6 @@ ibounds2_overlaps(const IBounds2 left,
     return !is_clear;
 }
 
-// Computes the rectangle common to two rectangles. Returns the common rectangle; its size is not
-// positive on some axis when the operands do not overlap.
 IBounds2
 ibounds2_intersection(const IBounds2 left,
                       const IBounds2 right)
@@ -59,10 +47,6 @@ ibounds2_intersection(const IBounds2 left,
     );
 }
 
-// Removes one rectangle from another and describes what remains as non-overlapping rectangles.
-// Returns the remainder of left: full-height strips to the west and east of the removed part first,
-// then the strips to the south and north of it. Holds left itself when the operands do not overlap
-// and is empty when right covers left.
 IBounds2List
 ibounds2_subtract(const IBounds2 left,
                   const IBounds2 right)

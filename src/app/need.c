@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/need.c
-// Layer:   app
-// Purpose: Implementation of the needs of agents declared in app/need.h.
-// ============================================================================
-
 #include "app/need.h"
 
 #include <assert.h>
@@ -17,9 +11,6 @@
 
 #include "core/geometry.h"
 
-// Finds how strong an agent is, going by its lowest need. It is at full strength until that need
-// falls below NEED_WEAK_BELOW, then weakens steadily down to NEED_STRENGTH_MIN when the need runs
-// out.
 f32
 need_get_strength(const f32 food,
                   const f32 water,
@@ -39,7 +30,6 @@ need_get_strength(const f32 food,
     return NEED_STRENGTH_MIN + (1.0f - NEED_STRENGTH_MIN) * lowest / NEED_WEAK_BELOW;
 }
 
-// Advances every agent's needs by one simulation step and sets its strength from them.
 void
 need_update(Population *population)
 {
@@ -52,21 +42,19 @@ need_update(Population *population)
             continue;
         }
 
-        // The dead need nothing more.
         if (agent->condition != AGENT_CONDITION_ALIVE)
         {
             continue;
         }
 
         const s32 agent_floor = world_get_floor((s32)f32_floor(agent->position.z));
-        f32 energy_change = ACTIVITY_TABLE[agent->activity].energy_per_step;
+        f32 energy_change = ACTIVITY_RECORD[agent->activity].energy_per_step;
 
         agent->food = f32_clamp(agent->food - 1.0f / (f32)NEED_FOOD_EMPTY_STEPS, 0.0f, 1.0f);
         agent->water = f32_clamp(agent->water - 1.0f / (f32)NEED_WATER_EMPTY_STEPS, 0.0f, 1.0f);
 
         if (energy_change > 0.0f)
         {
-            // Nobody rests on the way home, and rest does less on an empty stomach.
             if (agent_floor != ROOF_FLOOR_NUMBER)
             {
                 energy_change = 0.0f;
@@ -83,8 +71,6 @@ need_update(Population *population)
     }
 }
 
-// Gives a resting agent the tasks that feed it, if it wants a ration its nation's store has:
-// walking beside the storage block and consuming there. Returns true when the tasks were added.
 int
 need_append_consume_tasks(const World *world,
                           Population *population,
@@ -139,9 +125,6 @@ need_append_consume_tasks(const World *world,
     return true;
 }
 
-// Runs one step of consuming at the storage block. After a short while the agent takes one ration
-// if it wants food and one water if it wants a drink, as far as the store has them. Returns DONE
-// once it has consumed, else RUNNING.
 TaskStatus
 need_update_consume(World *world,
                     Population *population,

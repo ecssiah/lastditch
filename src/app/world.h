@@ -1,11 +1,3 @@
-// ============================================================================
-// File:    src/app/world.h
-// Layer:   app
-// Purpose: The world database (cells, areas, links, ladders and breaches, and the
-//          indexes of them), the coordinate conversions between its key spaces, the queries
-//          other systems run against it and the generation passes that fill it.
-// ============================================================================
-
 #ifndef APP_WORLD_H
 #define APP_WORLD_H
 
@@ -23,87 +15,41 @@
 #include "core/random.h"
 #include "core/types.h"
 
-// Breaches in the walls of all the tower's floors.
 #define BREACH_CAPACITY (TOWER_FLOOR_COUNT * BREACHES_PER_FLOOR)
 
-// A gap broken through the outer wall of one of the tower's floors, where hoverbikes put raiders
-// in. It is BREACH_WIDTH cells wide and open from the floor up to the beam under the floor above.
 typedef struct Breach
 {
-    // Floor the breach is on.
     s32 floor_number;
-
-    // [FK -> Direction] Way out through the breach: the side of the tower it is in.
     u8 direction;
-
-    // Cell just inside the breach along X, where a raider steps in.
     s32 x;
-
-    // Cell just inside the breach along Y.
     s32 y;
 } Breach;
 
-// What occupies one cell of the world. The faces a cell shows are not stored: they follow from its
-// block type through the BLOCK_FACE_TYPE reference table. The cell at (x, y, z) is World.cell[x + y
-// * WORLD_STRIDE_Y + z * WORLD_STRIDE_Z]; World.cell always has WORLD_VOLUME_IN_CELLS cells.
 typedef struct Cell
 {
-    // [FK -> BLOCK_TYPE_NAME] Block occupying the cell; BLOCK_TYPE_NONE when empty.
     BlockType block_type;
-
-    // [derived] Direction bits whose neighbouring cell is empty or outside the world.
     u8 direction_mask;
 } Cell;
 
-// The world database: every table and index that describes the static environment, plus the random
-// stream that world generation draws from.
 typedef struct World
 {
-    // The one block every table of the world takes its storage from.
     MemoryArena memory;
-
-    // Random stream of world generation, seeded with WORLD_SEED.
     Random random;
-
-    // The voxel grid, WORLD_VOLUME_IN_CELLS cells.
     Cell *cell;
-
-    // Rectangular areas of each floor.
     AreaList area;
-
-    // Doorway positions between adjacent areas.
     LinkList link;
-
-    // Areas grouped by floor; valid once world_init returns.
     AreaFloorIndex area_floor_index;
-
-    // Links grouped by area; valid once world_init returns.
     AreaLinkIndex area_link_index;
-
-    // Scratch batch used while editing the area list; empty between passes.
     AreaChangeSet area_change_set;
-
-    // Items lying in the world. Nothing puts any there at present.
     WorldItemList item;
-
-    // The ladders of the vertical links.
     LadderList ladder;
-
-    // The breaches in the outer walls of the tower's floors, BREACHES_PER_FLOOR to a floor, by
-    // floor from the bottom. Filled by world_init and read-only after.
     Breach breach[BREACH_CAPACITY];
-
-    // Number of breaches.
     s32 breach_count;
-
-    // The time of day.
     Clock clock;
-
-    // Non-zero for each sector whose blocks changed since the renderer last meshed it.
     u8 sector_dirty[WORLD_AREA_IN_SECTORS];
 } World;
 
-void world_init_tables(World *world);
+void world_init_lists(World *world);
 
 void world_init(World *world);
 

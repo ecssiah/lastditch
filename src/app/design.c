@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/app/design.c
-// Layer:   app
-// Purpose: Reference tables, edits and files of the designs declared in
-//          app/design.h.
-// ============================================================================
-
 #include "app/design.h"
 
 #include <SDL3/SDL.h>
@@ -12,11 +5,9 @@
 #include <assert.h>
 #include <string.h>
 
-// Version of the format, on the first line of every file.
 #define VOXEL_DESIGN_FILE_VERSION 1
 
-// What each design is for and where it is kept. Rows are in DesignTarget order.
-const DesignTargetRecord DESIGN_TARGET_TABLE[DESIGN_TARGET_COUNT] =
+const DesignTargetRecord DESIGN_TARGET_RECORD[DESIGN_TARGET_COUNT] =
 {
     {
         DESIGN_KIND_VOXEL, 0, ITEM_TYPE_JUDGE_CROWN,
@@ -68,39 +59,25 @@ const DesignTargetRecord DESIGN_TARGET_TABLE[DESIGN_TARGET_COUNT] =
     }
 };
 
-// The colors offered to the player to design with: red, green, blue. Rows are in the order of the
-// swatches, row by row.
 const u8 DESIGN_PALETTE[DESIGN_PALETTE_COUNT][DESIGN_COLOR_CHANNELS] =
 {
-    // Metals and stones.
     { 198, 156,  54 }, { 232, 200,  96 }, { 150, 104,  40 }, { 184, 188, 196 },
     { 120, 124, 132 }, {  92,  88,  82 }, {  58,  55,  51 }, {  24,  24,  28 },
-    // Bone, cloth and wood.
     { 240, 236, 224 }, { 214, 204, 178 }, { 160, 120,  80 }, {  96,  68,  42 },
-    // The colors of the four nations, and their dark shades.
     {  60, 160,  96 }, {  64, 116, 204 }, { 136,  82, 204 }, { 204,  64,  76 },
     {  36,  96,  58 }, {  38,  70, 122 }, {  82,  49, 122 }, { 122,  38,  46 },
-    // Dyes.
     { 228, 132,  48 }, { 236, 212,  72 }, {  72, 188, 196 }, { 220, 120, 168 }
 };
 
-// How bright the face of a voxel is drawn, by the way it looks. The model shader does no lighting,
-// so the shading is part of the color, as on the actor's texture: lightest on top, darker on the
-// sides facing along Y than along X, and darkest underneath. Rows are in Direction order.
 const f32 DESIGN_FACE_SHADE[DIRECTION_COUNT] = { 1.00f, 1.00f, 0.88f, 0.88f, 1.25f, 0.72f };
 
-// The wearer's head as seen from the head slot: the actor model's body up to its brow and the two
-// steps of its head above it. Nothing can be put inside it, and what is put against it rests on it.
-// Rows are from the bottom up.
 const DesignBox DESIGN_HEAD_BOX[DESIGN_HEAD_BOX_COUNT] =
 {
-    // min x, y, z            max x, y, z
     { { -18, -18, -200 }, { 18, 18,  9 } },
     { { -15, -15,    9 }, { 15, 15, 15 } },
     { { -11, -11,   15 }, { 11, 11, 21 } }
 };
 
-// Finds where a voxel is kept in a design's voxel column. The coordinates must lie in the volume.
 static s32
 voxel_design_index(const s32 x,
                    const s32 y,
@@ -113,26 +90,21 @@ voxel_design_index(const s32 x,
     );
 }
 
-// Finds a color in a design's table. Returns its number, from 1, or 0 when the table does not have
-// it.
 static s32
 voxel_design_find_color(const VoxelDesign *design,
                         const u8 *color)
 {
-    for (s32 row = 0; row < design->color_count; ++row)
+    for (s32 index = 0; index < design->color_count; ++index)
     {
-        if (memcmp(design->color[row], color, DESIGN_COLOR_CHANNELS) == 0)
+        if (memcmp(design->color[index], color, DESIGN_COLOR_CHANNELS) == 0)
         {
-            return row + 1;
+            return index + 1;
         }
     }
 
     return 0;
 }
 
-// Finds the number of a color in a design's table, adding the color if it is not there, after
-// dropping the colors no voxel uses if the table is full. Returns 0 when there is no room for it.
-// Compacting the table renumbers the design's voxels.
 static s32
 voxel_design_take_color(VoxelDesign *design,
                         const u8 *color)
@@ -154,14 +126,12 @@ voxel_design_take_color(VoxelDesign *design,
     return number;
 }
 
-// Finds the design that gives a worn item its look. Returns the target whose item_type is the item,
-// or DESIGN_TARGET_COUNT when no design is of it.
 DesignTarget
 design_get_item_target(const ItemType item_type)
 {
     for (s32 target = 0; target < DESIGN_TARGET_COUNT; ++target)
     {
-        if (DESIGN_TARGET_TABLE[target].item_type == item_type)
+        if (DESIGN_TARGET_RECORD[target].item_type == item_type)
         {
             return (DesignTarget)target;
         }
@@ -170,14 +140,12 @@ design_get_item_target(const ItemType item_type)
     return DESIGN_TARGET_COUNT;
 }
 
-// Empties a voxel design: no voxels and no colors.
 void
 voxel_design_clear(VoxelDesign *design)
 {
     memset(design, 0, sizeof(*design));
 }
 
-// Tests whether a voxel lies inside the volume of a voxel design.
 int
 voxel_design_contains(const s32 x,
                       const s32 y,
@@ -188,15 +156,14 @@ voxel_design_contains(const s32 x,
         z >= VOXEL_DESIGN_MIN_Z && z < VOXEL_DESIGN_MIN_Z + VOXEL_DESIGN_SIZE_Z;
 }
 
-// Tests whether a voxel lies inside the wearer's head, that is, inside one of DESIGN_HEAD_BOX.
 int
 voxel_design_is_head(const s32 x,
                      const s32 y,
                      const s32 z)
 {
-    for (s32 row = 0; row < DESIGN_HEAD_BOX_COUNT; ++row)
+    for (s32 index = 0; index < DESIGN_HEAD_BOX_COUNT; ++index)
     {
-        const DesignBox *box = &DESIGN_HEAD_BOX[row];
+        const DesignBox *box = &DESIGN_HEAD_BOX[index];
 
         if (x >= box->min[AXIS_X] && x < box->max[AXIS_X] &&
             y >= box->min[AXIS_Y] && y < box->max[AXIS_Y] &&
@@ -209,8 +176,6 @@ voxel_design_is_head(const s32 x,
     return false;
 }
 
-// Finds the color number of a voxel, from 1. Returns 0 for an empty voxel or one outside the
-// volume.
 s32
 voxel_design_get(const VoxelDesign *design,
                  const s32 x,
@@ -225,8 +190,6 @@ voxel_design_get(const VoxelDesign *design,
     return design->voxel[voxel_design_index(x, y, z)];
 }
 
-// Drops the colors no voxel uses from a design's table, keeping the order of the others and
-// renumbering the voxels to match.
 void
 voxel_design_compact(VoxelDesign *design)
 {
@@ -242,12 +205,12 @@ voxel_design_compact(VoxelDesign *design)
         used[design->voxel[index]] = true;
     }
 
-    for (s32 row = 0; row < design->color_count; ++row)
+    for (s32 color = 0; color < design->color_count; ++color)
     {
-        if (used[row + 1])
+        if (used[color + 1])
         {
-            memmove(design->color[kept_count], design->color[row], DESIGN_COLOR_CHANNELS);
-            renumber[row + 1] = kept_count + 1;
+            memmove(design->color[kept_count], design->color[color], DESIGN_COLOR_CHANNELS);
+            renumber[color + 1] = kept_count + 1;
             ++kept_count;
         }
     }
@@ -260,9 +223,6 @@ voxel_design_compact(VoxelDesign *design)
     design->color_count = kept_count;
 }
 
-// Fills a voxel with a color, adding the color to the design's table if it is not there yet.
-// Returns false when the voxel lies outside the volume or inside the wearer's head, or when the
-// table has no room for another color even after dropping the colors no voxel uses.
 int
 voxel_design_paint(VoxelDesign *design,
                    const s32 x,
@@ -287,9 +247,6 @@ voxel_design_paint(VoxelDesign *design,
     return true;
 }
 
-// Gives a color to a filled voxel and to every voxel joined to it, side to side, through voxels of
-// the color it had. Returns the number of voxels that changed, which is 0 when the voxel is empty,
-// already has the color, or the table has no room for another color.
 s32
 voxel_design_fill(VoxelDesign *design,
                   const s32 x,
@@ -297,7 +254,6 @@ voxel_design_fill(VoxelDesign *design,
                   const s32 z,
                   const u8 *color)
 {
-    // Voxels still to spread from; each is pushed once, as it is recolored.
     static s32 stack[VOXEL_DESIGN_VOLUME][AXIS_COUNT];
 
     if (voxel_design_get(design, x, y, z) == 0)
@@ -305,8 +261,6 @@ voxel_design_fill(VoxelDesign *design,
         return 0;
     }
 
-    // Taking the color may compact the table, which renumbers the voxels, so the
-    // color to replace is read after it.
     const s32 number = voxel_design_take_color(design, color);
     const s32 target = voxel_design_get(design, x, y, z);
     s32 count = 0;
@@ -352,7 +306,6 @@ voxel_design_fill(VoxelDesign *design,
     return count;
 }
 
-// Empties a voxel. Returns true when a filled voxel was emptied.
 int
 voxel_design_erase(VoxelDesign *design,
                    const s32 x,
@@ -369,7 +322,6 @@ voxel_design_erase(VoxelDesign *design,
     return true;
 }
 
-// Counts the filled voxels of a design.
 s32
 voxel_design_count(const VoxelDesign *design)
 {
@@ -383,12 +335,6 @@ voxel_design_count(const VoxelDesign *design)
     return count;
 }
 
-// Reads a voxel design from a text file of one record to a line: "ldv 1" first, then "color <red>
-// <green> <blue>" for each color in order, and "run <x> <y> <z> <length> <color number>" for each
-// run of voxels of one color along X. A line starting with # is a comment. The design is emptied
-// first. Runs outside the volume, inside the head or with an unknown color are left out, and so are
-// lines that cannot be read. Returns true when the file could be read and starts with the "ldv 1"
-// line.
 int
 voxel_design_load(VoxelDesign *design,
                   const char *path)
@@ -428,11 +374,9 @@ voxel_design_load(VoxelDesign *design,
 
         if (line[0] == '#')
         {
-            // A comment.
         }
         else if (!has_header)
         {
-            // Nothing is read from a file that does not say what it is.
             if (SDL_sscanf(line, "ldv %d", &version) != 1 || version != VOXEL_DESIGN_FILE_VERSION)
             {
                 break;
@@ -485,8 +429,6 @@ voxel_design_load(VoxelDesign *design,
     return has_header;
 }
 
-// Writes a voxel design to a file, replacing it if it exists, in the format voxel_design_load
-// reads. Returns true when the file was written.
 int
 voxel_design_save(const VoxelDesign *design,
                   const char *path)
@@ -504,11 +446,11 @@ voxel_design_save(const VoxelDesign *design,
         VOXEL_DESIGN_FILE_VERSION
     ) > 0;
 
-    for (s32 row = 0; is_written && row < design->color_count; ++row)
+    for (s32 index = 0; is_written && index < design->color_count; ++index)
     {
         is_written = SDL_IOprintf(
             stream, "color %d %d %d\n",
-            (int)design->color[row][0], (int)design->color[row][1], (int)design->color[row][2]
+            (int)design->color[index][0], (int)design->color[index][1], (int)design->color[index][2]
         ) > 0;
     }
 
@@ -560,8 +502,6 @@ voxel_design_save(const VoxelDesign *design,
     return SDL_CloseIO(stream) && is_written;
 }
 
-// Finds one pixel of a pattern, by column from the left and row from the top. Returns a pointer to
-// the pixel's red, green, blue and opacity, or NULL outside the pattern.
 const u8 *
 pattern_design_get(const PatternDesign *pattern,
                    const s32 x,
@@ -575,8 +515,6 @@ pattern_design_get(const PatternDesign *pattern,
     return &pattern->pixel[(y * PATTERN_DESIGN_SIZE + x) * PATTERN_DESIGN_BYTES_PER_PIXEL];
 }
 
-// Paints one pixel of a pattern, fully opaque. Returns true when the pixel lies in the pattern and
-// changed.
 int
 pattern_design_paint(PatternDesign *pattern,
                      const s32 x,
@@ -601,16 +539,12 @@ pattern_design_paint(PatternDesign *pattern,
     return true;
 }
 
-// Paints a pixel and every pixel joined to it, side to side, through pixels of exactly the color it
-// had, fully opaque. Returns the number of pixels that changed, which is 0 outside the pattern or
-// when the pixel already has the color.
 s32
 pattern_design_fill(PatternDesign *pattern,
                     const s32 x,
                     const s32 y,
                     const u8 *color)
 {
-    // Pixels still to spread from; each is pushed once, as it is painted.
     static s32 stack[PATTERN_DESIGN_SIZE * PATTERN_DESIGN_SIZE][2];
     static const s32 step[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
     const u8 *start = pattern_design_get(pattern, x, y);
@@ -657,9 +591,6 @@ pattern_design_fill(PatternDesign *pattern,
     return count;
 }
 
-// Reads a pattern from an image file, which must be PATTERN_DESIGN_SIZE pixels to a side. Returns
-// true when the image could be read and has the right size; the pattern is left as it was
-// otherwise.
 int
 pattern_design_load(PatternDesign *pattern,
                     const char *path)
@@ -707,13 +638,10 @@ pattern_design_load(PatternDesign *pattern,
     return is_loaded;
 }
 
-// Writes a pattern to a PNG image, replacing the file if it exists. Returns true when the image was
-// written.
 int
 pattern_design_save(const PatternDesign *pattern,
                     const char *path)
 {
-    // The surface only borrows the pixels, and nothing writes through it.
     SDL_Surface *surface = SDL_CreateSurfaceFrom(
         PATTERN_DESIGN_SIZE, PATTERN_DESIGN_SIZE,
         SDL_PIXELFORMAT_RGBA32,
@@ -733,8 +661,6 @@ pattern_design_save(const PatternDesign *pattern,
     return is_saved;
 }
 
-// The generation rows of each nation lie together, in NationType order, with no others
-// among them.
 typedef char DesignGenerationFaceCheck[
     (FACE_TYPE_INSIGNIA_WOLF_G16 - FACE_TYPE_INSIGNIA_BEAR_G01 + 1 ==
         NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY) ? 1 : -1
@@ -752,9 +678,6 @@ typedef char DesignPostBlockCheck[
         NATION_TYPE_COUNT * DESIGN_GENERATION_CAPACITY) ? 1 : -1
 ];
 
-// Finds the face type that shows one generation of one of a nation's patterns, its insignia or its
-// corner post (DESIGN_TARGET_INSIGNIA or DESIGN_TARGET_CORNER_POST). The generation is from 0 to
-// DESIGN_GENERATION_CAPACITY - 1, and the result is FACE_TYPE_<target>_<nation>_G<generation + 1>.
 FaceType
 design_get_generation_face(const DesignTarget target,
                            const NationType nation_type,
@@ -767,9 +690,6 @@ design_get_generation_face(const DesignTarget target,
     return (FaceType)(first + nation_type * DESIGN_GENERATION_CAPACITY + generation);
 }
 
-// Finds the block that shows one generation of one of a nation's patterns, its insignia or its
-// corner post (DESIGN_TARGET_INSIGNIA or DESIGN_TARGET_CORNER_POST). The generation is from 0 to
-// DESIGN_GENERATION_CAPACITY - 1, and the result is BLOCK_TYPE_<target>_<nation>_G<generation + 1>.
 BlockType
 design_get_generation_block(const DesignTarget target,
                             const NationType nation_type,
@@ -782,9 +702,6 @@ design_get_generation_block(const DesignTarget target,
     return (BlockType)(first + nation_type * DESIGN_GENERATION_CAPACITY + generation);
 }
 
-// Finds the face type that shows the pattern a nation uses now, which the editor's changes are seen
-// on at once: for the insignia, the one its totems show. The target is DESIGN_TARGET_INSIGNIA or
-// DESIGN_TARGET_CORNER_POST, and the result is FACE_TYPE_<target>_<nation>.
 FaceType
 design_get_pattern_face(const DesignTarget target,
                         const NationType nation_type)

@@ -1,12 +1,3 @@
-// ============================================================================
-// File:    tests/test_life.c
-// Layer:   test
-// Purpose: Checks of the actors' lives: their ages at the start, children born to a
-//          tribe's women and men, children growing up and doing no work, old age, the
-//          decay of bodies, and how a tribe's numbers go over a century under each
-//          focus.
-// ============================================================================
-
 #include "test.h"
 
 #include <string.h>
@@ -19,13 +10,9 @@
 #include "app/rule.h"
 #include "app/survival.h"
 
-// Lengths of the runs the life checks make.
-// Years of the century run.
 #define TEST_LIFE_CENTURY_YEARS 120
-// Days of world time between the looks of the century run.
 #define TEST_LIFE_LOOK_DAYS 30
 
-// Tells the world time at which a game begins.
 static s64
 test_life_start(void)
 {
@@ -36,7 +23,6 @@ test_life_start(void)
     return (s64)clock_get_world_seconds(&clock);
 }
 
-// Counts the living agents of every nation, and the children among them.
 static s32
 test_life_count_living(const Population *population,
                        s32 *children)
@@ -65,8 +51,6 @@ test_life_count_living(const Population *population,
     return count;
 }
 
-// Checks the ages at the start: agents in their twenties, judges in their early forties, traders in
-// their range, the same every game.
 static void
 test_life_ages(void)
 {
@@ -110,11 +94,6 @@ test_life_ages(void)
     population_quit(&again);
 }
 
-// Checks births and growing up. Given years enough at one look, every woman who can has a child by
-// a man of her tribe: a newborn child of her nation, small, wearing nothing, named, with a task
-// list of its own. She has no other within LIFE_BIRTH_SPACING_YEARS. A child only rests and is
-// given no calling; at LIFE_ADULT_AGE it grows up, its feet where they were, and puts on the
-// shield.
 static void
 test_life_children(void)
 {
@@ -138,8 +117,6 @@ test_life_children(void)
 
     const s32 before = agents->count;
 
-    // A hundred years at one look make every chance a certainty; ages are taken at
-    // the look, so nobody grows older.
     life_update(&population, start, 100 * LIFE_YEAR_SECONDS);
 
     TEST_CHECK_S32(agents->count, before + women);
@@ -173,7 +150,6 @@ test_life_children(void)
     }
     TEST_TALLY_END();
 
-    // No woman has another within the year, and no child is given a calling.
     life_update(&population, start, 100 * LIFE_YEAR_SECONDS);
     TEST_CHECK_S32(agents->count, before + women);
 
@@ -195,8 +171,6 @@ test_life_children(void)
     }
     TEST_TALLY_END();
 
-    // Grown at LIFE_ADULT_AGE: an agent's collider, the feet where they were, and the
-    // shield on.
     const Agent *child = &agents->agent[before];
     const f32 feet = child->position.z - child->collider_radius.z;
 
@@ -210,8 +184,6 @@ test_life_children(void)
     population_quit(&population);
 }
 
-// Checks old age: it never takes anyone younger than LIFE_OLD_AGE_START, and takes one past
-// LIFE_OLD_AGE_END within the year, leaving nothing of it.
 static void
 test_life_old_age(void)
 {
@@ -244,7 +216,6 @@ test_life_old_age(void)
     elder->birth_seconds = start - (s64)(LIFE_OLD_AGE_END + 5) * LIFE_YEAR_SECONDS;
     younger->birth_seconds = start - (s64)(LIFE_OLD_AGE_START - 1) * LIFE_YEAR_SECONDS;
 
-    // A whole year at once: no women may have children here, so that only old age acts.
     for (s32 index = 0; index < agents->count; ++index)
     {
         agents->agent[index].last_birth_seconds = start;
@@ -258,10 +229,6 @@ test_life_old_age(void)
     population_quit(&population);
 }
 
-// Runs a century and more of lives, every tribe under one focus, its people kept well, for each
-// focus in turn. Everyone of the first generation is gone by the end and nobody outlives
-// LIFE_OLD_AGE_END by far. Stability holds the tribes near the number they started with, Devotion
-// grows them, and Expansion grows them most of all.
 static void
 test_life_century(void)
 {
@@ -275,7 +242,6 @@ test_life_century(void)
         memset(&population, 0, sizeof(population));
         test_init_population(&population);
         population.raiders_are_enabled = 0;
-
 
         for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
         {
@@ -298,19 +264,16 @@ test_life_century(void)
 
             if (agent->role == AGENT_ROLE_MEMBER)
             {
-                // Born in the game, and not far past the end of old age.
                 TEST_CHECK(agent->birth_seconds >= start);
                 TEST_CHECK(life_get_age(&population, agent, now) <= LIFE_OLD_AGE_END + 2);
             }
         }
         TEST_TALLY_END();
-
     }
 
     {
         const s32 first = INITIAL_POPULATION_SIZE * NATION_TYPE_COUNT;
 
-        // Replacement holds the tribes about steady; more children grow them.
         TEST_CHECK(living[FOCUS_STABILITY] * 2 >= first && living[FOCUS_STABILITY] <= first * 2);
         TEST_CHECK(living[FOCUS_DEVOTION] > living[FOCUS_STABILITY]);
         TEST_CHECK(living[FOCUS_EXPANSION] > living[FOCUS_DEVOTION]);
@@ -318,15 +281,11 @@ test_life_century(void)
     }
 }
 
-// Kills one agent and lets time pass: its body, with what it carried, lies until
-// LIFE_BODY_DECAY_SECONDS after its death and is gone at the first look after; the living are
-// untouched.
 static void
 test_life_bodies_decay(void)
 {
     static Population population;
     const s64 start = test_life_start();
-    // A minute of world time.
     const s64 look = CALENDAR_SECONDS_PER_MINUTE;
     AgentList *agents = &population.agents;
 
@@ -355,7 +314,6 @@ test_life_bodies_decay(void)
     combat_kill(&population, body, start);
     TEST_CHECK(body->death_seconds == start);
 
-    // A moment short of three months it still lies there, with all it had.
     life_update(
         &population,
         start + LIFE_BODY_DECAY_SECONDS - look,
@@ -363,7 +321,6 @@ test_life_bodies_decay(void)
 
     TEST_CHECK(agent_list_find(agents, body_id) != NULL);
 
-    // At three months it is gone, and what it had with it.
     life_update(&population, start + LIFE_BODY_DECAY_SECONDS, look);
 
     TEST_CHECK(agent_list_find(agents, body_id) == NULL);
@@ -372,8 +329,6 @@ test_life_bodies_decay(void)
     population_quit(&population);
 }
 
-// Runs the checks of the actors' lives: their ages at the start, children born, growing up and only
-// resting, old age, and how many a tribe grows or holds to over a century under each focus.
 void
 test_life_run(void)
 {

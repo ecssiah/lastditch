@@ -1,11 +1,3 @@
-// ============================================================================
-// File:    src/core/geometry.h
-// Layer:   core
-// Purpose: Umbrella header that brings in the whole geometry library:
-//          scalars, vectors, quaternions, orientations, matrices, bounds,
-//          interpolation and rays.
-// ============================================================================
-
 #ifndef CORE_GEOMETRY_H
 #define CORE_GEOMETRY_H
 

@@ -1,11 +1,3 @@
-// ============================================================================
-// File:    src/core/geometry/scalar.h
-// Layer:   core
-// Purpose: Scalar arithmetic helpers. Every single precision operation the
-//          application needs is wrapped here; the wrappers compute in double
-//          and round the result to f32.
-// ============================================================================
-
 #ifndef CORE_GEOMETRY_SCALAR_H
 #define CORE_GEOMETRY_SCALAR_H
 
@@ -13,19 +5,12 @@
 
 #include "core/types.h"
 
-// Numeric constants of the f32 type used by the geometry library.
-// Ratio of a circle's circumference to its diameter.
 #define F32_PI 3.14159265358979323846f
-// Distance from 1.0f to the next larger f32.
 #define F32_EPSILON FLT_EPSILON
 
-// Sine and cosine of one angle, computed together because the callers in this library always need
-// both.
 typedef struct SinCos
 {
-    // Sine of the angle.
     f32 sin;
-    // Cosine of the angle.
     f32 cos;
 } SinCos;
 

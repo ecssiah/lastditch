@@ -1,11 +1,3 @@
-// ============================================================================
-// File:    tests/test_navigation.c
-// Layer:   test
-// Purpose: Checks of the navigation system: the vertical links of the elevator,
-//          the corridor search and agents walking real routes under the real
-//          schedule and physics.
-// ============================================================================
-
 #include "test.h"
 
 #include <string.h>
@@ -22,66 +14,53 @@
 #include "app/task.h"
 #include "app/trade.h"
 
-// Size and pace of the populations the checks run. Agents walk faster than the game's default so
-// that a long route fits a short test; the speed clamp near waypoints keeps doorways safe.
-// Agents of the large population, the game's maximum.
 #define TEST_NAVIGATION_SOAK_COUNT 500
-// More areas than the generated world has, for the tests that keep a value per area.
 #define TEST_NAVIGATION_AREA_MAX 4096
-// Vertices of route lines a test's debug state has room for.
 #define TEST_NAVIGATION_LINE_CAPACITY 65536
-// Walking speed of test agents, in cells per second.
 #define TEST_NAVIGATION_SPEED 8.0f
-// Simulation steps in which every route must finish.
 #define TEST_NAVIGATION_STEP_LIMIT 12000
-// Agents of the determinism check.
 #define TEST_NAVIGATION_REPEAT_COUNT 40
-// Simulation steps of the determinism check.
 #define TEST_NAVIGATION_REPEAT_STEPS STEPS_FROM_MILLISECONDS(13333)
-// Components the scavenging check's nation owes, more than its agents could bring in
-// while the check runs.
 #define TEST_NAVIGATION_DEBT 1000000
 
-// Gives a debug state of a test, with no lines of the areas, room for the lines of the routes, from
-// the test program's scratch arena.
 static void
 test_navigation_give_lines(Debug *debug)
 {
-    debug->line.row_count = 0;
-    debug->line.row_capacity = TEST_NAVIGATION_LINE_CAPACITY;
+    debug->line.count = 0;
+    debug->line.capacity = TEST_NAVIGATION_LINE_CAPACITY;
     debug->line.vertex = (DebugVertex *)memory_arena_push(
         test_get_arena(),
         sizeof(DebugVertex),
         TEST_NAVIGATION_LINE_CAPACITY);
 }
 
-// Adds an agent standing in the middle of a cell to a population.
 static Agent *
 test_navigation_add_agent(Population *population,
                           const s32 x,
                           const s32 y,
                           const s32 floor_number)
 {
-    AgentRecord record;
-
-    memset(&record, 0, sizeof(record));
-
-    record.role = AGENT_ROLE_NONE;
-    record.move_speed = TEST_NAVIGATION_SPEED;
-    record.turn_speed = ACTOR_DEFAULT_TURN_SPEED;
-    record.collision_enabled = true;
-    record.collider_radius = vec3_make(WALK_RADIUS, WALK_RADIUS, 0.90f);
-    record.is_grounded = true;
-    record.position = vec3_make(
+    const Vec3 position = vec3_make(
         (f32)x + 0.5f,
         (f32)y + 0.5f,
         (f32)(world_get_height(floor_number) + 1) + 0.90f
     );
 
-    return agent_list_add(&population->agents, &record);
+    Agent *agent = agent_list_add(
+        &population->agents,
+        AGENT_ROLE_NONE,
+        (NationType)0,
+        position,
+        0.0f
+    );
+
+    agent->move_speed = TEST_NAVIGATION_SPEED;
+    agent->collider_radius = vec3_make(WALK_RADIUS, WALK_RADIUS, 0.90f);
+    agent->is_grounded = 1;
+
+    return agent;
 }
 
-// Draws a random walkable cell of a random area of a random floor.
 static void
 test_navigation_pick_cell(const World *world,
                           Random *random,
@@ -112,21 +91,19 @@ test_navigation_pick_cell(const World *world,
     }
 }
 
-// Finds the representative of an area in a disjoint set forest.
 static s32
 test_navigation_find_root(s32 *parent,
-                          s32 row)
+                          s32 index)
 {
-    while (parent[row] != row)
+    while (parent[index] != index)
     {
-        parent[row] = parent[parent[row]];
-        row = parent[row];
+        parent[index] = parent[parent[index]];
+        index = parent[index];
     }
 
-    return row;
+    return index;
 }
 
-// Counts the separate parts of the area graph with some links left out.
 static s32
 test_navigation_count_components(const World *world,
                                  s32 *parent,
@@ -137,42 +114,39 @@ test_navigation_count_components(const World *world,
     const LinkList *link = &world->link;
     s32 component_count = 0;
 
-    for (s32 row = 0; row < area->count; ++row)
+    for (s32 i = 0; i < area->count; ++i)
     {
-        parent[row] = row;
+        parent[i] = i;
     }
 
-    for (s32 row = 0; row < link->count; ++row)
+    for (s32 i = 0; i < link->count; ++i)
     {
-        const Area *area_1 = area_list_find(area, link->link[row].area_1_id);
-        const Area *area_2 = area_list_find(area, link->link[row].area_2_id);
-        const s32 area_1_row = area_list_get_index(area, area_1);
-        const s32 area_2_row = area_list_get_index(area, area_2);
+        const Area *area_1 = area_list_find(area, link->link[i].area_1_id);
+        const Area *area_2 = area_list_find(area, link->link[i].area_2_id);
+        const s32 area_1_index = area_list_get_index(area, area_1);
+        const s32 area_2_index = area_list_get_index(area, area_2);
         const int is_cut = (
-            (link->link[row].link_type == LINK_TYPE_VERTICAL) &&
+            (link->link[i].link_type == LINK_TYPE_VERTICAL) &&
             (area_1->floor_number == transition)
         );
 
-        if (row != removed && !is_cut)
+        if (i != removed && !is_cut)
         {
-            const s32 first = test_navigation_find_root(parent, area_1_row);
-            const s32 second = test_navigation_find_root(parent, area_2_row);
+            const s32 first = test_navigation_find_root(parent, area_1_index);
+            const s32 second = test_navigation_find_root(parent, area_2_index);
 
             parent[first] = second;
         }
     }
 
-    for (s32 row = 0; row < area->count; ++row)
+    for (s32 i = 0; i < area->count; ++i)
     {
-        component_count += parent[row] == row;
+        component_count += parent[i] == i;
     }
 
     return component_count;
 }
 
-// Checks the four ways down the elevator: a route from any rim stays on that side's ladder all the
-// way, an agent heads for the access point nearest to it, and the access points are quarter turns
-// of each other.
 static void
 test_navigation_access_points(const World *world)
 {
@@ -181,14 +155,12 @@ test_navigation_access_points(const World *world)
     TEST_TALLY_BEGIN();
     for (s32 access = 0; access < ELEVATOR_ACCESS_COUNT; ++access)
     {
-        const ElevatorAccessRecord *record = &ELEVATOR_ACCESS_TABLE[access];
+        const ElevatorAccessRecord *record = &ELEVATOR_ACCESS_RECORD[access];
         const ElevatorAccessRecord *next =
-            &ELEVATOR_ACCESS_TABLE[(access + 1) % ELEVATOR_ACCESS_COUNT];
+            &ELEVATOR_ACCESS_RECORD[(access + 1) % ELEVATOR_ACCESS_COUNT];
         const IVec2 rim = world_get_elevator_rim(access);
         s32 vertical_count = 0;
 
-        // A quarter turn about the center of the world, whose corner is at
-        // WORLD_CENTER_S32: (x, y) from there becomes (-y, x), in cell centers.
         TEST_CHECK_S32(
             2 * next->x + 1 - 2 * WORLD_CENTER_S32,
             -(2 * record->y + 1 - 2 * WORLD_CENTER_S32));
@@ -202,7 +174,7 @@ test_navigation_access_points(const World *world)
 
         population_quit(&population);
         memset(&population, 0, sizeof(population));
-        population_init_tables(&population);
+        population_init_lists(&population);
         random_seed(&population.random, POPULATION_SEED);
 
         Agent *agent = test_navigation_add_agent(
@@ -232,7 +204,6 @@ test_navigation_access_points(const World *world)
 
         TEST_CHECK_S32(vertical_count, ROOF_FLOOR_NUMBER);
 
-        // An agent on the roof beside this access point plans to go down by it.
         scavenge_plan(NULL, &population, agent);
 
         TEST_CHECK_S32(agent->task[0].type, TASK_TYPE_WALK);
@@ -245,13 +216,9 @@ test_navigation_access_points(const World *world)
     TEST_TALLY_END();
 }
 
-// Checks the elevator: a ladder and a walkable cell on every level, and one vertical link between
-// each pair of adjacent floors, the single access between them, so that removing any one splits the
-// graph in two.
 static void
 test_navigation_vertical_links(const World *world)
 {
-    // A set for every area, the world having fewer than TEST_NAVIGATION_AREA_MAX.
     static s32 parent[TEST_NAVIGATION_AREA_MAX];
     const AreaList *area = &world->area;
     const LinkList *link = &world->link;
@@ -268,8 +235,6 @@ test_navigation_vertical_links(const World *world)
     TEST_TALLY_BEGIN();
     for (floor_number = 0; floor_number <= ROOF_FLOOR_NUMBER; ++floor_number)
     {
-        // The ladder is no block: the column is open through every floor above the
-        // base, whose solid floor is what stops a climb at the bottom.
         TEST_CHECK(
             world_is_solid(
                 world,
@@ -288,17 +253,17 @@ test_navigation_vertical_links(const World *world)
     TEST_TALLY_END();
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < link->count; ++row)
+    for (s32 i = 0; i < link->count; ++i)
     {
-        if (link->link[row].link_type == LINK_TYPE_VERTICAL)
+        if (link->link[i].link_type == LINK_TYPE_VERTICAL)
         {
             ++vertical_count;
         }
         else
         {
             TEST_CHECK_S32(
-                area_list_find(area, link->link[row].area_1_id)->floor_number,
-                area_list_find(area, link->link[row].area_2_id)->floor_number
+                area_list_find(area, link->link[i].area_1_id)->floor_number,
+                area_list_find(area, link->link[i].area_2_id)->floor_number
             );
         }
     }
@@ -312,14 +277,12 @@ test_navigation_vertical_links(const World *world)
 
     TEST_CHECK_S32(vertical_count, ROOF_FLOOR_NUMBER * ELEVATOR_ACCESS_COUNT + temple_ladder_count);
 
-    // One ladder per access point along the whole stretch of its links, reaching
-    // above the roof, and a walkable column and rim on every floor.
     TEST_CHECK_S32(world->ladder.count, ELEVATOR_ACCESS_COUNT + temple_ladder_count);
 
     TEST_TALLY_BEGIN();
     for (s32 access = 0; access < ELEVATOR_ACCESS_COUNT; ++access)
     {
-        const ElevatorAccessRecord *record = &ELEVATOR_ACCESS_TABLE[access];
+        const ElevatorAccessRecord *record = &ELEVATOR_ACCESS_RECORD[access];
         const IVec2 rim = world_get_elevator_rim(access);
 
         TEST_CHECK_S32(world->ladder.ladder[access].x, record->x);
@@ -334,8 +297,6 @@ test_navigation_vertical_links(const World *world)
             TEST_CHECK(world_is_standable(world, rim.x, rim.y, level));
             TEST_CHECK(!world_is_ladder(world, rim.x, rim.y, world_get_height(level) + 1));
 
-            // The column is open through every floor above the base, and the rim
-            // has a floor.
             TEST_CHECK(
                 world_is_solid(
                     world,
@@ -363,8 +324,6 @@ test_navigation_vertical_links(const World *world)
     TEST_TALLY_END();
 
     TEST_TALLY_BEGIN();
-    // The tower is one graph. Losing any one link leaves it whole, since other access
-    // points remain; only losing every link of a floor transition splits it.
     for (s32 removed = -1; removed < link->count; ++removed)
     {
         if (removed < 0 || link->link[removed].link_type == LINK_TYPE_VERTICAL)
@@ -386,9 +345,6 @@ test_navigation_vertical_links(const World *world)
     TEST_TALLY_END();
 }
 
-// Checks search results: a route between floors passes every vertical link on the way and nothing
-// else between floors, a route inside a floor uses none, and a goal nobody can stand on is reported
-// as unreachable.
 static void
 test_navigation_search(const World *world)
 {
@@ -401,12 +357,11 @@ test_navigation_search(const World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     random_seed(&population.random, POPULATION_SEED);
 
     Agent *agent = test_navigation_add_agent(&population, far_x, far_y, 0);
 
-    // Floor 0 to the roof.
     navigation_request(&population, agent, ELEVATOR_LINK_X, rim_y, ROOF_FLOOR_NUMBER);
     navigation_update(world, &population, NAVIGATION_EXPANSION_BUDGET);
 
@@ -440,7 +395,6 @@ test_navigation_search(const World *world)
 
     TEST_CHECK_S32(vertical_count, ROOF_FLOOR_NUMBER);
 
-    // Across floor 0.
     navigation_request(&population, agent, TOWER_BORDER + TOWER_SIZE - 4, far_y, 0);
     navigation_update(world, &population, NAVIGATION_EXPANSION_BUDGET);
 
@@ -457,7 +411,6 @@ test_navigation_search(const World *world)
     }
     TEST_TALLY_END();
 
-    // The open shaft, a wall gap's line and the void beyond the tower.
     navigation_request(&population, agent, WORLD_CENTER_S32, WORLD_CENTER_S32, 3);
     navigation_update(world, &population, NAVIGATION_EXPANSION_BUDGET);
     TEST_CHECK_S32(agent->path.status, PATH_STATUS_UNREACHABLE);
@@ -473,9 +426,6 @@ test_navigation_search(const World *world)
     population_quit(&population);
 }
 
-// Checks consolidation. Open floor collapses into one straight line however many areas it crosses,
-// and the overlay draws exactly that line. Every doorway stays a pair of waypoints, every floor
-// change stays a climb, and open borders are not waypoints unless needed.
 static void
 test_navigation_waypoints(const World *world)
 {
@@ -487,16 +437,14 @@ test_navigation_waypoints(const World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     memset(&debug, 0, sizeof(debug));
     test_navigation_give_lines(&debug);
 
-    // Routes are drawn only in debug mode with their option on.
     debug.is_visible = true;
     debug.option[DEBUG_OPTION_ROUTES] = true;
     random_seed(&population.random, POPULATION_SEED);
 
-    // A long open line across the roof, through several areas.
     Agent *agent = test_navigation_add_agent(
         &population,
         lane_x,
@@ -513,15 +461,13 @@ test_navigation_waypoints(const World *world)
     TEST_CHECK_F32(path->waypoint_x[0], (f32)lane_x + 0.5f, 0.0f);
     TEST_CHECK_F32(path->waypoint_y[0], (f32)(TOWER_BORDER + 184) + 0.5f, 0.0f);
 
-    // One line per waypoint and the twelve of the goal's box: nothing else.
     debug_update(&debug, test_get_world(), &population);
-    TEST_CHECK_S32(debug.line.row_count, 2 * (1 + 12));
+    TEST_CHECK_S32(debug.line.count, 2 * (1 + 12));
 
-    // From the far side of floor 0 to the far side of the roof.
     population_quit(&population);
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     random_seed(&population.random, POPULATION_SEED);
 
     agent = test_navigation_add_agent(&population, TOWER_BORDER + 8, TOWER_BORDER + 8 + 40, 0);
@@ -565,9 +511,6 @@ test_navigation_waypoints(const World *world)
     population_quit(&population);
 }
 
-// Runs one agent from the roof to floor 0 under the full schedule. Each cell climbed must take as
-// long as a cell walked, physics must leave the agent alone while it is moved, and it must land on
-// the goal. Then a new goal given in mid-climb must replace the route when the agent lands.
 static void
 test_navigation_climb(World *world)
 {
@@ -580,7 +523,7 @@ test_navigation_climb(World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     random_seed(&population.random, POPULATION_SEED);
     action_init(&action);
 
@@ -606,8 +549,6 @@ test_navigation_climb(World *world)
             TEST_CHECK_F32(agent->position.x, (f32)ELEVATOR_LINK_X + 0.5f, 0.0f);
             TEST_CHECK_F32(agent->position.y, (f32)ELEVATOR_LINK_Y + 0.5f, 0.0f);
 
-            // Never faster than it walks, and only rounding to whole steps slower: a
-            // floor's height in the fewest whole steps that walking pace allows.
             if (was_kinematic)
             {
                 const f32 climbed = previous_z - agent->position.z;
@@ -635,7 +576,6 @@ test_navigation_climb(World *world)
     TEST_CHECK_F32(agent->position.x, (f32)ELEVATOR_LINK_X + 0.5f, 0.06f);
     TEST_CHECK_F32(agent->position.y, (f32)rim_y + 0.5f, 0.06f);
 
-    // Interrupt the way back up during the first floor change.
     navigation_request(&population, agent, ELEVATOR_LINK_X, rim_y, ROOF_FLOOR_NUMBER);
 
     for (s32 step = 0; step < STEPS_FROM_SECONDS(135) && !agent->is_kinematic; ++step)
@@ -660,9 +600,6 @@ test_navigation_climb(World *world)
     population_quit(&population);
 }
 
-// Sends the game's maximum population from random cells to random cells on random floors under the
-// full schedule and real physics. Every route must finish, and no agent may ever stand anywhere but
-// on walkable ground at a floor's level while walking.
 static void
 test_navigation_soak(World *world)
 {
@@ -676,7 +613,7 @@ test_navigation_soak(World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     Random random;
     random_seed(&population.random, POPULATION_SEED);
     random_seed(&random, WORK_SEED);
@@ -694,7 +631,6 @@ test_navigation_soak(World *world)
         navigation_request(&population, agent, x, y, floor_number);
     }
 
-    // The burst is spread over several steps rather than served at once.
     navigation_update(world, &population, NAVIGATION_EXPANSION_BUDGET);
 
     for (s32 index = 0; index < agents->count; ++index)
@@ -752,7 +688,6 @@ test_navigation_soak(World *world)
     population_quit(&population);
 }
 
-// Runs a fixed small scenario and hashes the outcome.
 static u64
 test_navigation_run_scenario(World *world)
 {
@@ -762,7 +697,7 @@ test_navigation_run_scenario(World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     Random random;
     random_seed(&population.random, POPULATION_SEED);
     random_seed(&random, WORK_SEED);
@@ -815,9 +750,6 @@ test_navigation_run_scenario(World *world)
     return hash;
 }
 
-// Checks the default behavior under the game's real population: agents ask for routes on their own,
-// every goal lies near their nation's home on its floor, none ever leaves that floor, and they keep
-// finishing routes and taking new ones without a failure.
 static void
 test_navigation_wander(World *world)
 {
@@ -833,14 +765,10 @@ test_navigation_wander(World *world)
     memset(&debug, 0, sizeof(debug));
     test_navigation_give_lines(&debug);
 
-    // Routes are drawn only in debug mode with their option on.
     debug.is_visible = true;
     debug.option[DEBUG_OPTION_ROUTES] = true;
     test_init_population(&population);
-    // Only the tribes wander here: there are no raiders below.
     population.raiders_are_enabled = 0;
-    // These checks follow one nation; every tribe stays at home unless a check says
-    // otherwise.
     test_keep_tribes_home(&population);
     action_init(&action);
 
@@ -878,7 +806,6 @@ test_navigation_wander(World *world)
             {
                 ++walking_seen;
 
-                // A thirsty agent leaves the wander for the storage block.
                 if (agent->task[1].type == TASK_TYPE_CONSUME)
                 {
                     continue;
@@ -897,8 +824,8 @@ test_navigation_wander(World *world)
         if (step == STEPS_FROM_SECONDS(13))
         {
             debug_update(&debug, test_get_world(), &population);
-            TEST_CHECK(debug.line.row_count > 0);
-            TEST_CHECK_S32(debug.line.row_count % 2, 0);
+            TEST_CHECK(debug.line.count > 0);
+            TEST_CHECK_S32(debug.line.count % 2, 0);
         }
     }
     TEST_TALLY_END();
@@ -923,7 +850,6 @@ test_navigation_wander(World *world)
     population_quit(&population);
 }
 
-// Counts gatherable blocks in a box of cells.
 static s32
 test_navigation_count_servers(const World *world,
                               const s32 min_x,
@@ -949,9 +875,6 @@ test_navigation_count_servers(const World *world,
     return count;
 }
 
-// Checks holding a block on a small world: an actor holds one at most, moves that fail change
-// nothing, a block cannot go where it does not fit, and it is drawn in front of the actor whichever
-// way it faces.
 static void
 test_navigation_held_block(void)
 {
@@ -963,42 +886,38 @@ test_navigation_held_block(void)
     MemoryArena *arena = test_get_arena();
     AgentList agents;
     agent_list_init(&agents, arena, 64);
-    // A grid never built: every agent is one added since, and is looked at.
     ActorGridIndex grid;
     actor_grid_init(&grid, arena, 64);
-    AgentRecord record;
-    memset(&record, 0, sizeof(record));
 
-    world_init_tables(&world);
+    world_init_lists(&world);
 
-    record.collider_radius = vec3_make(0.40f, 0.40f, 0.90f);
-    record.position = vec3_make(10.5f, 10.5f, 10.5f);
-    Agent *agent = agent_list_add(&agents, &record);
+    Agent *agent = agent_list_add(
+        &agents,
+        AGENT_ROLE_NONE,
+        (NationType)0,
+        vec3_make(10.5f, 10.5f, 10.5f),
+        0.0f
+    );
 
     world_set_block(&world, 12, 10, 10, BLOCK_TYPE_SERVER1);
     world_set_block(&world, 14, 10, 10, BLOCK_TYPE_SERVER2);
 
-    // A new agent holds nothing, and nothing cannot be placed.
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_NONE);
     TEST_CHECK(!held_block_place(&world, &agents, &grid, agent, 20, 20, 20));
     TEST_CHECK_S32(world_get_block_type(&world, 20, 20, 20), BLOCK_TYPE_NONE);
 
-    // An empty cell cannot be picked up.
     TEST_CHECK(!held_block_pick_up(&world, agent, 20, 20, 20));
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_NONE);
 
-    // Picking up moves the block out of the world and marks its sector.
     TEST_CHECK(held_block_pick_up(&world, agent, 12, 10, 10));
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_SERVER1);
     TEST_CHECK_S32(world_get_block_type(&world, 12, 10, 10), BLOCK_TYPE_NONE);
     TEST_CHECK(world.sector_dirty[world_cell_coordinate_to_sector_index(12, 10)]);
 
-    // One block is all it can ever hold: the second stays where it is.
     TEST_CHECK(!held_block_pick_up(&world, agent, 14, 10, 10));
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_SERVER1);
     TEST_CHECK_S32(world_get_block_type(&world, 14, 10, 10), BLOCK_TYPE_SERVER2);
 
-    // It cannot go into a filled cell, outside the world or onto an actor.
     TEST_CHECK(!held_block_place(&world, &agents, &grid, agent, 14, 10, 10));
     TEST_CHECK(!held_block_place(&world, &agents, &grid, agent, -1, 10, 10));
     TEST_CHECK(!held_block_place(&world, &agents, &grid, agent, 10, 10, 10));
@@ -1007,7 +926,6 @@ test_navigation_held_block(void)
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_SERVER1);
     TEST_CHECK_S32(world_get_block_type(&world, 14, 10, 10), BLOCK_TYPE_SERVER2);
 
-    // It is drawn in front of the actor, along the way it faces.
     agent->movement_yaw = 0.0f;
     Vec3 center = held_block_get_center(agent);
     TEST_CHECK_F32(center.x, 10.5f + reach, 1e-4f);
@@ -1019,7 +937,6 @@ test_navigation_held_block(void)
     TEST_CHECK_F32(center.x, 10.5f, 1e-4f);
     TEST_CHECK_F32(center.y, 10.5f + reach, 1e-4f);
 
-    // Placing empties its hands, and the block is back in the world.
     TEST_CHECK(held_block_place(&world, &agents, &grid, agent, 12, 12, 10));
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_NONE);
     TEST_CHECK_S32(world_get_block_type(&world, 12, 12, 10), BLOCK_TYPE_SERVER1);
@@ -1027,8 +944,6 @@ test_navigation_held_block(void)
     world_quit(&world);
 }
 
-// Finds the stash task on an agent's list. Returns the position of the task in the agent's task
-// list, or INDEX_NONE.
 static s32
 test_navigation_find_stash_task(const Agent *agent)
 {
@@ -1043,11 +958,6 @@ test_navigation_find_stash_task(const Agent *agent)
     return INDEX_NONE;
 }
 
-// Checks where agents place blocks, on a world of its own. An agent heads for the temple entrance
-// holding a block. It joins a pile of the same block it can see, walks there in one go and places
-// the block without choosing again; it skips a pile of another block and a full one, starting a new
-// pile in the backmost free spot instead. All four nations do the same, turned to face their
-// directions.
 static void
 test_navigation_stash_choice(void)
 {
@@ -1060,11 +970,8 @@ test_navigation_stash_choice(void)
     memset(&population, 0, sizeof(population));
 
     world_init(&world);
-    // These checks watch agents fill an empty yard.
     test_clear_yard_stock(&world);
     test_init_population(&population);
-    // These checks follow one nation; every tribe stays at home unless a check says
-    // otherwise.
     test_keep_tribes_home(&population);
     action_init(&action);
 
@@ -1073,16 +980,15 @@ test_navigation_stash_choice(void)
         agents->agent[index].move_speed = TEST_NAVIGATION_SPEED;
     }
 
-    // Settle everyone on the ground first.
     for (s32 step = 0; step < STEPS_FROM_SECONDS(2); ++step)
     {
         action_update(&action, &world, &population);
     }
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+    for (s32 i = 0; i < NATION_TYPE_COUNT; ++i)
     {
-        const NationType nation = (NationType)row;
+        const NationType nation = (NationType)i;
         Agent *agent = NULL;
 
         for (s32 other = 0; other < agents->count && agent == NULL; ++other)
@@ -1104,8 +1010,6 @@ test_navigation_stash_choice(void)
         s32 spot_2_y;
         TEST_CHECK(scavenge_get_stash_spot(nation, 2, &spot_2_x, &spot_2_y));
 
-        // A full pile on the first spot and a pile of another block on the
-        // second; a block of a third kind starts a pile on the third spot.
         for (s32 level = 0; level < STASH_HEIGHT_MAX; ++level)
         {
             world_edit_block(&world, spot_0_x, spot_0_y, ROOF_Z + 1 + level, BLOCK_TYPE_SERVER1);
@@ -1117,7 +1021,6 @@ test_navigation_stash_choice(void)
         agent->task_count = 0;
 
         s32 task;
-        // Holding a block, the agent's next plan is to put it away first.
         for (s32 step = 0; step < STEPS_FROM_MILLISECONDS(66667); ++step)
         {
             action_update(&action, &world, &population);
@@ -1136,7 +1039,6 @@ test_navigation_stash_choice(void)
         TEST_CHECK_S32(agent->task[task].x, spot_2_x);
         TEST_CHECK_S32(agent->task[task].y, spot_2_y);
 
-        // It holds that choice all the way to the spot.
         for (s32 step = 0;
              (
                  (step < STEPS_FROM_SECONDS(135)) &&
@@ -1160,7 +1062,6 @@ test_navigation_stash_choice(void)
             world_get_block_type(&world, spot_2_x, spot_2_y, ROOF_Z + 1),
             BLOCK_TYPE_SERVER3);
 
-        // The full pile did not grow past the limit.
         TEST_CHECK_S32(
             test_navigation_count_servers(
                 &world,
@@ -1172,8 +1073,6 @@ test_navigation_stash_choice(void)
                 ROOF_Z + FLOOR_SIZE_Z),
             STASH_HEIGHT_MAX);
 
-        // A second block of the same kind joins that pile rather than starting
-        // another, because the agent can see it.
         agent->held_block = BLOCK_TYPE_SERVER3;
         agent->task_count = 0;
 
@@ -1198,9 +1097,6 @@ test_navigation_stash_choice(void)
     world_quit(&world);
 }
 
-// Checks agents at a ladder under the full schedule. Sent to the ladder's own cell, an agent walks
-// in and is held at the level it came in at, with no floor below it. Looking for somewhere to
-// wander from beside it, an agent never chooses the ladder's cell.
 static void
 test_navigation_ladder(World *world)
 {
@@ -1211,7 +1107,7 @@ test_navigation_ladder(World *world)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     random_seed(&population.random, POPULATION_SEED);
     action_init(&action);
 
@@ -1221,7 +1117,6 @@ test_navigation_ladder(World *world)
         rim_y,
         ROOF_FLOOR_NUMBER);
 
-    // Settle on the rim first.
     for (s32 step = 0; step < STEPS_FROM_SECONDS(2); ++step)
     {
         action_update(&action, world, &population);
@@ -1250,7 +1145,6 @@ test_navigation_ladder(World *world)
     TEST_CHECK(!world_is_solid(world, ELEVATOR_LINK_X, ELEVATOR_LINK_Y, ROOF_Z));
 
     TEST_TALLY_BEGIN();
-    // There is nothing under it, and it stays right where it is.
     for (s32 step = 0; step < STEPS_FROM_SECONDS(10); ++step)
     {
         action_update(&action, world, &population);
@@ -1259,8 +1153,6 @@ test_navigation_ladder(World *world)
     }
     TEST_TALLY_END();
 
-    // On the rim, far enough back for a shot to reach it and facing it, no shot of
-    // the fan ends on it.
     agent->position.x = (f32)ELEVATOR_LINK_X + 0.5f;
     agent->position.y = (f32)(rim_y - 2) + 0.5f;
     agent->movement_yaw = 90.0f;
@@ -1290,9 +1182,6 @@ test_navigation_ladder(World *world)
     population_quit(&population);
 }
 
-// Checks where scavenging sends an agent. From the roof, or from below the floors it scavenges, it
-// goes to one of them, and over many plans to each, to the floor under the roof more often than to
-// the deepest. Already on one, it stays there.
 static void
 test_navigation_scavenge_floors(void)
 {
@@ -1300,12 +1189,12 @@ test_navigation_scavenge_floors(void)
 
     population_quit(&population);
     memset(&population, 0, sizeof(population));
-    population_init_tables(&population);
+    population_init_lists(&population);
     random_seed(&population.random, POPULATION_SEED);
 
-    for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+    for (s32 i = 0; i < NATION_TYPE_COUNT; ++i)
     {
-        population.nation_scavenge_floor[row] = ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
+        population.nation_scavenge_floor[i] = ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
     }
 
     Agent *agent = test_navigation_add_agent(
@@ -1341,20 +1230,17 @@ test_navigation_scavenge_floors(void)
             ++seen[ROOF_FLOOR_NUMBER - 1 - floor_number];
         }
 
-        // An agent already on one of the floors stays there; any other may go to any of them.
         if (start >= ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE && start < ROOF_FLOOR_NUMBER)
         {
             TEST_CHECK_S32(seen[ROOF_FLOOR_NUMBER - 1 - start], 100);
         }
         else
         {
-            for (s32 row = 0; row < SCAVENGE_FLOOR_RANGE; ++row)
+            for (s32 i = 0; i < SCAVENGE_FLOOR_RANGE; ++i)
             {
-                TEST_CHECK(seen[row] > 0);
+                TEST_CHECK(seen[i] > 0);
             }
 
-            // The deeper the floor, the more raiders it holds, and agents lean away
-            // from it.
             TEST_CHECK(seen[0] > seen[SCAVENGE_FLOOR_RANGE - 1]);
         }
     }
@@ -1363,7 +1249,6 @@ test_navigation_scavenge_floors(void)
     population_quit(&population);
 }
 
-// Builds or removes a square wall, two blocks high, around a cell of the roof.
 static void
 test_navigation_set_ring(World *world,
                          const s32 center_x,
@@ -1390,9 +1275,6 @@ test_navigation_set_ring(World *world,
     }
 }
 
-// Checks that wandering at rest uses the agent's view. Every goal is walkable, in the forward fan
-// with a clear line to it and near home. An agent away from home walks straight back, and one
-// walled in turns around and then stands idle a while before it decides again.
 static void
 test_navigation_gather_wander(World *world)
 {
@@ -1405,8 +1287,6 @@ test_navigation_gather_wander(World *world)
     memset(&population, 0, sizeof(population));
 
     test_init_population(&population);
-    // These checks follow one nation; every tribe stays at home unless a check says
-    // otherwise.
     test_keep_tribes_home(&population);
     action_init(&action);
 
@@ -1447,8 +1327,6 @@ test_navigation_gather_wander(World *world)
             const f32 dy = (f32)new_y + 0.5f - from_y;
             const f32 yaw = f32_to_degrees(f32_atan2(dy, dx));
 
-            // A shot ends somewhere in a cell, so its middle can lie a little
-            // outside the fan when the shot is short.
             TEST_CHECK(f32_abs(angle_get_shortest_delta(from_yaw, yaw)) <= VIEW_HALF_ANGLE + 25.0f);
             TEST_CHECK(world_is_standable(world, new_x, new_y, ROOF_FLOOR_NUMBER));
             TEST_CHECK(
@@ -1465,9 +1343,8 @@ test_navigation_gather_wander(World *world)
 
     TEST_CHECK_S32(legs_seen, 20);
     TEST_CHECK(wander_seen > 0);
-    TEST_CHECK(TASK_TABLE[TASK_TYPE_WANDER].finishes_when_interrupted == false);
+    TEST_CHECK(TASK_RECORD[TASK_TYPE_WANDER].finishes_when_interrupted == false);
 
-    // Away from home, the plan is to walk straight back to it.
     f32 eye_x = agent->position.x;
     f32 eye_y = agent->position.y;
 
@@ -1487,7 +1364,6 @@ test_navigation_gather_wander(World *world)
     agent->position.x = eye_x;
     agent->position.y = eye_y;
 
-    // Walled in near home: it looks ahead, turns around, looks again and goes idle.
     eye_x = (f32)(home.x + 3) + 0.5f;
     eye_y = (f32)(home.y + 2) + 0.5f;
 
@@ -1517,7 +1393,6 @@ test_navigation_gather_wander(World *world)
 
     test_navigation_set_ring(world, home.x + 3, home.y + 2, 1, BLOCK_TYPE_NONE);
 
-    // The idling ends of itself, and the agent decides again.
     for (s32 step = 0; step < SEARCH_IDLE_STEPS && agent->task[0].type == TASK_TYPE_IDLE; ++step)
     {
         action_update(&action, world, &population);
@@ -1528,11 +1403,6 @@ test_navigation_gather_wander(World *world)
     population_quit(&population);
 }
 
-// Checks what interrupting an agent does to its tasks in progress, on a world of its own, as its
-// tribe goes from having nothing, when it decides to scavenge, to being well off, when it decides
-// to rest. A search and a gathering are dropped. An agent holding a block puts it away before it
-// wanders, whether it was still on another floor or already walking to its spot, and never picks
-// another up on the way. Interrupting keeps only what must finish.
 static void
 test_navigation_interrupts(void)
 {
@@ -1547,8 +1417,6 @@ test_navigation_interrupts(void)
 
     world_init(&world);
     test_init_population(&population);
-    // These checks follow one nation; every tribe stays at home unless a check says
-    // otherwise.
     test_keep_tribes_home(&population);
     action_init(&action);
 
@@ -1559,8 +1427,6 @@ test_navigation_interrupts(void)
         agents->agent[other].move_speed = TEST_NAVIGATION_SPEED;
     }
 
-    // An agent that does not deal with the trader, so that only the tribe's wealth
-    // decides what it does.
     for (s32 other = 0; other < agents->count && agent == NULL; ++other)
     {
         Agent *candidate = &agents->agent[other];
@@ -1579,15 +1445,12 @@ test_navigation_interrupts(void)
         action_update(&action, &world, &population);
     }
 
-    // Only stashing finishes; the others give way.
-    TEST_CHECK(!TASK_TABLE[TASK_TYPE_WALK].finishes_when_interrupted);
-    TEST_CHECK(!TASK_TABLE[TASK_TYPE_PAUSE].finishes_when_interrupted);
-    TEST_CHECK(!TASK_TABLE[TASK_TYPE_SEARCH_RESOURCE].finishes_when_interrupted);
-    TEST_CHECK(!TASK_TABLE[TASK_TYPE_GATHER_BLOCK].finishes_when_interrupted);
-    TEST_CHECK(TASK_TABLE[TASK_TYPE_STASH_BLOCK].finishes_when_interrupted);
+    TEST_CHECK(!TASK_RECORD[TASK_TYPE_WALK].finishes_when_interrupted);
+    TEST_CHECK(!TASK_RECORD[TASK_TYPE_PAUSE].finishes_when_interrupted);
+    TEST_CHECK(!TASK_RECORD[TASK_TYPE_SEARCH_RESOURCE].finishes_when_interrupted);
+    TEST_CHECK(!TASK_RECORD[TASK_TYPE_GATHER_BLOCK].finishes_when_interrupted);
+    TEST_CHECK(TASK_RECORD[TASK_TYPE_STASH_BLOCK].finishes_when_interrupted);
 
-    // With nothing left, an agent walking home and interrupted takes up scavenging at
-    // once, heading down.
     population.nation_components[nation] = 0;
     test_clear_yard_stock(&world);
     population.nation_pile_value[nation] = trade_get_pile_value(&world, nation);
@@ -1600,7 +1463,6 @@ test_navigation_interrupts(void)
     TEST_CHECK_S32(agent->task[1].type, TASK_TYPE_SEARCH_RESOURCE);
     TEST_CHECK_S32(agent->path.goal_floor, agent->task[0].floor_number);
 
-    // It reaches the floor, finds something and starts working on it.
     for (s32 step = 0;
          step < STEPS_FROM_SECONDS(400) && agent->task[0].type != TASK_TYPE_GATHER_BLOCK;
          ++step)
@@ -1611,8 +1473,6 @@ test_navigation_interrupts(void)
     TEST_CHECK_S32(agent->task[0].type, TASK_TYPE_GATHER_BLOCK);
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_NONE);
 
-    // Well off again, gathering gives way: with nothing in hand, it goes straight to
-    // wandering.
     test_keep_tribes_home(&population);
     task_interrupt(&world, &population, agent);
     TEST_CHECK_S32(agent->task[0].type, TASK_TYPE_WALK);
@@ -1620,7 +1480,6 @@ test_navigation_interrupts(void)
     TEST_CHECK_S32(agent->task[0].floor_number, ROOF_FLOOR_NUMBER);
     TEST_CHECK_S32(agent->held_block, BLOCK_TYPE_NONE);
 
-    // Back to work until it has picked something up and set off home.
     population.nation_components[nation] = 0;
     task_interrupt(&world, &population, agent);
 
@@ -1635,8 +1494,6 @@ test_navigation_interrupts(void)
 
     action_update(&action, &world, &population);
 
-    // Interrupted while walking with a block, once its tribe is well off, it keeps
-    // its stash tasks: wandering does not begin until the block is down.
     {
         const s32 task_count = agent->task_count;
         s32 pause_while_holding = 0;
@@ -1666,8 +1523,6 @@ test_navigation_interrupts(void)
         TEST_CHECK_S32(pause_while_holding, 0);
     }
 
-    // With its hands empty, the next plan is wandering near home: walking back,
-    // looking for where to go next, or already pausing if the leg was a short one.
     for (s32 step = 0; step < STEPS_FROM_MILLISECONDS(333); ++step)
     {
         action_update(&action, &world, &population);
@@ -1679,8 +1534,6 @@ test_navigation_interrupts(void)
         (agent->task[0].type == TASK_TYPE_WANDER) ||
         (agent->task[0].type == TASK_TYPE_PAUSE));
 
-    // A resting agent holding a block with no stash task yet, as one
-    // would be after a failed route, also plans to put it away first.
     agent->held_block = BLOCK_TYPE_SERVER1;
     agent->task_count = 0;
     action_update(&action, &world, &population);
@@ -1690,12 +1543,6 @@ test_navigation_interrupts(void)
     world_quit(&world);
 }
 
-// Checks the scavenging loop on a world of its own, since scavenging changes blocks. The judge's
-// nation, with nothing in its yard and deep in debt, scavenges of its own accord while the others,
-// well off, stay home: its agents carry server blocks from the floors below the roof to their yard,
-// every block is accounted for, none is left floating, agents stay on walkable ground, and the
-// direction masks stay correct. Once the nation is well off again, they finish what they hold and
-// come home.
 static void
 test_navigation_scavenging(void)
 {
@@ -1704,7 +1551,6 @@ test_navigation_scavenging(void)
     static Action action;
     static u8 mask_copy[WORLD_VOLUME_IN_CELLS];
     AgentList *agents = &population.agents;
-    // The deepest floor scavenged; floors below it must be left alone.
     const s32 floor_number = ROOF_FLOOR_NUMBER - SCAVENGE_FLOOR_RANGE;
     const s32 floor_z = world_get_height(floor_number);
     s32 temple_servers_after = 0;
@@ -1720,23 +1566,16 @@ test_navigation_scavenging(void)
     memset(task_seen, 0, sizeof(task_seen));
 
     world_init(&world);
-    // These checks watch agents fill an empty yard.
     test_clear_yard_stock(&world);
     test_init_population(&population);
-    // They are about scavenging, not the fighting: no raider gets in the way.
     population.raiders_are_enabled = 0;
     action_init(&action);
 
     NationType judge_nation = agent_list_find(agents, population.judge_id)->nation_type;
 
-    // These checks follow one nation, deep in debt, so that its agents scavenge for as
-    // long as the checks run rather than stopping once its reserve is made up. The
-    // others are well off and stay home, and nobody builds, so that every block taken
-    // from below ends up in a pile.
     test_keep_tribes_home(&population);
     population.nation_components[judge_nation] = -TEST_NAVIGATION_DEBT;
 
-    // Blocks are piled in the yard, and the temple is left alone.
     IBounds2 temple = nation_get_yard_bounds(judge_nation);
     IVec3 home = nation_get_home(judge_nation);
 
@@ -1745,10 +1584,10 @@ test_navigation_scavenging(void)
         agents->agent[index].move_speed = TEST_NAVIGATION_SPEED;
     }
 
-    TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_SERVER1), SERVER_BLOCK_TABLE[0].gather_cost);
+    TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_SERVER1), SERVER_BLOCK_RECORD[0].gather_cost);
     TEST_CHECK_S32(
         block_get_gather_cost(BLOCK_TYPE_SERVER7),
-        SERVER_BLOCK_TABLE[SERVER_BLOCK_COUNT - 1].gather_cost);
+        SERVER_BLOCK_RECORD[SERVER_BLOCK_COUNT - 1].gather_cost);
     TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_METAL2), 0);
     TEST_CHECK_S32(block_get_gather_cost(BLOCK_TYPE_NONE), 0);
 
@@ -1829,8 +1668,6 @@ test_navigation_scavenging(void)
                 ++task_seen[agent->task[0].type];
             }
 
-            // Putting a block down can follow the walk to the yard within one step, so
-            // a stash is counted wherever it is on the list.
             stash_seen += test_navigation_find_stash_task(agent) != INDEX_NONE;
 
             too_deep_count += actor_floor < floor_number;
@@ -1850,8 +1687,6 @@ test_navigation_scavenging(void)
     TEST_CHECK(task_seen[TASK_TYPE_GATHER_BLOCK] > 0);
     TEST_CHECK(stash_seen > 0);
 
-    // Every block that left the floor is in the temple or held, and no
-    // other place gained or lost any.
     for (s32 index = 0; index < agents->count; ++index)
     {
         carried += agents->agent[index].held_block != BLOCK_TYPE_NONE;
@@ -1888,8 +1723,6 @@ test_navigation_scavenging(void)
         TEST_CHECK(temple_servers > 0);
         TEST_CHECK_S32(floor_servers_before - floor_servers, temple_servers + carried);
 
-        // The floors above the deepest gave up blocks; the deepest, where agents go
-        // least, gained none.
         TEST_CHECK(
             test_navigation_count_servers(
                 &world,
@@ -1921,8 +1754,6 @@ test_navigation_scavenging(void)
             lower_servers_before);
     }
 
-    // The edits kept the masks exactly as a full recomputation finds them, and
-    // told the renderer which sectors changed.
     for (s32 index = 0; index < WORLD_VOLUME_IN_CELLS; ++index)
     {
         mask_copy[index] = world.cell[index].direction_mask;
@@ -1939,7 +1770,6 @@ test_navigation_scavenging(void)
 
     TEST_CHECK_S32(mask_mismatch_count, 0);
     TEST_TALLY_BEGIN();
-    // Every sector a block was stashed in is marked to be meshed again.
     for (s32 y = temple.min.y; y < temple.max.y; ++y)
     {
         for (s32 x = temple.min.x; x < temple.max.x; ++x)
@@ -1959,8 +1789,6 @@ test_navigation_scavenging(void)
     }
     TEST_TALLY_END();
 
-    // Items went down only on stash spots, in piles of one block type no higher
-    // than the limit. Every spot of every temple is a clear, separate column.
     {
         s32 stray_count = temple_servers_after;
         s32 pile_count = 0;
@@ -1998,8 +1826,6 @@ test_navigation_scavenging(void)
                     TEST_CHECK_S32(world_get_block_type(&world, x, y, ROOF_Z + 1 + level), bottom);
                 }
 
-                // The stash fills from the back: with few piles so far, they
-                // are all in the back row.
                 TEST_CHECK(spot < STASH_COLUMN_COUNT);
             }
 
@@ -2021,13 +1847,11 @@ test_navigation_scavenging(void)
         }
         TEST_TALLY_END();
 
-        // Stacking kept the number of piles far below the number of blocks.
         TEST_CHECK(pile_count > 0);
         TEST_CHECK(pile_count <= temple_servers_after);
         TEST_CHECK_S32(stray_count, 0);
     }
 
-    // Well off again, the agents finish with what they hold and come home.
     test_keep_tribes_home(&population);
 
     for (s32 step = 0; step < STEPS_FROM_SECONDS(400); ++step)
@@ -2059,7 +1883,6 @@ test_navigation_scavenging(void)
     world_quit(&world);
 }
 
-// Runs the checks of the navigation system.
 void
 test_navigation_run(void)
 {

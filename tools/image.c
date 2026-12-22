@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    tools/image.c
-// Layer:   tool
-// Purpose: Implementation of the pictures declared in tools/image.h.
-// ============================================================================
-
 #include "image.h"
 
 #include <string.h>
@@ -11,8 +5,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 
-// Sizes a picture and fills it with opaque black, the color of every texel nothing is painted on.
-// The size is at most IMAGE_SIZE_CAPACITY on each side.
 void
 image_clear(Image *image,
             const s32 width,
@@ -37,8 +29,6 @@ image_clear(Image *image,
     }
 }
 
-// Returns a pointer to the first byte (red, then green, blue and alpha) of the pixel at a column
-// and a row counted from the top.
 u8 *
 image_get_pixel(Image *image,
                 const s32 x,
@@ -47,7 +37,6 @@ image_get_pixel(Image *image,
     return &image->pixel[(y * image->width + x) * IMAGE_PIXEL_BYTES];
 }
 
-// Paints a pixel of a picture an opaque color.
 void
 image_set_pixel(Image *image,
                 const s32 x,
@@ -62,7 +51,6 @@ image_set_pixel(Image *image,
     pixel[3] = 255;
 }
 
-// Reads a PNG file into a picture, as 8-bit RGBA.
 void
 image_load_png(Image *image,
                const char *path)
@@ -97,7 +85,6 @@ image_load_png(Image *image,
     SDL_DestroySurface(surface);
 }
 
-// Writes a picture to a PNG file, making its directory first.
 void
 image_save_png(const Image *image,
                const char *path)

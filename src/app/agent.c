@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/agent.c
-// Layer:   app
-// Purpose: The list of agents declared in app/agent.h.
-// ============================================================================
-
 #include "app/agent.h"
 
 #include <assert.h>
@@ -11,7 +5,6 @@
 
 #include "app/constants.h"
 
-// The name of each specialization, shown to the player, in SpecializationType order.
 const char *const SPECIALIZATION_NAME[SPECIALIZATION_COUNT] =
 {
     "Military",
@@ -19,24 +12,18 @@ const char *const SPECIALIZATION_NAME[SPECIALIZATION_COUNT] =
     "Economic"
 };
 
-// Tells whether an agent's needs run down: only the members of a tribe weaken, so judges, traders
-// and raiders never do.
 int
 agent_has_needs(const Agent *agent)
 {
     return agent->role == AGENT_ROLE_MEMBER;
 }
 
-// Tells whether an agent steers itself, working through a task list over a route: the members of a
-// tribe and the raiders do. Judges and traders are moved by the player or by the ship system.
 int
 agent_has_tasks(const Agent *agent)
 {
     return agent->role == AGENT_ROLE_MEMBER || agent->role == AGENT_ROLE_RAIDER;
 }
 
-// Sets up an empty list with room for the given number of agents, taken from the arena. The list
-// is released with the arena.
 void
 agent_list_init(AgentList *list,
                 MemoryArena *arena,
@@ -48,11 +35,12 @@ agent_list_init(AgentList *list,
     list->capacity = capacity;
 }
 
-// Adds an agent at the end of the list and returns it, with the next id. Logs and exits when the
-// list is full.
 Agent *
 agent_list_add(AgentList *list,
-               const AgentRecord *record)
+               const AgentRole role,
+               const NationType nation_type,
+               const Vec3 position,
+               const f32 yaw)
 {
     memory_require_room("agent", list->count + 1, list->capacity);
 
@@ -61,21 +49,23 @@ agent_list_add(AgentList *list,
     memset(agent, 0, sizeof(*agent));
 
     agent->id = list->next_id;
-    agent->role = record->role;
-    agent->nation_type = record->nation_type;
-    agent->move_speed = record->move_speed;
-    agent->turn_speed = record->turn_speed;
-    agent->position = record->position;
-    agent->position_target = record->position_target;
-    agent->rotation_target = record->rotation_target;
-    agent->movement_yaw = record->movement_yaw;
-    agent->previous_position = record->position;
-    agent->previous_yaw = record->movement_yaw;
-    agent->velocity = record->velocity;
-    agent->collision_enabled = record->collision_enabled ? 1 : 0;
-    agent->collider_radius = record->collider_radius;
+    agent->role = role;
+    agent->nation_type = nation_type;
+    agent->move_speed = ACTOR_DEFAULT_MOVE_SPEED;
+    agent->turn_speed = ACTOR_DEFAULT_TURN_SPEED;
+    agent->position = position;
+    agent->position_target = position;
+    agent->rotation_target = vec3_make(0.0f, 0.0f, yaw);
+    agent->movement_yaw = yaw;
+    agent->previous_position = position;
+    agent->previous_yaw = yaw;
+    agent->collision_enabled = 1;
+    agent->collider_radius = vec3_make(
+        LIFE_ADULT_RADIUS,
+        LIFE_ADULT_RADIUS,
+        LIFE_ADULT_HALF_HEIGHT
+    );
     agent->motion = (u8)AGENT_MOTION_GRID;
-    agent->is_grounded = record->is_grounded ? 1 : 0;
     agent->held_block = BLOCK_TYPE_NONE;
     agent->technical_ability = AGENT_TECHNICAL_ABILITY;
     agent->specialization = (u8)SPECIALIZATION_NONE;
@@ -98,8 +88,6 @@ agent_list_add(AgentList *list,
     return agent;
 }
 
-// Finds an agent by id by binary search. Returns NULL when there is none, as for one that has been
-// removed.
 Agent *
 agent_list_find(const AgentList *list,
                 const s32 id)
@@ -129,7 +117,6 @@ agent_list_find(const AgentList *list,
     return NULL;
 }
 
-// Tells where an agent stands in the list, from 0 to count - 1.
 s32
 agent_list_get_index(const AgentList *list,
                      const Agent *agent)
@@ -141,8 +128,6 @@ agent_list_get_index(const AgentList *list,
     return index;
 }
 
-// Takes an agent out of the list, keeping the order of the rest. The pointers of the agents after
-// it no longer name the same agents.
 void
 agent_list_remove(AgentList *list,
                   Agent *agent)

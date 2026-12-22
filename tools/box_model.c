@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    tools/box_model.c
-// Layer:   tool
-// Purpose: Implementation of the box model generator declared in
-//          tools/box_model.h.
-// ============================================================================
-
 #include "box_model.h"
 
 #include <stdlib.h>
@@ -15,52 +8,28 @@
 #include "asset_data.h"
 #include "image.h"
 
-// The way a face of a box looks. It is the key of FACE_DIRECTION_TABLE.
 typedef enum FaceDirection
 {
-    // Looking along +X.
     FACE_DIRECTION_POSITIVE_X,
-    // Looking along -X.
     FACE_DIRECTION_NEGATIVE_X,
-    // Looking along +Y.
     FACE_DIRECTION_POSITIVE_Y,
-    // Looking along -Y.
     FACE_DIRECTION_NEGATIVE_Y,
-    // Looking up.
     FACE_DIRECTION_POSITIVE_Z,
-    // Looking down.
     FACE_DIRECTION_NEGATIVE_Z,
-    // Number of directions.
     FACE_DIRECTION_COUNT
 } FaceDirection;
 
-// A row of FACE_DIRECTION_TABLE.
 typedef struct FaceDirectionRecord
 {
-    // Name, which orders swatches of the same size and material.
     const char *name;
-
-    // Axis the face looks along: 0, 1 or 2 for X, Y or Z.
     s32 axis;
-
-    // Non-zero when it looks along the axis, not against it.
     s32 is_positive;
-
-    // First axis the face spans.
     s32 a;
-
-    // Second axis the face spans: a cross b is the outward normal, so that corners
-    // taken in a, a + b, b order run counterclockwise seen from outside.
     s32 b;
-
-    // Shade its color is multiplied by: lightest on top, darker on the sides
-    // facing along Y than along X, and darkest underneath, as on the actor.
     f64 shade;
 } FaceDirectionRecord;
 
-// How each direction a face looks is laid out and shaded. Rows are in the order a box's faces are
-// written in.
-static const FaceDirectionRecord FACE_DIRECTION_TABLE[FACE_DIRECTION_COUNT] =
+static const FaceDirectionRecord FACE_DIRECTION_RECORD[FACE_DIRECTION_COUNT] =
 {
     { "+x", 0, 1, 1, 2, 1.00 },
     { "-x", 0, 0, 2, 1, 1.00 },
@@ -70,98 +39,50 @@ static const FaceDirectionRecord FACE_DIRECTION_TABLE[FACE_DIRECTION_COUNT] =
     { "-z", 2, 0, 1, 0, 0.72 },
 };
 
-// The shades the plates of MATERIAL_PATTERN_PLATES take in turn.
-// Number of shades.
 #define PLATE_SHADE_COUNT 5
 
 static const f64 PLATE_SHADE[PLATE_SHADE_COUNT] = { 0.95, 1.0, 1.03, 0.98, 1.01 };
 
-// A rectangle of a face, along its two axes, in pixels.
 typedef struct Piece
 {
-    // Start along the face's first axis.
     s32 a0;
-    // End along the face's first axis.
     s32 a1;
-    // Start along the face's second axis.
     s32 b0;
-    // End along the face's second axis.
     s32 b1;
 } Piece;
 
-// One visible rectangle of a model's surface, ready to be written.
 typedef struct Face
 {
-    // [FK -> FACE_DIRECTION_TABLE] Way it looks.
     s32 direction;
-
-    // Corner it starts at, in pixels.
     s32 origin[3];
-
-    // Length along the direction's first axis, in pixels.
     s32 length_a;
-
-    // Length along the direction's second axis, in pixels.
     s32 length_b;
-
-    // [FK -> Swatch row] Swatch of the texture it shares.
     s32 swatch;
 } Face;
 
-// The part of a texture all faces of one material looking one way share, as large as the largest of
-// them, its longer side along U.
 typedef struct Swatch
 {
-    // [FK -> BoxModelRecord.materials row] Material painted on it.
     s32 material;
-
-    // [FK -> FACE_DIRECTION_TABLE] Way its faces look.
     s32 direction;
-
-    // Width, in texels.
     s32 width;
-
-    // Height, in texels.
     s32 height;
-
-    // Column of its top left texel in the texture.
     s32 x;
-
-    // Row of its top left texel in the texture, from the top.
     s32 y;
 } Swatch;
 
-// The faces and swatches of the model being written, held in fixed buffers so that writing one
-// never allocates.
 typedef struct BoxModelLayout
 {
-    // Number of faces.
     s32 face_count;
-
-    // The visible faces, in the order they are written.
     Face face[BOX_MODEL_FACE_CAPACITY];
-
-    // Number of swatches.
     s32 swatch_count;
-
-    // The swatches, in the order their first face was found.
     Swatch swatch[BOX_MODEL_SWATCH_CAPACITY];
-
-    // The materials the swatches are named by, while they are sorted.
     const MaterialRecord *materials;
 } BoxModelLayout;
 
-// The layout of the model being written.
 static BoxModelLayout box_model_layout;
-// The texture being painted.
 static Image box_model_image;
-// The voxels of the design being written, with each its color, from 1, or 0.
 static u8 box_model_voxel[BOX_MODEL_VOXEL_SPAN][BOX_MODEL_VOXEL_SPAN][BOX_MODEL_VOXEL_SPAN];
 
-// Cuts a rectangle out of a piece, leaving the parts of the piece outside it: the piece itself
-// where they do not meet, nothing where it is covered, and otherwise up to four parts: below the
-// cut, above it, and to either side of it between. The parts are added to the output, and the tool
-// stops if they do not fit.
 static void
 box_model_subtract(const Piece piece,
                    const Piece cut,
@@ -212,8 +133,6 @@ box_model_subtract(const Piece piece,
     }
 }
 
-// Cuts out of the pieces of a face whatever of them a solid lies against from outside. The pieces
-// are replaced by what is left of them.
 static void
 box_model_hide(const BoxRecord *solid,
                const s32 direction,
@@ -221,7 +140,7 @@ box_model_hide(const BoxRecord *solid,
                Piece *piece,
                s32 *count)
 {
-    const FaceDirectionRecord *record = &FACE_DIRECTION_TABLE[direction];
+    const FaceDirectionRecord *record = &FACE_DIRECTION_RECORD[direction];
     static Piece left[BOX_MODEL_PIECE_CAPACITY];
     s32 left_count = 0;
 
@@ -247,8 +166,6 @@ box_model_hide(const BoxRecord *solid,
     *count = left_count;
 }
 
-// Finds the swatch of a material and direction, adding it if it is new, and makes it large enough
-// for a face. Returns the row of the swatch.
 static s32
 box_model_find_swatch(BoxModelLayout *layout,
                       const s32 material,
@@ -258,41 +175,38 @@ box_model_find_swatch(BoxModelLayout *layout,
 {
     const s32 width = length_a > length_b ? length_a : length_b;
     const s32 height = length_a > length_b ? length_b : length_a;
-    s32 row = 0;
+    s32 index = 0;
 
     while (
-        row < layout->swatch_count &&
+        index < layout->swatch_count &&
         (
-            layout->swatch[row].material != material ||
-            layout->swatch[row].direction != direction
+            layout->swatch[index].material != material ||
+            layout->swatch[index].direction != direction
         )
     )
     {
-        ++row;
+        ++index;
     }
 
-    if (row == layout->swatch_count)
+    if (index == layout->swatch_count)
     {
-        if (row >= BOX_MODEL_SWATCH_CAPACITY)
+        if (index >= BOX_MODEL_SWATCH_CAPACITY)
         {
             tool_fail("a model has more than %d swatches", BOX_MODEL_SWATCH_CAPACITY);
         }
 
-        layout->swatch[row] = (Swatch){ material, direction, 0, 0, 0, 0 };
+        layout->swatch[index] = (Swatch){ material, direction, 0, 0, 0, 0 };
         layout->swatch_count += 1;
     }
 
-    Swatch *swatch = &layout->swatch[row];
+    Swatch *swatch = &layout->swatch[index];
 
     swatch->width = width > swatch->width ? width : swatch->width;
     swatch->height = height > swatch->height ? height : swatch->height;
 
-    return row;
+    return index;
 }
 
-// Adds a visible piece of a face to the layout, cut into tiles of at most the model's tile size a
-// side, which share the swatch of their material: the pattern carries on across them, and the
-// texture stays small. The tool stops if the faces do not fit.
 static void
 box_model_add_face(const BoxModelRecord *model,
                    BoxModelLayout *layout,
@@ -301,7 +215,7 @@ box_model_add_face(const BoxModelRecord *model,
                    const s32 plane,
                    const Piece piece)
 {
-    const FaceDirectionRecord *record = &FACE_DIRECTION_TABLE[direction];
+    const FaceDirectionRecord *record = &FACE_DIRECTION_RECORD[direction];
     const s32 length_a = piece.a1 - piece.a0;
     const s32 length_b = piece.b1 - piece.b0;
     const s32 tile_a = model->tile_size > 0 ? model->tile_size : length_a;
@@ -335,8 +249,6 @@ box_model_add_face(const BoxModelRecord *model,
     }
 }
 
-// Finds the visible parts of the faces of every box of a model: a part is hidden where another box
-// of the model, or of its wearer, lies against the face from outside.
 static void
 box_model_build_faces(const BoxModelRecord *model,
                       BoxModelLayout *layout)
@@ -347,13 +259,13 @@ box_model_build_faces(const BoxModelRecord *model,
     layout->swatch_count = 0;
     layout->materials = model->materials;
 
-    for (s32 row = 0; row < model->box_count; ++row)
+    for (s32 i = 0; i < model->box_count; ++i)
     {
-        const BoxRecord *box = &model->boxes[row];
+        const BoxRecord *box = &model->boxes[i];
 
         for (s32 direction = 0; direction < FACE_DIRECTION_COUNT; ++direction)
         {
-            const FaceDirectionRecord *record = &FACE_DIRECTION_TABLE[direction];
+            const FaceDirectionRecord *record = &FACE_DIRECTION_RECORD[direction];
             const s32 plane =
                 record->is_positive
                 ? box->high[record->axis]
@@ -371,7 +283,7 @@ box_model_build_faces(const BoxModelRecord *model,
 
             for (s32 other = 0; other < model->box_count; ++other)
             {
-                if (other != row)
+                if (other != i)
                 {
                     box_model_hide(&model->boxes[other], direction, outside, piece, &count);
                 }
@@ -390,8 +302,6 @@ box_model_build_faces(const BoxModelRecord *model,
     }
 }
 
-// Orders swatches for placing, as qsort wants: the tallest first, then the widest, then by material
-// name and direction name. The arguments are rows of box_model_layout.
 static int
 box_model_compare_swatches(const void *left,
                            const void *right)
@@ -419,26 +329,26 @@ box_model_compare_swatches(const void *left,
         return by_material;
     }
 
-    return strcmp(FACE_DIRECTION_TABLE[a->direction].name, FACE_DIRECTION_TABLE[b->direction].name);
+    return strcmp(
+        FACE_DIRECTION_RECORD[a->direction].name,
+        FACE_DIRECTION_RECORD[b->direction].name
+    );
 }
 
-// Places every swatch of the layout in the texture, the tallest first, by the model's layout. The
-// layout must be box_model_layout, and the tool stops if the swatches do not fit.
 static void
 box_model_place_swatches(const BoxModelRecord *model,
                          BoxModelLayout *layout)
 {
     const s32 size = model->texture_size;
     s32 order[BOX_MODEL_SWATCH_CAPACITY];
-    // The height of the texture filled so far, column by column.
     static s32 skyline[IMAGE_SIZE_CAPACITY];
     s32 shelf_x = 0;
     s32 shelf_y = 0;
     s32 shelf_height = 0;
 
-    for (s32 row = 0; row < layout->swatch_count; ++row)
+    for (s32 i = 0; i < layout->swatch_count; ++i)
     {
-        order[row] = row;
+        order[i] = i;
     }
 
     qsort(order, (size_t)layout->swatch_count, sizeof(order[0]), box_model_compare_swatches);
@@ -508,9 +418,6 @@ box_model_place_swatches(const BoxModelRecord *model,
     }
 }
 
-// Finds one corner of a face, in a, a + b, b order from its origin, and where it falls in the
-// texture: the face's longer side runs along U, in its swatch. The position is in cells and the
-// texture coordinates have V up from the bottom.
 static void
 box_model_get_corner(const BoxModelLayout *layout,
                      const Face *face,
@@ -519,7 +426,7 @@ box_model_get_corner(const BoxModelLayout *layout,
                      f64 position[3],
                      f64 uv[2])
 {
-    const FaceDirectionRecord *record = &FACE_DIRECTION_TABLE[face->direction];
+    const FaceDirectionRecord *record = &FACE_DIRECTION_RECORD[face->direction];
     const Swatch *swatch = &layout->swatch[face->swatch];
     const s32 step_a = corner == 1 || corner == 2 ? face->length_a : 0;
     const s32 step_b = corner == 2 || corner == 3 ? face->length_b : 0;
@@ -535,14 +442,10 @@ box_model_get_corner(const BoxModelLayout *layout,
         position[axis] = (f64)point[axis] / (f64)CELL_SIZE_IN_PIXELS;
     }
 
-    // Texture rows run down from the top of the image; V runs up from its bottom.
     uv[0] = (f64)(swatch->x + (a_is_u ? step_a : step_b)) / (f64)size;
     uv[1] = (f64)(size - (swatch->y + height) + (a_is_u ? step_b : step_a)) / (f64)size;
 }
 
-// Writes the model file: four corners and two triangles a face, in cells, each corner with its
-// texture coordinates and normal. Texture coordinates are written to ten places: a multiple of 1 /
-// 1024 is exact in them, so every face keeps one texel to a pixel.
 static void
 box_model_write_obj(const BoxModelRecord *model,
                     const BoxModelLayout *layout,
@@ -559,13 +462,13 @@ box_model_write_obj(const BoxModelRecord *model,
     );
     fprintf(file, "o %s\n", model->name);
 
-    for (s32 row = 0; row < layout->face_count; ++row)
+    for (s32 i = 0; i < layout->face_count; ++i)
     {
         for (s32 corner = 0; corner < 4; ++corner)
         {
             box_model_get_corner(
                 layout,
-                &layout->face[row],
+                &layout->face[i],
                 corner,
                 model->texture_size,
                 position,
@@ -575,13 +478,13 @@ box_model_write_obj(const BoxModelRecord *model,
         }
     }
 
-    for (s32 row = 0; row < layout->face_count; ++row)
+    for (s32 i = 0; i < layout->face_count; ++i)
     {
         for (s32 corner = 0; corner < 4; ++corner)
         {
             box_model_get_corner(
                 layout,
-                &layout->face[row],
+                &layout->face[i],
                 corner,
                 model->texture_size,
                 position,
@@ -591,9 +494,9 @@ box_model_write_obj(const BoxModelRecord *model,
         }
     }
 
-    for (s32 row = 0; row < layout->face_count; ++row)
+    for (s32 i = 0; i < layout->face_count; ++i)
     {
-        const FaceDirectionRecord *record = &FACE_DIRECTION_TABLE[layout->face[row].direction];
+        const FaceDirectionRecord *record = &FACE_DIRECTION_RECORD[layout->face[i].direction];
         f64 normal[3] = { 0.0, 0.0, 0.0 };
 
         normal[record->axis] = record->is_positive ? 1.0 : -1.0;
@@ -604,9 +507,9 @@ box_model_write_obj(const BoxModelRecord *model,
         }
     }
 
-    for (s32 row = 0; row < layout->face_count; ++row)
+    for (s32 i = 0; i < layout->face_count; ++i)
     {
-        const s32 first = row * 4 + 1;
+        const s32 first = i * 4 + 1;
 
         fprintf(
             file,
@@ -627,8 +530,6 @@ box_model_write_obj(const BoxModelRecord *model,
     fclose(file);
 }
 
-// Gives how much lighter or darker a material's pattern makes one texel of a swatch, as the factor
-// its color is multiplied by.
 static f64
 box_model_get_light(const BoxModelRecord *model,
                     const MaterialRecord *material,
@@ -686,9 +587,6 @@ box_model_get_light(const BoxModelRecord *model,
     }
 }
 
-// Paints every swatch of the model with its material, shaded for the way its faces look, and writes
-// the texture. A material that takes a nation's color is painted in the given nation's. Texels no
-// swatch covers are black.
 static void
 box_model_write_texture(const BoxModelRecord *model,
                         const BoxModelLayout *layout,
@@ -699,17 +597,16 @@ box_model_write_texture(const BoxModelRecord *model,
 
     image_clear(image, model->texture_size, model->texture_size);
 
-    for (s32 row = 0; row < layout->swatch_count; ++row)
+    for (s32 i = 0; i < layout->swatch_count; ++i)
     {
-        const Swatch *swatch = &layout->swatch[row];
+        const Swatch *swatch = &layout->swatch[i];
         const MaterialRecord *material = &model->materials[swatch->material];
         const ToolColor base =
             material->takes_nation_color
-            ? NATION_COLOR_TABLE[nation]
+            ? TOOL_NATION_COLOR[nation]
             : material->color;
         const int is_glow = material->pattern == MATERIAL_PATTERN_GLOW;
-        // A light is not shaded, and has no wobble.
-        const f64 shade = is_glow ? 1.0 : FACE_DIRECTION_TABLE[swatch->direction].shade;
+        const f64 shade = is_glow ? 1.0 : FACE_DIRECTION_RECORD[swatch->direction].shade;
 
         for (s32 v = 0; v < swatch->height; ++v)
         {
@@ -743,10 +640,6 @@ box_model_write_texture(const BoxModelRecord *model,
     image_save_png(image, path);
 }
 
-// Writes the model as a voxel design, one voxel to each pixel its boxes fill, a later box over an
-// earlier: the colors of its materials in order, then each run of voxels of one color along X on a
-// line, by Z, then Y, then X. The format is read by voxel_design_load in src/app/design.c. The tool
-// stops on a model too large for the voxel space.
 static void
 box_model_write_design(const BoxModelRecord *model,
                        const s32 nation,
@@ -759,9 +652,9 @@ box_model_write_design(const BoxModelRecord *model,
 
     memset(box_model_voxel, 0, sizeof(box_model_voxel));
 
-    for (s32 row = 0; row < model->box_count; ++row)
+    for (s32 i = 0; i < model->box_count; ++i)
     {
-        const BoxRecord *box = &model->boxes[row];
+        const BoxRecord *box = &model->boxes[i];
 
         for (s32 axis = 0; axis < 3; ++axis)
         {
@@ -796,12 +689,12 @@ box_model_write_design(const BoxModelRecord *model,
     );
     fprintf(file, "ldv 1\n");
 
-    for (s32 row = 0; row < model->material_count; ++row)
+    for (s32 i = 0; i < model->material_count; ++i)
     {
-        const MaterialRecord *material = &model->materials[row];
+        const MaterialRecord *material = &model->materials[i];
         const ToolColor color =
             material->takes_nation_color
-            ? NATION_COLOR_TABLE[nation]
+            ? TOOL_NATION_COLOR[nation]
             : material->color;
 
         fprintf(file, "color %d %d %d\n", color.red, color.green, color.blue);
@@ -817,7 +710,6 @@ box_model_write_design(const BoxModelRecord *model,
             {
                 const u8 color = line[x + half];
 
-                // A voxel continues the run of the one before it along X.
                 if (color == 0 || line[x - 1 + half] == color)
                 {
                     continue;
@@ -846,9 +738,6 @@ box_model_write_design(const BoxModelRecord *model,
     fclose(file);
 }
 
-// Writes a model: its visible faces, the swatches of its texture laid out, the model file, its
-// texture, one for every nation if a material takes the nation's color, and its voxel designs if it
-// has them. The tool stops on a model that does not fit its capacities or its texture.
 void
 box_model_generate(const BoxModelRecord *model,
                    const char *asset_directory)
@@ -857,9 +746,9 @@ box_model_generate(const BoxModelRecord *model,
     char path[TOOL_PATH_CAPACITY];
     int has_nation_color = false;
 
-    for (s32 row = 0; row < model->material_count; ++row)
+    for (s32 i = 0; i < model->material_count; ++i)
     {
-        has_nation_color = has_nation_color || model->materials[row].takes_nation_color;
+        has_nation_color = has_nation_color || model->materials[i].takes_nation_color;
     }
 
     box_model_build_faces(model, layout);
@@ -884,9 +773,8 @@ box_model_generate(const BoxModelRecord *model,
     {
         char name[TOOL_PATH_CAPACITY];
 
-        tool_make_path(name, "%s_%s", model->name, NATION_NAME_TABLE[nation]);
+        tool_make_path(name, "%s_%s", model->name, TOOL_NATION_NAME[nation]);
 
-        // One with a nation's color has a texture of its own for every nation.
         if (has_nation_color)
         {
             tool_make_path(
@@ -899,7 +787,6 @@ box_model_generate(const BoxModelRecord *model,
             box_model_write_texture(model, layout, nation, path);
         }
 
-        // Every nation starts from the same design, and each changes its own.
         if (model->writes_designs)
         {
             tool_make_path(path, "%s/designs/%s.ldv", asset_directory, name);

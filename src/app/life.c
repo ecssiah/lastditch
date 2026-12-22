@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/life.c
-// Layer:   app
-// Purpose: Implementation of the actors' lives declared in app/life.h.
-// ============================================================================
-
 #include "app/life.h"
 
 #include <SDL3/SDL.h>
@@ -15,8 +9,6 @@
 #include "app/rule.h"
 #include "core/geometry.h"
 
-// Finds an agent's lowest need. Returns its food, water or rest, whichever is lowest; 0 for an
-// agent without needs.
 static f32
 life_get_lowest_need(const Agent *agent)
 {
@@ -28,7 +20,6 @@ life_get_lowest_need(const Agent *agent)
     return f32_min(agent->food, f32_min(agent->water, agent->energy));
 }
 
-// Tests whether an agent is of the nation of the judge the player is. Returns true when it is.
 static int
 life_is_players(const Population *population,
                 const Agent *agent)
@@ -41,11 +32,6 @@ life_is_players(const Population *population,
     );
 }
 
-// Gives an agent born before the game its age at the start: a whole number of years in its role's
-// range and a time within the year, drawn from a stream of its own seeded with LIFE_SEED and its
-// id, so that it shifts no other draw. Members are in their twenties, judges in their early forties
-// and traders between LIFE_TRADER_AGE_MIN and LIFE_TRADER_AGE_MAX. Raiders, who come and go, are
-// given no age.
 void
 life_init_age(Population *population,
               Agent *agent,
@@ -78,7 +64,6 @@ life_init_age(Population *population,
     agent->last_birth_seconds = agent->birth_seconds;
 }
 
-// Tells an agent's age in whole years.
 s32
 life_get_age(const Population *population,
              const Agent *agent,
@@ -91,15 +76,12 @@ life_get_age(const Population *population,
     return lived <= 0 ? 0 : (s32)(lived / LIFE_YEAR_SECONDS);
 }
 
-// Makes an agent a child: smaller, its collider shrunk to the child's body with its feet where they
-// were, and wearing nothing.
 void
 life_make_child(Population *population,
                 Agent *agent)
 {
     (void)population;
 
-    // The feet stay where they were as the middle comes down.
     agent->position.z -= agent->collider_radius.z - LIFE_CHILD_HALF_HEIGHT;
     agent->collider_radius.x = LIFE_CHILD_RADIUS;
     agent->collider_radius.y = LIFE_CHILD_RADIUS;
@@ -112,8 +94,6 @@ life_make_child(Population *population,
     }
 }
 
-// Makes a child grown: its collider an agent's, its feet where they were, and wearing the personal
-// shield.
 static void
 life_grow_up(Agent *agent)
 {
@@ -126,8 +106,6 @@ life_grow_up(Agent *agent)
     equipment_wear(agent, combat_make_shield(COMBAT_TRIBAL_LEVEL));
 }
 
-// Brings a child of a mother and father into their tribe, at its home: a new agent, of the gender
-// the tribe has fewer of, named, born now, a child. The player hears of it if it is its own tribe.
 static void
 life_bear_child(Population *population,
                 Agent *mother,
@@ -170,16 +148,6 @@ life_bear_child(Population *population,
     }
 }
 
-// Runs the agents' lives over the world time since the last look. Children of LIFE_ADULT_AGE grow
-// up: their collider grows to an agent's, their feet where they were, and they put on the personal
-// shield. Old age may take a tribe's agent of LIFE_OLD_AGE_START or more, its chance in a year
-// rising with the square of its years past it to certainty at LIFE_OLD_AGE_END; it is gone, as one
-// buried. A tribe's woman of LIFE_FERTILE_AGE_MIN to LIFE_MOTHER_AGE_MAX who is well, whose last
-// child was at least LIFE_BIRTH_SPACING_YEARS ago, and who has a man of LIFE_FERTILE_AGE_MIN to
-// LIFE_FATHER_AGE_MAX in her tribe, may have a child by him, as often as her focus's
-// births_per_woman over her fertile years, while there is room for another agent. The player hears
-// of each birth and death in its own tribe. Last, every body that has lain LIFE_BODY_DECAY_SECONDS
-// since its death has decayed, and is gone with what it carried.
 void
 life_update(Population *population,
             const s64 now,
@@ -196,7 +164,6 @@ life_update(Population *population,
     s32 decayed_count = 0;
     s32 man_count[NATION_TYPE_COUNT] = { 0 };
 
-    // The bodies that have lain long enough have decayed. They go at the end, by id.
     for (s32 index = 0; index < agent_count; ++index)
     {
         const Agent *agent = &agents->agent[index];
@@ -211,8 +178,6 @@ life_update(Population *population,
         }
     }
 
-    // Children grow up, old age takes whom it takes, and the men who could father a
-    // child are found. The ids of those taken are kept, since the list shifts as each goes.
     for (s32 index = 0; index < agent_count; ++index)
     {
         Agent *agent = &agents->agent[index];
@@ -261,7 +226,6 @@ life_update(Population *population,
         }
     }
 
-    // Women who can have a child may.
     for (s32 index = 0; index < agent_count; ++index)
     {
         Agent *agent = &agents->agent[index];
@@ -302,7 +266,7 @@ life_update(Population *population,
         }
 
         const f32 per_year =
-            FOCUS_TABLE[population->nation_focus[nation]].births_per_woman /
+            FOCUS_RECORD[population->nation_focus[nation]].births_per_woman /
             (f32)(LIFE_MOTHER_AGE_MAX - LIFE_FERTILE_AGE_MIN);
 
         if (random_uniform_f32(&population->life_random, 0.0f, 1.0f) < per_year * years)
@@ -318,7 +282,6 @@ life_update(Population *population,
         }
     }
 
-    // Those old age took are gone. The list shifts as each is removed, so they go by id.
     for (s32 index = 0; index < taken_count; ++index)
     {
         const Agent *agent = agent_list_find(agents, taken[index]);

@@ -1,13 +1,3 @@
-// ============================================================================
-// File:    tests/test_combat.c
-// Layer:   test
-// Purpose: Tests of the fighting in the tower: the firearms and shields everyone
-//          is given, the breaches in the outer walls, the raiders of each floor
-//          and the hoverbikes that bring more and take them away, the fights between them and the
-//          tribes' agents, the flight of the unarmed, the looting of the dead, and
-//          the debug command line's spawning of blocks, stations and units.
-// ============================================================================
-
 #include <string.h>
 
 #include "app/action.h"
@@ -20,30 +10,18 @@
 #include "app/world.h"
 #include "test.h"
 
-// How long the simulated fights and arrivals of this file run, in simulation steps.
-// Longest a fight between two fighters is given: 60 seconds.
 #define TEST_COMBAT_FIGHT_STEPS STEPS_FROM_SECONDS(60)
-// How far apart the two fighters of a fight stand, in cells: within the hall that runs
-// along the outer wall, inside a breach.
 #define TEST_COMBAT_FIGHT_DISTANCE 4
-// How long the raiders are watched roaming: 4 minutes.
 #define TEST_COMBAT_ROAM_STEPS STEPS_FROM_SECONDS(240)
-// Longest a hoverbike is given to bring a raider in, from when one is wanted.
 #define TEST_COMBAT_ARRIVAL_STEPS \
     (RAIDER_ARRIVAL_STEPS + \
      HOVERBIKE_FLIGHT_STEPS * 2 + \
      HOVERBIKE_UNLOAD_STEPS + \
      STEPS_FROM_SECONDS(2))
-// Longest the turnover test gives the first raiders to stay: 2 minutes.
 #define TEST_COMBAT_TURNOVER_STAY_STEPS STEPS_FROM_SECONDS(120)
-// How long the turnover test watches: their stays, the walk to a breach and the waves
-// that fill the floors back up, 6 minutes in all.
 #define TEST_COMBAT_TURNOVER_STEPS STEPS_FROM_SECONDS(360)
-// Longest the surplus test gives a floor to send its surplus away: 3 minutes.
 #define TEST_COMBAT_SURPLUS_STEPS STEPS_FROM_SECONDS(180)
 
-// Sets up a world and a population for a test, the raiders not yet placed, and resets the
-// simulation driver.
 static void
 test_combat_start(World *world,
                   Population *population,
@@ -56,11 +34,9 @@ test_combat_start(World *world,
     test_init_population(population);
     action_init(action);
 
-    // Only what each test puts in place fights: every tribe stays at home.
     test_keep_tribes_home(population);
 }
 
-// Finds the first living agent of a class and returns it, or NULL.
 static Agent *
 test_combat_find_agent(Population *population,
                        const SpecializationType specialization)
@@ -81,8 +57,6 @@ test_combat_find_agent(Population *population,
     return NULL;
 }
 
-// Puts an actor down standing in a cell of a floor, facing a heading, with nothing to do but stand
-// there: no route, and for one that steers itself, a task of standing idle.
 static void
 test_combat_place(Population *population,
                   Agent *agent,
@@ -113,9 +87,6 @@ test_combat_place(Population *population,
     }
 }
 
-// Finds a straight lane in from a floor's first breach: the cell just inside it and the cell
-// TEST_COMBAT_FIGHT_DISTANCE further in, both standable, with a clear line between them. It also
-// gives the heading from the breach inwards, in degrees.
 static void
 test_combat_find_lane(const World *world,
                       const s32 floor_number,
@@ -126,20 +97,17 @@ test_combat_find_lane(const World *world,
                       f32 *yaw)
 {
     const Breach *breach = world->breach;
-    const s32 row = floor_number * BREACHES_PER_FLOOR;
-    const s32 *normal = DIRECTION_NORMAL[breach[row].direction];
+    const s32 breach_index = floor_number * BREACHES_PER_FLOOR;
+    const s32 *normal = DIRECTION_NORMAL[breach[breach_index].direction];
 
-    *near_x = breach[row].x;
-    *near_y = breach[row].y;
-    *far_x = breach[row].x - normal[AXIS_X] * TEST_COMBAT_FIGHT_DISTANCE;
-    *far_y = breach[row].y - normal[AXIS_Y] * TEST_COMBAT_FIGHT_DISTANCE;
+    *near_x = breach[breach_index].x;
+    *near_y = breach[breach_index].y;
+    *far_x = breach[breach_index].x - normal[AXIS_X] * TEST_COMBAT_FIGHT_DISTANCE;
+    *far_y = breach[breach_index].y - normal[AXIS_Y] * TEST_COMBAT_FIGHT_DISTANCE;
     *yaw = f32_to_degrees(f32_atan2((f32)-normal[AXIS_Y], (f32)-normal[AXIS_X]));
     *yaw = *yaw < 0.0f ? *yaw + 360.0f : *yaw;
 }
 
-// Tests what everyone is given: a shield for every agent and judge, of the tribes' level and fully
-// charged; a firearm for every soldier and for nobody else; a soldier's firearm handed back when it
-// leaves the Military, and issued when it joins; and gear that grows with its level.
 static void
 test_combat_gear(void)
 {
@@ -174,7 +142,6 @@ test_combat_gear(void)
 
     TEST_CHECK(soldiers > 0);
 
-    // A soldier leaving the Military hands its firearm back, and gets one on joining again.
     Agent *soldier = test_combat_find_agent(&population, SPECIALIZATION_MILITARY);
 
     population_set_specialization(&population, soldier, SPECIALIZATION_ECONOMIC);
@@ -183,7 +150,6 @@ test_combat_gear(void)
     population_set_specialization(&population, soldier, SPECIALIZATION_MILITARY);
     TEST_CHECK(combat_get_worn(soldier, ITEM_TYPE_FIREARM) != NULL);
 
-    // Both are worn where they belong, and grow stronger, truer and tougher with level.
     TEST_CHECK_S32(ITEM_EQUIPMENT_SLOT[ITEM_TYPE_FIREARM], EQUIPMENT_SLOT_HAND);
     TEST_CHECK_S32(ITEM_EQUIPMENT_SLOT[ITEM_TYPE_SHIELD], EQUIPMENT_SLOT_WAIST);
 
@@ -201,9 +167,6 @@ test_combat_gear(void)
     world_quit(&world);
 }
 
-// Tests the breaches in the outer walls: BREACHES_PER_FLOOR on every tower floor, each in its own
-// side, open from the floor to the beam above across BREACH_WIDTH cells, with a standable cell just
-// inside it in one of the floor's areas.
 static void
 test_combat_breaches(void)
 {
@@ -213,26 +176,25 @@ test_combat_breaches(void)
     TEST_CHECK_S32(world->breach_count, TOWER_FLOOR_COUNT * BREACHES_PER_FLOOR);
 
     TEST_TALLY_BEGIN();
-    for (s32 row = 0; row < world->breach_count; ++row)
+    for (s32 i = 0; i < world->breach_count; ++i)
     {
-        const s32 floor_number = breach[row].floor_number;
+        const s32 floor_number = breach[i].floor_number;
         const s32 floor_z = world_get_height(floor_number);
-        const s32 *normal = DIRECTION_NORMAL[breach[row].direction];
+        const s32 *normal = DIRECTION_NORMAL[breach[i].direction];
         const int runs_y = normal[AXIS_X] != 0;
 
-        TEST_CHECK_S32(floor_number, row / BREACHES_PER_FLOOR);
-        TEST_CHECK(breach[row].direction < DIRECTION_UP);
+        TEST_CHECK_S32(floor_number, i / BREACHES_PER_FLOOR);
+        TEST_CHECK(breach[i].direction < DIRECTION_UP);
 
-        for (s32 other = row - row % BREACHES_PER_FLOOR; other < row; ++other)
+        for (s32 other = i - i % BREACHES_PER_FLOOR; other < i; ++other)
         {
-            TEST_CHECK(breach[other].direction != breach[row].direction);
+            TEST_CHECK(breach[other].direction != breach[i].direction);
         }
 
-        // The wall is open across the breach, from the floor to the beam.
         for (s32 width = 0; width < BREACH_WIDTH; ++width)
         {
-            const s32 wall_x = breach[row].x + normal[AXIS_X] + (runs_y ? 0 : width);
-            const s32 wall_y = breach[row].y + normal[AXIS_Y] + (runs_y ? width : 0);
+            const s32 wall_x = breach[i].x + normal[AXIS_X] + (runs_y ? 0 : width);
+            const s32 wall_y = breach[i].y + normal[AXIS_Y] + (runs_y ? width : 0);
 
             TEST_CHECK(wall_x == TOWER_BORDER || wall_x == TOWER_BORDER + TOWER_SIZE - 1 ||
                        wall_y == TOWER_BORDER || wall_y == TOWER_BORDER + TOWER_SIZE - 1);
@@ -243,16 +205,13 @@ test_combat_breaches(void)
             }
         }
 
-        TEST_CHECK(world_is_standable(world, breach[row].x, breach[row].y, floor_number));
+        TEST_CHECK(world_is_standable(world, breach[i].x, breach[i].y, floor_number));
         TEST_CHECK(
-            world_find_area(world, breach[row].x, breach[row].y, floor_number) != NULL);
+            world_find_area(world, breach[i].x, breach[i].y, floor_number) != NULL);
     }
     TEST_TALLY_END();
 }
 
-// Tests the tower's first raiders: once the first step has run, every floor below the roof holds
-// its full number, more and of a higher level the deeper it is, none on the roof; each stands on
-// its own floor, of no nation, armed and shielded at its level.
 static void
 test_combat_placing(void)
 {
@@ -283,9 +242,6 @@ test_combat_placing(void)
 
         total += raider_get_floor_quota(floor_number);
 
-        // The near floors hold a few raiders well below the tribes' level; below
-        // them each floor is harder than the one above, starting at the tribes' own
-        // level.
         if (floor_number >= ROOF_FLOOR_NUMBER - RAIDER_NEAR_FLOOR_COUNT)
         {
             TEST_CHECK_S32(raider_get_floor_quota(floor_number), RAIDER_FLOOR_QUOTA_BASE);
@@ -297,7 +253,6 @@ test_combat_placing(void)
             TEST_CHECK_S32(raider_get_floor_level(floor_number), COMBAT_TRIBAL_LEVEL);
         }
 
-        // Deeper is never easier.
         if (floor_number > 0)
         {
             TEST_CHECK(
@@ -342,9 +297,6 @@ test_combat_placing(void)
     world_quit(&world);
 }
 
-// Tests a hit: a charged shield takes it and loses the hit's share of its charge. Unhit for
-// SHIELD_RECHARGE_DELAY_STEPS, it recharges, filling in SHIELD_RECHARGE_SECONDS. Once it has none,
-// the next hit kills. The dead stop, give up what they were doing and do nothing more.
 static void
 test_combat_shield(void)
 {
@@ -381,7 +333,6 @@ test_combat_shield(void)
     TEST_CHECK_F32(shield->amount, 0.0f, 0.0f);
     TEST_CHECK_S32(agent->condition, AGENT_CONDITION_ALIVE);
 
-    // Unhit, it holds no charge until the delay has passed, and then fills.
     for (s32 step = 0; step < SHIELD_RECHARGE_DELAY_STEPS - 1; ++step)
     {
         action_update(&action, &world, &population);
@@ -426,8 +377,6 @@ test_combat_shield(void)
     world_quit(&world);
 }
 
-// Stands a tribe's soldier and a raider of a floor facing each other across a lane in from a
-// breach, and lets them fight. Takes the floor they fight on and whether the raider should win.
 static void
 test_combat_fight(const s32 floor_number,
                   const int raider_wins)
@@ -438,7 +387,6 @@ test_combat_fight(const s32 floor_number,
 
     test_combat_start(&world, &population, &action);
 
-    // Only the two of them.
     population.raiders_are_enabled = 0;
 
     s32 near_x;
@@ -486,7 +434,6 @@ test_combat_fight(const s32 floor_number,
         soldier->condition,
         raider_wins ? AGENT_CONDITION_DEAD : AGENT_CONDITION_ALIVE);
 
-    // The winner's shield took hits.
     const Item *shield = combat_get_worn(raider_wins ? raider : soldier,
         ITEM_TYPE_SHIELD);
 
@@ -496,8 +443,6 @@ test_combat_fight(const s32 floor_number,
     world_quit(&world);
 }
 
-// Tests that raiders roam: over minutes, with nobody to fight, each one keeps to its own floor,
-// most of them move from where they were put, and nobody dies.
 static void
 test_combat_roaming(void)
 {
@@ -509,7 +454,6 @@ test_combat_roaming(void)
 
     test_combat_start(&world, &population, &action);
 
-    // The tribes stay home under Rest.
     const AgentList *agents = &population.agents;
     const s32 tribal_count = agents->count;
     s32 wrong_floor_count = 0;
@@ -563,10 +507,6 @@ test_combat_roaming(void)
     world_quit(&world);
 }
 
-// Tests the hoverbikes: once the floor just below the roof has lost its raiders, a hoverbike flies
-// in down the street in front of one of its breaches, keeping to the street, drifts in to the
-// breach and hangs with its deck level with the floor, its rider walks out of the cabin to the cell
-// just inside, and is put in there, of the floor's level; and it flies away.
 static void
 test_combat_arrival(void)
 {
@@ -593,8 +533,6 @@ test_combat_arrival(void)
 
     TEST_CHECK_S32(raider_count_on_floor(&population, floor_number), 0);
 
-    // Other floors' raiders come and go as well; only this floor's hoverbike and
-    // newcomer are followed.
     const s32 last_id = agents->agent[agents->count - 1].id;
     Agent *newcomer = NULL;
     int saw_hoverbike = false;
@@ -629,7 +567,6 @@ test_combat_arrival(void)
                 (f32)world.breach[breach].y
             );
             const s32 *normal = DIRECTION_NORMAL[world.breach[breach].direction];
-            // How far out from the breach it is, and how far down the street.
             const f32 out = dx * (f32)normal[AXIS_X] + dy * (f32)normal[AXIS_Y];
             const f32 along = f32_abs(dy * (f32)normal[AXIS_X] - dx * (f32)normal[AXIS_Y]);
 
@@ -639,14 +576,12 @@ test_combat_arrival(void)
                 (along > HOVERBIKE_STREET_DISTANCE * 0.5f)
             );
 
-            // It keeps between the tower's wall and the towers across the street.
             hoverbike_left_street = (
                 hoverbike_left_street ||
                 (out < HOVERBIKE_STANDOFF) ||
                 (out > (f32)SKYLINE_STREET_WIDTH)
             );
 
-            // The new raider rides in on it.
             TEST_CHECK(
                 (population.hoverbike[slot].phase == HOVERBIKE_PHASE_LEAVING) ||
                 population.hoverbike[slot].has_rider);
@@ -661,8 +596,6 @@ test_combat_arrival(void)
                 continue;
             }
 
-            // It hangs with the deck of its cabin level with the floor, and its rider
-            // stands on it, then walks out to the cell just inside the breach.
             const f32 floor_z = (f32)(world_get_height(floor_number) + 1);
             const f32 rider_x = (
                 population.hoverbike[slot].rider_position.x -
@@ -724,15 +657,15 @@ test_combat_arrival(void)
 
     int is_at_breach = false;
 
-    for (s32 row = floor_number * BREACHES_PER_FLOOR;
-         row < (floor_number + 1) * BREACHES_PER_FLOOR;
-         ++row)
+    for (s32 i = floor_number * BREACHES_PER_FLOOR;
+         i < (floor_number + 1) * BREACHES_PER_FLOOR;
+         ++i)
     {
         is_at_breach = (
             is_at_breach ||
             (
-                ((s32)f32_floor(newcomer->position.x) == world.breach[row].x) &&
-                ((s32)f32_floor(newcomer->position.y) == world.breach[row].y)
+                ((s32)f32_floor(newcomer->position.x) == world.breach[i].x) &&
+                ((s32)f32_floor(newcomer->position.y) == world.breach[i].y)
             )
         );
     }
@@ -741,8 +674,6 @@ test_combat_arrival(void)
     TEST_CHECK_S32(newcomer->level, raider_get_floor_level(floor_number));
 
     TEST_TALLY_BEGIN();
-    // Its hoverbike flies on without it, and none comes for a floor that
-    // is full again.
     for (s32 slot = 0; slot < HOVERBIKE_CAPACITY; ++slot)
     {
         TEST_CHECK(
@@ -779,10 +710,6 @@ test_combat_arrival(void)
     world_quit(&world);
 }
 
-// Tests that the raiders come and go and every floor keeps close to its number: once their stays
-// are up, each of the first raiders walks to a breach and is taken away, its place freed; waves of
-// new ones keep each floor from ever holding more than its number, or far fewer; and once the
-// turnover is over every floor holds its number again, among no more agents than there were.
 static void
 test_combat_turnover(void)
 {
@@ -808,7 +735,6 @@ test_combat_turnover(void)
     const s32 agent_count = agents->count;
     const s32 last_first_id = agents->agent[agents->count - 1].id;
 
-    // The first raiders' stays end within the first two minutes.
     for (s32 index = 0; index < agents->count; ++index)
     {
         if (agents->agent[index].role == AGENT_ROLE_RAIDER)
@@ -840,8 +766,6 @@ test_combat_turnover(void)
                 )
             );
 
-            // One that comes for a raider comes empty; the raider walks aboard while
-            // it hangs at the breach, and leaves on it.
             saw_carried = (
                 saw_carried ||
                 (
@@ -858,8 +782,6 @@ test_combat_turnover(void)
                 (population.hoverbike[slot].phase != HOVERBIKE_PHASE_ARRIVING) ||
                 !population.hoverbike[slot].has_rider);
 
-            // On the step a raider walks aboard it is drawn from where it stands, not
-            // sliding out of the cabin it was not yet in.
             if (population.hoverbike[slot].is_active && population.hoverbike[slot].has_rider &&
                 population.hoverbike[slot].passenger_id != AGENT_ID_NONE &&
                 population.hoverbike[slot].phase == HOVERBIKE_PHASE_UNLOADING &&
@@ -897,7 +819,6 @@ test_combat_turnover(void)
                 );
             }
 
-            // Every raider still in the tower, those on their way out among them.
             for (s32 index = 0; index < agents->count; ++index)
             {
                 total += (
@@ -916,12 +837,9 @@ test_combat_turnover(void)
     TEST_CHECK(saw_boarding);
     TEST_CHECK(!saw_over);
 
-    // Even with every raider leaving within two minutes, far faster than their
-    // stays let them in play, the tower never fell below three fifths of its number.
     TEST_CHECK(fewest_total * 5 >= total_quota * 3);
 
     TEST_TALLY_BEGIN();
-    // Every one of the first raiders has gone, and every floor is full again.
     for (s32 index = 0; index < agents->count; ++index)
     {
         TEST_CHECK(
@@ -939,7 +857,6 @@ test_combat_turnover(void)
     }
     TEST_TALLY_END();
 
-    // Those who left gave their places back; every agent but the judges and traders steers itself.
     s32 steering_count = 0;
 
     for (s32 index = 0; index < agents->count; ++index)
@@ -954,8 +871,6 @@ test_combat_turnover(void)
     world_quit(&world);
 }
 
-// Tests that a floor holding more raiders than its number sends the surplus away until it holds its
-// number, while one holding its ground is never sent and never counted.
 static void
 test_combat_surplus(void)
 {
@@ -1013,9 +928,6 @@ test_combat_surplus(void)
     world_quit(&world);
 }
 
-// Tests looting: an agent takes a firearm and shield it lacks, swaps its own for better ones,
-// leaving its old ones on the body, carries what the body carried, and leaves its hat. A raider
-// that sees a body takes what it would on its own.
 static void
 test_combat_looting(void)
 {
@@ -1032,7 +944,6 @@ test_combat_looting(void)
 
     TEST_CHECK(inventory_add(soldier, item_make(ITEM_TYPE_RATION, 1.0f, 1.0f)));
 
-    // The looter's own shield is worse off than the soldier's.
     combat_get_worn(looter, ITEM_TYPE_SHIELD)->amount = 0.25f;
 
     combat_kill(&population, soldier, 0);
@@ -1048,18 +959,14 @@ test_combat_looting(void)
     TEST_CHECK(inventory_find_type(looter, ITEM_TYPE_RATION) != INDEX_NONE);
     TEST_CHECK_S32(soldier->item_count, 0);
 
-    // The soldier's cap stays with it.
     const Item *cap = equipment_get_worn(soldier, EQUIPMENT_SLOT_HEAD);
 
     TEST_CHECK(cap != NULL && cap->type == ITEM_TYPE_MILITARY_CAP);
 
-    // The worn-out shield left behind is still worth carrying, once.
     TEST_CHECK(combat_can_loot(&population, looter, soldier));
     TEST_CHECK_S32(combat_loot(&population, looter, soldier), 1);
     TEST_CHECK(!combat_can_loot(&population, looter, soldier));
 
-    // A raider finds a body in front of it and swaps its own shield for the
-    // tribe's better one.
     const s32 floor_number = ROOF_FLOOR_NUMBER - 1;
     s32 near_x;
     s32 near_y;
@@ -1099,9 +1006,6 @@ test_combat_looting(void)
     world_quit(&world);
 }
 
-// Tests that an agent with no firearm runs from a raider it sees: it drops what it was doing, gets
-// away up to the roof alive, and rests there before it goes back to work. A soldier in its place
-// stands and fights.
 static void
 test_combat_flight(void)
 {
@@ -1130,7 +1034,6 @@ test_combat_flight(void)
     test_combat_place(&population, soldier, far_x, far_y + 1, floor_number, yaw + 180.0f);
     test_combat_place(&population, raider, near_x, near_y, floor_number, yaw);
 
-    // The soldier is taken out of the way at once, so only the agent is chased.
     combat_kill(&population, soldier, 0);
 
     int fled = false;
@@ -1157,13 +1060,11 @@ test_combat_flight(void)
     TEST_CHECK(reached_roof);
     TEST_CHECK_S32(agent->condition, AGENT_CONDITION_ALIVE);
 
-    // On the roof it rests a while before it goes back to work.
     TEST_CHECK(agent->task_count > 0);
     TEST_CHECK(
         (agent->task[0].type == TASK_TYPE_FLEE) ||
         (agent->task[0].type == TASK_TYPE_PAUSE));
 
-    // A soldier stands its ground while its shield holds.
     population_quit(&population);
     world_quit(&world);
     test_combat_start(&world, &population, &action);
@@ -1194,7 +1095,6 @@ test_combat_flight(void)
     }
     TEST_TALLY_END();
 
-    // A hit that leaves less than COMBAT_RETREAT_SHARE of its charge sends it off.
     {
         Item *shield = combat_get_worn(fighter, ITEM_TYPE_SHIELD);
         Agent *other = raider_spawn(&population, floor_number, near_x, near_y, yaw);
@@ -1216,10 +1116,6 @@ test_combat_flight(void)
     world_quit(&world);
 }
 
-// Tests the debug command line's spawning: what each "spawn" command asks for, what it says to a
-// command it cannot read, and that blocks, stations, agents and raiders go where the camera looks.
-// Two fighters spawned facing away from each other, holding their ground, see each other all the
-// same and fight it out from where they stand.
 static void
 test_combat_debug_spawn(void)
 {
@@ -1230,7 +1126,6 @@ test_combat_debug_spawn(void)
 
     memset(&debug, 0, sizeof(debug));
 
-    // The commands, read.
     debug_run_command(&debug, "spawn block server3");
     TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_BLOCK);
     TEST_CHECK_S32(debug.spawn_request.block_type, BLOCK_TYPE_SERVER3);
@@ -1254,7 +1149,6 @@ test_combat_debug_spawn(void)
     TEST_CHECK_S32(debug.spawn_request.level, 12);
     TEST_CHECK_S32(debug.spawn_request.stays_put, 0);
 
-    // What cannot be read leaves the last request as it was, and says how it is used.
     debug_run_command(&debug, "spawn block none");
     TEST_CHECK(strcmp(debug.reply, "Usage: spawn block <name>, as spawn block server3") == 0);
     debug_run_command(&debug, "spawn station forge");
@@ -1289,10 +1183,7 @@ test_combat_debug_spawn(void)
 
     test_combat_find_lane(&world, floor_number, &near_x, &near_y, &far_x, &far_y, &yaw);
 
-    // A camera looking straight down at the floor of a cell puts things in that cell.
     const s32 *normal = DIRECTION_NORMAL[world.breach[floor_number * BREACHES_PER_FLOOR].direction];
-    // Two cells in from the breach and two to the side, out of the lane the fighters
-    // below stand in.
     const s32 block_x = near_x - normal[AXIS_X] * 2 + normal[AXIS_Y] * 2;
     const s32 block_y = near_y - normal[AXIS_Y] * 2 + normal[AXIS_X] * 2;
 
@@ -1306,7 +1197,6 @@ test_combat_debug_spawn(void)
     TEST_CHECK_S32(world_get_block_type(&world, block_x, block_y, floor_top), BLOCK_TYPE_SERVER3);
     TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_NONE);
 
-    // A station on top of it.
     debug_run_command(&debug, "spawn station storage");
     debug_apply_spawn(
         &debug,
@@ -1318,7 +1208,6 @@ test_combat_debug_spawn(void)
         world_get_block_type(&world, block_x, block_y, floor_top + 1),
         BLOCK_TYPE_STORAGE);
 
-    // Nothing comes of looking at the sky from above the roof.
     debug_run_command(&debug, "spawn block server3");
     debug_apply_spawn(
         &debug,
@@ -1328,8 +1217,6 @@ test_combat_debug_spawn(void)
         vec3_make(0.0f, 0.0f, 1.0f));
     TEST_CHECK(strcmp(debug.reply, "Look at a block within 48 cells") == 0);
 
-    // A hoverbike sent for is on its way to a breach of the floor looked at, with
-    // its rider aboard.
     s32 hoverbikes_before = 0;
     s32 hoverbikes_after = 0;
 
@@ -1360,7 +1247,6 @@ test_combat_debug_spawn(void)
 
     TEST_CHECK_S32(hoverbikes_after, hoverbikes_before + 1);
 
-    // A soldier at one end of the lane and a raider at the other, both holding.
     const s32 before = agents->count;
 
     debug_run_command(&debug, "spawn agent lion military");
@@ -1391,7 +1277,6 @@ test_combat_debug_spawn(void)
     TEST_CHECK_S32(raider->level, raider_get_floor_level(floor_number));
     TEST_CHECK(soldier->stays_put && raider->stays_put);
 
-    // Turned away from each other, they find each other all the same.
     soldier->movement_yaw = yaw;
     soldier->rotation_target.z = yaw;
     raider->movement_yaw = yaw + 180.0f;
@@ -1419,7 +1304,6 @@ test_combat_debug_spawn(void)
     TEST_CHECK_S32(soldier->condition, AGENT_CONDITION_ALIVE);
     TEST_CHECK_S32(moved, 0);
 
-    // Something to stand on is needed: not inside the block put down before.
     debug_run_command(&debug, "spawn raider");
     debug_apply_spawn(
         &debug,
@@ -1433,9 +1317,6 @@ test_combat_debug_spawn(void)
     world_quit(&world);
 }
 
-// Tests that a ladder holds only the living: an agent halfway up the tallest ladder, neither
-// climbing nor coming down, stays at its height; killed there, its body lets go and falls until
-// something stops it.
 static void
 test_combat_body_on_ladder(void)
 {
@@ -1451,13 +1332,13 @@ test_combat_body_on_ladder(void)
     Agent *agent = test_combat_find_agent(&population, SPECIALIZATION_RELIGIOUS);
     s32 tallest = 0;
 
-    for (s32 row = 1; row < ladder->count; ++row)
+    for (s32 i = 1; i < ladder->count; ++i)
     {
         if (
-            ladder->ladder[row].z_max - ladder->ladder[row].z_min >
+            ladder->ladder[i].z_max - ladder->ladder[i].z_min >
             ladder->ladder[tallest].z_max - ladder->ladder[tallest].z_min)
         {
-            tallest = row;
+            tallest = i;
         }
     }
 
@@ -1498,9 +1379,6 @@ test_combat_body_on_ladder(void)
     world_quit(&world);
 }
 
-// Runs every combat test: firearms and shields, the breaches in the outer walls, the raiders of
-// each floor and the hoverbikes that bring more, fights between them and the tribes' agents, and
-// looting.
 void
 test_combat_run(void)
 {
@@ -1510,8 +1388,6 @@ test_combat_run(void)
     test_combat_shield();
     test_combat_body_on_ladder();
 
-    // Just below the roof a soldier of the tribes beats a raider; near the bottom
-    // of the tower it is the other way about.
     test_combat_fight(ROOF_FLOOR_NUMBER - 1, false);
     test_combat_fight(1, true);
 

@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/core/geometry/interpolation.h
-// Layer:   core
-// Purpose: Smooth transitions between angles and between orientations.
-// ============================================================================
-
 #ifndef CORE_GEOMETRY_INTERPOLATION_H
 #define CORE_GEOMETRY_INTERPOLATION_H
 

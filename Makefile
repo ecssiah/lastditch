@@ -1,4 +1,3 @@
-# Last Ditch development build. GNU Make 4.3 or newer is required.
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
 
@@ -6,8 +5,6 @@ BUILD_DIR ?= build
 PKG_CONFIG ?= pkg-config
 PLATFORM ?= $(shell uname -s)
 
-# The minimum SDL versions are the ones Debian 13 (trixie) ships. Newer
-# SDL 3 releases stay compatible with them.
 SDL_PACKAGES := sdl3-image sdl3-ttf sdl3
 SDL_REQUIREMENTS := sdl3 >= 3.2.10, sdl3-ttf >= 3.2.2, sdl3-image >= 3.2.4
 
@@ -24,13 +21,8 @@ WARNINGS := -Wall			\
 
 CFLAGS ?= -g
 
-# The simulation must come out the same in every build: a debug build and an
-# optimised one, and so a game saved by one and loaded by the other. The compiler
-# may not fuse a multiply and an add into one rounding where the source has two,
-# nor loosen floating point in any other way.
 DETERMINISM_FLAGS := -ffp-contract=off -fno-fast-math
 
-# Flags of the optimised build that `make release` makes in $(BUILD_DIR)/release.
 RELEASE_CFLAGS := -O2 -g
 
 SIMULATION_SOURCES := src/core/memory.c	\
@@ -98,7 +90,7 @@ GAME_SOURCES := src/app/render.c	\
 
 TEST_SOURCES := tests/test_main.c	\
 	tests/test_core.c				\
-	tests/test_tables.c				\
+	tests/test_lists.c				\
 	tests/test_world.c				\
 	tests/test_simulation.c			\
 	tests/test_navigation.c			\
@@ -108,8 +100,6 @@ TEST_SOURCES := tests/test_main.c	\
 	tests/test_combat.c				\
 	tests/test_presentation.c
 
-# The asset generator, which writes the generated models, textures and voxel
-# designs into assets/. It is built and run only by `make assets`.
 TOOL_SOURCES := tools/asset_tool.c	\
 	tools/tool.c					\
 	tools/image.c					\
@@ -153,8 +143,6 @@ include make/spirv.mk
 
 COMPILE_FLAGS = $(CPPFLAGS) $(SDL_CPPFLAGS) -Isrc -Itests -Idata $(CFLAGS) $(DETERMINISM_FLAGS) -std=c99 $(WARNINGS)
 
-# clangd reads compile_commands.json for each file's flags. Make writes it
-# from the source lists, so it covers every file without a rebuild.
 COMPILE_DATABASE := compile_commands.json
 COMPILE_DATABASE_SOURCES := $(sort $(SIMULATION_SOURCES) $(GAME_SOURCES) $(TEST_SOURCES) $(TOOL_SOURCES))
 comma := ,
@@ -173,23 +161,18 @@ run: all
 
 shaders: $(SHADER_OUTPUTS)
 
-# The optimised game, in $(BUILD_DIR)/release, for playing and for long fast forward runs.
 release:
 	$(MAKE) BUILD_DIR="$(BUILD_DIR)/release" CFLAGS="$(RELEASE_CFLAGS)" all
 
-# The tests, against the optimised build.
 release-check:
 	$(MAKE) BUILD_DIR="$(BUILD_DIR)/release" CFLAGS="$(RELEASE_CFLAGS)" check
 
-# A headless run of the optimised game: the simulation alone, with no window, for
-# balancing. Options go in HEADLESS, as in make headless HEADLESS="--years 1".
 headless: release
 	"$(BUILD_DIR)/release/lastditch$(EXE_SUFFIX)" --headless $(HEADLESS)
 
 check: $(TEST) $(COMPILE_DATABASE)
 	$(TEST) "$(CURDIR)/assets"
 
-# Writes every generated asset into assets/ from the tables in tools/.
 assets: $(ASSET_TOOL)
 	$(ASSET_TOOL) "$(CURDIR)/assets"
 

@@ -1,15 +1,8 @@
-// ============================================================================
-// File:    src/core/snapshot.c
-// Layer:   core
-// Purpose: Implementation of the database snapshots declared in core/snapshot.h.
-// ============================================================================
-
 #include "core/snapshot.h"
 
 #include <stdint.h>
 #include <string.h>
 
-// Writes a number of the snapshot's own.
 static int
 snapshot_write_u64(SDL_IOStream *stream,
                    const u64 value)
@@ -17,7 +10,6 @@ snapshot_write_u64(SDL_IOStream *stream,
     return SDL_WriteU64LE(stream, value);
 }
 
-// Reads a number of the snapshot's own.
 static int
 snapshot_read_u64(SDL_IOStream *stream,
                   u64 *value)
@@ -30,8 +22,6 @@ snapshot_read_u64(SDL_IOStream *stream,
     return is_read;
 }
 
-// Counts how many bytes in a row, from one on, are the same as it. Returns the length of the run,
-// at least 1.
 static size_t
 snapshot_count_repeats(const u8 *bytes,
                        const size_t at,
@@ -47,10 +37,6 @@ snapshot_count_repeats(const u8 *bytes,
     return next - at;
 }
 
-// Writes the used part of an arena as pairs of runs, until every used byte is written: a count of
-// one byte repeated, and the byte; then a count of bytes written as they are, and those bytes.
-// Repeats shorter than SNAPSHOT_REPEAT_RUN_MIN go with the bytes around them. Returns true when it
-// was all written.
 static int
 snapshot_write_arena(SDL_IOStream *stream,
                      const MemoryArena *arena)
@@ -63,7 +49,6 @@ snapshot_write_arena(SDL_IOStream *stream,
     {
         size_t repeat_count = snapshot_count_repeats(bytes, at, used);
 
-        // A short repeat is not worth its count: it starts the literal run.
         if (repeat_count < SNAPSHOT_REPEAT_RUN_MIN)
         {
             repeat_count = 0;
@@ -72,7 +57,6 @@ snapshot_write_arena(SDL_IOStream *stream,
         const size_t literal_start = at + repeat_count;
         size_t literal_end = literal_start;
 
-        // The literal run ends where a long enough repeat begins.
         while (literal_end < used)
         {
             const size_t run = snapshot_count_repeats(bytes, literal_end, used);
@@ -102,8 +86,6 @@ snapshot_write_arena(SDL_IOStream *stream,
     return true;
 }
 
-// Reads the runs snapshot_write_arena wrote back into an arena. Returns true when every used byte
-// was read.
 static int
 snapshot_read_arena(SDL_IOStream *stream,
                     MemoryArena *arena)
@@ -139,31 +121,22 @@ snapshot_read_arena(SDL_IOStream *stream,
     return true;
 }
 
-// Writes a snapshot of a database: its size, where its arena lay, how much of the arena was used,
-// the struct and the used part of the arena. Returns true when all of it was written. Every pointer
-// the database holds must point into its arena, but for the arena's own name and base.
 int
 snapshot_write(SDL_IOStream *stream,
-               const void *database,
+               const void *state,
                const size_t size,
                const MemoryArena *arena)
 {
     return snapshot_write_u64(stream, (u64)size) &&
         snapshot_write_u64(stream, (u64)(uintptr_t)arena->base) &&
         snapshot_write_u64(stream, (u64)arena->used) &&
-        SDL_WriteIO(stream, database, size) == size &&
+        SDL_WriteIO(stream, state, size) == size &&
         snapshot_write_arena(stream, arena);
 }
 
-// Reads a snapshot into a database freshly set up by the same build. A word of the struct that
-// holds a pointer into the fresh arena, at the same offset as the saved word held into the saved
-// arena, keeps the fresh pointer; every other part of the struct takes the saved value; the arena
-// keeps its own record and gets the saved bytes. Returns true when the snapshot was read; false
-// when it is not of a database of this size and layout, or ends early, in which case the database
-// is left part read.
 int
 snapshot_read(SDL_IOStream *stream,
-              void *database,
+              void *state,
               const size_t size,
               MemoryArena *arena)
 {
@@ -174,7 +147,7 @@ snapshot_read(SDL_IOStream *stream,
     u64 saved_base = 0;
     u64 saved_used = 0;
     u8 chunk[SNAPSHOT_CHUNK_BYTES];
-    u8 *target = (u8 *)database;
+    u8 *target = (u8 *)state;
 
     if (
         !snapshot_read_u64(stream, &saved_size) ||
@@ -200,7 +173,6 @@ snapshot_read(SDL_IOStream *stream,
             return false;
         }
 
-        // Pointers lie on whole words of the struct, and the chunk starts on one.
         size_t at = 0;
 
         for (; at + sizeof(uintptr_t) <= length; at += sizeof(uintptr_t))

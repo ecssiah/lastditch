@@ -21,12 +21,8 @@ cbuffer Camera : register(b0, space1)
 {
     float4x4 projection;
     float4x4 view;
-    // Color the far distance fades into.
     float4 haze_color;
-    // Distance at which the haze starts, then one over the distance over which it
-    // thickens until it hides everything.
     float4 haze_range;
-    // Daylight falling on the world, which every surface's color is multiplied by.
     float4 light;
 };
 

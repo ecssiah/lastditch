@@ -1,14 +1,7 @@
-// ============================================================================
-// File:    src/app/actor_grid.c
-// Layer:   app
-// Purpose: Implementation of the actor grid declared in app/actor_grid.h.
-// ============================================================================
-
 #include "app/actor_grid.h"
 
 #include "core/geometry.h"
 
-// Finds which square along one side of a floor a coordinate falls in.
 static s32
 actor_grid_get_side_square(const f32 value)
 {
@@ -18,14 +11,12 @@ actor_grid_get_side_square(const f32 value)
     );
 }
 
-// Finds the floor of the index a height falls on: the floor it is on, held to the floors there are.
 static s32
 actor_grid_get_floor(const f32 z)
 {
     return s32_max(0, s32_min((s32)f32_floor(z) / FLOOR_SIZE_Z, FLOOR_COUNT - 1));
 }
 
-// Sets up the index, empty, from an arena.
 void
 actor_grid_init(ActorGridIndex *index,
                 MemoryArena *arena,
@@ -42,8 +33,6 @@ actor_grid_init(ActorGridIndex *index,
     }
 }
 
-// Sorts every agent into the square it stands in, emptying first only the squares the last build
-// used.
 void
 actor_grid_build(ActorGridIndex *index,
                  const AgentList *agents)
@@ -53,7 +42,6 @@ actor_grid_build(ActorGridIndex *index,
         index->first_index[index->square[i]] = INDEX_NONE;
     }
 
-    // From the last agent back, so that each chain runs in ascending order.
     for (s32 i = agents->count - 1; i >= 0; --i)
     {
         const Agent *agent = &agents->agent[i];
@@ -70,8 +58,6 @@ actor_grid_build(ActorGridIndex *index,
     index->agent_count = agents->count;
 }
 
-// Lists the agents of the squares of a floor that a rectangle of the floor touches: every agent
-// within it, and others near it, for the caller to look at more closely.
 s32
 actor_grid_find(const ActorGridIndex *index,
                 AgentList *agents,

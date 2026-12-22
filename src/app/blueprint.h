@@ -1,14 +1,3 @@
-// ============================================================================
-// File:    src/app/blueprint.h
-// Layer:   app
-// Purpose: Reference tables that describe what world generation builds:
-//          the sections of a tower floor, the structure built for each area
-//          type, the territory of each nation and the blocks of the test
-//          area. World generation is a set of passes that read these tables;
-//          changing the world's fixed features means editing rows here, not
-//          code in world.c.
-// ============================================================================
-
 #ifndef APP_BLUEPRINT_H
 #define APP_BLUEPRINT_H
 
@@ -20,217 +9,115 @@
 #include "core/geometry.h"
 #include "core/types.h"
 
-// Row counts of the blueprint reference tables whose size is not given by an enum.
-// Rows of AREA_STRUCTURE_TABLE.
 #define AREA_STRUCTURE_COUNT 23
-// Rows of TERRITORY_TABLE.
 #define TERRITORY_COUNT 4
-// Rows of PLATFORM_STAMP_TABLE.
 #define PLATFORM_STAMP_COUNT 4
-// Rows of CONTENT_BLOCK_TABLE.
 #define CONTENT_BLOCK_COUNT 13
 
-// Key of SECTION_TABLE. A tower floor is a 5 x 5 grid of sections: the center, four center halls,
-// four room quadrants and sixteen pieces of the outer hall.
 typedef enum SectionType
 {
-    // Middle of the floor, around the elevator.
     SECTION_TYPE_CENTER,
-    // Center hall, east arm.
     SECTION_TYPE_CENTER_HALL_1,
-    // Center hall, north arm.
     SECTION_TYPE_CENTER_HALL_2,
-    // Center hall, west arm.
     SECTION_TYPE_CENTER_HALL_3,
-    // Center hall, south arm.
     SECTION_TYPE_CENTER_HALL_4,
-    // Room quadrant, north-east.
     SECTION_TYPE_QUADRANT_1,
-    // Room quadrant, north-west.
     SECTION_TYPE_QUADRANT_2,
-    // Room quadrant, south-west.
     SECTION_TYPE_QUADRANT_3,
-    // Room quadrant, south-east.
     SECTION_TYPE_QUADRANT_4,
-    // Outer hall, east side, southern part.
     SECTION_TYPE_EAST_1,
-    // Outer hall, east side, middle part.
     SECTION_TYPE_EAST_2,
-    // Outer hall, east side, northern part.
     SECTION_TYPE_EAST_3,
-    // Outer hall, north-east corner.
     SECTION_TYPE_NORTH_EAST,
-    // Outer hall, north side, eastern part.
     SECTION_TYPE_NORTH_1,
-    // Outer hall, north side, middle part.
     SECTION_TYPE_NORTH_2,
-    // Outer hall, north side, western part.
     SECTION_TYPE_NORTH_3,
-    // Outer hall, north-west corner.
     SECTION_TYPE_NORTH_WEST,
-    // Outer hall, west side, northern part.
     SECTION_TYPE_WEST_1,
-    // Outer hall, west side, middle part.
     SECTION_TYPE_WEST_2,
-    // Outer hall, west side, southern part.
     SECTION_TYPE_WEST_3,
-    // Outer hall, south-west corner.
     SECTION_TYPE_SOUTH_WEST,
-    // Outer hall, south side, western part.
     SECTION_TYPE_SOUTH_1,
-    // Outer hall, south side, middle part.
     SECTION_TYPE_SOUTH_2,
-    // Outer hall, south side, eastern part.
     SECTION_TYPE_SOUTH_3,
-    // Outer hall, south-east corner.
     SECTION_TYPE_SOUTH_EAST,
-    // Number of sections.
     SECTION_TYPE_COUNT
 } SectionType;
 
-// Which cells of a box-shaped region an operation writes. The domain of the shape column of the
-// blueprint tables.
 typedef enum StructureShape
 {
-    // Every cell of the region.
     STRUCTURE_SHAPE_CUBE,
-    // The six faces of the region; the interior is left alone.
     STRUCTURE_SHAPE_BOX,
-    // The four upright faces of the region; its top and bottom are left alone.
     STRUCTURE_SHAPE_WALLS,
-    // The twelve edges of the region.
     STRUCTURE_SHAPE_WIREFRAME,
-    // A closed, hollow shell stepping in by one cell on every side with each layer, up
-    // to a flat top. Each step is two cells wide, so every layer rests on the one below
-    // face to face.
     STRUCTURE_SHAPE_PYRAMID,
-    // Number of shapes.
     STRUCTURE_SHAPE_COUNT
 } StructureShape;
 
-// One row of SECTION_TABLE.
 typedef struct SectionRecord
 {
-    // Lower corner of the section, in cells.
     IVec2 origin;
-    // Extent of the section, in cells.
     IVec2 size;
-    // Type of the area laid out for the section.
     AreaType area_type;
 } SectionRecord;
 
-// One row of AREA_STRUCTURE_TABLE: one block-writing operation, positioned and sized relative to
-// the area it is applied to. The size of the written region along X is scale_x * (area size along
-// X) + extent_x, and likewise along Y.
 typedef struct AreaStructureRecord
 {
-    // Area type the operation belongs to.
     AreaType area_type;
-
-    // Which cells of the region are written.
     StructureShape shape;
-
-    // Region origin relative to the area's lower corner, along X.
     s32 offset_x;
-
-    // Region origin relative to the area's lower corner, along Y.
     s32 offset_y;
-
-    // Region origin relative to the area's floor height.
     s32 offset_z;
-
-    // 1 to include the area's X size in the region size, else 0.
     s32 scale_x;
-
-    // 1 to include the area's Y size in the region size, else 0.
     s32 scale_y;
-
-    // Constant part of the region size along X.
     s32 extent_x;
-
-    // Constant part of the region size along Y.
     s32 extent_y;
-
-    // Region size along Z.
     s32 extent_z;
-
-    // Block written; BLOCK_TYPE_NONE carves.
     BlockType block_type;
 } AreaStructureRecord;
 
-// One row of TERRITORY_TABLE: which blocks a nation's temple and totems are made of. Where it
-// stands follows from the nation's direction.
 typedef struct TerritoryRecord
 {
-    // Nation that owns the territory.
     NationType nation_type;
-    // Block of the temple's floor and ceiling rim.
     BlockType stone_block_type;
-    // Block of the temple's four pillars.
     BlockType symbol_block_type;
-    // Block at the top of each totem, which shows the nation's insignia.
     BlockType insignia_block_type;
 } TerritoryRecord;
 
-// One row of PLATFORM_STAMP_TABLE: a solid box of blocks in the frame of a nation's platform: depth
-// runs outward from the tower edge and along runs from the platform's first end, as in
-// nation_get_layout_bounds.
 typedef struct PlatformStampRecord
 {
-    // Start of the box outward from the tower edge.
     s32 depth;
-
-    // Start of the box from the platform's first end.
     s32 along;
-
-    // Start of the box above the roof.
     s32 z;
-
-    // Extent of the box in depth.
     s32 depth_size;
-
-    // Extent of the box along the platform.
     s32 along_size;
-
-    // Extent of the box in height.
     s32 z_size;
-
-    // Block written; BLOCK_TYPE_NONE carves.
     BlockType block_type;
 } PlatformStampRecord;
 
-// One row of CONTENT_BLOCK_TABLE: one block type that room content of a given content level may be
-// made of.
 typedef struct ContentBlockRecord
 {
-    // Content level the block belongs to; see world_get_content_level.
     s32 content_level;
-    // Block that stacks of this level may use.
     BlockType block_type;
 } ContentBlockRecord;
 
-// One row of ELEVATOR_ACCESS_TABLE.
 typedef struct ElevatorAccessRecord
 {
-    // Column of the access point along X.
     s32 x;
-    // Column of the access point along Y.
     s32 y;
-    // [FK -> Direction] Side of the shaft it is on: the wall its ladder is mounted
-    // against, and the way to the rim from its column.
     u8 direction;
 } ElevatorAccessRecord;
 
-extern const ElevatorAccessRecord ELEVATOR_ACCESS_TABLE[ELEVATOR_ACCESS_COUNT];
+extern const ElevatorAccessRecord ELEVATOR_ACCESS_RECORD[ELEVATOR_ACCESS_COUNT];
 
-extern const SectionRecord SECTION_TABLE[SECTION_TYPE_COUNT];
+extern const SectionRecord SECTION_RECORD[SECTION_TYPE_COUNT];
 
-extern const AreaStructureRecord AREA_STRUCTURE_TABLE[AREA_STRUCTURE_COUNT];
+extern const AreaStructureRecord AREA_STRUCTURE_RECORD[AREA_STRUCTURE_COUNT];
 
-extern const TerritoryRecord TERRITORY_TABLE[TERRITORY_COUNT];
+extern const TerritoryRecord TERRITORY_RECORD[TERRITORY_COUNT];
 
-extern const PlatformStampRecord PLATFORM_STAMP_TABLE[PLATFORM_STAMP_COUNT];
+extern const PlatformStampRecord PLATFORM_STAMP_RECORD[PLATFORM_STAMP_COUNT];
 
-extern const ContentBlockRecord CONTENT_BLOCK_TABLE[CONTENT_BLOCK_COUNT];
+extern const ContentBlockRecord CONTENT_BLOCK_RECORD[CONTENT_BLOCK_COUNT];
 
 #endif

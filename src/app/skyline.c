@@ -1,36 +1,19 @@
-// ============================================================================
-// File:    src/app/skyline.c
-// Layer:   app
-// Purpose: Implementation of the skyline declared in app/skyline.h.
-// ============================================================================
-
 #include "app/skyline.h"
 
 #include <assert.h>
 
 #include "app/constants.h"
 
-// A row of SKYLINE_TOWER_TABLE: one tower around the tower.
 typedef struct SkylineTowerRecord
 {
-    // Column of the grid along X: -1 to the west of the tower, 0 level with it, 1 to
-    // the east.
     s32 column;
-    // Row of the grid along Y: -1 to the south of the tower, 0 level with it, 1 to
-    // the north.
     s32 row;
-    // Z of the top of the tower.
     s32 top_z;
-    // Color of the tower's facade, before shading.
     Color tone;
 } SkylineTowerRecord;
 
-// The towers around the tower. All of them rise hundreds of cells above the roof, each to a height
-// of its own, so that the roof sits deep among them. All are a sleek, near-black steel, each a
-// shade apart from the next. Rows are by grid row, then column.
-static const SkylineTowerRecord SKYLINE_TOWER_TABLE[SKYLINE_TOWER_COUNT] =
+static const SkylineTowerRecord SKYLINE_TOWER_RECORD[SKYLINE_TOWER_COUNT] =
 {
-    // column row  top_z  tone
     { -1, -1, 640, { 0.130f, 0.138f, 0.150f, 1.0f } },
     {  0, -1, 560, { 0.142f, 0.144f, 0.150f, 1.0f } },
     {  1, -1, 720, { 0.124f, 0.132f, 0.146f, 1.0f } },
@@ -41,11 +24,8 @@ static const SkylineTowerRecord SKYLINE_TOWER_TABLE[SKYLINE_TOWER_COUNT] =
     {  1,  1, 680, { 0.144f, 0.142f, 0.148f, 1.0f } }
 };
 
-// Color of the base of the tower, below its lowest floor.
 static const Color SKYLINE_BASE_TONE = { 0.120f, 0.126f, 0.136f, 1.0f };
 
-// Finds the span along X or Y of one column or row of the grid. The band is -1, 0 or 1: the band
-// before the tower, level with it or after it.
 static void
 skyline_get_band(const s32 band,
                  f32 *min,
@@ -71,9 +51,6 @@ skyline_get_band(const s32 band,
     }
 }
 
-// Gives where one box of the skyline stands and how its facade looks: its lowest and highest
-// corners in world space and the color of its facade before shading. The box is from 0 to
-// SKYLINE_BOX_COUNT - 1, and the last is the base of the tower.
 void
 skyline_get_box(const s32 box,
                 Vec3 *min,
@@ -90,7 +67,7 @@ skyline_get_box(const s32 box,
 
     if (box < SKYLINE_TOWER_COUNT)
     {
-        const SkylineTowerRecord *tower = &SKYLINE_TOWER_TABLE[box];
+        const SkylineTowerRecord *tower = &SKYLINE_TOWER_RECORD[box];
 
         column = tower->column;
         row = tower->row;

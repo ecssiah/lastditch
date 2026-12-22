@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/save.c
-// Layer:   app
-// Purpose: Implementation of the saved games declared in app/save.h.
-// ============================================================================
-
 #include "app/save.h"
 
 #include <string.h>
@@ -14,11 +8,8 @@
 #include "app/clock.h"
 #include "core/snapshot.h"
 
-// What every saved game starts with.
-// The magic of a saved game.
 #define SAVE_MAGIC "LDSAVE"
 
-// Fills in the header of a game about to be written, but for its size.
 static void
 save_fill_header(SaveHeader *header,
                  const NationType nation,
@@ -45,8 +36,6 @@ save_fill_header(SaveHeader *header,
     calendar_format(clock_get_date(&world->clock), header->date, sizeof(header->date));
 }
 
-// Gives the directory saved games are kept in, inside the player's own. Returns true when there is
-// one; false without a directory of the player's.
 int
 save_get_directory(const char *pref_path,
                    char *directory,
@@ -62,8 +51,6 @@ save_get_directory(const char *pref_path,
     return true;
 }
 
-// Names the file of a new game: its tribe and the time it was begun, so that no two games share a
-// file.
 void
 save_make_name(char *name,
                const size_t capacity,
@@ -90,8 +77,6 @@ save_make_name(char *name,
     );
 }
 
-// Writes a game to a stream: the header, then the schedule, the designs, and snapshots of the world
-// and the population. Returns true when all of it was written.
 int
 save_write_stream(SDL_IOStream *stream,
                   const NationType nation,
@@ -116,7 +101,6 @@ save_write_stream(SDL_IOStream *stream,
         return false;
     }
 
-    // The size goes in last, once it is known.
     const Sint64 size = SDL_TellIO(stream);
 
     header.file_size = (u64)size;
@@ -127,9 +111,6 @@ save_write_stream(SDL_IOStream *stream,
         SDL_SeekIO(stream, size, SDL_IO_SEEK_SET) == size;
 }
 
-// Writes a game to a file, making the directory if need be. It is written beside the file and moved
-// over it once complete, so that a save cut short never spoils the one before. Returns true when
-// the file was written.
 int
 save_write_game(const char *path,
                 const NationType nation,
@@ -144,7 +125,6 @@ save_write_game(const char *path,
     SDL_snprintf(partial, sizeof(partial), "%s.partial", path);
     SDL_snprintf(directory, sizeof(directory), "%s", path);
 
-    // The directory the file goes in, made if it is missing.
     char *slash = SDL_strrchr(directory, '/');
 
     if (slash != NULL)
@@ -173,8 +153,6 @@ save_write_game(const char *path,
     return SDL_RenamePath(partial, path);
 }
 
-// Reads the header of a saved game and checks that this build can load it: its magic, version and
-// sizes, and that the stream holds the whole file. Returns true when the game can be loaded.
 int
 save_read_header(SDL_IOStream *stream,
                  SaveHeader *header)
@@ -186,7 +164,6 @@ save_read_header(SDL_IOStream *stream,
         return false;
     }
 
-    // The date is shown, so it must end within its field whatever the file says.
     header->date[sizeof(header->date) - 1] = '\0';
 
     return memcmp(header->magic, SAVE_MAGIC, sizeof(SAVE_MAGIC) - 1) == 0 &&
@@ -199,9 +176,6 @@ save_read_header(SDL_IOStream *stream,
         size >= 0 && header->file_size == (u64)size;
 }
 
-// Reads a game from a stream in place of the game in hand. The header is checked first and nothing
-// is replaced if it fails. Then the world and the population are set up afresh and their snapshots
-// read into them, and every sector of the world is marked to be meshed again. Returns how it went.
 SaveReadResult
 save_read_stream(SDL_IOStream *stream,
                  Action *action,
@@ -217,12 +191,10 @@ save_read_stream(SDL_IOStream *stream,
         return SAVE_READ_REFUSED;
     }
 
-    // Set up afresh, each database's arena is laid out as the saved one was; the
-    // used size is checked again by its snapshot.
     world_quit(world);
-    world_init_tables(world);
+    world_init_lists(world);
     population_quit(population);
-    population_init_tables(population);
+    population_init_lists(population);
 
     if (
         header.world_used != world->memory.used ||
@@ -238,7 +210,6 @@ save_read_stream(SDL_IOStream *stream,
         snapshot_read(stream, world, sizeof(*world), &world->memory) &&
         snapshot_read(stream, population, sizeof(*population), &population->memory);
 
-    // The renderer has meshes of the world in hand, not of this one.
     memset(world->sector_dirty, 1, sizeof(world->sector_dirty));
 
     *nation = (NationType)header.nation;
@@ -246,8 +217,6 @@ save_read_stream(SDL_IOStream *stream,
     return is_read ? SAVE_READ_DONE : SAVE_READ_FAILED;
 }
 
-// Reads a game from a file in place of the game in hand; see save_read_stream. Returns how it went;
-// SAVE_READ_REFUSED when the file cannot be opened.
 SaveReadResult
 save_read_game(const char *path,
                Action *action,
@@ -277,17 +246,12 @@ save_read_game(const char *path,
     return result;
 }
 
-// What save_list_scan passes to save_list_add for each file it finds.
 typedef struct SaveScan
 {
-    // The list being filled.
     SaveList *list;
-    // The saves directory, ending with a separator.
     const char *directory;
 } SaveScan;
 
-// Adds a file of the saves directory to the list, in order of when it was saved, if it is a game
-// this build can load and is among the latest. Returns SDL_ENUM_CONTINUE, to look at every file.
 static SDL_EnumerationResult SDLCALL
 save_list_add(void *userdata,
               const char *directory,
@@ -326,51 +290,43 @@ save_list_add(void *userdata,
         return SDL_ENUM_CONTINUE;
     }
 
-    // Where it goes among the rows, the latest first.
-    s32 row = 0;
+    s32 index = 0;
 
-    while (row < list->row_count && list->saved_time[row] >= header.saved_time)
+    while (index < list->count && list->save[index].saved_time >= header.saved_time)
     {
-        ++row;
+        ++index;
     }
 
-    if (row >= SAVE_LIST_CAPACITY)
+    if (index >= SAVE_LIST_CAPACITY)
     {
         return SDL_ENUM_CONTINUE;
     }
 
-    const s32 last = (
-        list->row_count < SAVE_LIST_CAPACITY
-            ? list->row_count
-            : SAVE_LIST_CAPACITY - 1
-    );
+    const s32 last = list->count < SAVE_LIST_CAPACITY ? list->count : SAVE_LIST_CAPACITY - 1;
 
-    for (s32 other = last; other > row; --other)
+    for (s32 other = last; other > index; --other)
     {
-        memcpy(list->name[other], list->name[other - 1], sizeof(list->name[other]));
-        memcpy(list->date[other], list->date[other - 1], sizeof(list->date[other]));
-        list->nation[other] = list->nation[other - 1];
-        list->saved_time[other] = list->saved_time[other - 1];
+        list->save[other] = list->save[other - 1];
     }
 
-    SDL_strlcpy(list->name[row], name, sizeof(list->name[row]));
-    SDL_strlcpy(list->date[row], header.date, sizeof(list->date[row]));
-    list->nation[row] = (u8)header.nation;
-    list->saved_time[row] = header.saved_time;
-    list->row_count = last + 1;
+    SavedGame *save = &list->save[index];
+
+    SDL_strlcpy(save->name, name, sizeof(save->name));
+    SDL_strlcpy(save->date, header.date, sizeof(save->date));
+    save->nation = (u8)header.nation;
+    save->saved_time = header.saved_time;
+    list->count = last + 1;
 
     return SDL_ENUM_CONTINUE;
 }
 
-// Lists the saved games in a directory that this build can load, the SAVE_LIST_CAPACITY latest
-// saved.
 void
 save_list_scan(SaveList *list,
                const char *directory)
 {
     SaveScan scan;
 
-    list->row_count = 0;
+    list->count = 0;
 
     if (directory == NULL)
     {

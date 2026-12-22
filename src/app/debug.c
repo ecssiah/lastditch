@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/debug.c
-// Layer:   app
-// Purpose: Implementation of the debug overlay declared in app/debug.h.
-// ============================================================================
-
 #include "app/debug.h"
 
 #include <string.h>
@@ -15,13 +9,10 @@
 #include "app/held_block.h"
 #include "app/raider.h"
 
-// Most words a command is split into.
 #define DEBUG_COMMAND_WORD_MAX 6
 
-// The options of debug mode. Adding an option is adding a row.
-const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
+const DebugOptionRecord DEBUG_OPTION_RECORD[DEBUG_OPTION_COUNT] =
 {
-    // name      on at start
     { "flying",  0 },
     { "areas",   1 },
     { "routes",  1 },
@@ -29,35 +20,27 @@ const DebugOptionRecord DEBUG_OPTION_TABLE[DEBUG_OPTION_COUNT] =
     { "breaches", 1 }
 };
 
-// How much of the world the overlay covers.
-// Floors the overlay shows: every floor of the tower, the roof and the temples above it.
 #define DEBUG_FLOOR_COUNT (ROOF_FLOOR_NUMBER + TEMPLE_FLOOR_COUNT)
-// Vertices of one box of the overlay: its twelve edges.
 #define DEBUG_BOX_VERTEX_COUNT 24
-// Vertices the overlay keeps for the routes each frame: room for a few hundred
-// routes, past which the rest are left out.
 #define DEBUG_ROUTE_VERTEX_CAPACITY 65536
 
 static const Color DEBUG_COLOR_BREACH = { 1.0f, 0.55f, 0.0f, 1.0f };
 static const Color DEBUG_COLOR_HOVERBIKE = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-// Appends one line to the overlay.
 static void
 debug_add_line(Debug *debug,
                const Vec3 a,
                const Vec3 b,
                const Color color)
 {
-    DebugVertexTable *line = &debug->line;
+    DebugLineList *line = &debug->line;
 
-    // With the overlay full, a line is left out: it is only ever drawn, and a few
-    // missing routes cost nothing.
-    if (line->row_count + 2 > line->row_capacity)
+    if (line->count + 2 > line->capacity)
     {
         return;
     }
 
-    DebugVertex *vertex = &line->vertex[line->row_count];
+    DebugVertex *vertex = &line->vertex[line->count];
 
     vertex[0].position[0] = a.x;
     vertex[0].position[1] = a.y;
@@ -73,10 +56,9 @@ debug_add_line(Debug *debug,
     vertex[1].color[1] = color.g;
     vertex[1].color[2] = color.b;
 
-    line->row_count += 2;
+    line->count += 2;
 }
 
-// Appends the twelve edges of an axis-aligned box to the overlay.
 static void
 debug_add_box(Debug *debug,
               const Vec3 min,
@@ -109,9 +91,6 @@ debug_add_box(Debug *debug,
     debug_add_line(debug, v010, v011, color);
 }
 
-// Starts debug mode left, with every option as DEBUG_OPTION_TABLE says, and builds the overlay of
-// the areas: a red box around every area of the floors listed in DEBUG_FLOOR_TABLE and a cyan box
-// at every link that touches such an area.
 void
 debug_init(Debug *debug,
            MemoryArena *arena,
@@ -121,8 +100,6 @@ debug_init(Debug *debug,
     const LinkList *link = &world->link;
     s32 box_count = 0;
 
-    // A box for every area of the floors shown and for every link it has, each box
-    // of DEBUG_BOX_VERTEX_COUNT vertices, then room for the routes.
     for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
     {
         s32 area_count;
@@ -149,12 +126,12 @@ debug_init(Debug *debug,
         }
     }
 
-    debug->line.row_count = 0;
-    debug->line.row_capacity = box_count * DEBUG_BOX_VERTEX_COUNT + DEBUG_ROUTE_VERTEX_CAPACITY;
+    debug->line.count = 0;
+    debug->line.capacity = box_count * DEBUG_BOX_VERTEX_COUNT + DEBUG_ROUTE_VERTEX_CAPACITY;
     debug->line.vertex = (DebugVertex *)memory_arena_push(
         arena,
         sizeof(DebugVertex),
-        debug->line.row_capacity
+        debug->line.capacity
     );
 
     debug->is_visible = DEBUG_TOOLS_ENABLED && DEBUG_VISIBLE_AT_START;
@@ -166,7 +143,7 @@ debug_init(Debug *debug,
 
     for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
     {
-        debug->option[option] = DEBUG_OPTION_TABLE[option].is_on_at_start;
+        debug->option[option] = DEBUG_OPTION_RECORD[option].is_on_at_start;
     }
 
     for (s32 floor_number = 0; floor_number < DEBUG_FLOOR_COUNT; ++floor_number)
@@ -207,7 +184,6 @@ debug_init(Debug *debug,
                 const f32 link_x = (f32)link_entry->position.x;
                 const f32 link_y = (f32)link_entry->position.y;
 
-                // A doorway is two cells wide across the border it pierces.
                 if (link_entry->axis == AXIS_X)
                 {
                     debug_add_box(
@@ -228,7 +204,6 @@ debug_init(Debug *debug,
                 }
                 else
                 {
-                    // A vertical link joins the floor to its neighbour at one column.
                     debug_add_box(
                         debug,
                         vec3_make(link_x, link_y, floor_z + 1.0f),
@@ -240,19 +215,15 @@ debug_init(Debug *debug,
         }
     }
 
-    debug->static_row_count = debug->line.row_count;
+    debug->static_vertex_count = debug->line.count;
 }
 
-// Finds the height at which route lines are drawn on a floor: just above the floor, so that they do
-// not sink into it.
 static f32
 debug_route_height(const s32 floor_number)
 {
     return (f32)world_get_height(floor_number) + 1.2f;
 }
 
-// Appends the lines of one route in progress: straight lines through the waypoints the agent has
-// yet to reach, which are the waypoints it really follows.
 static void
 debug_add_route(Debug *debug,
                 const Agent *agent)
@@ -289,7 +260,6 @@ debug_add_route(Debug *debug,
     );
 }
 
-// Splits a command into the words between its spaces.
 static s32
 debug_split_command(char *text,
                     char *word[DEBUG_COMMAND_WORD_MAX])
@@ -327,13 +297,12 @@ debug_split_command(char *text,
     return count;
 }
 
-// Looks an option up by name and returns it, or DEBUG_OPTION_COUNT when there is none by that name.
 static DebugOption
 debug_find_option(const char *name)
 {
     for (s32 option = 0; option < DEBUG_OPTION_COUNT; ++option)
     {
-        if (SDL_strcasecmp(name, DEBUG_OPTION_TABLE[option].name) == 0)
+        if (SDL_strcasecmp(name, DEBUG_OPTION_RECORD[option].name) == 0)
         {
             return (DebugOption)option;
         }
@@ -342,7 +311,6 @@ debug_find_option(const char *name)
     return DEBUG_OPTION_COUNT;
 }
 
-// Reads a "spawn" command into debug.spawn_request, or says in debug.reply how it is used.
 static void
 debug_parse_spawn(Debug *debug,
                   char *word[DEBUG_COMMAND_WORD_MAX],
@@ -360,21 +328,25 @@ debug_parse_spawn(Debug *debug,
     {
         const int is_station = SDL_strcasecmp(kind, "station") == 0;
 
-        for (s32 row = 0; word_count == 3 && !is_station && row < BLOCK_TYPE_COUNT; ++row)
+        for (s32 block = 0; word_count == 3 && !is_station && block < BLOCK_TYPE_COUNT; ++block)
         {
-            if (row != BLOCK_TYPE_NONE && SDL_strcasecmp(word[2], BLOCK_TYPE_NAME[row]) == 0)
+            if (block != BLOCK_TYPE_NONE && SDL_strcasecmp(word[2], BLOCK_TYPE_NAME[block]) == 0)
             {
                 request.kind = (u8)DEBUG_SPAWN_KIND_BLOCK;
-                request.block_type = (BlockType)row;
+                request.block_type = (BlockType)block;
             }
         }
 
-        for (s32 row = 0; word_count == 3 && is_station && row < STATION_TYPE_COUNT; ++row)
+        for (
+            s32 station = 0;
+            word_count == 3 && is_station && station < STATION_TYPE_COUNT;
+            ++station
+        )
         {
-            if (SDL_strcasecmp(word[2], STATION_TABLE[row].name) == 0)
+            if (SDL_strcasecmp(word[2], STATION_RECORD[station].name) == 0)
             {
                 request.kind = (u8)DEBUG_SPAWN_KIND_STATION;
-                request.block_type = STATION_TABLE[row].block_type;
+                request.block_type = STATION_RECORD[station].block_type;
             }
         }
 
@@ -402,11 +374,11 @@ debug_parse_spawn(Debug *debug,
 
         if (is_agent && is_valid)
         {
-            for (s32 row = 0; row < NATION_TYPE_COUNT; ++row)
+            for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)
             {
                 request.nation = (
-                    SDL_strcasecmp(word[2], NATION_TYPE_NAME[row]) == 0
-                    ? (NationType)row
+                    SDL_strcasecmp(word[2], NATION_TYPE_NAME[nation]) == 0
+                    ? (NationType)nation
                     : request.nation
                 );
             }
@@ -415,7 +387,6 @@ debug_parse_spawn(Debug *debug,
             next = 3;
         }
 
-        // What may follow, in any order: a class or a level, and "free".
         for (s32 index = next; index < word_count && is_valid; ++index)
         {
             char *end = NULL;
@@ -428,11 +399,15 @@ debug_parse_spawn(Debug *debug,
                 is_known = true;
             }
 
-            for (s32 row = 0; is_agent && !is_known && row < SPECIALIZATION_COUNT; ++row)
+            for (
+                s32 calling = 0;
+                is_agent && !is_known && calling < SPECIALIZATION_COUNT;
+                ++calling
+            )
             {
-                if (SDL_strcasecmp(word[index], SPECIALIZATION_NAME[row]) == 0)
+                if (SDL_strcasecmp(word[index], SPECIALIZATION_NAME[calling]) == 0)
                 {
-                    request.specialization = (u8)row;
+                    request.specialization = (u8)calling;
                     is_known = true;
                 }
             }
@@ -485,11 +460,6 @@ debug_parse_spawn(Debug *debug,
     debug->reply[0] = '\0';
 }
 
-// Puts what the "spawn" command asked for where the camera looks, and says in debug.reply what came
-// of it. A block or station goes in the empty cell in front of the first block the camera's ray
-// meets; an agent or raider stands in that cell, which must be one an actor can stand in, facing
-// the camera. A hoverbike is sent to the breach nearest that cell, on its floor, with a new raider
-// of the floor aboard, even to a floor that is full.
 void
 debug_apply_spawn(Debug *debug,
                   World *world,
@@ -520,7 +490,6 @@ debug_apply_spawn(Debug *debug,
         return;
     }
 
-    // The empty cell just in front of the face the ray meets.
     const Vec3 point = vec3_add(eye, vec3_scale(f32_max(0.0f, distance - 0.05f), forward));
     const IVec3 cell = world_position_to_cell_coordinate(point.x, point.y, point.z);
 
@@ -570,8 +539,6 @@ debug_apply_spawn(Debug *debug,
 
     if (request.kind == DEBUG_SPAWN_KIND_HOVERBIKE)
     {
-        // The breach of the floor looked at nearest the cell; below the tower's top
-        // floor only, as there are none higher.
         const s32 floor_used = (
             floor_number < TOWER_FLOOR_COUNT ? floor_number : TOWER_FLOOR_COUNT - 1
         );
@@ -579,17 +546,17 @@ debug_apply_spawn(Debug *debug,
         s32 nearest_distance = 0x7FFFFFFF;
 
         for (
-            s32 row = floor_used * BREACHES_PER_FLOOR;
-            row < (floor_used + 1) * BREACHES_PER_FLOOR;
-            ++row
+            s32 breach_index = floor_used * BREACHES_PER_FLOOR;
+            breach_index < (floor_used + 1) * BREACHES_PER_FLOOR;
+            ++breach_index
         )
         {
-            const s32 dx = world->breach[row].x - cell.x;
-            const s32 dy = world->breach[row].y - cell.y;
+            const s32 dx = world->breach[breach_index].x - cell.x;
+            const s32 dy = world->breach[breach_index].y - cell.y;
 
             if (dx * dx + dy * dy < nearest_distance)
             {
-                nearest = row;
+                nearest = breach_index;
                 nearest_distance = dx * dx + dy * dy;
             }
         }
@@ -636,7 +603,6 @@ debug_apply_spawn(Debug *debug,
         return;
     }
 
-    // It faces the camera.
     f32 yaw = f32_to_degrees(f32_atan2(-forward.y, -forward.x));
 
     yaw = yaw < 0.0f ? yaw + 360.0f : yaw;
@@ -706,12 +672,6 @@ debug_apply_spawn(Debug *debug,
     );
 }
 
-// Carries out one command and answers it in debug.reply. The commands are "set <option> 0|1",
-// "list", "time <share>" (the time of day to move on to, from 0 for midnight up to 1), "spawn" and
-// "help"; words are separated by spaces and are not case sensitive, and an empty command does
-// nothing. The kinds of spawn are block <name>, station storage|plating, agent <nation> [class]
-// [free], raider [level] [free] and hoverbike. An agent or raider holds its ground where it is put,
-// watching every way, unless "free" is given; a raider's level is its floor's unless one is given.
 void
 debug_run_command(Debug *debug,
                   const char *command)
@@ -752,7 +712,7 @@ debug_run_command(Debug *debug,
                 debug->reply,
                 sizeof(debug->reply),
                 "Use 0 or 1: set %s 1",
-                DEBUG_OPTION_TABLE[option].name
+                DEBUG_OPTION_RECORD[option].name
             );
 
             return;
@@ -764,7 +724,7 @@ debug_run_command(Debug *debug,
             debug->reply,
             sizeof(debug->reply),
             "%s %d",
-            DEBUG_OPTION_TABLE[option].name,
+            DEBUG_OPTION_RECORD[option].name,
             (int)debug->option[option]
         );
 
@@ -784,7 +744,7 @@ debug_run_command(Debug *debug,
                 sizeof(entry),
                 "%s%s %d",
                 option > 0 ? "  " : "",
-                DEBUG_OPTION_TABLE[option].name,
+                DEBUG_OPTION_RECORD[option].name,
                 (int)debug->option[option]
             );
             SDL_strlcat(debug->reply, entry, sizeof(debug->reply));
@@ -837,9 +797,6 @@ debug_run_command(Debug *debug,
     SDL_snprintf(debug->reply, sizeof(debug->reply), "Unknown command: %s", word[0]);
 }
 
-// Adds a frame's typing to the command: deletes a character for each backspace, then appends the
-// text, leaving out ~ and `, the key that leaves debug mode. A backspace deletes one byte, so the
-// command is best typed in ASCII.
 static void
 debug_type(Debug *debug,
            const Platform *platform)
@@ -867,10 +824,6 @@ debug_type(Debug *debug,
     debug->command[length] = '\0';
 }
 
-// Runs one frame of debug mode's own input, and does nothing without DEBUG_TOOLS_ENABLED. The ~ key
-// enters or leaves debug mode. In debug mode Enter starts typing a command (unless can_start_typing
-// is false), Enter again runs it and Escape drops it. Typed text arrives a frame after typing
-// starts, once the caller has turned the platform's text input on (platform_set_text_input).
 void
 debug_update_input(Debug *debug,
                    const Platform *platform,
@@ -925,7 +878,6 @@ debug_update_input(Debug *debug,
     }
 }
 
-// Tests whether an option acts now: in debug mode, with it turned on.
 int
 debug_option_is_active(const Debug *debug,
                        const DebugOption option)
@@ -933,16 +885,12 @@ debug_option_is_active(const Debug *debug,
     return DEBUG_TOOLS_ENABLED && debug->is_visible && debug->option[option];
 }
 
-// Finds where the lines to draw start: at the first row while the areas option acts, else after the
-// lines of the areas.
 s32
-debug_get_first_line_row(const Debug *debug)
+debug_get_first_line_vertex(const Debug *debug)
 {
-    return debug_option_is_active(debug, DEBUG_OPTION_AREAS) ? 0 : debug->static_row_count;
+    return debug_option_is_active(debug, DEBUG_OPTION_AREAS) ? 0 : debug->static_vertex_count;
 }
 
-// Adds an orange box about the opening of every breach in the outer walls, and a white box about
-// every hoverbike in flight with a line from it to the cell just inside its breach.
 static void
 debug_add_breaches(Debug *debug,
                    const World *world,
@@ -950,13 +898,13 @@ debug_add_breaches(Debug *debug,
 {
     const Breach *breach = world->breach;
 
-    for (s32 row = 0; row < world->breach_count; ++row)
+    for (s32 breach_index = 0; breach_index < world->breach_count; ++breach_index)
     {
-        const s32 *normal = DIRECTION_NORMAL[breach[row].direction];
+        const s32 *normal = DIRECTION_NORMAL[breach[breach_index].direction];
         const int runs_y = normal[AXIS_X] != 0;
-        const f32 floor_z = (f32)world_get_height(breach[row].floor_number);
-        const f32 wall_x = (f32)(breach[row].x + normal[AXIS_X]);
-        const f32 wall_y = (f32)(breach[row].y + normal[AXIS_Y]);
+        const f32 floor_z = (f32)world_get_height(breach[breach_index].floor_number);
+        const f32 wall_x = (f32)(breach[breach_index].x + normal[AXIS_X]);
+        const f32 wall_y = (f32)(breach[breach_index].y + normal[AXIS_Y]);
 
         debug_add_box(
             debug,
@@ -979,15 +927,14 @@ debug_add_breaches(Debug *debug,
             continue;
         }
 
-        const s32 row = hoverbike->breach;
+        const s32 breach_index = hoverbike->breach;
         const Vec3 at = hoverbike->position;
         const Vec3 inside = vec3_make(
-            (f32)breach[row].x + 0.5f,
-            (f32)breach[row].y + 0.5f,
-            (f32)world_get_height(breach[row].floor_number) + 1.5f
+            (f32)breach[breach_index].x + 0.5f,
+            (f32)breach[breach_index].y + 0.5f,
+            (f32)world_get_height(breach[breach_index].floor_number) + 1.5f
         );
 
-        // The box holds the whole hoverbike whichever way it is turned.
         debug_add_box(
             debug,
             vec3_make(at.x - 2.5f, at.y - 2.5f, at.z),
@@ -998,17 +945,12 @@ debug_add_breaches(Debug *debug,
     }
 }
 
-// Rebuilds the lines of this frame that move. While the breaches option acts, every breach in the
-// outer walls has an orange box about its opening and every hoverbike in flight a white box and a
-// line to its breach. While the routes option acts, every route in progress is drawn through the
-// waypoints its actor really follows: yellow for walking, green for floor changes, and a magenta
-// box at its goal.
 void
 debug_update(Debug *debug,
              const World *world,
              const Population *population)
 {
-    debug->line.row_count = debug->static_row_count;
+    debug->line.count = debug->static_vertex_count;
 
     if (debug_option_is_active(debug, DEBUG_OPTION_BREACHES))
     {
@@ -1031,7 +973,6 @@ debug_update(Debug *debug,
     }
 }
 
-// Resets debug mode; the overlay's storage goes with the renderer's arena.
 void
 debug_quit(Debug *debug)
 {

@@ -1,7 +1,3 @@
-/* Personal names of the Bear tribe, in the manner of ancient Rus' (Old East Slavic). Agents, judges and traders of
- * the tribe are given one at random. A saved game keeps each actor's name as its
- * row here, so rows may be added at the end but never reordered or removed. */
-/* NAME(text, gender): a name and whether it is a man's (MALE) or a woman's (FEMALE). */
 NAME("Vsevolod", MALE)
 NAME("Svyatoslav", MALE)
 NAME("Yaroslav", MALE)

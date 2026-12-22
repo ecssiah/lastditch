@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/app/navigation.c
-// Layer:   app
-// Purpose: Implementation of the navigation system declared in
-//          app/navigation.h.
-// ============================================================================
-
 #include "app/navigation.h"
 
 #include <assert.h>
@@ -17,8 +10,6 @@
 
 #include "core/geometry.h"
 
-// Sets up the scratch storage of the searches, with room for searches over every link the world
-// will ever have, taken from an arena.
 void
 navigation_search_init(NavigationSearch *search,
                        MemoryArena *arena,
@@ -26,7 +17,6 @@ navigation_search_init(NavigationSearch *search,
 {
     memset(search, 0, sizeof(*search));
 
-    // Two directed states per link, and the goal.
     search->state_capacity = 2 * link_capacity + 1;
     search->state_x = (f32 *)memory_arena_push(arena, sizeof(f32), search->state_capacity);
     search->state_y = (f32 *)memory_arena_push(arena, sizeof(f32), search->state_capacity);
@@ -45,29 +35,18 @@ navigation_search_init(NavigationSearch *search,
     search->grid_stamp = (u32 *)memory_arena_push(arena, sizeof(u32), WORLD_AREA_IN_CELLS);
     search->grid_route = (s32 *)memory_arena_push(arena, sizeof(s32), WORLD_AREA_IN_CELLS);
 
-    // No revision of the world matches, so the first search builds its states.
     search->area_revision = (u32)-1;
     search->link_revision = (u32)-1;
 }
 
-// Tolerances of the route follower. A doorway leaves an agent 0.1 cells to either side, so the
-// waypoint tolerance must be smaller.
-// Distance at which a waypoint counts as reached.
 #define NAVIGATION_WAYPOINT_TOLERANCE 0.05f
-// Distance between the samples of a line test.
 #define NAVIGATION_LINE_SAMPLE_STEP 0.20f
-// Cells searched around an actor for walkable ground.
 #define NAVIGATION_START_SEARCH_RADIUS 2
-// Cells a leg search may reach beyond its area.
 #define NAVIGATION_LEG_BOUNDS_MARGIN 2
-// Simulation steps between progress measurements.
 #define NAVIGATION_STUCK_CHECK_STEPS STEPS_FROM_SECONDS(1)
-// Least movement between two measurements.
 #define NAVIGATION_STUCK_DISTANCE 0.10f
-// Searches repeated before a goal is given up.
 #define NAVIGATION_REPLAN_MAX 3
 
-// Computes the number of grid steps between two cell columns. Returns the Manhattan distance.
 static s32
 navigation_cell_distance(const s32 ax,
                          const s32 ay,
@@ -77,7 +56,6 @@ navigation_cell_distance(const s32 ax,
     return s32_max(ax, bx) - s32_min(ax, bx) + s32_max(ay, by) - s32_min(ay, by);
 }
 
-// Computes the distance between two points of the horizontal plane. Returns the distance.
 static f32
 navigation_distance(const f32 ax,
                     const f32 ay,
@@ -90,7 +68,6 @@ navigation_distance(const f32 ax,
     return f32_square_root(dx * dx + dy * dy);
 }
 
-// Adds an entry to the priority queue of the searches.
 static void
 navigation_heap_push(NavigationSearch *search,
                      const f32 key,
@@ -105,7 +82,6 @@ navigation_heap_push(NavigationSearch *search,
     {
         const s32 parent = (index - 1) / 2;
 
-        // Equal keys order by id, so every platform pops in the same order.
         if (search->heap_key[parent] < key ||
             (search->heap_key[parent] == key && search->heap_id[parent] <= id))
         {
@@ -123,7 +99,6 @@ navigation_heap_push(NavigationSearch *search,
     search->heap_id[index] = id;
 }
 
-// Removes the entry with the lowest key from the priority queue.
 static void
 navigation_heap_pop(NavigationSearch *search,
                     f32 *g,
@@ -172,8 +147,6 @@ navigation_heap_pop(NavigationSearch *search,
     search->heap_id[index] = last_id;
 }
 
-// Computes the middle of a link in the horizontal plane: the center of a vertical link's column, or
-// the middle of the two cells across a border.
 void
 navigation_link_middle(const Link *link,
                        f32 *x,
@@ -195,8 +168,6 @@ navigation_link_middle(const Link *link,
     }
 }
 
-// Rebuilds the derived link states of the corridor search when the area or link list has changed
-// since they were built, and allocates the leg search storage on first use.
 static void
 navigation_search_prepare(const World *world,
                           NavigationSearch *search)
@@ -212,23 +183,22 @@ navigation_search_prepare(const World *world,
 
     memory_require_room("navigation states", state_count + 1, search->state_capacity);
 
-    for (s32 row = 0; row < link->count; ++row)
+    for (s32 link_index = 0; link_index < link->count; ++link_index)
     {
         f32 x;
         f32 y;
-        navigation_link_middle(&link->link[row], &x, &y);
+        navigation_link_middle(&link->link[link_index], &x, &y);
 
-        // State 2 * row leads into area 2; state 2 * row + 1 into area 1.
-        search->state_x[2 * row] = x;
-        search->state_y[2 * row] = y;
-        search->state_area_index[2 * row] = area_list_get_index(
+        search->state_x[2 * link_index] = x;
+        search->state_y[2 * link_index] = y;
+        search->state_area_index[2 * link_index] = area_list_get_index(
             &world->area,
-            area_list_find(&world->area, link->link[row].area_2_id));
-        search->state_x[2 * row + 1] = x;
-        search->state_y[2 * row + 1] = y;
-        search->state_area_index[2 * row + 1] = area_list_get_index(
+            area_list_find(&world->area, link->link[link_index].area_2_id));
+        search->state_x[2 * link_index + 1] = x;
+        search->state_y[2 * link_index + 1] = y;
+        search->state_area_index[2 * link_index + 1] = area_list_get_index(
             &world->area,
-            area_list_find(&world->area, link->link[row].area_1_id));
+            area_list_find(&world->area, link->link[link_index].area_1_id));
     }
 
     memset(search->state_stamp, 0, sizeof(u32) * (size_t)search->state_capacity);
@@ -239,8 +209,6 @@ navigation_search_prepare(const World *world,
     search->link_revision = link->revision;
 }
 
-// Offers a corridor search a route to a state, and queues the state when the route is the best
-// found so far.
 static void
 navigation_search_relax(NavigationSearch *search,
                         const s32 state,
@@ -260,8 +228,6 @@ navigation_search_relax(NavigationSearch *search,
     navigation_heap_push(search, g + heuristic, g, state);
 }
 
-// Finds the walkable cell nearest to a position on a floor. Returns true when a walkable cell lies
-// within the search radius.
 static int
 navigation_find_ground(const World *world,
                        const f32 position_x,
@@ -302,9 +268,6 @@ navigation_find_ground(const World *world,
     return best < f32_infinity();
 }
 
-// Tests whether an agent-sized collider can walk in a straight line between two points, staying
-// over walkable cells the whole way. Returns true when every sample of the collider's corners is
-// walkable.
 static int
 navigation_line_is_clear(const World *world,
                          NavigationSearch *search,
@@ -335,7 +298,7 @@ navigation_line_is_clear(const World *world,
                                    (s32)f32_floor(corner_x),
                                    (s32)f32_floor(corner_y),
                                    floor_number);
-            
+
             if (!is_standable)
             {
                 return false;
@@ -346,8 +309,6 @@ navigation_line_is_clear(const World *world,
     return true;
 }
 
-// Appends one waypoint to a route. Returns false when the route already holds
-// PATH_WAYPOINT_CAPACITY waypoints.
 static int
 navigation_append_waypoint(Path *path,
                            const f32 x,
@@ -371,9 +332,6 @@ navigation_append_waypoint(Path *path,
     return true;
 }
 
-// Appends the walk around an obstacle: a grid search over walkable cells near the area, shortened
-// by removing every cell a straight line can skip. Returns true when a walk was found and fits the
-// route.
 static int
 navigation_append_detour(const World *world,
                          NavigationSearch *search,
@@ -398,8 +356,6 @@ navigation_append_detour(const World *world,
         return false;
     }
 
-    // The search stays near the areas it starts and ends in. The target can lie just
-    // across a border, and the way to it can lead right around something built there.
     s32 min_x = s32_min(start_x, target_x);
     s32 min_y = s32_min(start_y, target_y);
     s32 max_x = s32_max(start_x, target_x);
@@ -488,7 +444,7 @@ navigation_append_detour(const World *world,
             const s32 should_skip =
                 search->grid_stamp[next_cell] == search->grid_stamp_value &&
                 search->grid_g[next_cell] <= next_g;
-            
+
             if (should_skip)
             {
                 continue;
@@ -499,7 +455,7 @@ navigation_append_detour(const World *world,
             search->grid_parent[next_cell] = cell;
 
             const s32 cell_distance = navigation_cell_distance(target_x, target_y, next_x, next_y);
-            
+
             navigation_heap_push(search,
                                  (f32)(next_g + cell_distance),
                                  (f32)next_g,
@@ -527,8 +483,6 @@ navigation_append_detour(const World *world,
         walk = search->grid_parent[walk];
     }
 
-    // Keep the farthest cell each straight line can reach. The first cell's
-    // center is always kept: the actor stands in or next to that cell.
     next = 0;
 
     while (next < route_length)
@@ -557,7 +511,7 @@ navigation_append_detour(const World *world,
                                        anchor_y,
                                        floor_number,
                                        WAYPOINT_KIND_WALK);
-        
+
         if (!waypoint_appended)
         {
             return false;
@@ -566,14 +520,9 @@ navigation_append_detour(const World *world,
         next = reach + 1;
     }
 
-    // The route ends at the center of the target's cell, and the target may
-    // lie off-center within it.
     return navigation_append_waypoint(path, to_x, to_y, floor_number, WAYPOINT_KIND_WALK);
 }
 
-// Tests whether a link is an open border: one a route may cross anywhere, because no doorway or
-// vertical link fixes the place. Returns true for a walk link between two areas neither of which is
-// a room.
 static int
 navigation_link_is_open(const World *world,
                         const Link *link)
@@ -588,8 +537,6 @@ navigation_link_is_open(const World *world,
     );
 }
 
-// Finds the two points an actor passes through a doorway on: lined up with the opening, one cell
-// either side of its two cell depth.
 static void
 navigation_door_crossing(const World *world,
                          const Link *link,
@@ -625,8 +572,6 @@ navigation_door_crossing(const World *world,
     }
 }
 
-// Finds the point a route aims for at one position of its corridor: the goal, a doorway's near
-// side, a vertical link's column, or the middle of an open border.
 static void
 navigation_gate_point(const World *world,
                       const Path *path,
@@ -664,12 +609,6 @@ navigation_gate_point(const World *world,
     }
 }
 
-// Turns a corridor of links into the waypoints the actor will really walk. Doorways, vertical links
-// and the goal are fixed places the route must pass; open borders are not. From each point the
-// route aims for the farthest gate up to the next fixed place that a straight line can reach, so
-// open floor collapses into one straight line however many areas it crosses. Where no straight line
-// reaches even the next gate, a detour goes around the obstacle. Returns true when every part of
-// the route could be walked and it fits.
 static int
 navigation_build_waypoints(const World *world,
                            NavigationSearch *search,
@@ -715,7 +654,6 @@ navigation_build_waypoints(const World *world,
 
         if (reached != INDEX_NONE)
         {
-            // Consecutive floor changes start and end at the same point.
             if (navigation_distance(x, y, gate_x, gate_y) > NAVIGATION_WAYPOINT_TOLERANCE &&
                 !navigation_append_waypoint(
                     path,
@@ -802,9 +740,6 @@ navigation_build_waypoints(const World *world,
     return true;
 }
 
-// Runs one corridor search: A* over directed links, from the actor's position to its goal cell,
-// then turns the corridor into waypoints and stores both in the agent's path. Returns the number
-// of search nodes expanded.
 static s32
 navigation_run_search(const World *world,
                       Population *population,
@@ -886,8 +821,6 @@ navigation_run_search(const World *world,
         const s32 state =
             2 * link_index + (search->state_area_index[2 * link_index] == start_area_index ? 1 : 0);
 
-        // A link whose crossing cannot be walked now, where something is being built
-        // across it or has been left on it, leads nowhere.
         if (!world_link_is_walkable(world, link_entry))
         {
             continue;
@@ -1030,9 +963,6 @@ navigation_run_search(const World *world,
     return expansion_count;
 }
 
-// Asks for a route from an actor's current position to a goal cell, replacing any route it has. The
-// search runs in a later navigation_update. An actor in the middle of a floor change finishes it
-// first: the request replaces the route when it lands.
 void
 navigation_request(Population *population,
                    Agent *agent,
@@ -1049,8 +979,6 @@ navigation_request(Population *population,
     path->goal_floor = goal_floor;
     path->replan_count = 0;
 
-    // A floor change finishes first; the follower then sees the new goal
-    // through this mark when the actor lands.
     if (path->status == PATH_STATUS_READY && path->stage == PATH_STAGE_CLIMB)
     {
         path->corridor_count = INDEX_NONE;
@@ -1064,8 +992,6 @@ navigation_request(Population *population,
     path->stuck_step = 0;
 }
 
-// Drops an actor's route, so that it stands where it is. An actor in the middle of a floor change
-// finishes it first.
 void
 navigation_stop(Population *population,
                 Agent *agent)
@@ -1085,17 +1011,12 @@ navigation_stop(Population *population,
     path->stuck_step = 0;
 }
 
-// Tells whether an agent has a route to look after: those that steer themselves, and any other
-// agent that has been given a route to walk.
 static int
 navigation_agent_steers(const Agent *agent)
 {
     return agent_has_tasks(agent) || agent->path.status != (u8)PATH_STATUS_IDLE;
 }
 
-// Runs waiting path searches and builds their waypoints, in round-robin order over the agents that
-// steer themselves, until a budget is spent. Each search runs to completion, because one search is
-// short. The budget counts work rather than time so that the simulation stays deterministic.
 void
 navigation_update(const World *world,
                   Population *population,
@@ -1137,7 +1058,6 @@ navigation_update(const World *world,
 
         if (agent->path.status == PATH_STATUS_PENDING)
         {
-            // One unit per search keeps even trivial searches accountable.
             search->work_count = 0;
             spent +=
                 navigation_run_search(world, population, agent) +
@@ -1152,8 +1072,6 @@ navigation_update(const World *world,
     search->cursor = index;
 }
 
-// Reacts to a route that cannot be continued: asks for a new search from where the agent stands, or
-// gives the goal up when too many searches for this request have already failed.
 static void
 navigation_fail(NavigationSearch *search,
                 Path *path)
@@ -1171,8 +1089,6 @@ navigation_fail(NavigationSearch *search,
     path->stuck_step = 0;
 }
 
-// Advances an agent one simulation step along a vertical link: a straight interpolation between
-// two floor levels, ending with the agent standing on the new floor.
 static void
 navigation_update_climb(Agent *agent)
 {
@@ -1199,8 +1115,6 @@ navigation_update_climb(Agent *agent)
     path->stuck_x = agent->position.x;
     path->stuck_y = agent->position.y;
 
-    // navigation_request leaves this mark when a new goal arrived during the
-    // floor change; the route now restarts from the floor the agent landed on.
     if (path->corridor_count == INDEX_NONE)
     {
         path->status = (u8)PATH_STATUS_PENDING;
@@ -1213,9 +1127,6 @@ navigation_update_climb(Agent *agent)
     }
 }
 
-// Starts a floor change: the agent stops, stands exactly in the link's column and leaves physics
-// until it lands. The change takes as long as walking the height of a floor, so each cell climbed
-// takes as long as each cell walked.
 static void
 navigation_begin_climb(Agent *agent,
                        const s32 offset)
@@ -1240,8 +1151,6 @@ navigation_begin_climb(Agent *agent,
     agent->position.y = path->waypoint_y[offset];
 }
 
-// Steers every agent that steers itself one simulation step along its waypoints: walks to the next
-// one, moves the agent along vertical links, and re-requests a route when it stops making progress.
 void
 navigation_follow(Population *population)
 {
@@ -1262,8 +1171,6 @@ navigation_follow(Population *population)
             continue;
         }
 
-        // An agent without a route stands still, and one still falling into
-        // the world waits until it lands. The dead go nowhere.
         if (path->status != PATH_STATUS_READY ||
             !agent->is_grounded ||
             agent->condition != AGENT_CONDITION_ALIVE)
@@ -1293,8 +1200,6 @@ navigation_follow(Population *population)
 
             ++path->waypoint_index;
 
-            // Reaching a waypoint is progress. Without this, an agent walking back the
-            // way it came can return to where it was last measured and look stuck.
             path->stuck_step = 0;
             path->stuck_x = x;
             path->stuck_y = y;

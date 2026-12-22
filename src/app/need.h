@@ -1,12 +1,3 @@
-// ============================================================================
-// File:    src/app/need.h
-// Layer:   app
-// Purpose: The needs of agents: how fed, watered and rested each agent
-//          is, and how those needs change over time. Food and water run down always,
-//          rest runs down or recovers with what an agent is doing, and low needs weaken
-//          it. Resting agents consume rations from their nation's store.
-// ============================================================================
-
 #ifndef APP_NEED_H
 #define APP_NEED_H
 

@@ -1,17 +1,8 @@
-// ============================================================================
-// File:    src/core/geometry/matrix.c
-// Layer:   core
-// Purpose: Implementation of the matrix operations declared in
-//          core/geometry/matrix.h.
-// ============================================================================
-
 #include "core/geometry/matrix.h"
 
 #include "core/geometry/orientation.h"
 #include "core/geometry/scalar.h"
 
-// Builds a matrix with one value on the main diagonal and zeros elsewhere; mat4_diagonal(1.0f) is
-// the identity matrix.
 Mat4
 mat4_diagonal(const f32 scalar)
 {
@@ -27,7 +18,6 @@ mat4_diagonal(const f32 scalar)
     return matrix;
 }
 
-// Multiplies two matrices.
 Mat4
 mat4_multiply(const Mat4 left,
               const Mat4 right)
@@ -48,7 +38,6 @@ mat4_multiply(const Mat4 left,
     return result;
 }
 
-// Appends a translation to a transform.
 Mat4
 mat4_translate(const Mat4 matrix,
                const Vec3 translation)
@@ -62,7 +51,6 @@ mat4_translate(const Mat4 matrix,
     return mat4_multiply(matrix, translation_matrix);
 }
 
-// Appends a rotation about an arbitrary axis to a transform.
 Mat4
 mat4_rotate(const Mat4 matrix,
             const f32 angle,
@@ -92,7 +80,6 @@ mat4_rotate(const Mat4 matrix,
     return mat4_multiply(matrix, rotation_matrix);
 }
 
-// Appends a scaling along each axis to a transform.
 Mat4
 mat4_scale(const Mat4 matrix,
            const Vec3 scale)
@@ -106,7 +93,6 @@ mat4_scale(const Mat4 matrix,
     return mat4_multiply(matrix, scale_matrix);
 }
 
-// Builds a right-handed view matrix for a camera at a position looking at a target.
 Mat4
 mat4_look_at(const Vec3 position,
              const Vec3 target,
@@ -138,7 +124,6 @@ mat4_look_at(const Vec3 position,
     return result;
 }
 
-// Builds the view matrix of a camera from its position and orientation.
 Mat4
 mat4_view(const Vec3 position,
           const Quaternion orientation)
@@ -150,8 +135,6 @@ mat4_view(const Vec3 position,
     );
 }
 
-// Builds an orthographic projection with Y pointing down, used to draw screen-space text in pixel
-// coordinates.
 Mat4
 mat4_orthographic(const Vec2 min,
                   const Vec2 max,
@@ -171,7 +154,6 @@ mat4_orthographic(const Vec2 min,
     return result;
 }
 
-// Builds a right-handed perspective projection.
 Mat4
 mat4_projection(const f32 fov_y,
                 const f32 aspect,

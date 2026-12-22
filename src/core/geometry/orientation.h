@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/core/geometry/orientation.h
-// Layer:   core
-// Purpose: Direction vectors derived from orientations. The world is
-//          Z-up: with no rotation, forward is +X, left is +Y and up is +Z.
-// ============================================================================
-
 #ifndef CORE_GEOMETRY_ORIENTATION_H
 #define CORE_GEOMETRY_ORIENTATION_H
 

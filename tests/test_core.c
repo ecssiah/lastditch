@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    tests/test_core.c
-// Layer:   test
-// Purpose: Checks of the core layer: table primitives, random numbers and
-//          geometry.
-// ============================================================================
-
 #include "test.h"
 
 #include <stdint.h>
@@ -15,12 +8,9 @@
 #include "core/random.h"
 #include "core/snapshot.h"
 
-// Checks storage taken from an arena and the capacity check of the arrays set up from it.
 static void
-test_core_table(void)
+test_core_arena(void)
 {
-    // An arena's chunks come out of one block, each aligned, zeroed and apart from the
-    // others, and the block is taken from the system once.
     MemoryArena arena;
     memset(&arena, 0, sizeof(arena));
 
@@ -43,21 +33,16 @@ test_core_table(void)
     TEST_CHECK_S32(second[4], 0);
     TEST_CHECK(arena.used <= arena.capacity);
 
-    // Taking chunks takes nothing more from the system.
     TEST_CHECK(memory_get_block_count() == block_count + 1);
 
-    // An array with room for what it is asked to hold carries on.
     memory_require_room("test", 5, 5);
 
-    // The whole block goes back at once.
     memory_arena_quit(&arena);
 
     TEST_CHECK(arena.base == NULL);
     TEST_CHECK(arena.used == 0);
 }
 
-// Checks the generator against the published MT19937 reference values and the distributions against
-// their contracts.
 static void
 test_core_random(void)
 {
@@ -65,8 +50,6 @@ test_core_random(void)
     static Random other;
     u32 value = 0;
 
-    // With the default seed 5489 the first outputs and the 10000th output of
-    // MT19937 are fixed by its specification.
     random_seed(&random, 5489u);
 
     TEST_CHECK(random_next_u32(&random) == 3499211612u);
@@ -80,7 +63,6 @@ test_core_random(void)
 
     TEST_CHECK(value == 4123659995u);
 
-    // Equal seeds give equal sequences; different seeds do not.
     random_seed(&random, 1388u);
     random_seed(&other, 1388u);
 
@@ -96,7 +78,6 @@ test_core_random(void)
     TEST_CHECK(random_next_u32(&random) != random_next_u32(&other));
 
     s32 histogram[12];
-    // Integer draws stay in range and reach every value of a small range.
     memset(histogram, 0, sizeof(histogram));
     random_seed(&random, 7u);
 
@@ -121,7 +102,6 @@ test_core_random(void)
     }
     TEST_TALLY_END();
 
-    // A range of one value consumes no draw.
     random_seed(&random, 99u);
     random_seed(&other, 99u);
 
@@ -138,7 +118,6 @@ test_core_random(void)
     TEST_TALLY_END();
 }
 
-// Checks the scalar helpers and angle interpolation.
 static void
 test_core_scalar(void)
 {
@@ -166,14 +145,11 @@ test_core_scalar(void)
     TEST_CHECK_F32(angle_get_shortest_delta(10.0f, 350.0f), -20.0f, 0.0f);
     TEST_CHECK_F32(angle_get_shortest_delta(0.0f, 180.0f), 180.0f, 0.0f);
 
-    // Interpolation moves towards the target without overshooting it and
-    // stays put once it has arrived.
     TEST_CHECK(angle_interpolate_to(0.0f, 90.0f, 5.0f, 0.1f) > 0.0f);
     TEST_CHECK(angle_interpolate_to(0.0f, 90.0f, 5.0f, 0.1f) < 90.0f);
     TEST_CHECK_F32(angle_interpolate_to(90.0f, 90.0f, 5.0f, 0.1f), 90.0f, 0.0f);
 }
 
-// Checks vector arithmetic, quaternions and orientations.
 static void
 test_core_vector(void)
 {
@@ -224,7 +200,6 @@ test_core_vector(void)
     TEST_CHECK_S32(ivec2_subtract(ivec2_make(1, 2), ivec2_make(3, 4)).x, -2);
     TEST_CHECK_F32(vec3_from_ivec3(ivec3_make(1, -2, 3)).y, -2.0f, 0.0f);
 
-    // The world is Z-up: unrotated, forward is +X, right is -Y, up is +Z.
     Vec3 forward = quaternion_get_forward(quaternion_identity());
     Vec3 right = quaternion_get_right(quaternion_identity());
     Vec3 up = quaternion_get_up(quaternion_identity());
@@ -233,7 +208,6 @@ test_core_vector(void)
     TEST_CHECK_F32(right.y, -1.0f, 0.0f);
     TEST_CHECK_F32(up.z, 1.0f, 0.0f);
 
-    // A yaw of 90 degrees turns forward to +Y; a positive pitch raises it.
     forward = quaternion_get_forward(yaw_90);
 
     TEST_CHECK_F32(forward.x, 0.0f, 1e-6f);
@@ -249,14 +223,11 @@ test_core_vector(void)
     TEST_CHECK_F32(forward.y, 1.0f, 1e-6f);
     TEST_CHECK_F32(right.x, 1.0f, 1e-6f);
 
-    // The Hamilton product, on operands that exercise every term.
     TEST_CHECK_F32(product.x, 24.0f, 0.0f);
     TEST_CHECK_F32(product.y, 48.0f, 0.0f);
     TEST_CHECK_F32(product.z, 48.0f, 0.0f);
     TEST_CHECK_F32(product.w, -6.0f, 0.0f);
 
-    // Quaternions and Euler rotations agree on where a combined pitch and
-    // yaw faces, and its right-hand direction stays horizontal.
     forward = quaternion_get_forward(general);
     right = quaternion_get_right(general);
 
@@ -271,8 +242,6 @@ test_core_vector(void)
         f32_square_root(14.0f),
         1e-5f);
 
-    // A quarter roll about the forward axis tips up over to the side and
-    // leaves forward alone.
     forward = quaternion_get_forward(rolled);
     up = quaternion_get_up(rolled);
 
@@ -280,11 +249,9 @@ test_core_vector(void)
     TEST_CHECK_F32(up.z, 0.0f, 1e-6f);
     TEST_CHECK_F32(f32_abs(up.y), 1.0f, 1e-6f);
 
-    // Halfway between no rotation and a quarter turn is an eighth turn.
     TEST_CHECK_F32(half.z, yaw_45.z, 1e-6f);
     TEST_CHECK_F32(half.w, yaw_45.w, 1e-6f);
 
-    // A quarter of the way is a sixteenth turn, and the amount is clamped.
     TEST_CHECK_F32(quarter.z, yaw_22.z, 1e-6f);
     TEST_CHECK_F32(quarter.w, yaw_22.w, 1e-6f);
     TEST_CHECK_F32(beyond.z, yaw_90.z, 1e-6f);
@@ -294,7 +261,6 @@ test_core_vector(void)
     TEST_CHECK_F32(quaternion_negate(yaw_90).z, -yaw_90.z, 0.0f);
 }
 
-// Checks matrix construction, multiplication and the camera matrices.
 static void
 test_core_matrix(void)
 {
@@ -324,19 +290,16 @@ test_core_matrix(void)
     }
     TEST_TALLY_END();
 
-    // The translation lives in the fourth column.
     TEST_CHECK_F32(translation.entry[3][0], 1.0f, 0.0f);
     TEST_CHECK_F32(translation.entry[3][1], 2.0f, 0.0f);
     TEST_CHECK_F32(translation.entry[3][2], 3.0f, 0.0f);
 
-    // A quarter turn about Z maps +X to +Y.
     TEST_CHECK_F32(rotation.entry[0][0], 0.0f, 1e-6f);
     TEST_CHECK_F32(rotation.entry[0][1], 1.0f, 1e-6f);
     TEST_CHECK_F32(rotation.entry[1][0], -1.0f, 1e-6f);
     TEST_CHECK_F32(product.entry[3][0], 1.0f, 0.0f);
     TEST_CHECK_F32(product.entry[0][1], 1.0f, 1e-6f);
 
-    // The view matrix moves the camera position to the origin.
     TEST_CHECK_F32(
         (
             view.entry[0][0] * 5.0f +
@@ -358,7 +321,6 @@ test_core_matrix(void)
         1e-5f
     );
 
-    // The orthographic matrix maps the top-left pixel to (-1, 1).
     TEST_CHECK_F32(orthographic.entry[3][0], -1.0f, 0.0f);
     TEST_CHECK_F32(orthographic.entry[3][1], 1.0f, 0.0f);
     TEST_CHECK_F32(orthographic.entry[0][0] * 800.0f + orthographic.entry[3][0], 1.0f, 1e-6f);
@@ -368,8 +330,6 @@ test_core_matrix(void)
     TEST_CHECK_F32(projection.entry[1][1] / projection.entry[0][0], 1.5f, 1e-5f);
 }
 
-// Checks rectangle overlap, intersection and subtraction. The subtraction is what keeps a floor
-// partitioned when an area is placed on top of others, so its pieces must tile exactly.
 static void
 test_core_bounds(void)
 {
@@ -387,7 +347,6 @@ test_core_bounds(void)
     TEST_CHECK_S32(ibounds2_intersection(outer, corner).min.x, 8);
     TEST_CHECK_S32(ibounds2_intersection(outer, corner).max.y, 10);
 
-    // A hole in the middle leaves four pieces that tile the remainder.
     IBounds2List list = ibounds2_subtract(outer, inner);
     s32 area = 0;
 
@@ -412,8 +371,6 @@ test_core_bounds(void)
 
     TEST_CHECK_S32(area, 10 * 10 - 3 * 4);
 
-    // A corner cut leaves two pieces; no overlap leaves the rectangle
-    // itself; a full cover leaves nothing.
     list = ibounds2_subtract(outer, corner);
 
     TEST_CHECK_S32(list.count, 2);
@@ -428,8 +385,6 @@ test_core_bounds(void)
     TEST_CHECK_S32(list.count, 0);
 }
 
-// Checks where rays enter boxes: head on, at an angle, from inside, running alongside, pointing
-// away and passing by.
 static void
 test_core_ray(void)
 {
@@ -465,7 +420,6 @@ test_core_ray(void)
         RAY_MISS,
         0.0f);
 
-    // At 45 degrees in the XY plane the ray enters through the near X face.
     {
         const Vec3 diagonal = vec3_normalize(vec3_make(1.0f, 1.0f, 0.0f));
         const f32 distance = ray_hit_box(vec3_make(0.0f, -4.0f, 0.0f), diagonal, center, radius);
@@ -473,7 +427,6 @@ test_core_ray(void)
         TEST_CHECK_F32(distance, 4.0f * f32_square_root(2.0f), 1e-4f);
     }
 
-    // Aimed at the box but far enough off to the side, it passes by.
     TEST_CHECK_F32(
         ray_hit_box(
             vec3_make(0.0f, -4.0f, 0.0f),
@@ -484,55 +437,38 @@ test_core_ray(void)
         0.0f);
 }
 
-// Rows each column of the test database holds.
-#define TEST_CORE_SNAPSHOT_ROWS 4096
-// Bytes of the test database's arena.
+#define TEST_CORE_SNAPSHOT_CAPACITY 4096
 #define TEST_CORE_SNAPSHOT_BYTES ((size_t)1 << 20)
 
-// A small database for the snapshot test: columns taken from its own arena and values of its own
-// beside them, as the World and the Population are.
-typedef struct TestSnapshotDatabase
+typedef struct TestSnapshotState
 {
-    // The arena the columns take their storage from.
     MemoryArena memory;
-
-    // Number of rows stored.
-    s32 row_count;
-
-    // A column of numbers.
+    s32 count;
     f32 *value;
-
-    // A column of flags.
     u8 *flag;
-
-    // A random stream, kept in the struct itself.
     Random random;
-} TestSnapshotDatabase;
+} TestSnapshotState;
 
-// Sets up the test database's tables, and nothing else. The database must be zero-initialised.
 static void
-test_core_snapshot_init(TestSnapshotDatabase *database)
+test_core_snapshot_init(TestSnapshotState *state)
 {
-    memory_arena_init(&database->memory, "snapshot test", TEST_CORE_SNAPSHOT_BYTES);
+    memory_arena_init(&state->memory, "snapshot test", TEST_CORE_SNAPSHOT_BYTES);
 
-    database->value = (f32 *)memory_arena_push(
-        &database->memory,
+    state->value = (f32 *)memory_arena_push(
+        &state->memory,
         sizeof(f32),
-        TEST_CORE_SNAPSHOT_ROWS);
-    database->flag = (u8 *)memory_arena_push(
-        &database->memory,
+        TEST_CORE_SNAPSHOT_CAPACITY);
+    state->flag = (u8 *)memory_arena_push(
+        &state->memory,
         sizeof(u8),
-        TEST_CORE_SNAPSHOT_ROWS);
+        TEST_CORE_SNAPSHOT_CAPACITY);
 }
 
-// Tests snapshots: a database read back into another, set up at another place in memory, has every
-// value of the first, its columns pointing into its own arena; the unused capacity takes little
-// room in the stream; and a snapshot of another size is refused.
 static void
 test_core_snapshot(void)
 {
-    static TestSnapshotDatabase saved;
-    static TestSnapshotDatabase loaded;
+    static TestSnapshotState saved;
+    static TestSnapshotState loaded;
 
     memset(&saved, 0, sizeof(saved));
     memset(&loaded, 0, sizeof(loaded));
@@ -540,22 +476,20 @@ test_core_snapshot(void)
     test_core_snapshot_init(&saved);
     random_seed(&saved.random, 11u);
 
-    saved.row_count = 100;
+    saved.count = 100;
 
-    for (s32 row = 0; row < saved.row_count; ++row)
+    for (s32 i = 0; i < saved.count; ++i)
     {
-        saved.value[row] = (f32)row * 0.5f;
-        saved.flag[row] = (u8)(row % 3 == 0);
+        saved.value[i] = (f32)i * 0.5f;
+        saved.flag[i] = (u8)(i % 3 == 0);
     }
 
-    // The random stream has moved on from its seed.
     random_uniform_s32(&saved.random, 0, 100);
 
     SDL_IOStream *stream = SDL_IOFromDynamicMem();
 
     TEST_CHECK(snapshot_write(stream, &saved, sizeof(saved), &saved.memory));
 
-    // Most of the arena is unused capacity, written as counts of zeros.
     const Sint64 size = SDL_TellIO(stream);
 
     TEST_CHECK(size > 0 && (size_t)size < sizeof(saved) + saved.memory.used / 4);
@@ -566,7 +500,6 @@ test_core_snapshot(void)
     SDL_SeekIO(stream, 0, SDL_IO_SEEK_SET);
     TEST_CHECK(snapshot_read(stream, &loaded, sizeof(loaded), &loaded.memory));
 
-    // Its columns are its own, and hold what the saved ones did.
     TEST_CHECK(
         (u8 *)loaded.value >= loaded.memory.base &&
         (u8 *)loaded.value < loaded.memory.base + loaded.memory.capacity);
@@ -574,16 +507,14 @@ test_core_snapshot(void)
         (u8 *)loaded.flag >= loaded.memory.base &&
         (u8 *)loaded.flag < loaded.memory.base + loaded.memory.capacity);
     TEST_CHECK(loaded.memory.name != NULL && strcmp(loaded.memory.name, "snapshot test") == 0);
-    TEST_CHECK_S32(loaded.row_count, saved.row_count);
-    TEST_CHECK(memcmp(loaded.value, saved.value, sizeof(f32) * TEST_CORE_SNAPSHOT_ROWS) == 0);
-    TEST_CHECK(memcmp(loaded.flag, saved.flag, TEST_CORE_SNAPSHOT_ROWS) == 0);
+    TEST_CHECK_S32(loaded.count, saved.count);
+    TEST_CHECK(memcmp(loaded.value, saved.value, sizeof(f32) * TEST_CORE_SNAPSHOT_CAPACITY) == 0);
+    TEST_CHECK(memcmp(loaded.flag, saved.flag, TEST_CORE_SNAPSHOT_CAPACITY) == 0);
 
-    // The random stream goes on as the saved one does.
     TEST_CHECK_S32(
         random_uniform_s32(&loaded.random, 0, 1000000),
         random_uniform_s32(&saved.random, 0, 1000000));
 
-    // A snapshot of a database of another size is refused.
     SDL_SeekIO(stream, 0, SDL_IO_SEEK_SET);
     TEST_CHECK(!snapshot_read(stream, &loaded, sizeof(loaded) - sizeof(Random), &loaded.memory));
 
@@ -592,14 +523,13 @@ test_core_snapshot(void)
     memory_arena_quit(&loaded.memory);
 }
 
-// Runs the checks of the core layer: table primitives, random numbers and geometry.
 void
 test_core_run(void)
 {
     TEST_CHECK_F32(COLOR_CYAN.g + COLOR_CYAN.b + COLOR_CYAN.a - COLOR_CYAN.r, 3.0f, 0.0f);
     TEST_CHECK_F32(color_make(0.1f, 0.2f, 0.3f, 0.4f).b, 0.3f, 0.0f);
 
-    test_core_table();
+    test_core_arena();
     test_core_random();
     test_core_scalar();
     test_core_vector();

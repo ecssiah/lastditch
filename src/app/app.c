@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/app/app.c
-// Layer:   app
-// Purpose: Implementation of the application entry points declared in
-//          app/app.h.
-// ============================================================================
-
 #include "app/app.h"
 
 #include <SDL3/SDL_time.h>
@@ -15,8 +8,6 @@
 #include "app/rule.h"
 #include "core/log.h"
 
-// Writes the player's palette to their own directory, if it changed, so that the next game starts
-// with it.
 static void
 app_keep_palette(App *app)
 {
@@ -35,19 +26,14 @@ app_keep_palette(App *app)
     }
 }
 
-// Gives the design open in the editor to the player's tribe, writes it to the player's own
-// directory so that the next game starts with it, and tells the player.
 static void
 app_save_design(App *app)
 {
     Editor *editor = &app->editor;
     int is_kept = false;
 
-    // Once the tribe has built with a pattern, its insignia or its corner post, what it
-    // built keeps that generation, and the new design starts the next. Until then there
-    // is nothing to keep it for.
     if (
-        DESIGN_TARGET_TABLE[editor->target].kind == DESIGN_KIND_PATTERN &&
+        DESIGN_TARGET_RECORD[editor->target].kind == DESIGN_KIND_PATTERN &&
         construction_block_is_built(
             &app->population,
             culture_get_pattern_block(&app->culture, editor->target, editor->nation_type)
@@ -91,12 +77,11 @@ app_save_design(App *app)
     message_log_send(
         &app->population.message,
         is_kept
-        ? DESIGN_TARGET_TABLE[editor->target].adopted_message
+        ? DESIGN_TARGET_RECORD[editor->target].adopted_message
         : "The design is in use, but could not be kept for the next game."
     );
 }
 
-// Tells the player where a fast forward run ended.
 static void
 app_report_fast_forward(App *app,
                         const char *heading)
@@ -110,9 +95,6 @@ app_report_fast_forward(App *app,
     message_log_send(&app->population.message, text);
 }
 
-// Runs one frame of a fast forward run: the simulation steps that fit in the frame and the screen
-// of its progress, with nothing else of the game. Tab stops the run where it is. When it ends, the
-// time it ran ahead is not made up afterwards.
 static void
 app_update_fast_forward(App *app)
 {
@@ -137,8 +119,6 @@ app_update_fast_forward(App *app)
     if (!app->fast_forward.is_running)
     {
         app->simulation_time = 0.0;
-        // The target moves on, ready for the next run, and the next frame draws the
-        // world.
         fast_forward_init(&app->fast_forward, &app->world.clock);
 
         return;
@@ -147,7 +127,6 @@ app_update_fast_forward(App *app)
     render_update_fast_forward(&app->render, &app->fast_forward, &app->world);
 }
 
-// Lists the saved games in the player's own directory.
 static void
 app_list_saves(App *app)
 {
@@ -161,8 +140,6 @@ app_list_saves(App *app)
     save_list_scan(&app->saves, has_directory ? directory : NULL);
 }
 
-// Leaves the window at the start of a session for the game in hand, begun or loaded: the player
-// takes its judge, the menu is closed and time moves on.
 static void
 app_enter_game(App *app)
 {
@@ -176,9 +153,6 @@ app_enter_game(App *app)
     fast_forward_init(&app->fast_forward, &app->world.clock);
 }
 
-// Begins a new game in the world as it stands at the start, the player ruling a tribe: its judge
-// becomes the player's, its designs are those the player saved in earlier games, and its file is
-// named.
 static void
 app_begin_game(App *app,
                const NationType nation)
@@ -224,9 +198,6 @@ app_begin_game(App *app,
     message_log_send(&app->population.message, text);
 }
 
-// Starts over from the world at the start of a session, its window open and time standing still, as
-// when the application starts: what is left when a saved game turns out spoiled after the game in
-// hand was given up for it.
 static void
 app_restart(App *app)
 {
@@ -245,27 +216,24 @@ app_restart(App *app)
     app->save_path[0] = '\0';
 }
 
-// Loads a saved game of the list in place of the game in hand, or of the world at the start, and
-// goes into it. A file this build cannot load leaves things as they were; one spoiled past its
-// header leaves nothing to go on with, and the session starts over.
 static void
 app_load_game(App *app,
-              const s32 row)
+              const s32 save_index)
 {
     char directory[CULTURE_PATH_CAPACITY];
     char path[CULTURE_PATH_CAPACITY];
     NationType nation = NATION_TYPE_COUNT;
 
     if (
-        row < 0 ||
-        row >= app->saves.row_count ||
+        save_index < 0 ||
+        save_index >= app->saves.count ||
         !save_get_directory(app->platform.pref_path, directory, sizeof(directory))
     )
     {
         return;
     }
 
-    SDL_snprintf(path, sizeof(path), "%s%s", directory, app->saves.name[row]);
+    SDL_snprintf(path, sizeof(path), "%s%s", directory, app->saves.save[save_index].name);
 
     switch (
         save_read_game(
@@ -300,7 +268,6 @@ app_load_game(App *app,
     }
 }
 
-// Saves the game in hand to its file, and tells the player how it went.
 static void
 app_save_game(App *app)
 {
@@ -321,9 +288,6 @@ app_save_game(App *app)
     );
 }
 
-// Runs one frame of the window at the start of a session, or of the list of saved games in play,
-// with time standing still: carries out what it asks, moves the view from above the tower on while
-// no game is under way, and draws.
 static void
 app_update_title(App *app)
 {
@@ -340,7 +304,7 @@ app_update_title(App *app)
 
         case TITLE_ACTION_SHOW_SAVES:
             app_list_saves(app);
-            title_show_saves(title, app->saves.row_count, false);
+            title_show_saves(title, app->saves.count, false);
             break;
 
         case TITLE_ACTION_LOAD_SAVE:
@@ -355,7 +319,6 @@ app_update_title(App *app)
             break;
     }
 
-    // In play the list stands over the game, seen as it was left.
     if (title->is_open && !title->is_in_game)
     {
         app->overview_time += app->platform.frame_time;
@@ -369,14 +332,9 @@ app_update_title(App *app)
     );
 }
 
-// Starts the application: logging, the platform, world generation, the initial population, the
-// simulation driver, player control, the tribes' cultures and the renderer, in that order. No game
-// is under way: the window at the start of a session is open over the view from above the tower,
-// and time stands still.
 void
 app_init(App *app)
 {
-    // Time stands still until a game is begun or loaded.
     app->is_evolving = false;
     app->simulation_time = 0.0;
     app->overview_time = 0.0;
@@ -405,8 +363,6 @@ app_init(App *app)
     );
     culture_init(&app->culture, app->asset_directory);
 
-    // The player gets back the palette they mixed. Their tribe takes on what they
-    // designed in earlier games once they choose it.
     if (app->platform.pref_path != NULL)
     {
         char path[CULTURE_PATH_CAPACITY];
@@ -419,16 +375,6 @@ app_init(App *app)
     render_init(&app->render, &app->platform, &app->control, &app->world);
 }
 
-// Runs one frame. While the window at the start of a session is open, it runs that alone, over the
-// view from above the tower with time standing still, until the player begins a new game as a
-// tribe, taking its judge, or loads a saved one; it lists the saved games in play the same way,
-// over the game. Otherwise it gathers input, advances the simulation by as many fixed steps as the
-// elapsed time covers, runs the menu or the design editor, applies player control and draws. The
-// System page saves the game to its file and lists the saved games to load one. While a fast
-// forward run is under way it does nothing but take the run's steps and show its progress, until
-// the run reaches its target or Tab stops it; then the world is drawn again where it now stands. A
-// design saved in the editor becomes the player's tribe's alone and is written to the player's own
-// directory, as is the palette when the editor is left or saved from.
 void
 app_update(App *app)
 {
@@ -457,8 +403,6 @@ app_update(App *app)
 
     Debug *debug = &app->render.debug;
 
-    // Debug mode's own keys come first: while a command is being typed, the
-    // menu, the judge and interaction take none of the keys.
     debug_update_input(debug, &app->platform, !app->menu.is_open);
     platform_set_text_input(&app->platform, debug->is_typing);
 
@@ -468,7 +412,6 @@ app_update(App *app)
         debug->time_request = -1.0f;
     }
 
-    // Whatever the command line asked to spawn goes where the camera looks.
     debug_apply_spawn(
         debug,
         &app->world,
@@ -480,8 +423,6 @@ app_update(App *app)
     app->menu.action = MENU_ACTION_NONE;
     app->editor.action = EDITOR_ACTION_NONE;
 
-    // The editor stands in for the menu it was opened from, and leaving it goes
-    // back there.
     if (!debug->is_typing && app->editor.is_open)
     {
         editor_update(&app->editor, &app->platform, app->asset_directory);
@@ -503,7 +444,6 @@ app_update(App *app)
 
     const int input_enabled = !app->menu.is_open && !debug->is_typing;
 
-    // The cursor is free exactly while the menu is open.
     platform_set_pointer_captured(&app->platform, !app->menu.is_open);
 
     switch (app->menu.action)
@@ -517,9 +457,8 @@ app_update(App *app)
             break;
 
         case MENU_ACTION_SHOW_SAVES:
-            // The list stands over the game, and time stands still while it does.
             app_list_saves(app);
-            title_show_saves(&app->title, app->saves.row_count, true);
+            title_show_saves(&app->title, app->saves.count, true);
             break;
 
         case MENU_ACTION_FOCUS_EXPANSION:
@@ -538,7 +477,6 @@ app_update(App *app)
         case MENU_ACTION_DESIGN_HEAD_WRAP:
         case MENU_ACTION_DESIGN_INSIGNIA:
         case MENU_ACTION_DESIGN_CORNER_POST:
-            // Only the player's own tribe's design is opened, and only it changes.
             editor_open(
                 &app->editor,
                 menu_get_design_target(app->menu.action),
@@ -548,7 +486,6 @@ app_update(App *app)
             break;
 
         case MENU_ACTION_FAST_FORWARD:
-            // The menu closes, so that the world is in view when the run ends.
             if (fast_forward_start(&app->fast_forward, &app->world.clock))
             {
                 app->menu.is_open = false;
@@ -576,9 +513,6 @@ app_update(App *app)
         }
     }
 
-    // The free camera is a debug option: debug mode alone keeps the judge in hand.
-    // What moves is drawn between the last step and the one before, as far as the time
-    // since the last step reaches into the next.
     const f32 blend = (f32)(app->simulation_time / FIXED_FRAME_TIME_64);
 
     control_update(
@@ -596,8 +530,6 @@ app_update(App *app)
     );
 }
 
-// Keeps the player's palette, if it changed, then shuts the application down and releases
-// everything it owns.
 void
 app_quit(App *app)
 {
@@ -612,7 +544,6 @@ app_quit(App *app)
     log_quit();
 }
 
-// Tests whether the application should keep running. Returns false once the user has asked to quit.
 int
 app_is_active(const App *app)
 {

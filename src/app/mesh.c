@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/app/mesh.c
-// Layer:   app
-// Purpose: Implementation of CPU-side mesh generation declared in
-//          app/mesh.h.
-// ============================================================================
-
 #include "app/mesh.h"
 
 #include <assert.h>
@@ -17,10 +10,8 @@
 #include "app/direction.h"
 #include "core/log.h"
 
-// Corner offsets of each face of a unit cube, relative to the cell's lower corner. The corners of a
-// face are listed counter-clockwise as seen from outside the cube.
 static const s32
-    VOXEL_VERTEX_TABLE[FACE_COUNT_PER_VOXEL][VERTEX_COUNT_PER_FACE][COORDINATES_PER_VERTEX] =
+    VOXEL_FACE_CORNER[FACE_COUNT_PER_VOXEL][VERTEX_COUNT_PER_FACE][COORDINATES_PER_VERTEX] =
 {
     { { 1, 0, 0 }, { 1, 1, 0 }, { 1, 1, 1 }, { 1, 0, 1 } },
     { { 0, 1, 0 }, { 0, 0, 0 }, { 0, 0, 1 }, { 0, 1, 1 } },
@@ -30,69 +21,56 @@ static const s32
     { { 0, 1, 0 }, { 1, 1, 0 }, { 1, 0, 0 }, { 0, 0, 0 } }
 };
 
-// The corners of a face, in the order that draws it as two counter-clockwise triangles.
-static const s32 VOXEL_VERTEX_INDEX_TABLE[SECTOR_VERTEX_COUNT_PER_QUAD] = { 0, 1, 2, 0, 2, 3 };
+static const s32 VOXEL_TRIANGLE_CORNER[SECTOR_VERTEX_COUNT_PER_QUAD] = { 0, 1, 2, 0, 2, 3 };
 
-// Sets up an empty quad table with room for a number of faces, taken from an arena.
 void
-sector_quad_table_init(SectorQuadTable *table,
+sector_quad_list_init(SectorQuadList *list,
+                      MemoryArena *arena,
+                      const s32 capacity)
+{
+    memset(list, 0, sizeof(*list));
+
+    list->quad = (SectorQuad *)memory_arena_push(arena, sizeof(SectorQuad), capacity);
+    list->capacity = capacity;
+}
+
+void
+voxel_vertex_list_init(VoxelVertexList *list,
                        MemoryArena *arena,
                        const s32 capacity)
 {
-    memset(table, 0, sizeof(*table));
+    memset(list, 0, sizeof(*list));
 
-    table->local_x = (u8 *)memory_arena_push(arena, sizeof(u8), capacity);
-    table->local_y = (u8 *)memory_arena_push(arena, sizeof(u8), capacity);
-    table->local_z = (u8 *)memory_arena_push(arena, sizeof(u8), capacity);
-    table->direction = (u8 *)memory_arena_push(arena, sizeof(u8), capacity);
-    table->face_type = (FaceType *)memory_arena_push(arena, sizeof(FaceType), capacity);
-
-    table->row_capacity = capacity;
+    list->vertex = (VoxelVertex *)memory_arena_push(arena, sizeof(VoxelVertex), capacity);
+    list->capacity = capacity;
 }
 
-// Sets up an empty voxel vertex table with room for a number of vertices, taken from an arena.
 void
-voxel_vertex_table_init(VoxelVertexTable *table,
-                        MemoryArena *arena,
-                        const s32 capacity)
+model_vertex_list_init(ModelVertexList *list,
+                       MemoryArena *arena,
+                       const s32 capacity,
+                       const s32 source_capacity)
 {
-    memset(table, 0, sizeof(*table));
+    memset(list, 0, sizeof(*list));
 
-    table->vertex = (VoxelVertex *)memory_arena_push(arena, sizeof(VoxelVertex), capacity);
-    table->row_capacity = capacity;
+    list->vertex = (ModelVertex *)memory_arena_push(arena, sizeof(ModelVertex), capacity);
+    list->capacity = capacity;
+    list->source_position = (f32 *)memory_arena_push(arena, sizeof(f32) * 3, source_capacity);
+    list->source_normal = (f32 *)memory_arena_push(arena, sizeof(f32) * 3, source_capacity);
+    list->source_uv = (f32 *)memory_arena_push(arena, sizeof(f32) * 2, source_capacity);
+    list->source_capacity = source_capacity;
 }
 
-// Sets up an empty model vertex table with room for a number of vertices, and the scratch that
-// model files are read into, taken from an arena.
-void
-model_vertex_table_init(ModelVertexTable *table,
-                        MemoryArena *arena,
-                        const s32 capacity,
-                        const s32 source_capacity)
-{
-    memset(table, 0, sizeof(*table));
-
-    table->vertex = (ModelVertex *)memory_arena_push(arena, sizeof(ModelVertex), capacity);
-    table->row_capacity = capacity;
-    table->source_position = (f32 *)memory_arena_push(arena, sizeof(f32) * 3, source_capacity);
-    table->source_normal = (f32 *)memory_arena_push(arena, sizeof(f32) * 3, source_capacity);
-    table->source_uv = (f32 *)memory_arena_push(arena, sizeof(f32) * 2, source_capacity);
-    table->source_capacity = source_capacity;
-}
-
-// Collects the visible block faces of one sector. A face is visible when its bit is set in the
-// cell's direction mask; its appearance is found by joining the cell's block type with
-// BLOCK_FACE_TYPE.
 void
 mesh_build_sector_quads(const World *world,
                         const s32 sector_index,
-                        SectorQuadTable *quad)
+                        SectorQuadList *quad)
 {
     const IVec2 sector_coordinate = world_sector_index_to_coordinate(sector_index);
     const s32 origin_x = sector_coordinate.x * SECTOR_SIZE_IN_CELLS;
     const s32 origin_y = sector_coordinate.y * SECTOR_SIZE_IN_CELLS;
 
-    quad->row_count = 0;
+    quad->count = 0;
 
     for (s32 z = 0; z < SECTOR_HEIGHT_IN_CELLS; ++z)
     {
@@ -123,20 +101,17 @@ mesh_build_sector_quads(const World *world,
 
                     if (face_type != FACE_TYPE_NONE)
                     {
-                        const s32 row = quad->row_count;
+                        memory_require_room("sector quad", quad->count + 1, quad->capacity);
 
-                        memory_require_room("sector quad", row + 1, quad->row_capacity);
-
-                        quad->local_x[row] = (u8)(x - origin_x);
-                        quad->local_y[row] = (u8)(y - origin_y);
-                        quad->local_z[row] = (u8)z;
-                        quad->direction[row] = (u8)direction;
-                        quad->face_type[row] = face_type;
-
-                        quad->row_count = row + 1;
+                        quad->quad[quad->count++] = (SectorQuad) {
+                            .local_x = (u8)(x - origin_x),
+                            .local_y = (u8)(y - origin_y),
+                            .local_z = (u8)z,
+                            .direction = (u8)direction,
+                            .face_type = face_type
+                        };
                     }
 
-                    // Clear the lowest set bit: the direction just handled.
                     mask &= (u8)(mask - 1);
                 }
             }
@@ -144,13 +119,11 @@ mesh_build_sector_quads(const World *world,
     }
 }
 
-// Fills a quad table with the six faces of one block standing alone at the origin, for drawing a
-// block that is not part of the world. block_type must not be BLOCK_TYPE_NONE.
 void
 mesh_build_block_quads(const BlockType block_type,
-                       SectorQuadTable *quad)
+                       SectorQuadList *quad)
 {
-    quad->row_count = 0;
+    quad->count = 0;
 
     for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
     {
@@ -158,24 +131,16 @@ mesh_build_block_quads(const BlockType block_type,
 
         if (face_type != FACE_TYPE_NONE)
         {
-            const s32 row = quad->row_count;
+            memory_require_room("sector quad", quad->count + 1, quad->capacity);
 
-            memory_require_room("sector quad", row + 1, quad->row_capacity);
-
-            quad->local_x[row] = 0;
-            quad->local_y[row] = 0;
-            quad->local_z[row] = 0;
-            quad->direction[row] = (u8)direction;
-            quad->face_type[row] = face_type;
-
-            quad->row_count = row + 1;
+            quad->quad[quad->count++] = (SectorQuad) {
+                .direction = (u8)direction,
+                .face_type = face_type
+            };
         }
     }
 }
 
-// Converts a face type to the value stored in a voxel vertex: the layer of the face's texture in
-// the block texture array, plus one. FACE_TYPE_NONE has no texture, so the face types after it move
-// down by one layer. face_type must not be FACE_TYPE_NONE.
 u32
 mesh_encode_face_texture_index(const FaceType face_type)
 {
@@ -185,13 +150,9 @@ mesh_encode_face_texture_index(const FaceType face_type)
 
     assert(face_type != FACE_TYPE_NONE);
 
-    // The sector shader expects a one-based value and subtracts one before
-    // sampling.
     return texture_layer + 1;
 }
 
-// Gives the value of one point of a lattice of the cloud noise. Returns a value from 0.0 to 1.0,
-// the same for the same arguments.
 static f32
 mesh_cloud_lattice(const u32 x,
                    const u32 y,
@@ -205,14 +166,9 @@ mesh_cloud_lattice(const u32 x,
     return (f32)(hash & 0xFFFFu) / 65535.0f;
 }
 
-// Builds the texture of the clouds: a gray field of soft billows at several sizes that tiles
-// seamlessly, white where the clouds are thickest and lit and dark where they are thin and
-// shadowed. The sky tints it with the daylight. The same every time.
 void
 mesh_build_cloud_texels(u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_SIZE * 4])
 {
-    // Lattice points across the texture of the coarsest billows; each finer octave
-    // has twice as many, so that every octave tiles with the texture.
     const u32 first_period = 4;
     const u32 octave_count = 5;
 
@@ -259,7 +215,6 @@ mesh_build_cloud_texels(u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_S
 
             value /= amplitude_total;
 
-            // Stretch the contrast, which averaging the octaves flattened.
             value = (value - 0.5f) * 1.8f + 0.5f;
             value = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
 
@@ -274,12 +229,10 @@ mesh_build_cloud_texels(u8 texels[MESH_CLOUD_TEXTURE_SIZE * MESH_CLOUD_TEXTURE_S
     }
 }
 
-// Builds the mesh of the skyline: every box of it, as triangles in world space, counter-clockwise
-// as seen from outside.
 void
 mesh_build_skyline(SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT])
 {
-    s32 row = 0;
+    s32 vertex_count = 0;
 
     for (s32 box = 0; box < SKYLINE_BOX_COUNT; ++box)
     {
@@ -300,8 +253,8 @@ mesh_build_skyline(SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT])
 
             for (s32 index = 0; index < SECTOR_VERTEX_COUNT_PER_QUAD; ++index)
             {
-                const s32 *corner = VOXEL_VERTEX_TABLE[direction][VOXEL_VERTEX_INDEX_TABLE[index]];
-                SkylineVertex *out = &vertex[row++];
+                const s32 *corner = VOXEL_FACE_CORNER[direction][VOXEL_TRIANGLE_CORNER[index]];
+                SkylineVertex *out = &vertex[vertex_count++];
 
                 for (s32 axis = 0; axis < AXIS_COUNT; ++axis)
                 {
@@ -316,34 +269,34 @@ mesh_build_skyline(SkylineVertex vertex[MESH_SKYLINE_VERTEX_COUNT])
         }
     }
 
-    assert(row == MESH_SKYLINE_VERTEX_COUNT);
+    assert(vertex_count == MESH_SKYLINE_VERTEX_COUNT);
 }
 
-// Expands the faces of a sector into packed triangle vertices.
 void
-mesh_build_sector_vertices(const SectorQuadTable *quad,
-                           VoxelVertexTable *vertex)
+mesh_build_sector_vertices(const SectorQuadList *quad,
+                           VoxelVertexList *vertex)
 {
     memory_require_room(
         "voxel vertex",
-        quad->row_count * SECTOR_VERTEX_COUNT_PER_QUAD,
-        vertex->row_capacity
+        quad->count * SECTOR_VERTEX_COUNT_PER_QUAD,
+        vertex->capacity
     );
 
-    vertex->row_count = 0;
+    vertex->count = 0;
 
-    for (s32 row = 0; row < quad->row_count; ++row)
+    for (s32 i = 0; i < quad->count; ++i)
     {
-        const u32 direction = quad->direction[row];
-        const u32 face_texture_index = mesh_encode_face_texture_index(quad->face_type[row]);
+        const SectorQuad *face = &quad->quad[i];
+        const u32 direction = face->direction;
+        const u32 face_texture_index = mesh_encode_face_texture_index(face->face_type);
 
         for (s32 index = 0; index < SECTOR_VERTEX_COUNT_PER_QUAD; ++index)
         {
-            const s32 *corner = VOXEL_VERTEX_TABLE[direction][VOXEL_VERTEX_INDEX_TABLE[index]];
-            const u32 position_x = (u32)(quad->local_x[row] + corner[0]);
-            const u32 position_y = (u32)(quad->local_y[row] + corner[1]);
-            const u32 position_z = (u32)(quad->local_z[row] + corner[2]);
-            VoxelVertex *voxel_vertex = &vertex->vertex[vertex->row_count++];
+            const s32 *corner = VOXEL_FACE_CORNER[direction][VOXEL_TRIANGLE_CORNER[index]];
+            const u32 position_x = (u32)(face->local_x + corner[0]);
+            const u32 position_y = (u32)(face->local_y + corner[1]);
+            const u32 position_z = (u32)(face->local_z + corner[2]);
+            VoxelVertex *voxel_vertex = &vertex->vertex[vertex->count++];
 
             voxel_vertex->vertex =
                 (position_x & 63u) |
@@ -357,9 +310,8 @@ mesh_build_sector_vertices(const SectorQuadTable *quad,
     }
 }
 
-// Appends a tuple to one of the scratch arrays a model file is read into.
 static void
-mesh_append_f32(f32 *column,
+mesh_append_f32(f32 *array,
                 s32 *count,
                 const s32 capacity,
                 const f32 *values,
@@ -369,19 +321,15 @@ mesh_append_f32(f32 *column,
 
     for (s32 index = 0; index < value_count; ++index)
     {
-        column[*count * value_count + index] = values[index];
+        array[*count * value_count + index] = values[index];
     }
 
     *count += 1;
 }
 
-// Loads a triangulated Wavefront OBJ file whose faces reference a position, a texture coordinate
-// and a normal per corner. Returns true when the file could be read. Lines that are not "v", "vn",
-// "vt" or complete "f" records are skipped, as are faces that reference elements the file has not
-// defined.
 int
 mesh_load_model(const char *path,
-                ModelVertexTable *vertex)
+                ModelVertexList *vertex)
 {
     size_t file_size = 0;
     char *file_data = (char *)SDL_LoadFile(path, &file_size);
@@ -392,15 +340,13 @@ mesh_load_model(const char *path,
     s32 normal_count = 0;
     s32 uv_count = 0;
 
-    vertex->row_count = 0;
+    vertex->count = 0;
 
     if (file_data == NULL)
     {
         return false;
     }
 
-    // SDL_LoadFile terminates the data with a null byte, so the file can be
-    // cut into lines in place.
     char *line = file_data;
 
     while (*line != '\0')
@@ -463,14 +409,14 @@ mesh_load_model(const char *path,
 
             if (is_valid)
             {
-                memory_require_room("model vertex", vertex->row_count + 3, vertex->row_capacity);
+                memory_require_room("model vertex", vertex->count + 3, vertex->capacity);
 
                 for (s32 index = 0; index < 3; ++index)
                 {
                     const f32 *position = &position_array[(p[index] - 1) * 3];
                     const f32 *normal = &normal_array[(n[index] - 1) * 3];
                     const f32 *texture_uv = &uv_array[(uv[index] - 1) * 2];
-                    ModelVertex *model_vertex = &vertex->vertex[vertex->row_count++];
+                    ModelVertex *model_vertex = &vertex->vertex[vertex->count++];
 
                     model_vertex->position[0] = position[0];
                     model_vertex->position[1] = position[1];
@@ -494,8 +440,6 @@ mesh_load_model(const char *path,
     return true;
 }
 
-// Tests whether a side of a filled voxel of a design is seen. Returns true when the voxel next to
-// that side is empty and outside the head.
 static int
 mesh_voxel_design_face_is_shown(const VoxelDesign *design,
                                 const s32 x,
@@ -514,28 +458,22 @@ mesh_voxel_design_face_is_shown(const VoxelDesign *design,
     );
 }
 
-// Builds the model of a voxel design: a square face, one pixel of the block grid to a side, for
-// every side of a filled voxel that faces an empty one. Sides against the wearer's head are hidden
-// by it and left out. Positions are in cells from the point the design stands on, and each face
-// samples the texel of its color and direction in the texture mesh_build_voxel_design_texels fills.
 void
 mesh_build_voxel_design(const VoxelDesign *design,
-                        ModelVertexTable *vertex)
+                        ModelVertexList *vertex)
 {
     s32 face_count = 0;
 
-    vertex->row_count = 0;
+    vertex->count = 0;
 
     for (s32 pass = 0; pass < 2; ++pass)
     {
-        // The first pass counts the faces. A design of more faces than the table
-        // holds is drawn only as far as it fits.
-        if (pass == 1 && face_count * SECTOR_VERTEX_COUNT_PER_QUAD > vertex->row_capacity)
+        if (pass == 1 && face_count * SECTOR_VERTEX_COUNT_PER_QUAD > vertex->capacity)
         {
             LOG_WARN(
                 "A design of %d faces is drawn with only its first %d",
                 (int)face_count,
-                (int)(vertex->row_capacity / SECTOR_VERTEX_COUNT_PER_QUAD)
+                (int)(vertex->capacity / SECTOR_VERTEX_COUNT_PER_QUAD)
             );
         }
 
@@ -565,7 +503,7 @@ mesh_build_voxel_design(const VoxelDesign *design,
                             continue;
                         }
 
-                        if (vertex->row_count + SECTOR_VERTEX_COUNT_PER_QUAD > vertex->row_capacity)
+                        if (vertex->count + SECTOR_VERTEX_COUNT_PER_QUAD > vertex->capacity)
                         {
                             continue;
                         }
@@ -578,9 +516,9 @@ mesh_build_voxel_design(const VoxelDesign *design,
                             0.0f,
                             number - 1,
                             direction,
-                            &vertex->vertex[vertex->row_count]
+                            &vertex->vertex[vertex->count]
                         );
-                        vertex->row_count += SECTOR_VERTEX_COUNT_PER_QUAD;
+                        vertex->count += SECTOR_VERTEX_COUNT_PER_QUAD;
                     }
                 }
             }
@@ -588,8 +526,6 @@ mesh_build_voxel_design(const VoxelDesign *design,
     }
 }
 
-// Builds one side of one voxel of a design: a square a pixel of the block grid to a side, as two
-// triangles that wind counterclockwise seen from outside, all sampling one texel.
 void
 mesh_build_design_face(const s32 x,
                        const s32 y,
@@ -602,13 +538,12 @@ mesh_build_design_face(const s32 x,
 {
     const s32 *normal = DIRECTION_NORMAL[direction];
 
-    // Each face samples the middle of its texel.
     const f32 u = ((f32)column + 0.5f) / (f32)MESH_DESIGN_TEXTURE_WIDTH;
     const f32 v = ((f32)row + 0.5f) / (f32)MESH_DESIGN_TEXTURE_HEIGHT;
 
     for (s32 element = 0; element < SECTOR_VERTEX_COUNT_PER_QUAD; ++element)
     {
-        const s32 *corner = VOXEL_VERTEX_TABLE[direction][VOXEL_VERTEX_INDEX_TABLE[element]];
+        const s32 *corner = VOXEL_FACE_CORNER[direction][VOXEL_TRIANGLE_CORNER[element]];
         ModelVertex *model_vertex = &vertex[element];
 
         model_vertex->position[0] = (
@@ -630,8 +565,6 @@ mesh_build_design_face(const s32 x,
     }
 }
 
-// Fills the texture a voxel design is drawn with, and the editor's highlight colors in
-// MESH_DESIGN_HIGHLIGHT_COLUMN.
 void
 mesh_build_voxel_design_texels(const VoxelDesign *design,
                                u8 *texels)
@@ -640,14 +573,16 @@ mesh_build_voxel_design_texels(const VoxelDesign *design,
 
     for (s32 direction = 0; direction < DIRECTION_COUNT; ++direction)
     {
-        for (s32 row = 0; row < design->color_count; ++row)
+        for (s32 color = 0; color < design->color_count; ++color)
         {
-            u8 *texel = &texels[((size_t)direction * MESH_DESIGN_TEXTURE_WIDTH + (size_t)row) * 4];
+            const size_t texel_index =
+                (size_t)direction * MESH_DESIGN_TEXTURE_WIDTH + (size_t)color;
+            u8 *texel = &texels[texel_index * 4];
 
             for (s32 channel = 0; channel < DESIGN_COLOR_CHANNELS; ++channel)
             {
                 const f32 shaded = (
-                    (f32)design->color[row][channel] * DESIGN_FACE_SHADE[direction] + 0.5f
+                    (f32)design->color[color][channel] * DESIGN_FACE_SHADE[direction] + 0.5f
                 );
 
                 texel[channel] = (u8)f32_clamp(shaded, 0.0f, 255.0f);
@@ -657,8 +592,6 @@ mesh_build_voxel_design_texels(const VoxelDesign *design,
         }
     }
 
-    // The editor's highlights: a pale gold for where a voxel goes, red for one about
-    // to go.
     {
         static const u8 highlight[2][4] = { { 255, 244, 196, 255 }, { 236, 64, 52, 255 } };
 

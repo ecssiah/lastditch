@@ -1,16 +1,3 @@
-// ============================================================================
-// File:    src/app/interact.h
-// Layer:   app
-// Purpose: The judge's interactions with the actors around it. The interact key
-//          (BUTTON_TYPE_F) acts on what the judge is looking at: the first thing a
-//          ray cast from its eyes along its view meets, within INTERACT_RANGE. For
-//          now that means talking to an agent, a judge or a trader, which answers
-//          under its name: an agent of the judge's nation says in one sentence what
-//          it needs most, the judge's own trader speaks of trade, and the words go
-//          into the dialog (app/dialog.h). This is how the player learns how its
-//          agents are: by asking them, never by reading their needs off a menu.
-// ============================================================================
-
 #ifndef APP_INTERACT_H
 #define APP_INTERACT_H
 

@@ -1,10 +1,3 @@
-// ============================================================================
-// File:    src/app/ladder.c
-// Layer:   app
-// Purpose: Storage and queries of the ladder list declared in
-//          app/ladder.h.
-// ============================================================================
-
 #include "app/ladder.h"
 
 #include <assert.h>
@@ -12,7 +5,6 @@
 
 #include "core/geometry.h"
 
-// Sets up an empty ladder list that can hold capacity ladders, taking its room from the arena.
 void
 ladder_list_init(LadderList *list,
                  MemoryArena *arena,
@@ -31,8 +23,6 @@ ladder_list_init(LadderList *list,
     list->capacity = capacity;
 }
 
-// Gives the key of a column of cells in the column index, or INDEX_NONE for a column outside
-// the world.
 static s32
 ladder_get_column(const s32 x,
                   const s32 y)
@@ -45,9 +35,6 @@ ladder_get_column(const s32 x,
     return x + y * WORLD_SIZE_IN_CELLS;
 }
 
-// Adds a span of a column to the ladders. Of the ladders of the column that the span touches or
-// overlaps, the first added grows to cover it; otherwise a new ladder is added. Returns the ladder
-// that holds the span.
 Ladder *
 ladder_list_add_span(LadderList *list,
                      const s32 x,
@@ -107,7 +94,6 @@ ladder_list_add_span(LadderList *list,
     return ladder;
 }
 
-// Finds the first added ladder that a box overlaps, or returns NULL when none.
 Ladder *
 ladder_list_find_touching(const LadderList *list,
                           const f32 x_min,
@@ -117,7 +103,6 @@ ladder_list_find_touching(const LadderList *list,
                           const f32 z_min,
                           const f32 z_max)
 {
-    // Only the columns under the box can hold a ladder it overlaps.
     const s32 column_x_min = (s32)f32_floor(x_min);
     const s32 column_x_max = (s32)f32_ceil(x_max) - 1;
     const s32 column_y_min = (s32)f32_floor(y_min);
@@ -142,7 +127,6 @@ ladder_list_find_touching(const LadderList *list,
             {
                 const Ladder *ladder = &list->ladder[index];
 
-                // The first added of those it overlaps, whichever column it is in.
                 if (
                     x_max > (f32)ladder->x && x_min < (f32)(ladder->x + 1) &&
                     y_max > (f32)ladder->y && y_min < (f32)(ladder->y + 1) &&
@@ -159,7 +143,6 @@ ladder_list_find_touching(const LadderList *list,
     return found == INDEX_NONE ? NULL : &list->ladder[found];
 }
 
-// Finds the ladder of a column that covers a height, or returns NULL when none does.
 Ladder *
 ladder_list_find_at(const LadderList *list,
                     const s32 x,

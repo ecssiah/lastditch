@@ -15,8 +15,6 @@ cbuffer Camera : register(b0, space1)
     float4x4 view;
 };
 
-// The sky covers the whole screen behind everything. Each corner looks along the
-// direction in the world that the camera sees through it.
 Output main(Input input)
 {
     const float3 eye_direction = float3(input.position.x / projection[0][0], input.position.y / projection[1][1], -1.0);

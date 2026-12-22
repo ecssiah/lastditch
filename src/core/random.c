@@ -1,29 +1,13 @@
-// ============================================================================
-// File:    src/core/random.c
-// Layer:   core
-// Purpose: Implementation of the random number streams declared in
-//          core/random.h.
-// ============================================================================
-
 #include "core/random.h"
 
 #include <assert.h>
 
-// Parameters of the MT19937 recurrence and tempering transform, as published by Matsumoto and
-// Nishimura.
-// Distance of the recurrence's middle term.
 #define RANDOM_SHIFT_COUNT 397
-// Coefficients of the twist matrix.
 #define RANDOM_MATRIX_A 0x9908B0DFu
-// Most significant bit of a state word.
 #define RANDOM_UPPER_MASK 0x80000000u
-// Remaining 31 bits of a state word.
 #define RANDOM_LOWER_MASK 0x7FFFFFFFu
-// Multiplier of the seeding recurrence.
 #define RANDOM_SEED_MULTIPLIER 1812433253u
 
-// Advances the generator by one full period step, replacing all state words with the next
-// RANDOM_STATE_COUNT values.
 static void
 random_refill(Random *random)
 {
@@ -48,7 +32,6 @@ random_refill(Random *random)
     random->state_index = 0;
 }
 
-// Starts a stream from a seed. Equal seeds give equal sequences.
 void
 random_seed(Random *random,
             const u32 seed)
@@ -67,8 +50,6 @@ random_seed(Random *random,
     random->state_index = RANDOM_STATE_COUNT;
 }
 
-// Draws the next raw 32-bit output of the generator. Returns a value uniformly distributed over the
-// full range of u32.
 u32
 random_next_u32(Random *random)
 {
@@ -87,9 +68,6 @@ random_next_u32(Random *random)
     return value;
 }
 
-// Draws an integer uniformly from a closed range. Returns an integer in [min, max]. Uses rejection
-// sampling on the low bits of the generator output, so the number of raw draws consumed varies. No
-// draw is consumed when min equals max.
 s32
 random_uniform_s32(Random *random,
                    const s32 min,
@@ -106,11 +84,9 @@ random_uniform_s32(Random *random,
 
     if (range == 0u)
     {
-        // The range covers every 32-bit value; any raw draw is acceptable.
         return (s32)(random_next_u32(random) + (u32)min);
     }
 
-    // Smallest number of bits that can represent every value below range.
     u32 bit_count = 0;
 
     while (bit_count < 32u && (range - 1u) >> bit_count != 0u)
@@ -130,8 +106,6 @@ random_uniform_s32(Random *random,
     return (s32)(value + (u32)min);
 }
 
-// Draws a real number uniformly from a range. Returns a value in [min, max]. The upper bound itself
-// can be returned when the raw draw rounds up to 2^32 as a float. Consumes exactly one raw draw.
 f32
 random_uniform_f32(Random *random,
                    const f32 min,

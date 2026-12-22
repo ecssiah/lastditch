@@ -1,9 +1,3 @@
-// ============================================================================
-// File:    src/app/item.c
-// Layer:   app
-// Purpose: Implementation of the item functions declared in app/item.h.
-// ============================================================================
-
 #include "app/item.h"
 
 #include <SDL3/SDL_stdinc.h>
@@ -14,12 +8,6 @@
 
 #include "core/log.h"
 
-// The models and textures of what is worn and carried are generated from their rows
-// of BOX_MODEL_TABLE in tools/model_data.c.
-// What is fixed about each type of item. The type name is the base name of its model,
-// assets/model/<name>.obj, and of its texture, assets/textures/item/<name>.png. The display name
-// and description start every new item of the type. The category says what the type is for, and the
-// slot says where it is worn, or EQUIPMENT_SLOT_NONE when it is not equipment. Indexed by ItemType.
 const char *const ITEM_TYPE_NAME[ITEM_TYPE_COUNT] =
 {
     "ration", "water", "fuel", "plating", "military_cap", "merchant_cap", "head_wrap", "firearm",
@@ -72,8 +60,6 @@ const EquipmentSlot ITEM_EQUIPMENT_SLOT[ITEM_TYPE_COUNT] =
     EQUIPMENT_SLOT_WAIST,
     EQUIPMENT_SLOT_HEAD
 };
-// Base name of the image of each layer of the item texture array, assets/textures/item/<name>.png.
-// There is one row per item type, the judge's crown's row followed by the rest of its nations.
 const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
 {
     "ration",
@@ -89,18 +75,9 @@ const char *const ITEM_TEXTURE_NAME[ITEM_TEXTURE_LAYER_COUNT] =
 #include "nation_types.def"
 #undef NATION
 };
-// On the head, 37 pixels of the block grid up: the actor model's brow, just above its
-// eyes, so that a crown rings the forehead and a cap covers the top of the head. In
-// the hand, 12 pixels down, where the grip of a firearm is held at the side. At the
-// waist, 16 pixels down, where a shield's belt is buckled.
-// Height of the point an item in each slot stands on, above the center of the actor wearing it. A
-// whole number of pixels, so that what is worn lines up with the pixels of the actor model. Indexed
-// by EquipmentSlot.
 const f32 EQUIPMENT_SLOT_HEIGHT[EQUIPMENT_SLOT_COUNT] = { 0.578125f, -0.1875f, -0.25f };
-// Name of each slot on the body, shown to the player. Indexed by EquipmentSlot.
 const char *const EQUIPMENT_SLOT_NAME[EQUIPMENT_SLOT_COUNT] = { "Head", "Hand", "Waist" };
 
-// Makes an item of a type, with the name and description of that type.
 Item
 item_make(const ItemType type,
           const f32 amount,
@@ -120,7 +97,6 @@ item_make(const ItemType type,
     return item;
 }
 
-// Makes the crown of a nation's judge.
 Item
 item_make_judge_crown(const NationType nation_type)
 {
@@ -131,8 +107,6 @@ item_make_judge_crown(const NationType nation_type)
     return item;
 }
 
-// Finds the layer of the item texture array an item is drawn with, which is the item's type,
-// offset by its nation for a judge's crown.
 s32
 item_get_texture_layer(const Item *item)
 {
@@ -141,8 +115,6 @@ item_get_texture_layer(const Item *item)
         : (s32)item->type;
 }
 
-// Sets up an empty list of items with room for a number of them, taken from an arena. The list is
-// released with the arena.
 void
 world_item_list_init(WorldItemList *list,
                      MemoryArena *arena,
@@ -154,7 +126,6 @@ world_item_list_init(WorldItemList *list,
     list->capacity = capacity;
 }
 
-// Adds an item to the world, issuing its id, and returns it.
 WorldItem *
 world_item_list_add(WorldItemList *list,
                     const Item item,
@@ -174,7 +145,6 @@ world_item_list_add(WorldItemList *list,
     return entry;
 }
 
-// Looks up an item by id by binary search. Returns NULL once it has been taken.
 WorldItem *
 world_item_list_find(const WorldItemList *list,
                      const s32 item_id)
@@ -204,7 +174,6 @@ world_item_list_find(const WorldItemList *list,
     return NULL;
 }
 
-// Removes an item from the world, keeping the order of the rest.
 void
 world_item_list_remove(WorldItemList *list,
                        WorldItem *entry)
@@ -222,9 +191,6 @@ world_item_list_remove(WorldItemList *list,
     list->count -= 1;
 }
 
-// Adds an item to what an agent carries: to a stack of the same item if it is usable and the agent
-// has one, or else as a new entry. Returns false, changing nothing, when it needs a new entry and
-// the inventory is full.
 int
 inventory_add(Agent *agent,
               const Item item)
@@ -259,8 +225,6 @@ inventory_add(Agent *agent,
     return true;
 }
 
-// Finds the first entry of a type of item in what an agent carries. Returns the entry, or
-// INDEX_NONE when it carries none.
 s32
 inventory_find_type(const Agent *agent,
                     const ItemType type)
@@ -276,7 +240,6 @@ inventory_find_type(const Agent *agent,
     return INDEX_NONE;
 }
 
-// Adds up how many items an agent carries, counting every one in a stack.
 s32
 inventory_count_quantity(const Agent *agent)
 {
@@ -290,7 +253,6 @@ inventory_count_quantity(const Agent *agent)
     return quantity;
 }
 
-// Takes an item out of what an agent carries, keeping the order of the rest.
 void
 inventory_remove(Agent *agent,
                  const s32 index)
@@ -304,8 +266,6 @@ inventory_remove(Agent *agent,
     agent->item_count = last;
 }
 
-// Puts an item in the slot its type is worn in. Returns false, changing nothing, when the item is
-// not equipment or the slot is already taken.
 int
 equipment_wear(Agent *agent,
                const Item item)
@@ -323,7 +283,6 @@ equipment_wear(Agent *agent,
     return true;
 }
 
-// Empties a slot, discarding what was worn in it.
 void
 equipment_take_off(Agent *agent,
                    const EquipmentSlot slot)
@@ -331,7 +290,6 @@ equipment_take_off(Agent *agent,
     agent->is_worn[(s32)slot] = 0;
 }
 
-// Reads what an agent wears in a slot. Returns the item, or NULL when the slot is empty.
 const Item *
 equipment_get_worn(const Agent *agent,
                    const EquipmentSlot slot)
@@ -339,12 +297,8 @@ equipment_get_worn(const Agent *agent,
     return agent->is_worn[(s32)slot] ? &agent->worn[(s32)slot] : NULL;
 }
 
-// Sizes private to the item functions.
-// Longest inventory text, with terminator.
 #define ITEM_LOG_CAPACITY 320
 
-// Moves an item from the world into an agent's inventory and logs what the agent now carries.
-// Returns false, changing nothing, when the agent's inventory is full.
 int
 item_pick_up(WorldItemList *items,
              Agent *agent,
@@ -365,8 +319,6 @@ item_pick_up(WorldItemList *items,
     return true;
 }
 
-// Moves an item from an agent's inventory onto its body, freeing the inventory entry, and logs it.
-// Returns false, changing nothing, when the item is not equipment or its slot is already taken.
 int
 item_equip(Agent *agent,
            const s32 index)
@@ -385,8 +337,6 @@ item_equip(Agent *agent,
     return true;
 }
 
-// Writes what an agent carries as a topic line about the agent and an indented line per item, for
-// example "Agent 17 inventory (1/4)\n Ration: amount 1.00, quality 1.00".
 void
 item_format_inventory(const Agent *agent,
                       char *buffer,
