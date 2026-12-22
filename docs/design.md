@@ -3,20 +3,24 @@
 ## Overview
 The garden of civilization.
 
-## Gameplay
-### Judges
-Judges are those who act as the leaders of their tribe.
+## Class
 
-Judges can pass down their control to another person in the tribe.
+### Warriors
+Warriors work to develop the martial capability of the tribe.
 
 ### Prophets
-Prophets act on the religious needs of the tribe.
+Prophets work to develop the religious practice of the tribe.
 
-### Soldiers
-Solidiers act on the military needs of the tribe.
+### Craftsmen
+Craftsmen work to develop the material wealth of the tribe.
 
-### Merchants
-Merchants act on the economic needs of the tribe.
+## Roles
+
+### Judges
+Each tribe is ruled by a Judge.
+
+### Merchant
+Merchants from the Tribe will visit the trading platform for their Tribe.
 
 ### Raiders
 Raiders exist througout the Lower Floors. They arrive by small ships, and enter through the broken
@@ -26,11 +30,17 @@ They seek out tribal members, and attempt to kill them to loot their personal be
 gather personal belongings after a battle is complete, and then return to their ship to escape with
 the loot.
 
+## Tribe
+Agents have familial relationships.
+
 ## Law
-Judges lead the development of their clan by issuing Laws and designing pieces of Culture.
+Judges issue and enforce Laws that govern their Tribe.
 
-## Technical
+## Culture
+Judges design pieces of Culture that are use by their Tribe.
 
-### Headless
-There needs to be a headless form of the simulation that can be run before startup to simulate a
-large amount of time before the simulation is loaded.
+## Resources
+Tribes will gather server components
+
+## Construction
+Tribes will use their Resources to construct various structures like buildings and workstations.
