@@ -61,7 +61,7 @@ The activities, and when an agent takes each up:
   are data halls, lined with rows of server racks; deeper floors hold more valuable blocks that take
   longer to recover, and more and stronger raiders, so agents keep mostly to the floors just under the
   roof and go down to the deepest their judge allows only now and then.
-- Worship: religious agents, when the tribe's faith is running low: they stand in prayer at the
+- Worship: prophets, when the tribe's faith is running low: they stand in prayer at the
   temple.
 - Home: it stores spare food and water in its family's storage block, takes from it when short, and
   furnishes the home with its storage block and beds.
@@ -72,8 +72,8 @@ Every tribe has a stability and a devotion. Stability follows how well its peopl
 and how devout they are. Devotion grows with worship and fades without it. A tribe in
 unrest builds nothing, and its agents rest until they are fully rested. You learn how your
 people feel from them: talk to an agent who is well, and it tells you if your people grow
-restless or your faith is fading. Every agent is born into a class, military, religious or
-economic, and keeps it for life. A tribe's classes are spread evenly: each is born into the class
+restless or your faith is fading. Every agent is born into a class, warrior, prophet or
+craftsman, and keeps it for life. A tribe's classes are spread evenly: each is born into the class
 its tribe has fewest of.
 Each judge has its own nerve about how far down the tower its agents may go to scavenge:
 the Eagle, bold, as far as floor 8; the Lion and the Wolf floor 10; the cautious Bear floor 13.
@@ -119,7 +119,7 @@ its first buildings straight away.
 A judge never gives orders, and there are no laws yet: every tribe lives by the same
 choices. How your people are spread
 across classes, what they carry and how the ship stands are things to learn by
-watching them. Military agents carry firearms (see Raiders).
+watching them. Warriors carry firearms (see Raiders).
 
 ## Raiders
 
@@ -164,7 +164,7 @@ Fighting. The fighting is ranged. Fighters carry firearms that fire projectiles,
 everyone wears a personal shield. Each hit takes some of the shield's charge, and once
 it has none left the next hit kills. A shield left unhit for 30 seconds recharges, from
 empty to full in two minutes. A higher level means a firearm that hits harder and
-truer, and a shield that takes more. Every Military agent is issued a firearm and shoots
+truer, and a shield that takes more. Every Warrior is issued a firearm and shoots
 at any raider it sees within range, wherever it is going, until its shield is down to
 70% of its charge; then it breaks off and runs. An agent with no firearm
 runs at once: as soon as it sees a raider, or is shot, it drops what it is doing and
@@ -249,8 +249,8 @@ one purpose, which the editor shows while you work:
 
 - Judge's Crown: Editor: 3D, voxels on the head of a figure of your tribe. What the tribe does with it:
   your judge wears it.
-- Military Cap, Merchant's Cap, Head Wrap: Editor: 3D, as the crown. What the tribe does with them:
-  your Military, Economic and Religious agents wear them.
+- Warrior's Cap, Merchant's Cap, Head Wrap: Editor: 3D, as the crown. What the tribe does with them:
+  your Warriors, Craftsmen and Prophets wear them.
 - Tribal Insignia: Editor: 2D, a 64 x 64 pixel block face. What the tribe does with it: it is carved
   into the two totems in front of your temple and set into the buildings your agents put up.
 - Corner Post: Editor: 2D, a 64 x 64 pixel block face. What the tribe does with it: your agents set it
@@ -380,7 +380,7 @@ meet in play:
 - `spawn block <name>`: Any block, by name (`server3`, `metal1`, ...), in the empty cell in front of
   the block you look at.
 - `spawn station storage|salvage|food|water|metalcrafting`: A station of that kind.
-- `spawn agent <nation> [military|religious|economic] [free]`: An agent of `bear`, `eagle`, `lion` or
+- `spawn agent <nation> [warrior|prophet|craftsman] [free]`: An agent of `bear`, `eagle`, `lion` or
   `wolf`, standing where you look, facing you.
 - `spawn raider [level] [free]`: A raider of the given level, or of the floor's; it keeps to that floor.
 - `spawn hoverbike`: A new raider riding in on a hoverbike to the breach nearest where you look, on

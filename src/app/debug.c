@@ -451,7 +451,7 @@ debug_parse_spawn(Debug *debug,
             SDL_strlcpy(
                 debug->reply,
                 is_agent
-                ? "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]"
+                ? "Usage: spawn agent bear|eagle|lion|wolf [warrior|prophet|craftsman] [free]"
                 : "Usage: spawn raider [level] [free]",
                 sizeof(debug->reply)
             );

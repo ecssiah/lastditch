@@ -843,7 +843,7 @@ own needs and at what its tribe has. It takes the first activity of `SURVIVAL_PR
   `SURVIVAL_RESERVE_PER_AGENT` in value per agent, and there is room in its yard: search the
   floors from the roof down to `nation_scavenge_floor` for server blocks and pile them in
   the yard behind the temple.
-- Worship, for a religious agent, while the tribe's devotion is below
+- Worship, for a prophet, while the tribe's devotion is below
   `SURVIVAL_DEVOTION_AIM`: walk to a spot in the temple and stand in prayer for `WORSHIP_STEPS`.
 - Build, unless the tribe is in unrest, while `construction_nation_has_work`: see what
   the tribe's buildings lack, in vertical slices (`app/construction.h`). A tribe starts no
@@ -945,11 +945,11 @@ Each agent's `food`, `water` and `energy` are its needs. Food and water always r
 only, back up. Rest recovers slowly with food or water at nothing. `need_get_strength` turns the lowest need into `Agent.strength`, which scales
 walking, climbing and gathering.
 
-Each tribe's agent is born into a class, `Agent.class_type`: military, religious or economic,
+Each tribe's agent is born into a class, `Agent.class_type`: warrior, prophet or craftsman,
 kept for life. `population_spawn_agent` has `population_assign_class` give it the class the
 fewest of its tribe's living agents have, drawing ties from a stream of its own
-(`CLASS_SEED`), so the classes stay evenly spread. Judges and raiders have none. Military
-agents are issued a firearm and fight, religious agents worship when their tribe's devotion
+(`CLASS_SEED`), so the classes stay evenly spread. Judges and raiders have none. Warriors
+are issued a firearm and fight, prophets worship when their tribe's devotion
 is running low. Every class gathers and trades.
 
 The trader deals with one agent at a time. An agent going to trade takes the next
@@ -1089,8 +1089,8 @@ draws what actors wear, except on the actor the camera looks out of. The head sl
 the actor model's brow, `EQUIPMENT_SLOT_HEIGHT`, and the models and textures of what is
 worn there are generated from their entries of `BOX_MODEL_RECORD` in `tools/model_data.c`.
 
-An agent's class shows on its head: `CLASS_HAT` gives a military cap to the
-military, a head wrap to the religious and a merchant's cap to the economic, and an
+An agent's class shows on its head: `CLASS_HAT` gives a warrior's cap to the
+warriors, a head wrap to the prophets and a merchant's cap to the craftsmen, and an
 agent with no class wears nothing. Every change of class goes through
 `population_set_class`, which swaps the hat with the class.
 

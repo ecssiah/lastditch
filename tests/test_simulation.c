@@ -1483,7 +1483,7 @@ test_simulation_trader(void)
     TEST_CHECK(trader != NULL);
     TEST_CHECK_S32(trader->role, AGENT_ROLE_TRADER);
     TEST_CHECK_S32(trader->nation_type, (NationType)nation_index);
-    TEST_CHECK_S32(trader->class_type, CLASS_ECONOMIC);
+    TEST_CHECK_S32(trader->class_type, CLASS_CRAFTSMAN);
     TEST_CHECK_S32(trader->is_kinematic, 1);
     TEST_CHECK_S32(trader->collision_enabled, 0);
     TEST_CHECK(!agent_has_tasks(trader));
@@ -1493,7 +1493,7 @@ test_simulation_trader(void)
     {
         const Item *hat = equipment_get_worn(trader, EQUIPMENT_SLOT_HEAD);
 
-        TEST_CHECK(hat != NULL && hat->type == CLASS_HAT[CLASS_ECONOMIC]);
+        TEST_CHECK(hat != NULL && hat->type == CLASS_HAT[CLASS_CRAFTSMAN]);
     }
 
     for (s32 nation = 0; nation < NATION_TYPE_COUNT; ++nation)

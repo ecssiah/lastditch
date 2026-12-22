@@ -124,7 +124,7 @@ test_combat_gear(void)
         Agent *agent = &population.agents.agent[index];
         const Item *shield = combat_get_worn(agent, ITEM_TYPE_SHIELD);
         const Item *firearm = combat_get_worn(agent, ITEM_TYPE_FIREARM);
-        const int is_soldier = agent->class_type == (u8)CLASS_MILITARY;
+        const int is_soldier = agent->class_type == (u8)CLASS_WARRIOR;
 
         TEST_CHECK_S32(agent->condition, AGENT_CONDITION_ALIVE);
         TEST_CHECK(shield != NULL);
@@ -141,12 +141,12 @@ test_combat_gear(void)
 
     TEST_CHECK(soldiers > 0);
 
-    Agent *soldier = test_combat_find_agent(&population, CLASS_MILITARY);
+    Agent *soldier = test_combat_find_agent(&population, CLASS_WARRIOR);
 
-    population_set_class(&population, soldier, CLASS_ECONOMIC);
+    population_set_class(&population, soldier, CLASS_CRAFTSMAN);
     TEST_CHECK(combat_get_worn(soldier, ITEM_TYPE_FIREARM) == NULL);
 
-    population_set_class(&population, soldier, CLASS_MILITARY);
+    population_set_class(&population, soldier, CLASS_WARRIOR);
     TEST_CHECK(combat_get_worn(soldier, ITEM_TYPE_FIREARM) != NULL);
 
     TEST_CHECK_S32(ITEM_EQUIPMENT_SLOT[ITEM_TYPE_FIREARM], EQUIPMENT_SLOT_HAND);
@@ -307,7 +307,7 @@ test_combat_shield(void)
 
     population.raiders_are_enabled = 0;
 
-    Agent *agent = test_combat_find_agent(&population, CLASS_RELIGIOUS);
+    Agent *agent = test_combat_find_agent(&population, CLASS_PROPHET);
     Agent *shooter = raider_spawn(
         &population,
         ROOF_FLOOR_NUMBER - 1,
@@ -398,7 +398,7 @@ test_combat_fight(const s32 floor_number,
 
     TEST_CHECK(world_is_standable(&world, far_x, far_y, floor_number));
 
-    Agent *soldier = test_combat_find_agent(&population, CLASS_MILITARY);
+    Agent *soldier = test_combat_find_agent(&population, CLASS_WARRIOR);
     Agent *raider = raider_spawn(&population, floor_number, near_x, near_y, yaw);
 
     test_combat_place(&population, soldier, far_x, far_y, floor_number, yaw + 180.0f);
@@ -938,8 +938,8 @@ test_combat_looting(void)
 
     population.raiders_are_enabled = 0;
 
-    Agent *soldier = test_combat_find_agent(&population, CLASS_MILITARY);
-    Agent *looter = test_combat_find_agent(&population, CLASS_RELIGIOUS);
+    Agent *soldier = test_combat_find_agent(&population, CLASS_WARRIOR);
+    Agent *looter = test_combat_find_agent(&population, CLASS_PROPHET);
 
     soldier->item_count = 0;
     looter->item_count = 0;
@@ -975,7 +975,7 @@ test_combat_looting(void)
 
     test_combat_find_lane(&world, floor_number, &near_x, &near_y, &far_x, &far_y, &yaw);
 
-    Agent *body = test_combat_find_agent(&population, CLASS_ECONOMIC);
+    Agent *body = test_combat_find_agent(&population, CLASS_CRAFTSMAN);
     Agent *raider = raider_spawn(&population, floor_number, near_x, near_y, yaw);
     const f32 tribal_strength = combat_get_worn(body, ITEM_TYPE_SHIELD)->strength;
 
@@ -1025,8 +1025,8 @@ test_combat_flight(void)
 
     test_combat_find_lane(&world, floor_number, &near_x, &near_y, &far_x, &far_y, &yaw);
 
-    Agent *agent = test_combat_find_agent(&population, CLASS_ECONOMIC);
-    Agent *soldier = test_combat_find_agent(&population, CLASS_MILITARY);
+    Agent *agent = test_combat_find_agent(&population, CLASS_CRAFTSMAN);
+    Agent *soldier = test_combat_find_agent(&population, CLASS_WARRIOR);
     Agent *raider = raider_spawn(&population, floor_number, near_x, near_y, yaw);
 
     test_combat_place(&population, agent, far_x, far_y, floor_number, yaw + 180.0f);
@@ -1070,7 +1070,7 @@ test_combat_flight(void)
 
     population.raiders_are_enabled = 0;
 
-    Agent *fighter = test_combat_find_agent(&population, CLASS_MILITARY);
+    Agent *fighter = test_combat_find_agent(&population, CLASS_WARRIOR);
     Agent *enemy = raider_spawn(&population, floor_number, near_x, near_y, yaw);
 
     test_combat_place(&population, fighter, far_x, far_y, floor_number, yaw + 180.0f);
@@ -1133,10 +1133,10 @@ test_combat_debug_spawn(void)
     TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_STATION);
     TEST_CHECK_S32(debug.spawn_request.block_type, BLOCK_TYPE_METALCRAFTING_STATION);
 
-    debug_run_command(&debug, "SPAWN AGENT Lion Military");
+    debug_run_command(&debug, "SPAWN AGENT Lion Warrior");
     TEST_CHECK_S32(debug.spawn_request.kind, DEBUG_SPAWN_KIND_AGENT);
     TEST_CHECK_S32(debug.spawn_request.nation, NATION_TYPE_LION);
-    TEST_CHECK_S32(debug.spawn_request.class_type, CLASS_MILITARY);
+    TEST_CHECK_S32(debug.spawn_request.class_type, CLASS_WARRIOR);
     TEST_CHECK_S32(debug.spawn_request.stays_put, 1);
 
     debug_run_command(&debug, "spawn agent wolf free");
@@ -1156,7 +1156,7 @@ test_combat_debug_spawn(void)
     TEST_CHECK(
         strcmp(
             debug.reply,
-            "Usage: spawn agent bear|eagle|lion|wolf [military|religious|economic] [free]") == 0);
+            "Usage: spawn agent bear|eagle|lion|wolf [warrior|prophet|craftsman] [free]") == 0);
     debug_run_command(&debug, "spawn raider strong");
     TEST_CHECK(strcmp(debug.reply, "Usage: spawn raider [level] [free]") == 0);
     debug_run_command(&debug, "spawn");
@@ -1248,7 +1248,7 @@ test_combat_debug_spawn(void)
 
     const s32 before = agents->count;
 
-    debug_run_command(&debug, "spawn agent lion military");
+    debug_run_command(&debug, "spawn agent lion warrior");
     debug_apply_spawn(
         &debug,
         &world,
@@ -1270,7 +1270,7 @@ test_combat_debug_spawn(void)
 
     TEST_CHECK_S32(soldier->role, AGENT_ROLE_MEMBER);
     TEST_CHECK_S32(soldier->nation_type, NATION_TYPE_LION);
-    TEST_CHECK_S32(soldier->class_type, CLASS_MILITARY);
+    TEST_CHECK_S32(soldier->class_type, CLASS_WARRIOR);
     TEST_CHECK(combat_get_worn(soldier, ITEM_TYPE_FIREARM) != NULL);
     TEST_CHECK_S32(raider->role, AGENT_ROLE_RAIDER);
     TEST_CHECK_S32(raider->level, raider_get_floor_level(floor_number));
@@ -1328,7 +1328,7 @@ test_combat_body_on_ladder(void)
     population.raiders_are_enabled = 0;
 
     const LadderList *ladder = &world.ladder;
-    Agent *agent = test_combat_find_agent(&population, CLASS_RELIGIOUS);
+    Agent *agent = test_combat_find_agent(&population, CLASS_PROPHET);
     s32 tallest = 0;
 
     for (s32 i = 1; i < ladder->count; ++i)

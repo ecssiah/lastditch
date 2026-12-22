@@ -229,7 +229,7 @@ trade_add_trader(Population *population,
     population_join_family_tree(population, agent);
 
     equipment_wear(agent, combat_make_shield(COMBAT_TRIBAL_LEVEL));
-    population_set_class(population, agent, CLASS_ECONOMIC);
+    population_set_class(population, agent, CLASS_CRAFTSMAN);
 
     LOG_INFO("Generated %s trader, ID: %i", NATION_TYPE_NAME[nation], (int)agent->id);
 

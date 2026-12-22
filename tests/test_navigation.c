@@ -1437,7 +1437,7 @@ test_navigation_interrupts(void)
         if (
             agent_has_tasks(candidate) &&
             (candidate->nation_type == nation) &&
-            (candidate->class_type != CLASS_ECONOMIC))
+            (candidate->class_type != CLASS_CRAFTSMAN))
         {
             agent = candidate;
         }

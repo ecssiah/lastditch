@@ -15,7 +15,7 @@ const char *const ITEM_TYPE_NAME[ITEM_TYPE_COUNT] =
 };
 const char *const ITEM_DISPLAY_NAME[ITEM_TYPE_COUNT] =
 {
-    "Ration", "Water", "Fuel", "Metal Blocks", "Military Cap", "Merchant's Cap", "Head Wrap",
+    "Ration", "Water", "Fuel", "Metal Blocks", "Warrior's Cap", "Merchant's Cap", "Head Wrap",
     "Firearm", "Personal Shield", "Judge's Crown"
 };
 const char *const ITEM_DESCRIPTION[ITEM_TYPE_COUNT] =

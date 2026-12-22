@@ -43,7 +43,7 @@ tribe has. Left alone, a tribe should go on in a fairly stable way:
 
 ## Classes
 
-Every agent is born into a class, military, religious or economic, and keeps it for life. Each
+Every agent is born into a class, warrior, prophet or craftsman, and keeps it for life. Each
 tribe's classes are spread evenly for now. Ways to favor one class over another may come later.
 
 ## Components, money and provisions

@@ -28,9 +28,9 @@ typedef enum AgentCondition
 
 typedef enum ClassType
 {
-    CLASS_MILITARY,
-    CLASS_RELIGIOUS,
-    CLASS_ECONOMIC,
+    CLASS_WARRIOR,
+    CLASS_PROPHET,
+    CLASS_CRAFTSMAN,
     CLASS_COUNT,
     CLASS_NONE = CLASS_COUNT
 } ClassType;

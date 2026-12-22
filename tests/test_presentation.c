@@ -582,9 +582,9 @@ test_presentation_menu(void)
 
     {
         static const char *const FORBIDDEN[] = {
-            "Military",
-            "Religious",
-            "Economic",
+            "Warrior",
+            "Prophet",
+            "Craftsm",
             "Store",
             "Components",
             "Ship"
@@ -2572,7 +2572,7 @@ test_presentation_text_panels(void)
 
         dialog_open(&population.dialog,
                     1,
-                    "Eagle agent, Religious",
+                    "Eagle agent, Prophet",
                     "I'm parched and won't last without water.");
         debug.is_visible = false;
         screen_update(&screen, &control, &menu, &population, width, height, &debug, NULL);

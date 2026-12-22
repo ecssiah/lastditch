@@ -343,7 +343,7 @@ headless_write_report(FILE *stream,
         stream,
         "  %-6s %9s %6s %8s %5s %6s %6s %7s %7s %9s %8s %6s %5s %6s %5s %7s %7s %8s %5s %4s\n",
         "Tribe",
-        "Mil/Rl/Ec",
+        "War/Pro/Cra",
         "Agents",
         "Children",
         "Born",
@@ -424,9 +424,9 @@ headless_write_report(FILE *stream,
             classes,
             sizeof(classes),
             "%d/%d/%d",
-            (int)population_count_class(population, (NationType)nation, CLASS_MILITARY),
-            (int)population_count_class(population, (NationType)nation, CLASS_RELIGIOUS),
-            (int)population_count_class(population, (NationType)nation, CLASS_ECONOMIC)
+            (int)population_count_class(population, (NationType)nation, CLASS_WARRIOR),
+            (int)population_count_class(population, (NationType)nation, CLASS_PROPHET),
+            (int)population_count_class(population, (NationType)nation, CLASS_CRAFTSMAN)
         );
 
         fprintf(

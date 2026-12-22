@@ -28,7 +28,7 @@ const MenuButtonRecord MENU_BUTTON_RECORD[MENU_BUTTON_COUNT] =
         MENU_ACTION_DESIGN_JUDGE_CROWN
     },
     {
-        MENU_PAGE_CULTURE, 0, MENU_BUTTON_SLOT_WHOLE, "Military Cap",
+        MENU_PAGE_CULTURE, 0, MENU_BUTTON_SLOT_WHOLE, "Warrior's Cap",
         MENU_ACTION_DESIGN_MILITARY_CAP
     },
     {

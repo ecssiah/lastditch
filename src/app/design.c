@@ -19,8 +19,8 @@ const DesignTargetRecord DESIGN_TARGET_RECORD[DESIGN_TARGET_COUNT] =
     },
     {
         DESIGN_KIND_VOXEL, 1, ITEM_TYPE_MILITARY_CAP,
-        "Military Cap",
-        "The cap your soldiers wear, the mark of the tribe's Military.",
+        "Warrior's Cap",
+        "The cap your soldiers wear, the mark of the tribe's Warriors.",
         "military_cap",
         "military_cap.ldv",
         "Your soldiers now wear the cap you designed."
@@ -28,7 +28,7 @@ const DesignTargetRecord DESIGN_TARGET_RECORD[DESIGN_TARGET_COUNT] =
     {
         DESIGN_KIND_VOXEL, 2, ITEM_TYPE_MERCHANT_CAP,
         "Merchant's Cap",
-        "The cap your traders wear, the mark of the tribe's Economic agents.",
+        "The cap your traders wear, the mark of the tribe's Craftsmen.",
         "merchant_cap",
         "merchant_cap.ldv",
         "Your traders now wear the cap you designed."
@@ -36,7 +36,7 @@ const DesignTargetRecord DESIGN_TARGET_RECORD[DESIGN_TARGET_COUNT] =
     {
         DESIGN_KIND_VOXEL, 3, ITEM_TYPE_HEAD_WRAP,
         "Head Wrap",
-        "The wrap your faithful wear, the mark of the tribe's Religious agents.",
+        "The wrap your faithful wear, the mark of the tribe's Prophets.",
         "head_wrap",
         "head_wrap.ldv",
         "Your faithful now wear the wrap you designed."

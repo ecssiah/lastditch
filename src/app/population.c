@@ -27,7 +27,7 @@ population_set_class(Population *population,
                               Agent *agent,
                               const ClassType class_type)
 {
-    const int was_military = agent->class_type == (u8)CLASS_MILITARY;
+    const int was_military = agent->class_type == (u8)CLASS_WARRIOR;
 
     (void)population;
 
@@ -51,12 +51,12 @@ population_set_class(Population *population,
 
     const Item *held = equipment_get_worn(agent, EQUIPMENT_SLOT_HAND);
 
-    if (class_type == CLASS_MILITARY && held == NULL)
+    if (class_type == CLASS_WARRIOR && held == NULL)
     {
         equipment_wear(agent, combat_make_firearm(COMBAT_TRIBAL_LEVEL));
     }
     else if (
-        class_type != CLASS_MILITARY &&
+        class_type != CLASS_WARRIOR &&
         was_military &&
         held != NULL &&
         held->type == ITEM_TYPE_FIREARM

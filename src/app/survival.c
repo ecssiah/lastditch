@@ -270,7 +270,7 @@ survival_is_worship_wanted(const World *world,
     (void)world;
 
     return (
-        agent->class_type == (u8)CLASS_RELIGIOUS &&
+        agent->class_type == (u8)CLASS_PROPHET &&
         population->nation_devotion[agent->nation_type] < SURVIVAL_DEVOTION_AIM
     );
 }

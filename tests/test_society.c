@@ -1035,11 +1035,11 @@ test_society_survival_choice(void)
     test_init_population(&population);
 
     const NationType nation = NATION_TYPE_WOLF;
-    Agent *other = test_society_find_agent(&population, nation, CLASS_MILITARY, true);
-    Agent *religious = test_society_find_agent(
+    Agent *other = test_society_find_agent(&population, nation, CLASS_WARRIOR, true);
+    Agent *prophet = test_society_find_agent(
         &population,
         nation,
-        CLASS_RELIGIOUS,
+        CLASS_PROPHET,
         true);
 
     test_society_remove_provision_stations(&world, NATION_TYPE_WOLF);
@@ -1047,7 +1047,7 @@ test_society_survival_choice(void)
 
     TEST_CHECK(
         other != NULL &&
-        religious != NULL);
+        prophet != NULL);
     TEST_CHECK_S32(population.nation_agent_count[nation], INITIAL_POPULATION_SIZE);
     TEST_CHECK_S32(population.nation_structure_limit[nation], CONSTRUCTION_STRUCTURE_LIMIT);
     TEST_CHECK_S32(other->activity, ACTIVITY_REST);
@@ -1056,7 +1056,7 @@ test_society_survival_choice(void)
     population.nation_pile_value[nation] = 1000;
     TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_SALVAGE);
     other->component[COMPONENT_TYPE_1] = AGENT_COMPONENT_WANTED;
-    religious->component[COMPONENT_TYPE_1] = AGENT_COMPONENT_WANTED;
+    prophet->component[COMPONENT_TYPE_1] = AGENT_COMPONENT_WANTED;
 
     population.nation_structure_limit[nation] = 0;
     TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_REST);
@@ -1125,11 +1125,11 @@ test_society_survival_choice(void)
     population.ship[nation].ration_stock = 0;
     population.ship[nation].water_stock = 0;
     population.nation_devotion[nation] = SURVIVAL_DEVOTION_AIM - 0.1f;
-    TEST_CHECK_S32(survival_choose_activity(&world, &population, religious), ACTIVITY_WORSHIP);
+    TEST_CHECK_S32(survival_choose_activity(&world, &population, prophet), ACTIVITY_WORSHIP);
     TEST_CHECK_S32(survival_choose_activity(&world, &population, other), ACTIVITY_BUILD);
 
     population.nation_devotion[nation] = SURVIVAL_DEVOTION_AIM;
-    TEST_CHECK(survival_choose_activity(&world, &population, religious) != ACTIVITY_WORSHIP);
+    TEST_CHECK(survival_choose_activity(&world, &population, prophet) != ACTIVITY_WORSHIP);
 
     other->activity = ACTIVITY_BUILD;
     other->energy = NEED_REST_BELOW + 0.01f;
@@ -1162,8 +1162,8 @@ test_society_production(void)
     test_init_population(&population);
 
     const NationType nation = NATION_TYPE_WOLF;
-    Agent *agent = test_society_find_agent(&population, nation, CLASS_MILITARY, true);
-    Agent *other = test_society_find_agent(&population, nation, CLASS_ECONOMIC, true);
+    Agent *agent = test_society_find_agent(&population, nation, CLASS_WARRIOR, true);
+    Agent *other = test_society_find_agent(&population, nation, CLASS_CRAFTSMAN, true);
 
     agent->item_count = 0;
 
@@ -1233,7 +1233,7 @@ test_society_salvage_and_care(void)
     action_init(&action);
 
     const NationType nation = NATION_TYPE_WOLF;
-    Agent *parent = test_society_find_agent(&population, nation, CLASS_MILITARY, true);
+    Agent *parent = test_society_find_agent(&population, nation, CLASS_WARRIOR, true);
 
     parent->task_count = 0;
     parent->held_block = BLOCK_TYPE_SERVER1;

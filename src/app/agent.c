@@ -7,9 +7,9 @@
 
 const char *const CLASS_NAME[CLASS_COUNT] =
 {
-    "Military",
-    "Religious",
-    "Economic"
+    "Warrior",
+    "Prophet",
+    "Craftsman"
 };
 
 int
